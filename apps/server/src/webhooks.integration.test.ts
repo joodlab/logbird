@@ -1036,7 +1036,8 @@ it('denies anonymous, missing membership, cross-project and cross-workspace acce
     [`/${endpoint.id}/rotate-secret`, 'POST', {}],
   ] as const) {
     expect((await request(`${base()}${suffix}`, method, body, 'anonymous')).status).toBe(401);
-    expect((await request(`${base()}${suffix}`, method, body, 'outsider')).status).toBe(method === 'GET' ? 404 : 403);
+    // Not a member of the project's workspace: the same 404 as a missing project on every method (#372), never a 403.
+    expect((await request(`${base()}${suffix}`, method, body, 'outsider')).status).toBe(404);
     expect((await request(`/api/projects/${foreignId}/webhooks${suffix}`, method, body)).status).toBe(404);
     if (suffix) expect((await request(`/api/projects/${siblingId}/webhooks${suffix}`, method, body)).status).toBe(404);
   }
