@@ -1,6 +1,6 @@
-import { eventFingerprint, insertEvents, read } from '@logbird/clickhouse';
+import { ASYNC_INSERT_FLUSH_BOUND_MS, eventFingerprint, INGEST_CLAIM_LEASE_MS, insertEvents, read } from '@logbird/clickhouse';
 import { ingestPendingDetailsSchema } from '@logbird/contracts';
-import { prisma, withProjectLock } from '@logbird/database';
+import { databaseClock, prisma, withProjectLock } from '@logbird/database';
 import { recoverProjectIngest } from '@logbird/worker/ingest-recovery';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { legacyFingerprint3a1541f, normalizeEvent3a1541f } from '../../../packages/clickhouse/src/fixtures/identity-3a1541f';
@@ -44,7 +44,10 @@ it('prechecks five different-content retries without a flush and releases a read
   const commands = vi.spyOn(maintenanceClickhouse, 'command');
   for (let i = 0; i < 5; i++) expect((await f.post({ ...input, action: 'new.content' })).status).toBe(503);
   expect(commands.mock.calls.filter(([p]) => p.query === 'SYSTEM FLUSH ASYNC INSERT QUEUE')).toHaveLength(0);
-  vi.setSystemTime(Date.now() + 10 * 60_000 + 1);
+  await prisma.ingestReceipt.updateMany({
+    where: { projectId: f.project, eventId: input.id },
+    data: { receivedAt: new Date((await databaseClock()).getTime() - 11 * 60_000) },
+  });
   expect((await f.post({ ...input, action: 'new.content' })).status).toBe(202);
   expect(await f.count()).toBe(1);
   expect(commands.mock.calls.filter(([p]) => p.query === 'SYSTEM FLUSH ASYNC INSERT QUEUE')).toHaveLength(0);
@@ -69,7 +72,8 @@ it('keeps the exclusive lock through a worker-readied replay', purgeLimit(60_000
 });
 it('reports all settled indices, codes, warnings and lease-aware timing in a pending body', async () => {
   expect((await f.post({ id: 'conflict', action: 'first' })).status).toBe(202);
-  await f.pending(input);
+  const claimedAt = await databaseClock();
+  await f.pending(input, { claimedAt });
   const result = await f.post([
     input,
     { id: 'conflict', action: 'second' },
@@ -77,7 +81,11 @@ it('reports all settled indices, codes, warnings and lease-aware timing in a pen
     { id: `unsafe${String.fromCharCode(0)}id`, action: 'unsafe' },
   ]);
   expect(result.status).toBe(503);
-  expect(Number(result.headers.get('Retry-After'))).toBe(70);
+  const leaseMs = INGEST_CLAIM_LEASE_MS + ASYNC_INSERT_FLUSH_BOUND_MS;
+  const remainingMs = claimedAt.getTime() + leaseMs - (await databaseClock()).getTime();
+  const retryAfter = Number(result.headers.get('Retry-After'));
+  expect(retryAfter).toBeGreaterThanOrEqual(Math.ceil(remainingMs / 1000));
+  expect(retryAfter).toBeLessThanOrEqual(Math.ceil(leaseMs / 1000));
   const details = ingestPendingDetailsSchema.parse((await result.json()).error.details);
   expect(details).toMatchObject({ accepted: 1, ids: ['healthy'], indices: [0], eventIds: ['original'], warnings: [{ index: 2 }] });
   expect(details.rejected).toEqual(
@@ -133,7 +141,7 @@ it('recovers a missing old long-id claim using the safe stored id and its origin
       fingerprint: legacyFingerprint3a1541f(row),
       receivedAt,
       eventAt: new Date(row.timestamp),
-      claimedAt: new Date(Date.now() - 80_000),
+      claimedAt: new Date((await databaseClock()).getTime() - 120_000),
     },
   });
   expect((await f.post({ ...oldInput, id: row.event_id })).status).toBe(202);
@@ -147,7 +155,7 @@ it('recovers a missing old long-id claim using the safe stored id and its origin
 });
 
 it('throttles failed global flush attempts while healthy sibling rows still commit', async () => {
-  await f.pending(input, { expired: true });
+  await f.pending(input, { needsFreshFlush: true });
   const command = maintenanceClickhouse.command.bind(maintenanceClickhouse);
   const calls = vi
     .spyOn(maintenanceClickhouse, 'command')
