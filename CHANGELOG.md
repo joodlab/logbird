@@ -2,9 +2,12 @@
 
 ## Unreleased
 
+## 0.5.0
+
 ### Highlights
 
-- Background retention releases the project lock before ClickHouse finishes deleting expired events. Readers see those deletions while ClickHouse applies them. Ingest can briefly wait for the two steps that coordinate writes and deletion, and repairs and mixed-version upgrades can use synchronous retention (#268).
+- Hourly retention lets ingest continue while ClickHouse applies deletes. Readers see expired events disappear while the deletes are applying, and project Settings shows when the run is preparing, finishing or complete. (#296)
+- Release automation can publish the TypeScript SDK and integrations to npm through opt-in trusted publishing. GitHub Releases still attach the verified tarballs and checksums. (#423)
 
 ### Changes
 
@@ -12,13 +15,18 @@
 
 **Reads while an outside mutation is pending.** Every Logbird ClickHouse client reads with `apply_mutations_on_fly`. A mutation created outside Logbird whose condition uses `now()`, `rand()` or a subquery cannot be applied that way: while it is pending, console and API reads of the events answer `503 store_maintenance_blocking` ("A maintenance operation on the event store is blocking reads", `Retry-After: 30`). Ingest and `/readyz` are not affected. See "Stuck retention deletes" in [docs/self-hosting.md](docs/self-hosting.md) for finding and cancelling such a mutation.
 
-### Upgrade notes
+**Development seed.** Direct development loads coordinate with live writes and recover from interrupted loads. (#390)
 
-- **ClickHouse 26.9 or newer is required.** The server and worker now check it at startup and refuse to start against an older server, naming its version.
-- **Upgrade every server replica before starting the new worker.** A rolling upgrade requires every existing API replica to report a heartbeat. When upgrading from a release without server heartbeats, keep the new worker stopped until every old API replica has drained and stopped serving traffic.
-- The worker checks for heartbeat support at both retention fences. If a server seen in the last 90 seconds lacks support, or no server recently reported a heartbeat, the run uses the synchronous method and the project's ingest waits while ClickHouse deletes. Before restoring a pre-heartbeat server, stop the new worker and let pending retention deletes finish.
+### Self-hoster actions
+
+- **Drain every pre-0.5.0 API replica before starting the new worker.** Block ingress, stop `app`, `server` and `worker`, then take matched backups and upgrade with `LOGBIRD_VERSION=0.5.0`. Stop any old API replicas outside Compose too. The worker cannot detect a server that predates heartbeats. With no recent heartbeat or a recent heartbeat that lacks support, the worker falls back to synchronous retention and the project's ingest waits for deletes.
+- **Check ClickHouse before upgrading.** Both bundled Compose files already pin 26.9. External deployments need ClickHouse 26.9 or newer with `apply_mutations_on_fly`. The API and worker check this at startup. The Compose migration job applies the additive PostgreSQL changes for API heartbeats and retention verification before startup.
 - The ClickHouse writer needs `SYSTEM FLUSH ASYNC INSERT QUEUE` to settle an unresolved claim. If the flush fails at the first background retention fence, Settings records the canceled run and the reason. Synchronous retention and repair also require unresolved inserts to settle before they change stored rows.
-- If you rebuild a project's rollups by hand after killing a Logbird mutation, run `node --env-file=.env --import tsx scripts/repair-rollups.ts PROJECT`. Ingest for that project waits during the rebuild.
+
+### Recovery and known limits
+
+- Before rolling back to a pre-heartbeat API, stop the new worker and let all pending retention deletes finish while the new API is still available to reconcile them. Keep the matched backup and existing credentials. Follow [Stuck retention deletes](docs/self-hosting.md#stuck-retention-deletes) if a mutation blocks rollback.
+- If you kill a retention mutation on a derived table, wait for the remaining mutations, then run `node --env-file=.env --import tsx scripts/repair-rollups.ts PROJECT`. Ingest for that project waits during the rebuild. Lowering retention and repairs still use the exclusive project lock.
 
 ## 0.4.1
 
