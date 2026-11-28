@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`'invitation' email > has a plain-text part with the footer and no markup 1`] = `
+exports[`invitation email > has a plain-text part with the footer and no markup 1`] = `
 "Join Acme on Logbird
 ====================
 
@@ -24,7 +24,7 @@ https://audit.acme.test
 "
 `;
 
-exports[`'memberJoined' email > has a plain-text part with the footer and no markup 1`] = `
+exports[`memberJoined email > has a plain-text part with the footer and no markup 1`] = `
 "Lina Haddad joined Acme
 =======================
 
@@ -48,7 +48,7 @@ https://audit.acme.test
 "
 `;
 
-exports[`'roleChanged' email > has a plain-text part with the footer and no markup 1`] = `
+exports[`roleChanged email > has a plain-text part with the footer and no markup 1`] = `
 "Your role in Acme changed
 =========================
 
@@ -73,7 +73,7 @@ https://audit.acme.test
 "
 `;
 
-exports[`'signInCode' email > has a plain-text part with the footer and no markup 1`] = `
+exports[`signInCode email > has a plain-text part with the footer and no markup 1`] = `
 "Your sign-in code
 =================
 

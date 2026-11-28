@@ -32,9 +32,9 @@
     "@logbird/tsconfig": "workspace:*",
     "@types/node": "^22.20.1",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.11",
+    "vitest": "^5.1.1",
     "@logbird/contracts": "workspace:*",
-    "tsdown": "0.22.14"
+    "tsdown": "0.23.7"
   },
   "files": [
     "dist"

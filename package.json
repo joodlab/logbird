@@ -49,15 +49,16 @@
     "@logbird/sdk": "workspace:*",
     "@logbird/seed": "workspace:*",
     "@logbird/tsconfig": "workspace:*",
+    "@types/node": "^22.20.1",
     "changelogithub": "13.16.1",
-    "tsx": "4.23.13",
-    "turbo": "^2.10.12",
+    "tsx": "4.23.15",
+    "turbo": "^2.11.13",
     "typescript": "^7.0.2",
     "ultracite": "7.10.7",
-    "vitest": "^4.1.11",
+    "vitest": "^5.1.1",
     "pg": "8.23.1",
     "@types/pg": "^8.23.1",
-    "ioredis": "^6.0.0"
+    "ioredis": "^6.1.0"
   },
   "version": "0.4.1"
 }
