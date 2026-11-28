@@ -13,6 +13,7 @@ const fake = vi.hoisted(() => ({
   retryFingerprint: vi.fn(),
 }));
 vi.mock('@logbird/database', () => ({
+  databaseClock: async () => new Date(),
   findIngestReceipts: fake.find,
   claimIngestReceipts: fake.claim,
   confirmIngestReceipts: fake.confirm,

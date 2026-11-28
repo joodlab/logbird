@@ -1,11 +1,12 @@
 {
   "name": "@logbird/contracts",
   "license": "MIT",
-  "version": "0.3.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./json": "./src/json.ts",
     "./record-selector": "./src/record-selector.ts",
     "./query-syntax": "./src/query-syntax.ts"
   },

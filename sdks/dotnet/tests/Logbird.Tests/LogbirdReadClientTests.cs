@@ -51,6 +51,18 @@ public class LogbirdReadClientTests
     }
 
     [Fact]
+    public async Task Reads_change_kinds_when_present()
+    {
+        var typed = StoredEventJson.Replace(
+            """{"field":"limit","before":"24","after":"48"}""",
+            """{"field":"limit","before":"","after":"null","beforeKind":"absent","afterKind":"null"}""");
+        var server = new FakeServer().Then(_ => FakeServer.Json(HttpStatusCode.OK, $$"""{"data":[{{typed}}],"nextCursor":null,"total":1,"tookMs":1}"""));
+        using var client = Client(server);
+        var page = await client.SearchAsync();
+        Assert.Equal(new StoredChange("limit", "", "null") { BeforeKind = "absent", AfterKind = "null" }, Assert.Single(page.Events.Single().Changes));
+    }
+
+    [Fact]
     public async Task Gets_one_event_and_returns_null_for_404()
     {
         var server = new FakeServer()
@@ -63,6 +75,32 @@ public class LogbirdReadClientTests
         Assert.Equal(5, detail.OperationSize);
         Assert.EndsWith("/v1/events/evt%2F1", server.Requests.First().Request.RequestUri!.AbsoluteUri);
         Assert.Null(await client.GetEventAsync("missing"));
+    }
+
+    [Fact]
+    public async Task Reads_the_history_horizon_and_refuses_an_answer_that_is_not_one()
+    {
+        var server = new FakeServer()
+            .Then(_ => FakeServer.Json(HttpStatusCode.OK, """{"retentionDays":90,"oldestEventAt":"2026-08-28T09:15:02.481Z"}"""))
+            .Then(_ => FakeServer.Json(HttpStatusCode.OK, """{"retentionDays":7,"oldestEventAt":null}"""))
+            .Then(_ => FakeServer.Json(HttpStatusCode.OK, """{"retentionDays":90}"""))
+            .Then(_ => FakeServer.Json(HttpStatusCode.OK, """{"retentionDays":0,"oldestEventAt":null}"""))
+            .Then(_ => FakeServer.Json(HttpStatusCode.OK, """{"retentionDays":90,"oldestEventAt":"2026-08-28"}"""))
+            .ThenStatus(HttpStatusCode.NotFound, """{"error":{"code":"not_found","message":"Not found"}}""");
+        using var client = Client(server);
+        var horizon = await client.GetHistoryHorizonAsync();
+        Assert.Equal(90, horizon.RetentionDays);
+        Assert.Equal("2026-08-28T09:15:02.481Z", horizon.OldestEventAt);
+        Assert.Equal("https://audit.example.invalid/v1/project", server.Requests.First().Request.RequestUri!.AbsoluteUri);
+        Assert.Null((await client.GetHistoryHorizonAsync()).OldestEventAt);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal("invalid_response", (await Assert.ThrowsAsync<LogbirdApiException>(() => client.GetHistoryHorizonAsync())).Code);
+        }
+
+        var old = await Assert.ThrowsAsync<LogbirdApiException>(() => client.GetHistoryHorizonAsync());
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+        Assert.Equal("not_found", old.Code);
     }
 
     [Fact]

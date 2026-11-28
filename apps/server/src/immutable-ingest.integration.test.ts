@@ -1,4 +1,13 @@
-import { eventFingerprint, exportEvents, getEvent, insertEvents, read, searchEvents } from '@logbird/clickhouse';
+import {
+  ASYNC_INSERT_FLUSH_BOUND_MS,
+  eventFingerprint,
+  exportEvents,
+  getEvent,
+  INGEST_CLAIM_LEASE_MS,
+  insertEvents,
+  read,
+  searchEvents,
+} from '@logbird/clickhouse';
 import {
   claimIngestReceipts,
   confirmIngestReceipts,
@@ -178,11 +187,19 @@ it('deduplicates identical batch indices and rejects the different sibling', asy
   expect(await f.count()).toBe(2);
 });
 it('stores healthy siblings before reporting one unresolved id with indices and ids', async () => {
-  await f.pending(original);
+  const claimedAt = await databaseClock();
+  const leaseMs = INGEST_CLAIM_LEASE_MS + ASYNC_INSERT_FLUSH_BOUND_MS;
+  vi.setSystemTime(claimedAt.getTime() + leaseMs + 10_000);
+  await f.pending(original, { claimedAt });
   const response = await f.post([original, { id: 'healthy', action: 'healthy' }]);
   expect(response.status).toBe(503);
-  expect(response.headers.get('Retry-After')).toBe('70');
-  expect(await response.json()).toMatchObject({ error: { code: 'ingest_pending', details: { indices: [0], eventIds: ['original'] } } });
+  const remainingMs = claimedAt.getTime() + leaseMs - (await databaseClock()).getTime();
+  const retryAfter = Number(response.headers.get('Retry-After'));
+  expect(retryAfter).toBeGreaterThanOrEqual(Math.ceil(remainingMs / 1000));
+  expect(retryAfter).toBeLessThanOrEqual(Math.ceil(leaseMs / 1000));
+  expect(await response.json()).toMatchObject({
+    error: { code: 'ingest_pending', details: { ids: ['healthy'], indices: [0], eventIds: ['original'] } },
+  });
   expect((await getEvent(clickhouse, f.project, 'healthy'))?.event.action).toBe('healthy');
   expect((await f.post([original, { id: 'healthy', action: 'healthy' }])).status).toBe(503);
   expect(await f.count()).toBe(1);

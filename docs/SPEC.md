@@ -236,6 +236,8 @@ CREATE TABLE events
   changes_fields    Array(String),
   changes_before    Array(String),
   changes_after     Array(String),
+  changes_before_kind Array(Enum8('absent' = 1, 'null' = 2, 'string' = 3, 'number' = 4, 'boolean' = 5, 'json' = 6)),
+  changes_after_kind  Array(Enum8('absent' = 1, 'null' = 2, 'string' = 3, 'number' = 4, 'boolean' = 5, 'json' = 6)),
   operation_id      String,
   parent_event_id   String,
   request_id        String,
@@ -268,6 +270,12 @@ ORDER BY (project_id, timestamp, event_id)
 TTL toDateTime(least(received_at + INTERVAL 3650 DAY, toDateTime64('2106-02-07 06:28:15', 3, 'UTC'))) DELETE   -- hard cap; per-project retention is enforced by the worker
 SETTINGS index_granularity = 8192;
 ```
+
+The two change kind arrays share the order and 256-entry cap of `changes_fields`,
+`changes_before` and `changes_after`. An empty kind array means unknown. Earlier writers
+leave both empty. If the stored payload and indexed values disagree on the kind, the
+affected kind array stays empty.
+The additive migration leaves the text columns, original payload and existing parts in place.
 
 Rollups (materialized views, populated on insert):
 - `events_by_minute` (SummingMergeTree): `project_id, environment, bucket DateTime('UTC') = toStartOfMinute,
@@ -364,6 +372,12 @@ The retention status endpoint exposes ordinary retention failures once the proje
 Recovery never restores expired events. Workspace setup reports `retentionBusy: true` per affected
 project instead of failing the workspace; its progress is a placeholder (0, nextStep null,
 firstEventAt null), not measured emptiness.
+
+Event search, facets and export (on `/v1` and in the console) resolve their time range once (`[from, to)` on
+`timestamp`; `from` defaults to `to` minus 24 hours and `to` to the server clock), bind it as UTC instants, and state
+it: search and facets return `range: { from, to }`, an export that streams rows sets `X-Logbird-Range-From` and
+`X-Logbird-Range-To`. The rows, the count and the stated range use the same bounds. Other console reads (overview,
+histogram, fields, entity profiles) apply the same default but do not state it; live events read by receipt time.
 
 Hot-path rules: always filter `project_id` + time range first; never `FINAL` on search; dedupe in the result
 set by `event_id` when needed; cursor = `(timestamp, event_id)` keyset; `total` via a distinct
@@ -515,12 +529,13 @@ Full guide: [scoped read access](scoped-read-access.md); token format and secret
   HMAC-SHA256 with an HKDF key (`logbird-viewer-token-v1`) from `BETTER_AUTH_SECRET`. A token's scope must be within
   the key's (403 `scope_exceeded`). Verification: MAC, `exp`/`iat` with 30 s skew, and the minting key unrevoked,
   unexpired and still containing the scope (key lookup cached ≤ 30 s per process). Tokens work on GET `/v1/events`,
-  `/v1/events/:id`, `/v1/facets`, `/v1/export` only.
-- **CORS:** those four GET routes answer preflights for any origin without credentials; the response is readable only
+  `/v1/events/:id`, `/v1/facets`, `/v1/export`, `/v1/project` only.
+- **CORS:** those five GET routes answer preflights for any origin without credentials; the response is readable only
   by an origin on the minting key's `embedOrigins` (other browser origins: 403 `origin_not_allowed`); 401s are
   readable by any origin. Keys never get CORS.
 - **Masks:** `ip`, `user_agent` (emptied), `actor_email` (`masked:<hmac>` per project, HKDF info
-  `logbird-field-mask-v1`). Any mask nulls the detail payload and refuses `jsonl-evidence` (422 `masked_export`); a
+  `logbird-field-mask-v1`; covers the actor's email, the impersonator's email attribute `impersonator.email` (paths
+  below it are removed), and an actor or impersonator name that carries an address). Any mask nulls the detail payload and refuses `jsonl-evidence` (422 `masked_export`); a
   masked scope can't filter or facet on masked columns (422 `invalid_query`, reason `not_allowed`).
 - **Limits:** token reads also count per minting key and tenant (`VIEWER_READ_RATE_LIMIT_PER_MINUTE`, 300); minting per
   key (`VIEWER_TOKEN_MINT_RATE_LIMIT_PER_MINUTE`, 600).
@@ -709,7 +724,9 @@ a OR b, (a OR b) c                OR and parentheses; implicit AND binds more ti
                                   max 4096 UTF-8 bytes, 64 terms, 16 nesting levels
 ```
 Parser lives in `packages/clickhouse/src/query` → parameterized SQL (never string-concatenate user input).
-Unknown `field:` prefixes are treated as `attr.<field>`. Ship unit tests for the parser.
+Unknown `field:` prefixes are treated as `attr.<field>`, except a `changes` key that is not `changes.field`,
+`changes.before` or `changes.after` (in any letter case), which is refused (422 `invalid_query`, `unknown_field`):
+the `changes` list is never stored as attributes. Ship unit tests for the parser.
 
 #### 5.1.1 Query language v2 (2026-11-05)
 Additive; every v0 query keeps its meaning. Field catalog (keys, aliases, types, columns): `QUERY_FIELDS` in
@@ -728,7 +745,7 @@ a AND b,  NOT a                   explicit AND / NOT keywords (upper-case), same
 ```
 Attribute values are strings; with comparisons/ranges they are read as numbers
 (`toFloat64OrNull(attributes[k])`), or as dates when the bound is a date. Rows whose value does not convert never
-match. Array fields (`target`, `target.type`, `target.name`, `changes.field`) match when any element matches.
+match. Array fields (`target`, `target.type`, `target.name`, `changes.field`, `changes.before`, `changes.after`) match when any element matches; any other `changes.*` key is refused (422 `invalid_query`, `unknown_field`).
 `record:<type>:<id>` checks a single target for both fields, splitting the value on its first unescaped colon. See [record selector escaping](query-language.md#query-language-langquery-default).
 
 Errors: HTTP 422 `invalid_query`, `details` = `QueryErrorDetails` (`lang`, `reason`, `start`/`end` UTF-16 offsets,

@@ -20,6 +20,7 @@ vi.mock('@logbird/clickhouse', async (original) => ({
   insertEvents: vi.fn(),
 }));
 vi.mock('@logbird/database', () => ({
+  databaseClock: async () => new Date(),
   INGEST_RECEIPT_WINDOW_MS: 300_000,
   findIngestReceipts: vi.fn(async () => []),
   claimIngestReceipts: vi.fn(),

@@ -9,13 +9,66 @@
     library lacks;
   - 4.12.3 and later pass.
 - Install `@logbird/sdk` too: your code imports the `Logbird` client from it.
+- ES modules only; the declarations are checked with TypeScript 6 and 7.
+
+## Install
+
+Publishing to the npm registry is planned and would remove the need for the tarball install.
+Each [GitHub Release](https://github.com/joodlab/logbird/releases) currently attaches
+`logbird-hono-X.Y.Z.tgz` and `logbird-sdk-X.Y.Z.tgz` with a `SHA256SUMS` file. Download both
+into `vendor/logbird/`, verify both against `SHA256SUMS` (stop if either does not print `OK`),
+depend on both files, and override `@logbird/sdk` to the same SDK tarball (this package
+depends on the SDK at exactly its own version, which no registry serves yet):
+
+```jsonc
+// package.json
+"dependencies": {
+  "@logbird/sdk": "file:vendor/logbird/logbird-sdk-X.Y.Z.tgz",
+  "@logbird/hono": "file:vendor/logbird/logbird-hono-X.Y.Z.tgz",
+  "hono": "4.13.21" // your application's hono: 4.12.3 or later in 4.x
+}
+// npm: "overrides": { "@logbird/sdk": "file:vendor/logbird/logbird-sdk-X.Y.Z.tgz" } in package.json
+// pnpm: overrides: { '@logbird/sdk': file:vendor/logbird/logbird-sdk-X.Y.Z.tgz } in pnpm-workspace.yaml
+```
+
+The full recipe, with the download commands and the lockfile check, is in
+[Install the SDK](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-the-sdk).
+
+### pnpm 11 workspaces
+
+For `@logbird/sdk` alone, keep the verified tarball in the app's `vendor/logbird/` directory
+and reference it from the app's `package.json`. If Docker installs from pruned manifests, copy
+the app's `vendor/` into the same path under the pruned workspace before installing. With pnpm
+11.8.0, a clean frozen install failed with `ENOENT` when the tarball was missing from the path
+in the lockfile.
+[Dockerfile example](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#pnpm-11-workspaces).
+
+For the SDK alone, workspace resolution in pnpm 11.8.0 has omitted `integrity` from the SDK's
+lockfile entry when reusing the Release URL tarball from the store. When adding the SDK or bumping
+its version, start with the lockfile from before the SDK change, keep the new URL in `package.json`,
+and run `pnpm install --lockfile-only --store-dir <empty temporary directory>` from the workspace root.
+Check for `integrity` in the SDK's lockfile entry, run `pnpm install --frozen-lockfile` with your
+normal store, then delete the temporary store.
+
+With the missing hash, pnpm 11.8.0 reported this error on frozen install.
+
+```text
+[ERR_PNPM_MISSING_TARBALL_INTEGRITY] Cannot install package "@logbird/sdk@<Release URL>": its lockfile entry has no "integrity" field, so pnpm cannot verify the downloaded tarball.
+```
+
+## Usage
 
 ```ts
 import { Hono } from 'hono';
-import { Logbird } from '@logbird/sdk';
+import { Logbird, type LogbirdError } from '@logbird/sdk';
 import { logbird, type AuditVariables } from '@logbird/hono';
-const client = new Logbird({ endpoint: (process.env.LOGBIRD_ENDPOINT)!, apiKey: (process.env.LOGBIRD_INGEST_KEY)!, onError: console.error });
-const capture = logbird({ client, actor: c => ({ type: 'user', id: 'resolved-session-user' }), tenant: c => ({ id: 'resolved-session-tenant' }), autoTrack: {} });
+const reportAudit = ({ code, status, count }: LogbirdError) => console.error('Logbird audit', { code, status, count });
+const client = new Logbird({
+  endpoint: process.env.LOGBIRD_ENDPOINT!,
+  apiKey: process.env.LOGBIRD_INGEST_KEY!,
+  onError: reportAudit,
+});
+const capture = logbird({ client, actor: c => ({ type: 'user', id: 'resolved-session-user' }), tenant: c => ({ id: 'resolved-session-tenant' }), autoTrack: {}, onError: reportAudit });
 const app = new Hono<{ Variables: AuditVariables }>();
 app.use(capture);
 app.post('/records', c => { c.var.audit('record.created', { targets: [{ type: 'record', id: '123' }] }); return c.json({ ok: true }); });
@@ -58,7 +111,14 @@ app.post('/records', async (c, next) => {
 
 Resolvers run for each audit call; automatic tracking after the route also sees the guard's
 identity. Explicit event actor/tenant/executor/context.ip skip the corresponding resolver.
-Failures omit only the failing field and report onError. audit returns the event id immediately;
-use `await c.var.audit.carrier({ parentEventId: eventId })` to propagate into worker data.
-Edge waitUntil drains pending context resolution before flushing; Node hosts await
-capture.shutdown(). See the [SDK options and worker guide](../../sdk/README.md).
+Failures omit only the failing field and report `capture_resolver_failed` through `onError`.
+Log the error's `code` and any numeric `status` or `count`. `audit()` returns the event ID
+immediately. Use `await c.var.audit.carrier({ parentEventId: eventId })` to propagate it into worker data.
+Edge `waitUntil` drains pending context resolution before flushing. Both
+`audit.pending()` and the edge wait include `audit.carrier()` resolvers. Carrier
+resolution is host work outside the SDK's `maxQueueSize` limit. Node hosts
+await `capture.shutdown()`, which includes pending capture resolution in the
+same budget as queued and in-flight delivery. Handle a rejected shutdown promise as a
+delivery failure. Blank event ids get a UUID. The id returned by `audit()`
+is preserved in the event sent even when `beforeSend` returns a different id.
+See the [SDK options and worker guide](../../sdk/README.md).

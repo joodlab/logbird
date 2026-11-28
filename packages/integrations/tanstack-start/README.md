@@ -1,5 +1,18 @@
 # @logbird/tanstack-start
 
+## Install
+
+Not on npm yet. Each [GitHub Release](https://github.com/joodlab/logbird/releases) attaches this package as
+`logbird-tanstack-start-X.Y.Z.tgz`, listed in its `SHA256SUMS`. It depends on `@logbird/sdk` (`logbird-sdk-X.Y.Z.tgz`) at exactly the same
+version, attached to the same release. No check installs this package on its own yet (it is type-checked from the
+release tarballs, installed side by side with the SDK), so there is no tested install recipe for it; the tested
+recipes are for `@logbird/sdk` alone and with `@logbird/hono` ([Install the SDK](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-the-sdk)).
+
+Requirements: Node 22.12 or later, `@tanstack/react-start` 1.168.49 or later in 1.x (peer `^1.168.49`); ES modules only; the declarations are type-checked with TypeScript 6 and 7 under `bundler`
+resolution.
+
+## Usage
+
 Server-only setup:
 ```ts
 import { createStart, createServerFn } from '@tanstack/react-start';
@@ -21,7 +34,10 @@ The flags set only the fallback: an id set on the event, then a `requestId` / `o
 precedence; otherwise the header, when its flag is on and its value is at most 256 characters, and a generated UUID last.
 Await `capture.shutdown()` in the host's lifecycle. Never return context.audit to the browser.
 For a history server function, authorize the record then return
-`readAuditTrail({ endpoint, readKey }, trailQuery({ target: { type: 'record', id }, tenant }))`.
-`trailQuery` throws a `TypeError` (and nothing is read) if `id` or `tenant` is passed without a value.
+`readAuditTrail({ endpoint, readKey }, trailQuery({ target: { type: 'record', id }, tenant, range: { from } }))`.
+A trail names its window: `range: { from }` (`to` defaults to now), or `range: SERVER_DEFAULT_RANGE` for the server's
+last 24 hours. `iterateAuditTrail` reads every page of a trail and `readAuditEvent` one event with its parents.
+`trailQuery` throws a `TypeError` (and nothing is read) if `id` or `tenant` is passed without a value, or if the trail
+has no `range.from`.
 Read failures reject normally; they are not disguised as empty history.
 See [design](../../../docs/integrations.md) and [example](../../../examples/tanstack-start).

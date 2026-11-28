@@ -1,4 +1,4 @@
-import { eventFingerprint, insertEvents, read } from '@logbird/clickhouse';
+import { ASYNC_INSERT_FLUSH_BOUND_MS, eventFingerprint, INGEST_CLAIM_LEASE_MS, insertEvents, read } from '@logbird/clickhouse';
 import { ingestPendingDetailsSchema } from '@logbird/contracts';
 import { databaseClock, prisma, withProjectLock } from '@logbird/database';
 import { recoverProjectIngest } from '@logbird/worker/ingest-recovery';
@@ -72,7 +72,8 @@ it('keeps the exclusive lock through a worker-readied replay', purgeLimit(60_000
 });
 it('reports all settled indices, codes, warnings and lease-aware timing in a pending body', async () => {
   expect((await f.post({ id: 'conflict', action: 'first' })).status).toBe(202);
-  await f.pending(input);
+  const claimedAt = await databaseClock();
+  await f.pending(input, { claimedAt });
   const result = await f.post([
     input,
     { id: 'conflict', action: 'second' },
@@ -80,7 +81,11 @@ it('reports all settled indices, codes, warnings and lease-aware timing in a pen
     { id: `unsafe${String.fromCharCode(0)}id`, action: 'unsafe' },
   ]);
   expect(result.status).toBe(503);
-  expect(Number(result.headers.get('Retry-After'))).toBe(70);
+  const leaseMs = INGEST_CLAIM_LEASE_MS + ASYNC_INSERT_FLUSH_BOUND_MS;
+  const remainingMs = claimedAt.getTime() + leaseMs - (await databaseClock()).getTime();
+  const retryAfter = Number(result.headers.get('Retry-After'));
+  expect(retryAfter).toBeGreaterThanOrEqual(Math.ceil(remainingMs / 1000));
+  expect(retryAfter).toBeLessThanOrEqual(Math.ceil(leaseMs / 1000));
   const details = ingestPendingDetailsSchema.parse((await result.json()).error.details);
   expect(details).toMatchObject({ accepted: 1, ids: ['healthy'], indices: [0], eventIds: ['original'], warnings: [{ index: 2 }] });
   expect(details.rejected).toEqual(
