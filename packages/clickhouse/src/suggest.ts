@@ -1,4 +1,4 @@
-import { QUERY_FIELDS, type SuggestResponse, type suggestQuerySchema } from '@logbird/contracts';
+import { CHANGES_FIELD_HINT, isUnknownChangesKey, QUERY_FIELDS, QueryError, type SuggestResponse, type suggestQuerySchema } from '@logbird/contracts';
 import type { z } from 'zod';
 import type { ClickHouseClient } from './client';
 import { read, where } from './queries';
@@ -7,8 +7,21 @@ import { read, where } from './queries';
 const SPARSE_COLUMNS = new Set(['impersonator_id']);
 
 export async function suggestValues(ch: ClickHouseClient, p: string, q: z.infer<typeof suggestQuerySchema>): Promise<SuggestResponse> {
+  // A refused changes.* key has no values: suggesting a literal attribute's values would lead to a 422 on search.
+  if (isUnknownChangesKey(q.field))
+    throw new QueryError(`Unknown field ${q.field}. ${CHANGES_FIELD_HINT}`, {
+      lang: 'query',
+      reason: 'unknown_field',
+      start: null,
+      end: null,
+      hint: CHANGES_FIELD_HINT,
+    });
   const f = QUERY_FIELDS.find((f) => f.key === q.field || f.aliases?.includes(q.field));
-  if (f?.suggest === 'none') return { field: q.field, values: [], complete: true };
+  // A supplied filter is validated even when the field has no suggestions, so a refused query never looks complete.
+  if (f?.suggest === 'none') {
+    if (q.q) await where(ch, p, { ...q, to: q.to ?? new Date().toISOString() });
+    return { field: q.field, values: [], complete: true };
+  }
   const record = f?.type === 'record';
   const recordValue = (type: string, id: string) =>
     `concat(replaceAll(replaceAll(${type}, {recordSlash:String}, {recordDoubleSlash:String}), ':', {recordEscapedColon:String}), ':', ${id})`;
@@ -32,7 +45,7 @@ export async function suggestValues(ch: ClickHouseClient, p: string, q: z.infer<
     // every agent who acted a few hours ago.
     const column = f?.column;
     const sparse = column && SPARSE_COLUMNS.has(column) ? ` AND ${column}!=''` : '';
-    sample = `SELECT * FROM events WHERE project_id={project:String} AND timestamp>={from:DateTime64(3)} AND timestamp<{to:DateTime64(3)}${sparse} ORDER BY timestamp DESC,event_id DESC LIMIT 50001`;
+    sample = `SELECT * FROM events WHERE project_id={project:String} AND timestamp>={from:DateTime64(3, 'UTC')} AND timestamp<{to:DateTime64(3, 'UTC')}${sparse} ORDER BY timestamp DESC,event_id DESC LIMIT 50001`;
     const events = `(SELECT * FROM (${sample}) LIMIT 50000)`;
     const value = record
       ? recordValue('target.1', 'target.2')

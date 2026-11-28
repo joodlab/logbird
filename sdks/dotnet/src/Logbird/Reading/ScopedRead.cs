@@ -383,6 +383,9 @@ public sealed class FacetResult
 
     /// <summary>How many events have a value not listed.</summary>
     public long OtherCount { get; init; }
+
+    /// <summary>The time window the counts cover, or <see langword="null"/> when the server does not say (older servers).</summary>
+    public EventRange? Range { get; init; }
 }
 
 /// <summary>One value of a facet.</summary>
@@ -482,8 +485,9 @@ internal static class FacetFields
     [
         "action", "category", "outcome", "severity", "environment", "actor.type", "actor", "impersonator", "tenant",
         "executor", "executor.type", "target", "target.type", "source", "env", "actor.id", "actor.name", "actor.email",
-        "tenant.name", "executor.name", "job", "attempt", "target.name", "changes.field", "operation", "parent", "request",
-        "trace", "id", "ip", "conformance", "occurredAt", "timestamp", "receivedAt", "description",
+        "impersonator.id", "impersonator.name", "tenant.name", "executor.name", "job", "attempt", "target.name",
+        "changes.field", "changes.before", "changes.after", "operation", "parent", "request", "trace", "id", "ip",
+        "conformance", "occurredAt", "timestamp", "receivedAt", "description",
     ];
 
     private static readonly HashSet<string> NamedSet = new(Named, StringComparer.Ordinal);

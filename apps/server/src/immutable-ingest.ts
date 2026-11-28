@@ -14,6 +14,7 @@ import { ingestPendingDetailsSchema } from '@logbird/contracts';
 import {
   claimIngestReceipts,
   confirmIngestReceipts,
+  databaseClock,
   expireIngestReceipts,
   findIngestReceipts,
   INGEST_RECEIPT_WINDOW_MS,
@@ -520,8 +521,9 @@ async function pendingError(
     indices: pending.map((p) => p.index),
     eventIds: pending.map((p) => p.eventId),
   });
-  const now = Date.now();
   const held = pending.filter((p) => pendingIds.has(p.eventId));
+  // Compare PostgreSQL-stamped receipt times with the same clock. Keep the pending response if that clock is unavailable.
+  const now = held.some((p) => receipts.has(p.eventId)) ? (await databaseClock().catch(() => new Date())).getTime() : 0;
   const retryAfter = Math.max(
     // Storage definitely refused some rows: don't retry it every second, even when unchecked rows ride along.
     !held.length && storageRefused ? 5 : 1,

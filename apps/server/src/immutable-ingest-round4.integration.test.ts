@@ -2,7 +2,7 @@ import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { read } from '@logbird/clickhouse';
-import { databaseClock, ProjectBusyError, prisma } from '@logbird/database';
+import { databaseClock, INGEST_RECEIPT_WINDOW_MS, ProjectBusyError, prisma } from '@logbird/database';
 import { logIngestRecoveryFailure, probeIngestRecovery, recoverProjectIngest } from '@logbird/worker/ingest-recovery';
 import { enforceProjectRetention } from '@logbird/worker/retention';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -182,13 +182,17 @@ it('repairs a process killed after destructive deletes without exposing an empty
   }
 });
 it('ready-only and grace-only recovery perform no rollup DELETE and expose the remaining ready grace', purgeLimit(90_000), async () => {
-  await f.pending(pending, { expired: true });
+  const receivedAt = await databaseClock();
+  await f.pending(pending, { expired: true, receivedAt });
   await recoverProjectIngest(maintenanceClickhouse, f.project);
   const commands = vi.spyOn(maintenanceClickhouse, 'command');
   const different = { ...pending, action: 'different' };
   const waiting = await f.post(different);
   expect(waiting.status).toBe(503);
-  expect(waiting.headers.get('Retry-After')).toBe('600');
+  const remainingMs = receivedAt.getTime() + INGEST_RECEIPT_WINDOW_MS - (await databaseClock()).getTime();
+  const retryAfter = Number(waiting.headers.get('Retry-After'));
+  expect(retryAfter).toBeGreaterThanOrEqual(Math.ceil(remainingMs / 1000));
+  expect(retryAfter).toBeLessThanOrEqual(Math.ceil(INGEST_RECEIPT_WINDOW_MS / 1000));
   expect((await f.post(pending)).status).toBe(202);
   expect(commands.mock.calls.some(([p]) => /^DELETE FROM (events_by_minute|entities|attribute_keys)\b/.test(p.query))).toBe(false);
   await f.pending({ id: 'grace', action: 'old' }, { expired: true });

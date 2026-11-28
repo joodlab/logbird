@@ -1,5 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type {
+  AppliedRange,
   AuditEvent,
   Entity,
   EntityKind,
@@ -22,28 +23,30 @@ import type {
   SearchResponse,
 } from '@logbird/contracts';
 import {
+  DEFAULT_RANGE_MS,
   EXPORT_SCHEMA_VERSION,
   parseJsonExact,
   pickHistogramInterval,
   QUERY_FIELDS,
   RECENT_PROBLEM_OUTCOMES,
   RECENT_PROBLEM_SEVERITY,
+  REQUEST_LIMITS,
 } from '@logbird/contracts';
 import type { z } from 'zod';
 import {
-  ACTOR_NAME_IS_SENSITIVE_SQL,
   ACTOR_NAME_MASK_PARAMS,
+  facetFlag,
   facetOrderParams,
   facetOrderSql,
-  MASKED_ACTOR_NAME_TEXT_SQL,
+  MASKED_NAME_COLUMNS,
   maskActorNameInFilter,
-  maskedEmail,
+  maskedFacetText,
 } from './actor-name-mask';
 import type { ClickHouseClient } from './client';
 import { boundTenant, CLICKHOUSE_PLAIN_READ, isQueryClient } from './client';
 import { CSV_COLUMNS, csvEvent } from './export';
 import { projectMaintenance } from './maintenance-tag';
-import type { EventRow } from './normalize';
+import type { EventRow, StoredEventRow } from './normalize';
 import { columns, compileQuery, QueryError, recordTargetPredicate } from './query';
 import { rollupSql } from './rollup-sql';
 import { CursorError, cursorBinding, scopePredicate } from './scope';
@@ -157,12 +160,24 @@ export async function read<T>(
     await cancellation;
   }
 }
-export function timeRange(q: RangeQuery, now = Date.now()) {
+/**
+ * The half-open window `[from, to)` on `timestamp` a read applies, as ISO 8601 UTC with milliseconds. Resolving an
+ * already resolved window returns it unchanged, so a read resolves once and states exactly the bounds it queried.
+ */
+export function timeRange(q: RangeQuery, now = Date.now()): AppliedRange {
   const to = new Date(q.to ?? now),
-    from = new Date(q.from ?? to.getTime() - 86_400_000);
+    from = new Date(q.from ?? to.getTime() - DEFAULT_RANGE_MS);
   if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from >= to) throw new Error('Invalid time range');
-  return { from: from.toISOString(), to: to.toISOString() };
+  // A bound past what DateTime64 can hold would reach ClickHouse as calendar text it reads differently (year 0000 as
+  // 1970), so the window applied would differ from the one stated. No stored event lies outside these limits, so a bound
+  // beyond them is moved onto them: the stated window stays the applied one (an event at exactly the last storable millisecond is outside any window, as the docs say).
+  const clamped = { from: clampToStore(from.getTime()), to: clampToStore(to.getTime()) };
+  if (clamped.from >= clamped.to) throw new Error('Invalid time range');
+  return { from: new Date(clamped.from).toISOString(), to: new Date(clamped.to).toISOString() };
 }
+/** What a DateTime64(3) column can hold: 1900-01-01 to 2299-12-31 (UTC). */
+export const STORE_TIME_LIMITS = { min: Date.UTC(1900, 0, 1), max: Date.UTC(2299, 11, 31, 23, 59, 59, 999) } as const;
+const clampToStore = (ms: number) => Math.min(STORE_TIME_LIMITS.max, Math.max(STORE_TIME_LIMITS.min, ms));
 export async function where(ch: ClickHouseClient, projectId: string, q: RangeQuery, compiled?: CompiledFilter, scope?: ReadScope | null) {
   const c = compiled ?? (await filter(ch, q));
   const s = scopePredicate(scope);
@@ -173,12 +188,15 @@ export async function where(ch: ClickHouseClient, projectId: string, q: RangeQue
   const userSql = maskName ? maskActorNameInFilter(c.sql) : c.sql;
   // The scope is ANDed outside the user's filter: nothing inside `(c.sql)` can widen it.
   return {
-    sql: `project_id={project:String} AND timestamp >= {from:DateTime64(3)} AND timestamp < {to:DateTime64(3)} AND (${userSql}) AND (${s.sql})`,
+    sql: `project_id={project:String} AND timestamp >= {from:DateTime64(3, 'UTC')} AND timestamp < {to:DateTime64(3, 'UTC')} AND (${userSql}) AND (${s.sql})`,
     params: { project: projectId, ...timeRange(q), ...c.params, ...s.params, ...(maskName ? ACTOR_NAME_MASK_PARAMS : {}) },
   };
 }
 const iso = (s: string) => new Date(s.endsWith('Z') ? s : `${s.replace(' ', 'T')}Z`).toISOString();
-export function toEvent(r: EventRow & { category?: string }): AuditEvent {
+export function toEvent(r: StoredEventRow & { category?: string }): AuditEvent {
+  // Parts written by older servers have empty kind arrays. Never infer a kind from ambiguous text.
+  const beforeKinds = r.changes_before_kind?.length === r.changes_fields.length ? r.changes_before_kind : undefined;
+  const afterKinds = r.changes_after_kind?.length === r.changes_fields.length ? r.changes_after_kind : undefined;
   return {
     id: r.event_id,
     projectId: r.project_id,
@@ -203,7 +221,17 @@ export function toEvent(r: EventRow & { category?: string }): AuditEvent {
     tenant: r.tenant_id ? { id: r.tenant_id, name: r.tenant_name } : null,
     source: r.source || null,
     targets: r.target_ids.map((id, i) => ({ id, type: r.target_types[i] ?? '', name: r.target_names[i] ?? '' })),
-    changes: r.changes_fields.map((field, i) => ({ field, before: r.changes_before[i] ?? '', after: r.changes_after[i] ?? '' })),
+    changes: r.changes_fields.map((field, i) => {
+      const beforeKind = beforeKinds?.[i];
+      const afterKind = afterKinds?.[i];
+      return {
+        field,
+        before: r.changes_before[i] ?? '',
+        after: r.changes_after[i] ?? '',
+        ...(beforeKind === undefined ? {} : { beforeKind }),
+        ...(afterKind === undefined ? {} : { afterKind }),
+      };
+    }),
     context: {
       operationId: r.operation_id,
       parentEventId: r.parent_event_id,
@@ -249,7 +277,7 @@ function cursor(s: string, projectId: string, scope?: ReadScope | null): [string
   throw new CursorError();
 }
 /** Distinct matches up to the 10,001 cap. `exact` is false when capped, past its budget, cancelled or failed. */
-export const COUNT_CAP = 10_001;
+export const COUNT_CAP = REQUEST_LIMITS.countCap;
 /** Wall-clock budget for the count, also for restricted SQL whose CONST profile allows statements 10 seconds. */
 export const COUNT_BUDGET_MS = 1000;
 type CountResult = { n: number; exact: boolean };
@@ -312,14 +340,14 @@ async function searchPage(
   let tail = '';
   const params: Params = { ...w.params, limit: q.limit + 1 };
   if (exportClock) {
-    w.sql += ' AND received_at <= {exportReceivedBefore:DateTime64(3)}';
+    w.sql += ` AND received_at <= {exportReceivedBefore:DateTime64(3, 'UTC')}`;
     params.exportReceivedBefore = exportClock;
   }
   if (q.cursor) {
     const [ts, id] = cursor(q.cursor, projectId, scope);
     params.cursorTs = ts;
     params.cursorId = id;
-    tail = ` AND (timestamp,event_id) ${op} ({cursorTs:DateTime64(3)},{cursorId:String})`;
+    tail = ` AND (timestamp,event_id) ${op} ({cursorTs:DateTime64(3, 'UTC')},{cursorId:String})`;
   }
   const readRows = () =>
     read<EventRow>(
@@ -361,8 +389,11 @@ export async function searchEvents(
   q: SearchQuery,
   compiled?: Awaited<ReturnType<typeof filter>>,
   scope?: ReadScope | null,
-): Promise<SearchResponse> {
-  return (await searchPage(ch, projectId, q, compiled, false, undefined, undefined, scope)).page;
+): Promise<SearchResponse & { range: AppliedRange }> {
+  // One clock for the rows, the count and the stated window.
+  const range = timeRange(q);
+  const { page } = await searchPage(ch, projectId, { ...q, ...range }, compiled, false, undefined, undefined, scope);
+  return { ...page, range };
 }
 async function eventRow(ch: ClickHouseClient, p: string, id: string, scope?: ReadScope | null, canonicalClient?: ClickHouseClient) {
   // Oldest receipt first, then timestamp, then a hash of the stored document: a deterministic canonical version even
@@ -421,7 +452,7 @@ export async function getEvent(
   const parents: AuditEvent[] = [],
     seen = new Set([eventId]);
   let parent = row.parent_event_id;
-  while (parent && !seen.has(parent) && parents.length < 100) {
+  while (parent && !seen.has(parent) && parents.length < REQUEST_LIMITS.parentDepth) {
     seen.add(parent);
     // The chain stops at the first parent outside the scope.
     const r = await eventRow(ch, projectId, parent, scope, canonicalClient);
@@ -450,7 +481,7 @@ export async function liveEvents(ch: ClickHouseClient, p: string, q: { since: st
   return (
     await read<EventRow>(
       ch,
-      `SELECT * EXCEPT(payload,search_text) FROM events WHERE project_id={p:String} AND received_at >= {since:DateTime64(3)} AND (${compiled.sql}) ORDER BY received_at DESC,event_id DESC LIMIT 1 BY event_id LIMIT {limit:UInt32}`,
+      `SELECT * EXCEPT(payload,search_text) FROM events WHERE project_id={p:String} AND received_at >= {since:DateTime64(3, 'UTC')} AND (${compiled.sql}) ORDER BY received_at DESC,event_id DESC LIMIT 1 BY event_id LIMIT {limit:UInt32}`,
       { p, since: q.since, limit: q.limit, ...compiled.params },
     )
   ).map(toEvent);
@@ -490,9 +521,49 @@ export async function histogram(
 const TARGET_COLUMNS = ['target_ids', 'target_types', 'target_names'];
 /** Two target-level facets expand ONE (id, type, name) tuple, so an id is never paired with another target's type. */
 const SHARED_TARGETS = 'ARRAY JOIN arrayZip(target_ids,target_types,target_names) AS facet_targets';
+const CHANGE_COLUMNS = ['changes_fields', 'changes_before', 'changes_after'];
+type SharedArrays = { join: string; changeRef?: (column: string) => string };
+/**
+ * The one expansion both facet levels share when both read the same array family, so an element is never paired with
+ * another element of the same event (an id with another target's type, a value with another change's field). Change
+ * levels zip only the columns they read (one column when both levels read the same one).
+ */
+function sharedArrays(field: string, by: string): SharedArrays | undefined {
+  const a = facetColumn(field) ?? '';
+  const b = facetColumn(by) ?? '';
+  if (TARGET_COLUMNS.includes(a) && TARGET_COLUMNS.includes(b)) return { join: SHARED_TARGETS };
+  if (!CHANGE_COLUMNS.includes(a) || !CHANGE_COLUMNS.includes(b)) return undefined;
+  if (a === b) return { join: `ARRAY JOIN ${a} AS facet_change`, changeRef: () => 'facet_change' };
+  return { join: `ARRAY JOIN arrayZip(${a},${b}) AS facet_changes`, changeRef: (column) => `facet_changes.${column === a ? 1 : 2}` };
+}
+/**
+ * How the second facet level selects its parents. Query parameters travel in the URL, so the exact values go as before
+ * unless their parameter would exceed what ClickHouse accepts: `http_max_field_value_size` (128 KiB by default, the
+ * decoded value) and `http_max_uri_size` (1 MiB, the encoded URL); large multipart fields are refused too. A change
+ * value can be 200 KB. Then the parents travel as MD5 digests, compared in SQL, and rows are matched back by exact value.
+ */
+const PARENTS_VALUE_BUDGET = 127 * 1024;
+const PARENTS_URL_BUDGET = 512 * 1024;
+/** A string as @clickhouse/client writes it inside an Array(String) parameter: quoted, with these five escapes. */
+const ESCAPES: Record<string, string> = { '\t': '\\t', '\n': '\\n', '\r': '\\r', "'": "\\'", '\\': '\\\\' };
+const paramLiteral = (text: string) => `'${text.replace(/[\t\n\r'\\]/g, (c) => ESCAPES[c] ?? c)}'`;
+/** The `param_<name>` value the driver would send for `texts` (UTF-8 bytes) and its form-encoded URL entry (bytes). */
+export function parentParamSize(name: string, texts: string[]) {
+  const value = `[${texts.map(paramLiteral).join(',')}]`;
+  return { valueBytes: Buffer.byteLength(value), urlBytes: new URLSearchParams({ [`param_${name}`]: value }).toString().length };
+}
+function parentFilter(texts: string[], expr: string, name: string) {
+  const size = parentParamSize(name, texts);
+  if (size.valueBytes <= PARENTS_VALUE_BUDGET && size.urlBytes <= PARENTS_URL_BUDGET)
+    return { sql: `${expr} IN {${name}:Array(String)}`, params: { [name]: texts } };
+  const digests = texts.map((t) => createHash('md5').update(t, 'utf8').digest('hex'));
+  return { sql: `lower(hex(MD5(${expr}))) IN {${name}Digests:Array(String)}`, params: { [`${name}Digests`]: digests } };
+}
 /** SQL for one facet level: the grouped value, its display label and an optional ARRAY JOIN. */
-function facetLevel(field: string, n: number, sharedTargets = false, maskName = false) {
+function facetLevel(field: string, n: number, sharedTargets = false, maskName = false, changeRef?: (column: string) => string) {
   const col = Object.hasOwn(columns, field) ? columns[field] : undefined;
+  // impersonator.id gets the same label as impersonator (actor.id keeps its existing label, the id).
+  const canonical = field === 'impersonator.id' ? 'impersonator' : field;
   let expr = col ?? `attributes[{attr${n}:String}]`;
   let join = '';
   let label = expr;
@@ -503,16 +574,22 @@ function facetLevel(field: string, n: number, sharedTargets = false, maskName = 
     // The caller adds SHARED_TARGETS once for both levels.
     expr = `facet_targets.${TARGET_COLUMNS.indexOf(col) + 1}`;
     label = col === 'target_ids' ? 'facet_targets.3' : expr;
+  } else if (changeRef && col && CHANGE_COLUMNS.includes(col)) {
+    // The caller adds the shared change expansion once for both levels.
+    expr = changeRef(col);
+    label = expr;
   } else if (expr === 'target_ids') {
     join = `ARRAY JOIN arrayZip(target_ids,target_names) AS facet_target${n}`;
     expr = `facet_target${n}.1`;
     label = `facet_target${n}.2`;
-  } else if (['target_types', 'target_names', 'changes_fields'].includes(expr)) {
+  } else if (['target_types', 'target_names', 'changes_fields', 'changes_before', 'changes_after'].includes(expr)) {
     expr = `arrayJoin(${expr})`;
     label = expr;
-  } else if (['actor', 'impersonator', 'tenant', 'executor'].includes(field)) {
-    label = maskName && field === 'actor' ? MASKED_ACTOR_NAME_TEXT_SQL : `${field}_name`;
-    if (maskName && field === 'actor') labelFlag = ACTOR_NAME_IS_SENSITIVE_SQL;
+  } else if (['actor', 'impersonator', 'tenant', 'executor'].includes(canonical)) {
+    // Under the mask, the actor's and the impersonator's labels follow the name rule (#333).
+    const masked = maskName ? MASKED_NAME_COLUMNS[`${canonical}_name`] : undefined;
+    label = masked?.text ?? `${canonical}_name`;
+    if (masked) labelFlag = masked.flag;
   } else if (!col) {
     // Array-valued attributes are stored as JSON text ("[\"a\",\"b\"]"): count each element (#140). Strings unwrap;
     // other element types keep their JSON text. An empty array contributes no group.
@@ -527,24 +604,38 @@ function facetLevel(field: string, n: number, sharedTargets = false, maskName = 
     label = expr;
   }
   // Under the actor_email mask a name that is the address leaves SQL as the lower-cased address plus its flag (#333).
-  if (maskName && col === 'actor_name') {
-    expr = MASKED_ACTOR_NAME_TEXT_SQL;
+  const maskedName = maskName && col ? MASKED_NAME_COLUMNS[col] : undefined;
+  if (maskedName) {
+    expr = maskedName.text;
     label = expr;
-    flag = ACTOR_NAME_IS_SENSITIVE_SQL;
+    flag = maskedName.flag;
     labelFlag = flag;
   }
   return { expr, label, flag, labelFlag, join, column: col, params: col ? {} : { [`attr${n}`]: field.replace(/^(attr|attributes)\./, '') } };
 }
 /** The stored column a facet field reads (undefined for attributes). */
 export const facetColumn = (field: string) => (Object.hasOwn(columns, field) ? columns[field] : undefined);
+type FacetInput = Omit<z.infer<typeof facetQuerySchema>, 'byLimit'> & { byLimit?: number };
 export async function facets(
   ch: ClickHouseClient,
   p: string,
-  q: Omit<z.infer<typeof facetQuerySchema>, 'byLimit'> & { byLimit?: number },
+  q: FacetInput,
   scope?: ReadScope | null,
   compiled?: CompiledFilter,
   /** The field mask key (`fieldMaskKey`); required when the scope masks `actor_email`. */
   maskKey?: Buffer,
+): Promise<FacetResponse & { range: AppliedRange }> {
+  // Both levels count the same window, and the response states it.
+  const range = timeRange(q);
+  return { ...(await facetCounts(ch, p, { ...q, ...range }, scope, compiled, maskKey)), range };
+}
+async function facetCounts(
+  ch: ClickHouseClient,
+  p: string,
+  q: FacetInput,
+  scope: ReadScope | null | undefined,
+  compiled: CompiledFilter | undefined,
+  maskKey: Buffer | undefined,
 ): Promise<FacetResponse> {
   if (scope?.mask?.includes('actor_email')) {
     if (!maskKey) throw new Error('The actor_email mask requires a field mask key.');
@@ -564,15 +655,21 @@ export async function facets(
   if (!q.by || !values.length) return { field: q.field, by: q.by ?? null, values, otherCount };
   // Second level (#140): the top `byLimit` values of `by` within each returned value, and the count of the rest.
   // One bounded query: the outer filter keeps only the returned first-level values.
-  const isTarget = (field: string) => TARGET_COLUMNS.includes(facetColumn(field) ?? '');
-  const shared = isTarget(q.field) && isTarget(q.by);
-  const both = shared ? { one: facetLevel(q.field, 1, true), two: facetLevel(q.by, 2, true) } : { one, two: facetLevel(q.by, 2) };
+  const sharedJoin = sharedArrays(q.field, q.by);
+  const both = sharedJoin
+    ? { one: facetLevel(q.field, 1, true, false, sharedJoin.changeRef), two: facetLevel(q.by, 2, true, false, sharedJoin.changeRef) }
+    : { one, two: facetLevel(q.by, 2) };
   const two = both.two;
-  const joins = shared ? SHARED_TARGETS : `${one.join} ${two.join}`;
+  const joins = sharedJoin?.join ?? `${one.join} ${two.join}`;
+  const parents = parentFilter(
+    values.map((v) => v.value),
+    'value',
+    'facetValues',
+  );
   const groups = await read<{ value: string; grp: string; label: string; count: number; total: number }>(
     ch,
-    `SELECT value,grp,coalesce(nullIf(argMaxIf(glabel,received_at,glabel!=''),''),grp) label,count() count,sum(count()) OVER (PARTITION BY value) total FROM (SELECT ${both.one.expr} value,${two.expr} grp,${two.label} glabel,received_at FROM events ${joins} WHERE ${w.sql}) WHERE value IN {facetValues:Array(String)} GROUP BY value,grp ORDER BY value,count DESC,grp LIMIT {byLimit:UInt32} BY value`,
-    { ...w.params, ...one.params, ...two.params, facetValues: values.map((v) => v.value), byLimit: q.byLimit ?? 5 },
+    `SELECT value,grp,coalesce(nullIf(argMaxIf(glabel,received_at,glabel!=''),''),grp) label,count() count,sum(count()) OVER (PARTITION BY value) total FROM (SELECT ${both.one.expr} value,${two.expr} grp,${two.label} glabel,received_at FROM events ${joins} WHERE ${w.sql}) WHERE ${parents.sql} GROUP BY value,grp ORDER BY value,count DESC,grp LIMIT {byLimit:UInt32} BY value`,
+    { ...w.params, ...one.params, ...two.params, ...parents.params, byLimit: q.byLimit ?? 5 },
   );
   for (const v of values) {
     const mine = groups.filter((g) => g.value === v.value);
@@ -598,9 +695,13 @@ async function maskedFacets(
   key: Buffer,
 ): Promise<FacetResponse> {
   const params = { ...ACTOR_NAME_MASK_PARAMS, ...facetOrderParams(key, p) };
-  const show = (flag: number | string, text: string) => (Number(flag) ? maskedEmail(p, text, key) : text);
+  const show = (flag: number | string, text: string) => maskedFacetText(p, flag, text, key);
   // The selected label leaves SQL as two scalar columns (never a tuple, whose JSON shape depends on server settings).
-  const label = (flag: number | string, text: string, shown: string) => (text ? show(flag, text) : shown);
+  // The flag is checked even for an empty label, so a malformed flag never passes unseen.
+  const label = (flag: number | string, text: string, shown: string) => {
+    const masked = show(flag, text);
+    return text ? masked : shown;
+  };
   const w = await where(ch, p, q, compiled, scope);
   const one = facetLevel(q.field, 1, false, true);
   type Row = { value: string; masked: number; labf: number; labt: string; count: number; total: number };
@@ -609,7 +710,8 @@ async function maskedFacets(
     `SELECT ${one.expr} value,${one.flag} masked,tupleElement(argMaxIf(tuple(${one.labelFlag},${one.label}),received_at,${one.label}!='') AS lab,1) labf,tupleElement(lab,2) labt,count() count,sum(count()) OVER () total FROM events ${one.join} WHERE ${w.sql} GROUP BY value,masked ORDER BY count DESC,${facetOrderSql('masked', 'value')} LIMIT {facetLimit:UInt32}`,
     { ...w.params, ...one.params, ...params, facetLimit: q.limit },
   );
-  const keyOf = (flag: number | string, text: string) => `${Number(flag)}|${text}`;
+  // Group keys use the strictly checked flag, at both levels: a malformed flag throws instead of joining bucket 0.
+  const keyOf = (flag: number | string, text: string) => `${facetFlag(flag)}|${text}`;
   const values = rows.map((r) => {
     const value = show(r.masked, r.value);
     return {
@@ -625,19 +727,26 @@ async function maskedFacets(
   const otherCount = Math.max(total - values.reduce((n, v) => n + v.count, 0), 0);
   const strip = () => values.map(({ key: _key, ...v }) => v);
   if (!q.by || !values.length) return { field: q.field, by: q.by ?? null, values: strip(), otherCount };
-  const isTarget = (field: string) => TARGET_COLUMNS.includes(facetColumn(field) ?? '');
-  const shared = isTarget(q.field) && isTarget(q.by);
-  const both = shared
-    ? { one: facetLevel(q.field, 1, true, true), two: facetLevel(q.by, 2, true, true) }
+  const sharedJoin = sharedArrays(q.field, q.by);
+  const both = sharedJoin
+    ? { one: facetLevel(q.field, 1, true, true, sharedJoin.changeRef), two: facetLevel(q.by, 2, true, true, sharedJoin.changeRef) }
     : { one, two: facetLevel(q.by, 2, false, true) };
   const two = both.two;
-  const joins = shared ? SHARED_TARGETS : `${one.join} ${two.join}`;
+  const joins = sharedJoin?.join ?? `${one.join} ${two.join}`;
   type Group = { value: string; masked: number; grp: string; gmasked: number; labf: number; labt: string; count: number; total: number };
+  const parents = parentFilter(
+    values.map((v) => v.key),
+    "concat(toString(masked),'|',value)",
+    'facetKeys',
+  );
   const groups = await read<Group>(
     ch,
-    `SELECT value,masked,grp,gmasked,tupleElement(argMaxIf(tuple(glf,glabel),received_at,glabel!='') AS lab,1) labf,tupleElement(lab,2) labt,count() count,sum(count()) OVER (PARTITION BY value,masked) total FROM (SELECT ${both.one.expr} value,${both.one.flag} masked,${two.expr} grp,${two.flag} gmasked,${two.labelFlag} glf,${two.label} glabel,received_at FROM events ${joins} WHERE ${w.sql}) WHERE concat(toString(masked),'|',value) IN {facetKeys:Array(String)} GROUP BY value,masked,grp,gmasked ORDER BY value,masked,count DESC,${facetOrderSql('gmasked', 'grp')} LIMIT {byLimit:UInt32} BY value,masked`,
-    { ...w.params, ...one.params, ...two.params, ...params, facetKeys: values.map((v) => v.key), byLimit: q.byLimit ?? 5 },
+    `SELECT value,masked,grp,gmasked,tupleElement(argMaxIf(tuple(glf,glabel),received_at,glabel!='') AS lab,1) labf,tupleElement(lab,2) labt,count() count,sum(count()) OVER (PARTITION BY value,masked) total FROM (SELECT ${both.one.expr} value,${both.one.flag} masked,${two.expr} grp,${two.flag} gmasked,${two.labelFlag} glf,${two.label} glabel,received_at FROM events ${joins} WHERE ${w.sql}) WHERE ${parents.sql} GROUP BY value,masked,grp,gmasked ORDER BY value,masked,count DESC,${facetOrderSql('gmasked', 'grp')} LIMIT {byLimit:UInt32} BY value,masked`,
+    { ...w.params, ...one.params, ...two.params, ...params, ...parents.params, byLimit: q.byLimit ?? 5 },
   );
+  // Every flag of every second-level row is checked before rows are matched to parents, so a malformed row fails the
+  // request even when it would match no parent.
+  for (const g of groups) for (const flag of [g.masked, g.gmasked, g.labf]) facetFlag(flag);
   for (const v of values) {
     const mine = groups.filter((g) => keyOf(g.masked, g.value) === v.key);
     v.groups = mine.map((g) => {
@@ -675,7 +784,10 @@ export async function overview(ch: ClickHouseClient, p: string, q: RangeQuery): 
     hour = new Date(now.getTime() - 3_600_000).toISOString();
   const [m, prev, series, topActions, topActors, topTenants, topExecutors, recentProblems, stats, minutes] = await Promise.all([
     metrics(ch, p, q),
-    metrics(ch, p, { ...q, from: new Date(Date.parse(range.from) - duration).toISOString(), to: range.from }),
+    // The previous period of a window that starts at the store's earliest time holds nothing (and would be empty).
+    Date.parse(range.from) <= STORE_TIME_LIMITS.min
+      ? { events: 0, actors: 0, tenants: 0, failureRate: 0, avgConformance: 0 }
+      : metrics(ch, p, { ...q, from: new Date(Date.parse(range.from) - duration).toISOString(), to: range.from }),
     histogram(ch, p, q),
     top(ch, p, q, 'action', 'action'),
     top(ch, p, q, 'actor_id', 'actor_name', 'actor_type'),
@@ -689,7 +801,7 @@ export async function overview(ch: ClickHouseClient, p: string, q: RangeQuery): 
     projectStats(ch, [p]),
     read<{ ts: string; count: number }>(
       ch,
-      'SELECT bucket ts,sum(events) count FROM events_by_minute WHERE project_id={p:String} AND bucket >= {hour:DateTime64(3)} GROUP BY bucket ORDER BY bucket',
+      `SELECT bucket ts,sum(events) count FROM events_by_minute WHERE project_id={p:String} AND bucket >= {hour:DateTime64(3, 'UTC')} GROUP BY bucket ORDER BY bucket`,
       { p, hour },
     ),
   ]);
@@ -933,6 +1045,8 @@ export async function listFields(ch: ClickHouseClient, p: string, q: RangeQuery)
     // envelope field. An event carries it when it has a non-empty target id, exactly what the `target:*` filter matches.
     const array = QUERY_FIELDS.find((f) => f.column === col)?.type === 'array';
     if ((array && key !== 'target') || key === 'env') continue;
+    // Query fields added later are not reported here, so this page keeps its cost (one aggregate per reported field).
+    if (key === 'impersonator.name' || key === 'impersonator.id') continue;
     const value = `toString(${col})`;
     const ids = `arrayFilter(x -> x!='', ${col})`;
     // Each row's share is over its own query's total (`count()`, as in metrics()), so events arriving between two
@@ -1254,6 +1368,22 @@ export async function rebuildProjectRollups(client: ClickHouseClient, p: string,
       await ch.command({ query: `INSERT INTO ${m[1]} ${select}`, query_params: { p } });
     }
   }
+}
+
+/**
+ * The `timestamp` of the oldest stored event a reader can see, or null when it sees none (`GET /v1/project`). It is the
+ * first event a search in ascending order over the widest window returns to the same reader: the same predicate
+ * (`where`, with the scope ANDed outside), so it states nothing that reader could not already find. The events table is
+ * sorted by (project_id, timestamp, event_id): with the project fixed, ClickHouse reads it in that order and stops at the
+ * first row that passes the scope, skipping granules whose tenant and target indexes rule them out. Action prefixes have
+ * no index: a scope whose prefixes match few or none of its tenant's events reads those events until the first match
+ * (all of them when none matches), within the same budget as a scoped search over the whole window.
+ */
+export async function oldestVisibleEvent(ch: ClickHouseClient, projectId: string, scope?: ReadScope | null) {
+  const widest = { from: new Date(STORE_TIME_LIMITS.min).toISOString(), to: new Date(STORE_TIME_LIMITS.max).toISOString() };
+  const w = await where(ch, projectId, widest, undefined, scope);
+  const rows = await read<{ timestamp: string }>(ch, `SELECT timestamp FROM events WHERE ${w.sql} ORDER BY timestamp ASC LIMIT 1`, w.params);
+  return rows[0] ? iso(rows[0].timestamp) : null;
 }
 
 /** Read-only retention preview, scoped to the authorized project. */

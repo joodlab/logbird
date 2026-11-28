@@ -68,6 +68,7 @@ A scope matches the ids Logbird **stored**, the same ids the console shows on a 
 | `GET /v1/events/:id` | An out-of-scope id answers 404 exactly like an id that was never stored. The parent chain stops at the first out-of-scope parent; `childCount` and `operationSize` count in-scope events only. The event's own `context.parentEventId` is kept as recorded (it is the event's content), and following it answers that same 404. |
 | `GET /v1/facets` | Counts over in-scope events only (any query field, or `attr.<path>` / `attributes.<path>`, optional second level `by`). Attribute values are stored as text: a value that is JSON array text (a sent array, or a string that looks like one) counts each element; an array whose stored text was cut at 2048 bytes counts as one value. |
 | `GET /v1/export` | Only in-scope rows, through the same engine, admission limits and audit trail as console exports. |
+| `GET /v1/project` | `oldestEventAt` is the oldest in-scope event that search finds (null when it finds none): the first event an ascending search over the widest window returns to the same caller, so it adds nothing the scope could not already find. `retentionDays` is the project's retention policy, the same for every reader of the project: it is the one value this route gives a scoped reader that it could not already find. |
 
 ## Masks
 
@@ -80,30 +81,63 @@ A scope matches the ids Logbird **stored**, the same ids the console shows on a 
   project. Where that matters, don't give that reader the actor fields at all. Keying pseudonyms per read key or scope
   is tracked in #370.
 - It also hides an actor **name that carries an address**: lower-cased with all whitespace removed, the name contains
-  `@`, equals the email, or (cut at its 512-character cap) is a prefix of it. That covers a producer that used the
-  address as the display name, put it inside the name (`Ada <ada@example.org>`), or sent an address only as the name.
+  `@` (or its fullwidth or small compatibility forms `＠` and `﹫`), or equals the email, or the name is 511 UTF-16 code units or longer (names are stored cut at 512, or 511 when a
+  surrogate pair straddles the cut; the cut can fall inside an address and drop its `@`, so a name that may have been
+  cut always counts). That covers a producer that used the address as the display name, put
+  it inside the name (`Ada <ada@example.org>`), or sent an address only as the name.
   Events, facets (values, groups and labels), filters and masked webhook filters treat such a name the same way:
-  - It shows as a pseudonym (the email's own when the name contains it).
+  - It shows as a pseudonym: the email's own whenever there is an email (so the pair never shows whether the name
+    holds that address or another one), otherwise one of the name.
   - Filters read it as an empty name. An `actor.name` filter for the address, a prefix of it or a wildcard never
     matches it, but a filter that an empty name satisfies does (for example `NOT actor.name:"x"`, or a regex that
     accepts an empty string).
   - Free text matches such an event only through its other text.
   - A pseudonym can't be inverted, so `actor.name:"masked:…"` matches only a name a producer literally sent as that
     text. Filter by actor id instead.
+- `actor_email` also covers the **impersonator** (`impersonator`, the support person acting as the actor). Ingest keeps
+  the impersonator's id and name as fields, and an `email` sent with them as the attribute `impersonator.email` (an
+  object there becomes paths below it, such as `impersonator.email.work`). Under the mask:
+  - `attributes["impersonator.email"]` shows as `masked:<24 hex>`, stable per project like the actor's, but keyed by
+    role: the two roles hash disjoint inputs, so an impersonator's pseudonym can't be compared directly with the actor
+    pseudonym of the same address, and impersonator addresses seen in clear before the mask covered them don't reveal
+    actor pseudonyms. Within each role, pseudonyms stay linkable as described above: a reader who learns the actor
+    pseudonym of an address (for example by causing an actor event with it) can still recognise it in actor results.
+  - Paths below it are removed from the event: their keys are producer text and can be an address themselves.
+  - Literal dotted copies of the names (a top-level `"impersonator.name"` or `"actor.name"` key, which ingest keeps
+    as an attribute, and flattens into child attributes when its value is an object) are removed too, with every
+    path below them, and filters and facets on them are refused: the name rule can't judge them. The same holds for
+    paths below every other masked attribute path (`actor.email.work`, `context.ip.v4`).
+  - The impersonator's name follows the actor name rule above, judged against `impersonator.email`: a name that
+    carries an address shows as a pseudonym in events and facets (`impersonator` labels and `impersonator.name` values, at both levels), and an `impersonator.name` filter reads it as an empty name.
+  - Filters on `impersonator.email` or a path below it, and facets on them (`field=attr.impersonator.email`; a facet
+    field without the `attr.` or `attributes.` prefix is not an attribute facet and answers 422 `validation_error`),
+    are refused like `actor.email` (see the last item).
+  - This holds for search results, event detail (the event and its parents), facets, CSV and JSONL exports, viewer
+    tokens minted with the mask, and webhook bodies and filters of masked endpoints. Free text never searches the
+    impersonator's fields, masked or not.
 - Under `actor_email`, if an id's earliest `(received_at, timestamp)` pair holds more than one distinct stored payload
   (legacy data), detail answers 404 and parent traversal stops at that id: choosing between them would read the hidden
   fields. Identical copies, and an earliest version that is unique, are served as usual.
-- The mask covers the actor's own email and name. Addresses a producer writes into other fields (descriptions, target
-  names, attributes) are not masked. The masks are fixed presets (`ip`, `user_agent`, `actor_email`), so keep
+- Every masked attribute path matches attribute keys in any ASCII letter case: `impersonator.Email`,
+  `Impersonator.email` and `impersonator.EMAIL.work` are treated exactly like `impersonator.email` and the paths below
+  it, and `Context.IP` or `Actor.Email` like `context.ip` and `actor.email`, in events, filters, facets, exports and
+  webhooks. Only A to Z are folded (letters outside ASCII are compared as sent).
+- The mask covers the actor's and the impersonator's email and name. Addresses a producer writes into other fields
+  (descriptions, executor, tenant or target names, ids, or other attributes such as `actor.contactEmail`) are not
+  masked. The masks are fixed presets (`ip`, `user_agent`, `actor_email`), so keep
   addresses out of those fields when scoped readers must not see them.
+- The name rule recognises an address by its `@` (and the compatibility forms above), by equality with the email,
+  or by length. A name that spells an address another way (`rita&#64;example.org`, `rita%40example.org`,
+  `rita at example dot org`) is not recognised and shows as sent. Send display names, not encoded addresses.
 - Case-insensitive matching follows the Unicode case tables of the server's Node.js runtime and of ClickHouse. A test
   pins their agreement for the examples it lists (ASCII, Latin-1, Greek, Cyrillic, Turkish and German). Case pairs
   added in Unicode 17 can differ between them (#365).
 - **Any mask also drops the original payload:** detail returns `payload: null`, and `jsonl-evidence` exports answer
   422 `masked_export`.
 - A masked scope can't filter or facet on a masked field or on the matching attribute paths (`context.ip`,
-  `context.userAgent`, `actor.email`) (422 `invalid_query`, reason `not_allowed`), because the answer would reveal the
-  hidden value.
+  `context.userAgent`, `actor.email`, and for `actor_email` also `actor.name` and `impersonator.name` as attributes,
+  and `impersonator.email` and the paths below it) (422
+  `invalid_query`, reason `not_allowed`), because the answer would reveal the hidden value.
 
 ## Keys
 
@@ -154,7 +188,7 @@ Authorization: Bearer lb_read_…
 - `ttlSeconds` is 60–3600, default 900.
 - The token's scope must be equal to or narrower than the key's: the same tenant; the key's target if it has one;
   action prefixes inside the key's prefixes; and at least the key's masks. Otherwise 403 `scope_exceeded`.
-- Send the token as `Authorization: Bearer lbv1…` on the four read routes above. Never put it in a URL. It is never
+- Send the token as `Authorization: Bearer lbv1…` on the read routes above. Never put it in a URL. It is never
   accepted for ingest or management.
 - Revoking or expiring the minting key invalidates its tokens within 30 seconds (each API process caches the key
   lookup for up to 30 seconds).
@@ -198,7 +232,8 @@ See [security](security.md#viewer-tokens) for the token format and secret deriva
 ## Limits
 
 - One tenant per scope.
-- A target scope matches any indexed target of an event. Events stored by releases that indexed only the first 64
-  targets are matched on those 64 only.
+- A target scope matches an indexed target of an event. Every release indexes at most the first 64 targets of an
+  event (see [limits](limits.md)), so a target scope on a record named only after them does not see that event. Such
+  an event stored by 0.4.1 or later carries `logbird.truncated.targets` with the number of targets sent.
 - Field masks are presets (`ip`, `user_agent`, `actor_email`), not arbitrary paths.
 - Revoking a key reaches its viewer tokens within 30 seconds.
