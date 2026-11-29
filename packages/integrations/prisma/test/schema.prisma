@@ -1,0 +1,13 @@
+generator client {
+  provider = "prisma-client"
+  output   = "./generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Record {
+  id    String @id @default(uuid())
+  label String
+}

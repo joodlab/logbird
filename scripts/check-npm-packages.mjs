@@ -34,6 +34,13 @@ const traverse = babelTraverse.default ?? babelTraverse;
 const PACKAGES = {
   '@logbird/sdk': { dir: 'packages/sdk', dependencies: [], peers: [], alsoImports: [], typedEntrypoints: ['.', './integration', './read'] },
   '@logbird/hono': { dir: 'packages/integrations/hono', dependencies: ['@logbird/sdk'], peers: ['hono'], alsoImports: [], typedEntrypoints: ['.'] },
+  '@logbird/prisma': {
+    dir: 'packages/integrations/prisma',
+    dependencies: ['@logbird/sdk'],
+    peers: ['@prisma/client'],
+    alsoImports: [],
+    typedEntrypoints: ['.'],
+  },
   '@logbird/vue': { dir: 'packages/integrations/vue', dependencies: ['@logbird/sdk'], peers: ['vue'], alsoImports: [] },
   '@logbird/tanstack-start': {
     dir: 'packages/integrations/tanstack-start',

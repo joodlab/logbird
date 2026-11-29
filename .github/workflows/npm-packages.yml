@@ -22,6 +22,8 @@ on:
       - 'tests/npm-release-install/**'
       - 'scripts/npm-release-assets.mjs'
       - 'scripts/npm-release-assets.test.mjs'
+      - 'scripts/npm-publish.mjs'
+      - 'scripts/npm-publish.test.mjs'
       - '.github/workflows/npm-tarballs.yml'
   push:
     branches: [master]
@@ -41,6 +43,8 @@ on:
       - 'tests/npm-release-install/**'
       - 'scripts/npm-release-assets.mjs'
       - 'scripts/npm-release-assets.test.mjs'
+      - 'scripts/npm-publish.mjs'
+      - 'scripts/npm-publish.test.mjs'
       - '.github/workflows/npm-tarballs.yml'
 
 permissions:
