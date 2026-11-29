@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Security.Claims;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Logbird.Internal;
@@ -53,10 +54,13 @@ public interface IAuditLog
     /// precedence. Logbird takes an owned snapshot, up to 64 KiB of JSON across the scope. A failed set leaves the
     /// previous values in place and reports <c>capture_failed</c>.
     /// </summary>
-    /// <exception cref="NotSupportedException">A custom audit log does not implement scoped values.</exception>
+    /// <remarks>Check <see cref="SupportsScope"/> when using a custom audit log. The default implementation does nothing.</remarks>
 #pragma warning disable CA1716 // Match the public scope API in the other SDKs.
-    void Set(AuditScope values) => throw new NotSupportedException("This audit log does not support scoped values.");
+    void Set(AuditScope values) { }
 #pragma warning restore CA1716
+
+    /// <summary>Whether this audit log implements <see cref="Set"/>.</summary>
+    bool SupportsScope => false;
 
     /// <summary>
     /// Captures the context a background job needs to continue this operation (operation, request and trace ids, actor,
@@ -329,6 +333,8 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
     private AuditRequestFeature? Feature(HttpContext? http)
         => http is null ? null : RequestContext.GetOrCapture(http, options, Client);
 
+    public bool SupportsScope => true;
+
     public void Set(AuditScope values)
     {
         try
@@ -495,16 +501,14 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
     }
 
     private AuditActor? Actor(HttpContext? http, AuditScope defaults)
-        => http is null ? defaults.Actor : options.ResolveActor is { } resolve
-            ? Resolve(resolve, http, "actor") : Resolve(DefaultActor, http, "actor") ?? defaults.Actor;
+        => http is null ? defaults.Actor : Resolve(options.ResolveActor ?? DefaultActor, http, "actor") ?? defaults.Actor;
 
     private AuditImpersonator? Impersonator(HttpContext? http, AuditScope defaults)
         => http is not null && options.ResolveImpersonator is { } resolve
-            ? Resolve(resolve, http, "impersonator") : defaults.Impersonator;
+            ? Resolve(resolve, http, "impersonator") ?? defaults.Impersonator : defaults.Impersonator;
 
     private AuditTenant? Tenant(HttpContext? http, AuditScope defaults)
-        => http is null ? defaults.Tenant : options.ResolveTenant is { } resolve
-            ? Resolve(resolve, http, "tenant") : Resolve(DefaultTenant, http, "tenant") ?? defaults.Tenant;
+        => http is null ? defaults.Tenant : Resolve(options.ResolveTenant ?? DefaultTenant, http, "tenant") ?? defaults.Tenant;
 
     private T? Resolve<T>(Func<HttpContext, T?> resolver, HttpContext http, string kind)
         where T : class
@@ -522,7 +526,7 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
         }
         catch (Exception e)
         {
-            Client.Diagnostic("Logbird: the " + kind + " resolver threw " + e.GetType().Name + "; the event was recorded without it.");
+            Client.Diagnostic("Logbird: the " + kind + " resolver threw " + e.GetType().Name + "; using a fallback when available.");
             return null;
         }
         finally
@@ -580,6 +584,8 @@ internal sealed class JobAuditLog : IAuditLog
             };
     }
 
+    public bool SupportsScope => true;
+
     public void Set(AuditScope values) => _scope.Set(values);
 
     public string Record(string action, Action<AuditEvent>? configure = null, AuditFill? fill = null)
@@ -596,7 +602,7 @@ internal sealed class JobAuditLog : IAuditLog
             Actor = scope.ActorValue.Or(_context.Actor ?? _client.Defaults.Actor),
             Impersonator = scope.ImpersonatorValue.Or(_context.Impersonator ?? _client.Defaults.Impersonator),
             Tenant = scope.TenantValue.Or(_context.Tenant ?? _client.Defaults.Tenant),
-            ParentEventId = parentEventId ?? Parent(scope),
+            ParentEventId = parentEventId ?? scope.Context?.ParentEventId,
         };
     }
 
@@ -681,33 +687,37 @@ internal static partial class RequestContext
     /// </summary>
     public static AuditRequestFeature GetOrCapture(HttpContext http, LogbirdRequestOptions options, AuditSink client)
     {
-        AuditRequestFeature? existing = null;
-        try
+        // The same request can be observed from multiple DI scopes before UseLogbird runs. The gate has no
+        // request state of its own, so a pooled HttpContext still gets a fresh feature when its features reset.
+        lock (CaptureGates.GetValue(http, static _ => new object()))
         {
-            existing = http.Features.Get<AuditRequestFeature>();
-        }
-        catch (Exception e)
-        {
-            Report(client, "stored context", e);
-        }
+            try
+            {
+                if (http.Features.Get<AuditRequestFeature>() is { } existing)
+                {
+                    return existing;
+                }
+            }
+            catch (Exception e)
+            {
+                Report(client, "stored context", e);
+            }
 
-        if (existing is not null)
-        {
-            return existing;
-        }
+            var captured = Capture(http, options, client);
+            try
+            {
+                http.Features.Set(captured);
+            }
+            catch (Exception e)
+            {
+                Report(client, "stored context", e);
+            }
 
-        var captured = Capture(http, options, client);
-        try
-        {
-            http.Features.Set(captured);
+            return captured;
         }
-        catch (Exception e)
-        {
-            Report(client, "stored context", e);
-        }
-
-        return captured;
     }
+
+    private static readonly ConditionalWeakTable<HttpContext, object> CaptureGates = new();
 
     private static AuditRequestFeature Capture(HttpContext http, LogbirdRequestOptions options, AuditSink client)
     {

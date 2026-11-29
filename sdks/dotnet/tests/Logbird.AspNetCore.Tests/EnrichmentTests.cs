@@ -180,7 +180,9 @@ public partial class AspNetCoreTests
         Assert.Null(Parent(events[2]));
         Assert.Null(Parent(events[3]));
         Assert.Null(Parent(summary));
-        Assert.True(summary.GetProperty("occurredAt").GetDateTimeOffset() <= events[0].GetProperty("occurredAt").GetDateTimeOffset());
+        var occurredAt = summary.GetProperty("occurredAt").GetDateTimeOffset();
+        var first = events[0].GetProperty("occurredAt").GetDateTimeOffset();
+        Assert.True(asParent ? occurredAt <= first : occurredAt >= first);
         var metadata = summary.GetProperty("metadata");
         Assert.Equal("/records", metadata.GetProperty("path").GetString());
         Assert.Equal(200, metadata.GetProperty("status").GetInt32());
@@ -239,7 +241,7 @@ public partial class AspNetCoreTests
     }
 
     [Fact]
-    public async Task Summary_reports_unstarted_and_HTTP_error_responses_as_failures()
+    public async Task Summary_reports_normal_empty_and_HTTP_error_responses()
     {
         await using var app = await App.StartAsync(a =>
         {
@@ -256,8 +258,9 @@ public partial class AspNetCoreTests
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
         var events = await app.FlushedEventsAsync();
         Assert.Equal(2, events.Length);
-        Assert.All(events, e => Assert.Equal("failure", e.GetProperty("outcome").GetString()));
-        Assert.False(events[0].GetProperty("metadata").TryGetProperty("status", out _));
+        Assert.Equal("success", events[0].GetProperty("outcome").GetString());
+        Assert.Equal("failure", events[1].GetProperty("outcome").GetString());
+        Assert.Equal(200, events[0].GetProperty("metadata").GetProperty("status").GetInt32());
         Assert.Equal(409, events[1].GetProperty("metadata").GetProperty("status").GetInt32());
     }
 

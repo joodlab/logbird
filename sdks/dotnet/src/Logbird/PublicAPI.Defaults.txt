@@ -4,6 +4,7 @@
 Logbird.ChangesOptions
   ArraysByIndex = false
   Ignore = null
+  JsonOptions = null
   Limit = 256
   MaxDepth = 5
   Only = null

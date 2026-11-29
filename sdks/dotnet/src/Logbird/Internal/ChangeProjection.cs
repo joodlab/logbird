@@ -1,14 +1,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 
 namespace Logbird.Internal;
 
@@ -18,26 +15,38 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
     private const int OutputDepth = 64;
     private const int ComparisonDepth = 128;
     private const int VisitLimit = 65_536;
+    private const int NestedVisitLimit = VisitLimit * 4;
+    private const int EnumerationLimit = VisitLimit * 8;
     private static readonly Value Null = new();
     private static readonly Value Excluded = new();
-    private static readonly Value Circular = new() { Scalar = JsonValue.Create("[Circular]") };
+    private static readonly Value Circular = new() { Marker = MarkerKind.Circular };
+    private static readonly Value Unreadable = new() { Marker = MarkerKind.Unreadable };
+    private static readonly Value Truncated = new() { Marker = MarkerKind.Truncated };
     private readonly PathPattern[] _ignore = PathPattern.Compile(options.Ignore) ?? [];
     private readonly PathPattern[]? _only = PathPattern.Compile(options.Only);
     private readonly List<string> _path = [];
     private readonly HashSet<object> _ancestors = new(IdentityComparer.Instance);
     private readonly ComparedChanges _result = [];
-    private readonly int _limit = options.Limit < 0 ? Changes.MaxChanges : Math.Min(options.Limit, Changes.MaxChanges);
+    private readonly int _limit = options.Limit < 0 ? AuditChanges.MaxChanges : Math.Min(options.Limit, AuditChanges.MaxChanges);
     private readonly int _maxDepth = options.MaxDepth <= 0 ? 5 : Math.Min(options.MaxDepth, OutputDepth);
-    private int _visits;
+    private int _subtreeVisits;
+    private int _nestedVisits;
+    private int _enumerated;
+    private bool _subtreeExhausted;
+    private bool _preserveArrayShape;
 
     public static IList<AuditChange> Compare(object? before, object? after, ChangesOptions? options, Func<ChangeProjection, object, Value?>? readClr)
     {
         try
         {
+            if (ReferenceEquals(before, after))
+            {
+                return new ComparedChanges();
+            }
+
             var comparison = new ChangeProjection(options ?? new ChangesOptions(), readClr);
-            var left = AsRecord(comparison.Read(before));
-            comparison._visits = 0;
-            var right = AsRecord(comparison.Read(after));
+            var left = comparison.Record(before);
+            var right = comparison.Record(after);
             comparison.Diff(left, right);
             return comparison._result;
         }
@@ -48,7 +57,12 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
         }
     }
 
-    private static Value AsRecord(Value? value) => value is { IsContainer: true } ? value : new() { Object = [] };
+    private Value Record(object? input)
+    {
+        _subtreeVisits = _nestedVisits = _enumerated = 0;
+        _subtreeExhausted = false;
+        return Read(input) is { IsContainer: true } value ? value : new Value { Object = [] };
+    }
 
     private bool Selected => _only is null || (_path.Count != 0 && _only.Any(pattern => pattern.Matches(_path, allowPrefix: false)));
 
@@ -57,31 +71,66 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
 
     private Value? Child(string name, Func<object?> read)
     {
-        if (++_visits > VisitLimit)
-        {
-            return Marker("[Truncated]");
-        }
-
         _path.Add(name);
+        var rootChild = _path.Count == 1;
         try
         {
-            return AllowsPath() ? Read(read()) : null;
+            if (!AllowsPath())
+            {
+                return null;
+            }
+
+            if (rootChild)
+            {
+                _subtreeVisits = 0;
+            }
+            else if (++_subtreeVisits > VisitLimit || ++_nestedVisits > NestedVisitLimit)
+            {
+                _subtreeExhausted = true;
+                return MarkTruncated();
+            }
+
+            var value = Read(read());
+            // The affected subtree is unknown as a whole. Continue with the other root fields.
+            return rootChild && _subtreeExhausted ? Truncated : value;
         }
         catch (Exception)
         {
-            return Marker("[Unreadable]");
+            return Unreadable;
         }
         finally
         {
+            if (rootChild)
+            {
+                _subtreeExhausted = false;
+            }
+
             _path.RemoveAt(_path.Count - 1);
         }
+    }
+
+    private bool CanEnumerate()
+    {
+        if (++_enumerated <= EnumerationLimit)
+        {
+            return true;
+        }
+
+        _ = MarkTruncated();
+        return false;
+    }
+
+    private Value MarkTruncated()
+    {
+        _result.TraversalTruncated = true;
+        return Truncated;
     }
 
     private Value? Read(object? raw)
     {
         if (_path.Count >= ComparisonDepth)
         {
-            return Marker("[Truncated]");
+            return MarkTruncated();
         }
 
         if (raw is null)
@@ -102,12 +151,13 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
                 JsonArray array => Array(array),
                 JsonValue value => JsonValueAtPath(value),
                 JsonElement element => Element(element),
+                JsonDocument document => Element(document.RootElement),
                 _ => readClr?.Invoke(this, raw),
             };
         }
         catch (Exception)
         {
-            return Marker("[Unreadable]");
+            return Unreadable;
         }
         finally
         {
@@ -115,7 +165,7 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
         }
     }
 
-    private Value? Element(JsonElement element) => element.ValueKind switch
+    internal Value? Element(JsonElement element) => element.ValueKind switch
     {
         JsonValueKind.Object => Object(element.EnumerateObject().Select(p => (p.Name, (Func<object?>)(() => p.Value)))),
         JsonValueKind.Array => Array(element.EnumerateArray()),
@@ -124,40 +174,62 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
         _ => Selected ? Scalar(JsonNode.Parse(element.GetRawText())) : null,
     };
 
-    private Value? Object(IEnumerable<(string Key, Func<object?> Read)> properties)
+    internal Value? Object(IEnumerable<(string Key, Func<object?> Read)> properties)
     {
         var result = new Dictionary<string, Value>(StringComparer.Ordinal);
         foreach (var (key, read) in properties)
         {
+            if (!CanEnumerate())
+            {
+                if (_path.Count != 0)
+                {
+                    return Truncated;
+                }
+
+                break;
+            }
+
             if (Child(key, read) is { } child)
             {
                 result[key] = child;
             }
 
-            if (_visits > VisitLimit)
+            if (_subtreeExhausted)
             {
                 break;
             }
         }
 
-        return result.Count == 0 && !Selected && _path.Count != 0 ? null : new Value { Object = result };
+        return result.Count == 0 && !Selected && !_preserveArrayShape && _path.Count != 0 ? null : new Value { Object = result };
     }
 
-    private Value? Array(IEnumerable array)
+    internal Value? Array(IEnumerable array)
     {
         var result = new List<Value>();
         var index = 0;
         var anySelected = false;
         var enumerator = array.GetEnumerator();
+        var priorShape = _preserveArrayShape;
+        _preserveArrayShape |= _path.Count != 0 && (!options.ArraysByIndex || _path.Count >= _maxDepth);
         try
         {
             while (enumerator.MoveNext())
             {
+                if (!CanEnumerate())
+                {
+                    if (_path.Count != 0)
+                    {
+                        return Truncated;
+                    }
+
+                    break;
+                }
+
                 var child = Child(index.ToString(CultureInfo.InvariantCulture), () => enumerator.Current);
                 anySelected |= child is not null;
                 result.Add(child ?? Excluded);
                 index++;
-                if (_visits > VisitLimit)
+                if (_subtreeExhausted)
                 {
                     break;
                 }
@@ -165,13 +237,14 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
         }
         finally
         {
+            _preserveArrayShape = priorShape;
             (enumerator as IDisposable)?.Dispose();
         }
 
-        return !anySelected && !Selected && _path.Count != 0 ? null : new Value { Array = result };
+        return !anySelected && !Selected && !priorShape && _path.Count != 0 ? null : new Value { Array = result };
     }
 
-    private Value? Scalar(JsonNode? node) => Selected ? new Value { Scalar = node } : null;
+    internal Value? Scalar(JsonNode? node) => Selected ? new Value { Scalar = node } : null;
 
     private Value? JsonValueAtPath(JsonValue value)
     {
@@ -180,84 +253,25 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
             return Element(element);
         }
 
+        if (value.TryGetValue<DateTimeOffset>(out var offset))
+        {
+            return Date(offset.UtcDateTime);
+        }
+
+        if (value.TryGetValue<DateTime>(out var date))
+        {
+            return Date(date);
+        }
+
         // A JsonValue can wrap a CLR object with a converter. Normalize that representation at read time.
         using var json = JsonDocument.Parse(value.ToJsonString());
         return Element(json.RootElement);
     }
 
-#if NET8_0_OR_GREATER
-    [RequiresUnreferencedCode("Compares runtime CLR properties and declared JSON converters.")]
-    [RequiresDynamicCode("Declared JSON converters may require dynamic code.")]
-#endif
-    public static Value? ReadClr(ChangeProjection projection, object value)
+    internal Value? Date(DateTime date)
     {
-        var type = value.GetType();
-        if (type.IsDefined(typeof(JsonConverterAttribute), inherit: false))
-        {
-            return projection.Element(JsonSerializer.SerializeToElement(value, type));
-        }
-
-        return value switch
-        {
-            double number when double.IsNaN(number) || double.IsInfinity(number) => projection.Selected ? Null : null,
-            float number when float.IsNaN(number) || float.IsInfinity(number) => projection.Selected ? Null : null,
-            string or char or bool or byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal
-                or Guid or Uri or Enum => projection.Selected ? projection.Element(JsonSerializer.SerializeToElement(value, type)) : null,
-            DateTime date => projection.Date(date.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(date, DateTimeKind.Utc) : date.ToUniversalTime()),
-            DateTimeOffset date => projection.Date(date.UtcDateTime),
-            IDictionary dictionary => projection.Object(DictionaryEntries(dictionary)),
-            IEnumerable items when type.GetInterfaces().Any(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)
-                && i.GetGenericArguments()[0] == typeof(string)) => projection.Object(DictionaryEntries(items)),
-            IEnumerable items => projection.Array(items),
-            _ => projection.Object(Properties(value, type)),
-        };
-    }
-
-    private Value? Date(DateTime utc) => Selected
-        ? Scalar(JsonValue.Create(utc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture))) : null;
-
-    private static IEnumerable<(string, Func<object?>)> DictionaryEntries(IDictionary dictionary)
-    {
-        foreach (var key in dictionary.Keys)
-        {
-            if (key is string name)
-            {
-                yield return (name, () => dictionary[key]);
-            }
-        }
-    }
-
-#if NET8_0_OR_GREATER
-    [RequiresUnreferencedCode("Compares the Key and Value properties of runtime dictionary entries.")]
-#endif
-    private static IEnumerable<(string, Func<object?>)> DictionaryEntries(IEnumerable dictionary)
-    {
-        foreach (var item in dictionary)
-        {
-            var type = item.GetType();
-            if (type.GetProperty("Key")?.GetValue(item) is string key)
-            {
-                yield return (key, () => type.GetProperty("Value")!.GetValue(item));
-            }
-        }
-    }
-
-#if NET8_0_OR_GREATER
-    [RequiresUnreferencedCode("Compares public properties of runtime CLR values.")]
-#endif
-    private static IEnumerable<(string, Func<object?>)> Properties(object value, Type type)
-    {
-        foreach (var property in type.GetProperties(BindingFlags.Instance | BindingFlags.Public))
-        {
-            if (property.GetMethod is not { IsPublic: true } || property.GetIndexParameters().Length != 0
-                || property.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition == JsonIgnoreCondition.Always)
-            {
-                continue;
-            }
-
-            var name = property.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name ?? JsonNamingPolicy.CamelCase.ConvertName(property.Name);
-            yield return (name, () => property.GetValue(value));
-        }
+        var utc = date.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(date, DateTimeKind.Utc) : date.ToUniversalTime();
+        return Scalar(JsonValue.Create(utc.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture)));
     }
 
     private void Diff(Value? left, Value? right)
@@ -372,9 +386,14 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
             return true;
         }
 
-        if (left is null || right is null || left.Marker || right.Marker)
+        if (left is null || right is null)
         {
             return false;
+        }
+
+        if (left.Marker != MarkerKind.None || right.Marker != MarkerKind.None)
+        {
+            return left.Marker == right.Marker;
         }
 
         if (left.Object is { } obj)
@@ -403,7 +422,7 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
         return !right.IsContainer && JsonNode.DeepEquals(left.Scalar, right.Scalar);
     }
 
-    private static Value Marker(string label) => new() { Scalar = JsonValue.Create(label), Marker = true };
+    internal enum MarkerKind { None, Circular, Unreadable, Truncated }
 
     internal sealed class Value
     {
@@ -411,7 +430,7 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
         public Dictionary<string, Value>? Object { get; init; }
         public List<Value>? Array { get; init; }
         public bool IsContainer => Object is not null || Array is not null;
-        public bool Marker { get; init; }
+        public MarkerKind Marker { get; init; }
 
         public JsonNode? ToJson(int depth)
         {
@@ -442,7 +461,13 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
                 return copy;
             }
 
-            return Scalar?.DeepClone();
+            return Marker switch
+            {
+                MarkerKind.Circular => JsonValue.Create("[Circular]"),
+                MarkerKind.Unreadable => JsonValue.Create("[Unreadable]"),
+                MarkerKind.Truncated => JsonValue.Create("[Truncated]"),
+                _ => Scalar?.DeepClone(),
+            };
         }
     }
 

@@ -145,7 +145,7 @@ with everything it caused.
 client.Track(new AuditEvent("invoice.updated")
 {
     Targets = { new AuditTarget("invoice", invoiceId) },
-    Changes = Changes.Between(previous, saved, new ChangesOptions
+    Changes = AuditChanges.Between(previous, saved, new ChangesOptions
     {
         Ignore = ["updatedAt", "**.internalNote"],
         Only = ["status", "billingAddress", "lines"],
@@ -156,14 +156,33 @@ client.Track(new AuditEvent("invoice.updated")
 
 Fields use dot paths like `billingAddress.city`. By default arrays are compared whole and objects are compared field
 by field to depth 5. Filters also apply inside values recorded whole. CLR property names are camel-cased unless
-specified with `JsonPropertyName`. Type-level JSON converters supply the representation for value objects.
-Dates become UTC ISO text with millisecond precision. Decimal values retain their precision. A missing side is
+specified by JSON metadata or `ChangesOptions.JsonOptions`. The CLR overload honors serializer names,
+property converters and conditional omission after filtering paths. Dates become UTC ISO text with
+millisecond precision. Decimals and wide integers retain their precision. A missing side is
 distinct from JSON null. Literal dots in dictionary keys appear as dots in paths.
 
 Cycles, deeply nested values and unreadable properties use `[Circular]`, `[Truncated]` and `[Unreadable]` markers.
+Markers with the same label compare equal. A marker and a literal string are distinct in comparisons. Traversal
+exhaustion reports `changes_truncated` when the result is tracked, even if no differing field can be established.
 Use the JSON overloads in trimmed or Native AOT apps, for example after serializing with a source-generated
 `JsonTypeInfo`. Keep the returned list when assigning it to `AuditEvent.Changes` to receive a `changes_truncated`
 warning through `OnError` when the comparison exceeds its limit, which defaults to 256.
+
+### Compare EF Core values
+
+For a tracked entity, diff EF's scalar snapshots before saving. Original and current values are read through
+their property indexers. For untracked entities or a change spanning related records, project a DTO with only
+the fields you intend to audit.
+
+```csharp
+var entry = db.Entry(invoice);
+var changes = AuditChanges.Between(entry.OriginalValues, entry.CurrentValues);
+```
+
+For recognized EF lazy-loading entities and proxies, the CLR overload reads scalar properties and skips navigation
+and lazy-loader members. Delegates, streams and reflection metadata are skipped. POCOs without a lazy-loading
+marker are compared using their selected JSON properties. Use EF snapshots or projected DTOs to keep arbitrary
+navigation getters out of the comparison.
 
 ## Define application actions
 
@@ -183,12 +202,14 @@ builder.Services.AddLogbird(builder.Configuration.GetSection("Logbird"), o =>
 });
 ```
 
-Use the constants in definitions and recording calls. C# checks constant references. Read `Definitions` to generate
-documentation. When a catalogue is configured, unknown actions, missing or unexpected target types, and missing
-changes report `LogbirdEventWarning` through `OnError`. These checks leave delivery intact.
+Use constants in definitions and recording calls. The compiler checks that a named constant exists.
+`Record("invoice.udpated")` still compiles as a string. An enabled catalogue reports unknown actions, missing
+or unexpected target types, and missing changes at runtime through `OnError` as `LogbirdEventWarning`.
+These checks leave delivery intact. Read `Definitions` to generate documentation.
 
 The read client's `StoredEvent.Context` exposes optional `Client` (browser, OS and device) and `Geo` (country,
-region and city) returned by the server. [ASP.NET Core recipes](https://github.com/joodlab/logbird/tree/master/sdks/dotnet/src/Logbird.AspNetCore)
+region and city) returned by the server. Trusted-edge header presets are provided by Logbird.AspNetCore.
+[ASP.NET Core recipes](https://github.com/joodlab/logbird/tree/master/sdks/dotnet/src/Logbird.AspNetCore)
 
 ## Failures, drops and shutdown
 

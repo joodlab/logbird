@@ -17,11 +17,11 @@ public class EnrichmentTests
     {
         var before = new { Address = new { City = "Riyadh" }, Lines = new[] { new { Price = 12 } } };
         var after = new { Address = new { City = "Jeddah" }, Lines = new[] { new { Price = 15 } } };
-        var whole = Changes.Between(before, after);
+        var whole = AuditChanges.Between(before, after);
         Assert.Equal(new[] { "address.city", "lines" }, whole.Select(c => c.Field));
         Assert.Equal(15, whole[1].After![0]!["price"]!.GetValue<int>());
         Assert.Equal(new[] { "address.city", "lines.0.price" },
-            Changes.Between(before, after, new ChangesOptions { ArraysByIndex = true }).Select(c => c.Field));
+            AuditChanges.Between(before, after, new ChangesOptions { ArraysByIndex = true }).Select(c => c.Field));
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public class EnrichmentTests
             Lines = new[] { new { InternalNote = "old", Quantity = 1 } } };
         var after = new { UpdatedAt = 2, Receipt = new { Inner = new { Etag = "new", Price = 20, Secret = "new" } },
             Lines = new[] { new { InternalNote = "new", Quantity = 2 } } };
-        var changes = Changes.Between(before, after, new ChangesOptions
+        var changes = AuditChanges.Between(before, after, new ChangesOptions
         {
             MaxDepth = 1,
             Ignore = ["*At", "**.etag", "lines.*.internalNote"],
@@ -42,9 +42,9 @@ public class EnrichmentTests
         Assert.Equal("""[{"quantity":2}]""", changes[1].After!.ToJsonString());
 
         var unchanged = new { Lines = new[] { new { InternalNote = "new", Quantity = 1 } } };
-        Assert.Empty(Changes.Between(new { before.Lines }, unchanged, new ChangesOptions { Ignore = ["lines.*.internalNote"] }));
-        Assert.Empty(Changes.Between(before, after, new ChangesOptions { Only = [] }));
-        Assert.Empty(Changes.Between(JsonNode.Parse("[1]"), JsonNode.Parse("[1,2]"),
+        Assert.Empty(AuditChanges.Between(new { before.Lines }, unchanged, new ChangesOptions { Ignore = ["lines.*.internalNote"] }));
+        Assert.Empty(AuditChanges.Between(before, after, new ChangesOptions { Only = [] }));
+        Assert.Empty(AuditChanges.Between(JsonNode.Parse("[1]"), JsonNode.Parse("[1,2]"),
             new ChangesOptions { ArraysByIndex = true, Only = ["0"] }));
     }
 
@@ -53,7 +53,7 @@ public class EnrichmentTests
     {
         var left = new { Stable = 1, Price = 10 };
         var right = new { Stable = 1, Price = 20 };
-        var changes = Changes.Between(new { One = left, Two = left }, new { One = right, Two = right },
+        var changes = AuditChanges.Between(new { One = left, Two = left }, new { One = right, Two = right },
             new ChangesOptions { Only = ["one.stable", "two.price"], MaxDepth = 1 });
         var change = Assert.Single(changes);
         Assert.Equal("two", change.Field);
@@ -63,17 +63,17 @@ public class EnrichmentTests
     [Fact]
     public void Records_added_and_removed_empty_containers_and_explicit_nulls()
     {
-        var additions = Changes.Between(42, new { Empty = new JsonObject(), Array = new JsonArray(), Null = (string?)null },
+        var additions = AuditChanges.Between(42, new { Empty = new JsonObject(), Array = new JsonArray(), Null = (string?)null },
             new ChangesOptions { ArraysByIndex = true });
         Assert.Equal(new[] { "empty", "array", "null" }, additions.Select(c => c.Field));
         Assert.All(additions, c => { Assert.False(c.HasBefore); Assert.True(c.HasAfter); });
         Assert.Null(additions[2].After);
         Assert.Equal("{}", additions[0].After!.ToJsonString());
         Assert.Equal("[]", additions[1].After!.ToJsonString());
-        var removal = Assert.Single(Changes.Between(new { Empty = new JsonObject() }, null));
+        var removal = Assert.Single(AuditChanges.Between(new { Empty = new JsonObject() }, null));
         Assert.True(removal.HasBefore);
         Assert.False(removal.HasAfter);
-        var rootArray = Changes.Between(JsonNode.Parse("[1,2]"), JsonNode.Parse("[1,3]"));
+        var rootArray = AuditChanges.Between(JsonNode.Parse("[1,2]"), JsonNode.Parse("[1,3]"));
         Assert.Equal("1", Assert.Single(rootArray).Field);
     }
 
@@ -82,15 +82,15 @@ public class EnrichmentTests
     {
         var utc = new DateTime(2026, 11, 29, 3, 4, 5, DateTimeKind.Utc);
         var offset = new DateTimeOffset(utc).ToOffset(TimeSpan.FromHours(3));
-        Assert.Empty(Changes.Between(new { Date = utc }, new { Date = offset }));
-        var changes = Changes.Between(new Bill(utc, 9007199254740992.11m, Status.Draft, new Code("old")),
+        Assert.Empty(AuditChanges.Between(new { Date = utc }, new { Date = offset }));
+        var changes = AuditChanges.Between(new Bill(utc, 9007199254740992.11m, Status.Draft, new Code("old")),
             new Bill(utc.AddMilliseconds(1), 9007199254740992.12m, Status.Sent, new Code("new")));
         Assert.Equal(new[] { "date", "amount", "status", "external" }, changes.Select(c => c.Field));
         Assert.Equal("2026-11-29T03:04:05.001Z", changes[0].After!.GetValue<string>());
         Assert.Equal(9007199254740992.12m, changes[1].After!.GetValue<decimal>());
         Assert.Equal((int)Status.Sent, changes[2].After!.GetValue<int>());
         Assert.Equal("new", changes[3].After!.GetValue<string>());
-        Assert.Empty(Changes.Between(new { Number = double.NaN }, new { Number = (double?)null }));
+        Assert.Empty(AuditChanges.Between(new { Number = double.NaN }, new { Number = (double?)null }));
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class EnrichmentTests
         using var before = JsonDocument.Parse("""{"node":{"items":[1,2]},"same":2}""");
         var items = new JsonArray(1, 3);
         var after = new Dictionary<string, object?> { ["node"] = new JsonObject { ["items"] = items }, ["same"] = 2 };
-        var changes = Changes.Between(before.RootElement, after);
+        var changes = AuditChanges.Between(before.RootElement, after);
         before.Dispose();
         items[1] = 99;
         var change = Assert.Single(changes);
@@ -109,16 +109,16 @@ public class EnrichmentTests
 
         using var first = JsonDocument.Parse("""{"x":1.25}""");
         using var second = JsonDocument.Parse("""{"x":2.50}""");
-        Assert.Equal(2.50m, Assert.Single(Changes.Between(first.RootElement, second.RootElement)).After!.GetValue<decimal>());
+        Assert.Equal(2.50m, Assert.Single(AuditChanges.Between(first.RootElement, second.RootElement)).After!.GetValue<decimal>());
     }
 
     [Fact]
     public void Never_reads_an_ignored_or_unselected_getter_and_records_unreadable_values()
     {
         var value = new Unreadable();
-        Assert.Equal("ok", Assert.Single(Changes.Between(null, value, new ChangesOptions { Ignore = ["ignored"], Only = ["ignored", "ok"] })).Field);
+        Assert.Equal("ok", Assert.Single(AuditChanges.Between(null, value, new ChangesOptions { Ignore = ["ignored"], Only = ["ignored", "ok"] })).Field);
         Assert.Equal(0, value.Reads);
-        var change = Assert.Single(Changes.Between(null, value, new ChangesOptions { Only = ["ignored"] }));
+        var change = Assert.Single(AuditChanges.Between(null, value, new ChangesOptions { Only = ["ignored"] }));
         Assert.Equal("[Unreadable]", change.After!.GetValue<string>());
         Assert.Equal(1, value.Reads);
     }
@@ -128,14 +128,14 @@ public class EnrichmentTests
     {
         var cycle = new Dictionary<string, object>();
         cycle["self"] = cycle;
-        var circular = Assert.Single(Changes.Between(new { Node = new { } }, new { Node = cycle }));
+        var circular = Assert.Single(AuditChanges.Between(new { Node = new { } }, new { Node = cycle }));
         Assert.Equal("[Circular]", circular.After!.GetValue<string>());
 
-        var deep = Assert.Single(Changes.Between(new { Deep = Chain(80, 1) }, new { Deep = Chain(80, 2) }));
+        var deep = Assert.Single(AuditChanges.Between(new { Deep = Chain(80, 1) }, new { Deep = Chain(80, 2) }));
         Assert.Contains("[Truncated]", deep.After!.ToJsonString());
         Assert.DoesNotContain("[Circular]", deep.After!.ToJsonString());
-        Assert.Empty(Changes.Between(new { Deep = Chain(80, 1) }, new { Deep = Chain(80, 1) }));
-        Assert.NotEmpty(Changes.Between(new { Deep = Chain(20_000, 1) }, new { Deep = Chain(20_000, 2) }));
+        Assert.Empty(AuditChanges.Between(new { Deep = Chain(80, 1) }, new { Deep = Chain(80, 1) }));
+        Assert.Empty(AuditChanges.Between(new { Deep = Chain(20_000, 1) }, new { Deep = Chain(20_000, 2) }));
     }
 
     [Theory]
@@ -144,7 +144,7 @@ public class EnrichmentTests
     public async Task Caps_changes_and_warns_through_the_existing_callback_after_a_copy(int limit)
     {
         var changed = Enumerable.Range(0, 300).ToDictionary(i => "field" + i, i => i);
-        var cut = Changes.Between(null, changed, new ChangesOptions { Limit = limit });
+        var cut = AuditChanges.Between(null, changed, new ChangesOptions { Limit = limit });
         Assert.Equal(limit, cut.Count);
         var warnings = new ConcurrentQueue<Exception>();
         using var server = new FakeServer();

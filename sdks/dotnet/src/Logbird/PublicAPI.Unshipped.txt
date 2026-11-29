@@ -32,6 +32,7 @@ Logbird.AuditChange.Before.get -> System.Text.Json.Nodes.JsonNode?
 Logbird.AuditChange.Field.get -> string!
 Logbird.AuditChange.HasAfter.get -> bool
 Logbird.AuditChange.HasBefore.get -> bool
+Logbird.AuditChanges
 Logbird.AuditClient
 Logbird.AuditClient.AuditClient() -> void
 Logbird.AuditClient.Browser.get -> Logbird.AuditClientProduct?
@@ -158,13 +159,14 @@ Logbird.AuditTenant.Id.get -> string!
 Logbird.AuditTenant.Id.init -> void
 Logbird.AuditTenant.Name.get -> string?
 Logbird.AuditTenant.Name.init -> void
-Logbird.Changes
 Logbird.ChangesOptions
 Logbird.ChangesOptions.ArraysByIndex.get -> bool
 Logbird.ChangesOptions.ArraysByIndex.init -> void
 Logbird.ChangesOptions.ChangesOptions() -> void
 Logbird.ChangesOptions.Ignore.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
 Logbird.ChangesOptions.Ignore.init -> void
+Logbird.ChangesOptions.JsonOptions.get -> System.Text.Json.JsonSerializerOptions?
+Logbird.ChangesOptions.JsonOptions.init -> void
 Logbird.ChangesOptions.Limit.get -> int
 Logbird.ChangesOptions.Limit.init -> void
 Logbird.ChangesOptions.MaxDepth.get -> int
@@ -558,7 +560,7 @@ const Logbird.AuditSeverity.Critical = "critical" -> string!
 const Logbird.AuditSeverity.Info = "info" -> string!
 const Logbird.AuditSeverity.Notice = "notice" -> string!
 const Logbird.AuditSeverity.Warning = "warning" -> string!
-const Logbird.Changes.MaxChanges = 256 -> int
+const Logbird.AuditChanges.MaxChanges = 256 -> int
 const Logbird.DroppedEvent.MaxDetailLength = 1024 -> int
 const Logbird.DroppedEvent.MaxIdLength = 256 -> int
 const Logbird.Redactor.DefaultReplacement = "[redacted]" -> string!
@@ -609,9 +611,9 @@ static Logbird.AuditTarget.operator !=(Logbird.AuditTarget? left, Logbird.AuditT
 static Logbird.AuditTarget.operator ==(Logbird.AuditTarget? left, Logbird.AuditTarget? right) -> bool
 static Logbird.AuditTenant.operator !=(Logbird.AuditTenant? left, Logbird.AuditTenant? right) -> bool
 static Logbird.AuditTenant.operator ==(Logbird.AuditTenant? left, Logbird.AuditTenant? right) -> bool
-static Logbird.Changes.Between(System.Text.Json.JsonElement before, System.Text.Json.JsonElement after, Logbird.ChangesOptions? options = null) -> System.Collections.Generic.IList<Logbird.AuditChange!>!
-static Logbird.Changes.Between(System.Text.Json.Nodes.JsonNode? before, System.Text.Json.Nodes.JsonNode? after, Logbird.ChangesOptions? options = null) -> System.Collections.Generic.IList<Logbird.AuditChange!>!
-static Logbird.Changes.Between(object? before, object? after, Logbird.ChangesOptions? options = null) -> System.Collections.Generic.IList<Logbird.AuditChange!>!
+static Logbird.AuditChanges.Between(System.Text.Json.JsonElement before, System.Text.Json.JsonElement after, Logbird.ChangesOptions? options = null) -> System.Collections.Generic.IList<Logbird.AuditChange!>!
+static Logbird.AuditChanges.Between(System.Text.Json.Nodes.JsonNode? before, System.Text.Json.Nodes.JsonNode? after, Logbird.ChangesOptions? options = null) -> System.Collections.Generic.IList<Logbird.AuditChange!>!
+static Logbird.AuditChanges.Between(object? before, object? after, Logbird.ChangesOptions? options = null) -> System.Collections.Generic.IList<Logbird.AuditChange!>!
 static Logbird.EventSearch.ForTrail(string? targetId = null, string? actorId = null, string? tenantId = null, string? query = null, System.DateTimeOffset? from = null, System.DateTimeOffset? to = null, int? limit = null, string? cursor = null, string? targetType = null) -> Logbird.EventSearch!
 static Logbird.EventSearch.ForTrail(string? targetId, string? actorId, string? tenantId, string? query, System.DateTimeOffset? from, System.DateTimeOffset? to, int? limit, string? cursor) -> Logbird.EventSearch!
 static Logbird.EventSearch.Quote(string! value) -> string!

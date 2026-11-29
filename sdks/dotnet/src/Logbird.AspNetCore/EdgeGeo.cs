@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Logbird.Internal;
 
 namespace Logbird.AspNetCore;
 
@@ -24,13 +25,13 @@ internal static class EdgeGeo
 
     private static string? Country(string raw, AuditSink sink)
     {
-        var value = raw.Trim().ToUpperInvariant();
+        var value = EventJson.JsTrim(raw).ToUpperInvariant();
         if (value is "" or "XX" or "T1")
         {
             return null;
         }
 
-        if (Logbird.Internal.GeoValidation.IsCountry(value))
+        if (GeoValidation.IsCountry(value))
         {
             return value;
         }
@@ -43,8 +44,8 @@ internal static class EdgeGeo
     {
         try
         {
-            var decoded = Decode(value).Trim();
-            if (Logbird.Internal.GeoValidation.IsText(decoded))
+            var decoded = EventJson.JsTrim(Decode(value));
+            if (GeoValidation.IsText(decoded))
             {
                 return decoded.Length == 0 ? null : decoded;
             }

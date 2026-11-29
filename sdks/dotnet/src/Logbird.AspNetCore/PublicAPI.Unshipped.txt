@@ -62,6 +62,7 @@ Logbird.AspNetCore.IAuditLog.Carrier(string? parentEventId = null) -> Logbird.As
 Logbird.AspNetCore.IAuditLog.Record(Logbird.AuditEvent! auditEvent, Logbird.AspNetCore.AuditFill? fill = null) -> string!
 Logbird.AspNetCore.IAuditLog.Record(string! action, System.Action<Logbird.AuditEvent!>? configure = null, Logbird.AspNetCore.AuditFill? fill = null) -> string!
 Logbird.AspNetCore.IAuditLog.Set(Logbird.AspNetCore.AuditScope! values) -> void
+Logbird.AspNetCore.IAuditLog.SupportsScope.get -> bool
 Logbird.AspNetCore.IAuditLogFactory
 Logbird.AspNetCore.IAuditLogFactory.ForJob(Logbird.AspNetCore.AuditCarrier? carrier, string? jobId = null, int? attempt = null, string? worker = null) -> Logbird.AspNetCore.IAuditLog!
 Logbird.AspNetCore.LogbirdRequestOptions

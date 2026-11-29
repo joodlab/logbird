@@ -130,11 +130,25 @@ async Task AspNetCoreRequest()
     }, r => r.AutoTrack = new RequestAuditOptions { AsParent = true });
     builder.Services.AddHttpClient(LogbirdServiceCollectionExtensions.LogbirdHttpClientName).ConfigurePrimaryHttpMessageHandler(() => server);
     await using var app = builder.Build();
+    var pipelineCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    app.Use(async (http, next) =>
+    {
+        try
+        {
+            await next(http);
+            pipelineCompleted.TrySetResult();
+        }
+        catch (Exception error)
+        {
+            pipelineCompleted.TrySetException(error);
+            throw;
+        }
+    });
     app.UseLogbird();
     app.MapPost("/invoices/{id}", (string id, IAuditLog audit) =>
     {
         audit.Set(new AuditScope { Context = new AuditScopeContext { Geo = new AuditGeo { Country = "SA" } } });
-        var changes = Changes.Between(JsonNode.Parse("""{"status":"draft"}"""), JsonNode.Parse("""{"status":"sent"}"""));
+        var changes = AuditChanges.Between(JsonNode.Parse("""{"status":"draft"}"""), JsonNode.Parse("""{"status":"sent"}"""));
         var eventId = audit.Record(new AuditEvent("invoice.sent") { Changes = changes }.Target("invoice", id));
         return Results.Text(audit.Carrier(eventId).ToJson(), "application/json");
     });
@@ -147,6 +161,8 @@ async Task AspNetCoreRequest()
         var carrier = AuditCarrier.FromJson(await response.Content.ReadAsStringAsync());
         Expect(!string.IsNullOrEmpty(carrier.OperationId) && !string.IsNullOrEmpty(carrier.ParentEventId), "the carrier to round-trip with its ids");
 
+        // The HTTP body can arrive before the application pipeline queues its summary.
+        await pipelineCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var hosted = app.Services.GetRequiredService<ILogbirdClient>();
         Expect(await hosted.FlushAsync(), "the hosted client to flush");
         var stats = hosted.Stats;

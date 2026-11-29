@@ -60,10 +60,10 @@ internal sealed class RequestSummary(HttpContext http, AuditRequestFeature featu
                 return;
             }
 
-            var response = http.Response;
-            int? status = response.HasStarted ? response.StatusCode : null;
-            var failed = error is not null || !status.HasValue || status >= 400 || http.RequestAborted.IsCancellationRequested;
-            var metadata = new JsonObject { ["path"] = http.Request.Path.Value ?? string.Empty };
+            var incomplete = error is not null || http.RequestAborted.IsCancellationRequested;
+            int? status = incomplete ? null : http.Response.StatusCode;
+            var failed = incomplete || status >= 400;
+            var metadata = new JsonObject { ["path"] = http.Request.PathBase.Add(http.Request.Path).ToUriComponent() };
             if (status is int code)
             {
                 metadata["status"] = code;
@@ -79,7 +79,7 @@ internal sealed class RequestSummary(HttpContext http, AuditRequestFeature featu
             audit.RecordSummary(action, e =>
             {
                 e.Id = feature.SummaryEventId;
-                e.OccurredAt = _occurredAt;
+                e.OccurredAt = _asParent ? _occurredAt : DateTimeOffset.UtcNow;
                 e.Outcome = failed ? AuditOutcome.Failure : AuditOutcome.Success;
                 e.Metadata = metadata;
                 e.IsRequestSummary = true;
@@ -105,7 +105,7 @@ internal sealed class RequestSummary(HttpContext http, AuditRequestFeature featu
             {
                 summary["code"] = text;
             }
-            else if (code is int numeric)
+            else if (IntegerCode(code) is { } numeric)
             {
                 summary["code"] = numeric;
             }
@@ -135,6 +135,21 @@ internal sealed class RequestSummary(HttpContext http, AuditRequestFeature featu
 
         return summary;
     }
+
+    private static JsonValue? IntegerCode(object? code) => code switch
+    {
+        sbyte value => JsonValue.Create(value),
+        byte value => JsonValue.Create(value),
+        short value => JsonValue.Create(value),
+        ushort value => JsonValue.Create(value),
+        int value => JsonValue.Create(value),
+        uint value => JsonValue.Create(value),
+        long value => JsonValue.Create(value),
+        ulong value => JsonValue.Create(value),
+        nint value => JsonValue.Create((long)value),
+        nuint value => JsonValue.Create((ulong)value),
+        _ => null,
+    };
 
     private static string? Read(Func<string?> read)
     {

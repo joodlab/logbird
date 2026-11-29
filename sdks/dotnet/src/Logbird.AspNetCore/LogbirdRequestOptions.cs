@@ -56,9 +56,9 @@ public sealed class LogbirdRequestOptions
 
     /// <summary>
     /// Resolves the actor for a request. Defaults to a <c>user</c> actor from the claims above when the request is
-    /// authenticated, otherwise none. Return <see langword="null"/> for no actor. Runs on the request thread when an
-    /// event is recorded; it must be fast. If it throws, the event is recorded without an actor and the error reported
-    /// (exception type only). An event recorded from inside a resolver is recorded without running the resolvers again.
+    /// authenticated. A null result or a thrown exception falls back to <see cref="Defaults"/>. A throwing resolver's
+    /// exception type is reported. Runs on the request thread when an event is recorded. An event recorded from inside
+    /// a resolver uses fallback values without calling the resolvers again.
     /// </summary>
     public Func<HttpContext, AuditActor?>? ResolveActor { get; set; }
 

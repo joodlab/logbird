@@ -126,7 +126,7 @@ public sealed class AuditEvent
 
     internal bool EmitChanges => _changes is { Count: > 0 } || (_changesAssigned && _changes is not null);
 
-    internal int OmittedChanges => (_changes as ComparedChanges)?.Omitted ?? 0;
+    internal ComparedChanges? ChangeComparison => _changes as ComparedChanges;
 
     internal bool IsRequestSummary { get; set; }
 
