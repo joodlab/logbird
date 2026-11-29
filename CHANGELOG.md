@@ -8,14 +8,17 @@
 
 ### Changes
 
-**SDK.** `audit.set({ actor, impersonator, tenant, metadata, context })` adds to every later event of a request or job; the event's own fields win, then `set()`, then resolvers, then client `defaults`. `changesBetween(before, after, options)` returns dot-path changes (deep for plain objects, `ignore`/`only` patterns, `maxDepth`, cycle-safe) capped at the server's 256, with a `changes_truncated` warning. `defineActions()` and `typedAudit()` refuse unknown actions and missing targets or changes at compile time and warn through `onWarning` in development. The opt-in `geo: 'cloudflare' | 'vercel' | resolver` capture option fills `context.geo` from trusted edge headers; `EventInput['context']` now types `client` and `geo`. `LogbirdWarning` is now a union of codes, each with its `field`.
+**SDK.** `audit.set({ actor, impersonator, tenant, metadata, context })` adds to every later event of a request or job; the event's own fields win, then `set()`, then resolvers, then client `defaults`. `changesBetween(before, after, options)` returns dot-path changes (deep for plain objects, `ignore`/`only` patterns, `maxDepth`, cycle-safe) capped at the server's 256, with a `changes_truncated` warning. `defineActions()` and `typedAudit()` refuse unknown actions, undeclared target types and missing `targets`/`changes` arrays at compile time, and in development warn through `onWarning` about missing or unexpected target types and empty changes. `set()` copies its values when called. A `context.geo` field the server would refuse is left out with a `geo_invalid` warning. The opt-in `geo: 'cloudflare' | 'vercel' | resolver` capture option fills `context.geo` from trusted edge headers; `EventInput['context']` now types `client` and `geo`. `LogbirdWarning` is now a union of codes, each with its `field`.
 
 **Hono.** `autoTrack` request events carry `metadata.durationMs`, `metadata.events` and, when the handler threw, `metadata.error` (`name`, `code`, `status`; the message only with `includeErrorMessage`). `autoTrack.asParent` nests the request's events under the request event (off by default). The Nuxt module's hooks accept `geo`.
 
 ### Known limits
 
+- Breaking type changes: the `Audit` interface now requires `set`, so a hand-written `Audit` implementation or mock must add it; `LogbirdWarning` is now a union of codes, so code that switches over every `code` needs cases for the new ones.
+- `autoTrack.asParent` does not make delivery atomic: under queue pressure an action can be delivered while its request event is dropped as `queue_full`.
+- `typedAudit` checks at compile time that `targets` and `changes` arrays are there and that target types are declared; that each declared type is present is checked at runtime in development only.
 - `autoTrack` is in the Hono adapter only; TanStack Start and Nuxt get `set()` and `geo`, and can build a request event with `captureRequest` from `@logbird/sdk/integration`.
-- Code that switches over every `LogbirdWarning['code']` needs cases for the new codes.
+- `context.client` (browser, OS, device) is filled by the server from the enrichment release; the SDK only sends `context.userAgent`.
 
 ## 0.5.0
 

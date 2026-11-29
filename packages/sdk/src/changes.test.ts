@@ -109,3 +109,92 @@ it('caps at the server limit and warns through the client when the event is sent
   expect(onWarning).toHaveBeenCalledWith({ code: 'changes_truncated', field: 'changes', count: 300, limit: 256 });
   expect(JSON.parse(String(fetcher.mock.calls[0]?.[1].body)).events[0].changes).toHaveLength(256);
 });
+
+// --- PR #433 review fixes (item 6) ---
+
+it('6a applies ignore and only inside arrays and values recorded whole', () => {
+  const before = { lines: [{ qty: 1, etag: 'a' }], room: { rate: 1, etag: 'x', deep: { note: 'n1', keep: 1 } } };
+  const after = { lines: [{ qty: 1, etag: 'b' }], room: { rate: 1, etag: 'y', deep: { note: 'n2', keep: 1 } } };
+  // Only ignored content differs, also inside a whole array and past maxDepth: no change.
+  expect(changesBetween(before, after, { ignore: ['**.etag', '**.note'], maxDepth: 1 })).toEqual([]);
+  const changed = changesBetween(before, { ...after, lines: [{ qty: 2, etag: 'b' }] }, { ignore: ['**.etag', '**.note'] });
+  expect(changed).toEqual([{ field: 'lines', before: [{ qty: 1 }], after: [{ qty: 2 }] }]);
+  expect(changesBetween({ room: { rate: 1, secret: 's1' } }, { room: { rate: 2, secret: 's2' } }, { only: ['room.rate'], maxDepth: 1 })).toEqual([
+    { field: 'room', before: { rate: 1 }, after: { rate: 2 } },
+  ]);
+});
+
+it('6b a reused reference pair never hides a later real change', () => {
+  const shared = { v: 1 };
+  const other = { v: 1 };
+  const before = { a: [shared, shared], b: { x: shared } };
+  const after = { a: [other, { v: 2 }], b: { x: other } };
+  expect(changesBetween(before, after)).toEqual([{ field: 'a', before: [{ v: 1 }, { v: 1 }], after: [{ v: 1 }, { v: 2 }] }]);
+  const node = { n: 1 };
+  expect(changesBetween({ list: [node, node] }, { list: [node, { n: 3 }] })).toHaveLength(1);
+  // The same differing pair reached through two fields: the second comparison must not reuse a stale "equal".
+  const x = { v: 1 };
+  const y = { v: 2 };
+  expect(changesBetween({ a: [x], b: [x] }, { a: [y], b: [y] }).map((change) => change.field)).toEqual(['a', 'b']);
+});
+
+it('6c records added and removed empty objects and arrays, and treats a non-object record as empty', () => {
+  expect(changesBetween({}, { address: {}, tags: [] })).toEqual([
+    { field: 'address', after: {} },
+    { field: 'tags', after: [] },
+  ]);
+  expect(changesBetween({ meta: {} }, {})).toEqual([{ field: 'meta', before: {} }]);
+  expect(changesBetween(5 as never, { a: 1 })).toEqual([{ field: 'a', after: 1 }]);
+});
+
+it('6d applies toJSON before enumerating, on plain objects too', () => {
+  const money = (amount: string) => ({ amount, currency: 'EUR', toJSON: () => `${amount} EUR` });
+  expect(changesBetween({ price: money('10') }, { price: money('12') })).toEqual([{ field: 'price', before: '10 EUR', after: '12 EUR' }]);
+  expect(changesBetween({ price: money('10') }, { price: money('10') })).toEqual([]);
+});
+
+it('6e never reads an ignored or unselected property, and records a throwing getter without throwing', () => {
+  const read = vi.fn(() => 'secret');
+  const withGetter = (value: number) => Object.defineProperty({ value }, 'secret', { get: read, enumerable: true });
+  expect(changesBetween(withGetter(1), withGetter(2), { ignore: ['secret'] })).toEqual([{ field: 'value', before: 1, after: 2 }]);
+  expect(changesBetween(withGetter(1), withGetter(2), { only: ['value'] })).toEqual([{ field: 'value', before: 1, after: 2 }]);
+  expect(read).not.toHaveBeenCalled();
+  const throwing = Object.defineProperty({ ok: 1 }, 'bad', {
+    get() {
+      throw new Error('fixture');
+    },
+    enumerable: true,
+  });
+  expect(() => changesBetween({ ok: 1 }, throwing)).not.toThrow();
+  expect(changesBetween({ ok: 1 }, throwing)).toEqual([{ field: 'bad', after: '[Unreadable]' }]);
+});
+
+it('6f bounds deep input without RangeError and says truncated, never circular, for a real deep change', () => {
+  const chain = (depth: number, leaf: number) => {
+    let node: Record<string, unknown> = { leaf };
+    for (let i = 0; i < depth; i++) node = { next: node };
+    return node;
+  };
+  expect(() => changesBetween(chain(20_000, 1), chain(20_000, 2))).not.toThrow();
+  const changed = changesBetween({ deep: chain(80, 1) }, { deep: chain(80, 2) });
+  expect(changed).toHaveLength(1);
+  expect(JSON.stringify(changed)).toContain('[Truncated]');
+  expect(JSON.stringify(changed)).not.toContain('[Circular]');
+  // Identical deep content is not a change.
+  expect(changesBetween({ deep: chain(80, 1) }, { deep: chain(80, 1) })).toEqual([]);
+});
+
+// Key redaction rules apply to each dot segment of `changes[].field` once #434 (value redaction) lands.
+it.skip('redacts a change whose dot-path field matches a key rule (#434: https://github.com/joodlab/logbird/pull/434)', async () => {
+  const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+    const events = JSON.parse(String(init.body)).events as { id: string }[];
+    return Response.json({ accepted: events.length, ids: events.map((event) => event.id), rejected: [], warnings: [] }, { status: 202 });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const client = new Logbird({ endpoint: 'http://logbird.test', apiKey: 'fixture', redaction: { keys: [/^pin$/] } as never });
+  client.track({ action: 'account.updated', changes: changesBetween({ account: { pin: '1234' } }, { account: { pin: '9876' } }) });
+  await client.shutdown();
+  const sent = JSON.parse(String(fetcher.mock.calls[0]?.[1].body)).events[0].changes[0];
+  expect(JSON.stringify(sent)).not.toContain('1234');
+  expect(JSON.stringify(sent)).not.toContain('9876');
+});

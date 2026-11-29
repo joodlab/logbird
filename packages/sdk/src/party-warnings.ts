@@ -31,6 +31,18 @@ export type LogbirdWarning =
       missing: string[];
     }
   | {
+      /** A typed audit event carries target types its catalogue entry does not declare. */
+      code: 'action_targets_unexpected';
+      field: 'targets';
+      action: string;
+      unexpected: string[];
+    }
+  | {
+      /** A `context.geo` field the server would refuse was left out of the event (the rest was sent). */
+      code: 'geo_invalid';
+      field: 'context.geo' | 'context.geo.country' | 'context.geo.region' | 'context.geo.city';
+    }
+  | {
       /** A typed audit event for an action declared with `changes: true` has no changes. */
       code: 'action_changes_missing';
       field: 'changes';

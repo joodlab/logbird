@@ -149,8 +149,8 @@ it('the request event records status, duration, event count and a safe error sum
   capture.audit('room.created');
   capture.audit('room.priced');
   const error = Object.assign(new Error('secret detail for fixture'), { name: 'ConflictError', code: 'P2002', status: 409, stack: 'stack' });
-  capture.finish({ status: 409, path: '/rooms', error });
-  capture.finish({ status: 409, path: '/rooms', error });
+  capture.finish(() => ({ status: 409, path: '/rooms', error }));
+  capture.finish(() => ({ status: 409, path: '/rooms', error }));
   await capture.audit.pending();
   const request = events().at(-1) as EventInput;
   expect(events()).toHaveLength(3);
@@ -194,7 +194,7 @@ it('asParent nests the request events under the request event, sent last and dat
   const child = capture.audit('booking.cancelled');
   capture.audit('booking.refunded', { context: { parentEventId: child } });
   const carrier = await capture.audit.carrier();
-  capture.finish({ status: 204, path: '/bookings/1' });
+  capture.finish(() => ({ status: 204, path: '/bookings/1' }));
   await capture.audit.pending();
   const [cancelled, refunded, request] = events();
   expect(request?.action).toBe('http.delete');
@@ -210,13 +210,13 @@ it('without asParent the tree is unchanged, and untracked or skipped requests se
   const { client, events } = fixture();
   const plain = await captureRequest({ client }, {}, new Request('http://host', { method: 'POST' }), {});
   plain.audit('record.created');
-  plain.finish({ status: 201, path: '/' });
+  plain.finish(() => ({ status: 201, path: '/' }));
   const get = await captureRequest({ client }, {}, new Request('http://host'), { asParent: true });
   get.audit('record.read');
-  get.finish({ status: 200, path: '/' });
+  get.finish(() => ({ status: 200, path: '/' }));
   const skipped = await captureRequest({ client }, {}, new Request('http://host', { method: 'POST' }), { asParent: true, skip: () => true });
   skipped.audit('record.skipped');
-  skipped.finish({ status: 200, path: '/' });
+  skipped.finish(() => ({ status: 200, path: '/' }));
   await Promise.all([plain.audit.pending(), get.audit.pending(), skipped.audit.pending()]);
   expect(events().map((event) => [event.action, event.context?.parentEventId])).toEqual([
     ['record.created', undefined],
@@ -285,6 +285,7 @@ it('in development a typed audit warns at runtime and still sends the event', as
   expect(onWarning.mock.calls.map(([warning]) => warning)).toEqual([
     { code: 'action_unknown', field: 'action', action: 'booking.canceled' },
     { code: 'action_targets_missing', field: 'targets', action: 'booking.cancelled', missing: ['booking'] },
+    { code: 'action_targets_unexpected', field: 'targets', action: 'booking.cancelled', unexpected: ['guest'] },
     { code: 'action_changes_missing', field: 'changes', action: 'room.rate_changed' },
   ]);
 });
@@ -301,4 +302,158 @@ it('a typed audit does not validate in production or without NODE_ENV', async ()
     expect(onWarning).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
   }
+});
+
+// --- PR #433 review fixes ---
+/** The events as the client sends them (after defaults), from an acknowledged fetch. */
+function sentEvents() {
+  const fetcher = globalThis.fetch as unknown as { mock: { calls: [string, RequestInit][] } };
+  return fetcher.mock.calls.flatMap(([, init]) => JSON.parse(String(init.body)).events as EventInput[]);
+}
+
+it('1 set() copies deeply at call time, so later mutation reaches no event or carrier', async () => {
+  const { client, events } = fixture();
+  const audit = await createAudit({ client }, {}, new Request('http://host'));
+  const tenant = { id: 'tenant-a', plan: { tier: 'pro' } };
+  const metadata = { nested: { step: 1 } };
+  audit.set({ tenant, metadata });
+  tenant.id = 'tenant-b';
+  tenant.plan.tier = 'free';
+  metadata.nested.step = 2;
+  audit('scoped');
+  const carrier = await audit.carrier();
+  await audit.pending();
+  expect(events()[0]).toMatchObject({ tenant: { id: 'tenant-a', plan: { tier: 'pro' } }, metadata: { nested: { step: 1 } } });
+  expect(carrier.tenant).toEqual({ id: 'tenant-a', plan: { tier: 'pro' } });
+  await client.shutdown();
+});
+
+it('1 a set() value that cannot be serialized fails that call only and later events are still sent', async () => {
+  const onError = vi.fn();
+  const { client, events } = acknowledged();
+  const audit = await createAudit({ client, onError }, {}, new Request('http://host'));
+  audit.set({ metadata: { plan: 'pro' } });
+  audit.set({ metadata: { big: 10n } });
+  audit('after.bad.set');
+  await audit.pending();
+  await client.shutdown();
+  expect(events()[0]?.metadata).toEqual({ plan: 'pro' });
+  expect(sentEvents().map((event) => event.action)).toEqual(['after.bad.set']);
+  expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: 'capture_failed' }));
+});
+
+it('1 a context toJSON cannot bring back or erase the correlation ids', async () => {
+  const { client, events } = fixture();
+  const audit = await createAudit({ client }, {}, new Request('http://host'));
+  audit.set({ context: { toJSON: () => ({ operationId: 'forged', feature: 'x' }) } as never });
+  audit('scoped');
+  await audit.pending();
+  const [event] = events();
+  expect(event?.context?.feature).toBe('x');
+  expect(event?.context?.operationId).not.toBe('forged');
+  expect(event?.context?.operationId).toEqual(expect.any(String));
+  expect(event?.context?.toJSON).toBeUndefined();
+  await client.shutdown();
+});
+
+it('2 client defaults for context and parties survive the request and job envelopes', async () => {
+  acknowledged();
+  const client = new Logbird({
+    endpoint: 'http://logbird.test',
+    apiKey: 'fixture',
+    defaults: { tenant: { id: 'default-tenant' }, context: { geo: { country: 'DE' }, parentEventId: 'default-parent', traceId: 'default-trace' } },
+  });
+  const audit = await createAudit({ client }, {}, new Request('http://host'));
+  audit('request.event');
+  await audit.pending();
+  const job = jobAudit({ client, job: { id: 1 } });
+  job('job.event');
+  await job.pending();
+  await client.shutdown();
+  expect(sentEvents()).toHaveLength(2);
+  for (const event of sentEvents()) {
+    expect(event.context).toMatchObject({ geo: { country: 'DE' }, parentEventId: 'default-parent', traceId: 'default-trace' });
+  }
+  expect(sentEvents().find((event) => event.action === 'job.event')?.tenant).toEqual({ id: 'default-tenant' });
+});
+
+it('3 an explicit parentEventId clear applies to events and carriers', async () => {
+  const { client, events } = fixture();
+  const capture = await captureRequest({ client }, {}, new Request('http://host', { method: 'POST' }), { asParent: true });
+  capture.audit.set({ context: { parentEventId: undefined } });
+  capture.audit('unparented');
+  const carrier = await capture.audit.carrier();
+  await capture.audit.pending();
+  expect(events()[0]?.context?.parentEventId).toBeUndefined();
+  expect(carrier.parentEventId).toBeUndefined();
+  await client.shutdown();
+});
+
+it('3 the request event is never a child of an action, also without asParent', async () => {
+  const { client, events } = fixture();
+  const capture = await captureRequest({ client }, {}, new Request('http://host', { method: 'POST' }), {});
+  const first = capture.audit('first.action');
+  capture.audit.set({ context: { parentEventId: first } });
+  capture.audit('second.action');
+  capture.finish(() => ({ status: 200, path: '/' }));
+  await capture.audit.pending();
+  const request = events().find((event) => event.action === 'http.post');
+  expect(events().find((event) => event.action === 'second.action')?.context?.parentEventId).toBe(first);
+  expect(request?.context?.parentEventId).toBeUndefined();
+  await client.shutdown();
+});
+
+it('3 asParent pins the operation id at the start for the request and its events', async () => {
+  const { client, events } = fixture();
+  let answer = 'op-at-start';
+  const capture = await captureRequest({ client, operationId: () => answer }, {}, new Request('http://host', { method: 'POST' }), { asParent: true });
+  answer = 'op-later';
+  capture.audit('child');
+  capture.finish(() => ({ status: 200, path: '/' }));
+  await capture.audit.pending();
+  expect(events().map((event) => event.context?.operationId)).toEqual(['op-at-start', 'op-at-start']);
+  await client.shutdown();
+});
+
+it('5 the error summary keeps only identifier-like names and codes, never message text', () => {
+  const leaky = Object.assign(new Error('card 4242 declined for ana@example.test'), {
+    name: 'card 4242 declined for ana@example.test',
+    code: 'card 4242 declined',
+  });
+  expect(summarizeError(leaky)).toEqual({ name: 'Error' });
+  const aliased = Object.assign(new Error('E_TOKEN_abcdefghijklmnopqrstuvwxyz'), { code: 'E_TOKEN_abcdefghijklmnopqrstuvwxyz' });
+  expect(summarizeError(aliased)).toEqual({ name: 'Error' });
+  expect(summarizeError(Object.assign(new Error('x'), { name: 'PrismaClientKnownRequestError', code: 'P2002' }))).toEqual({
+    name: 'PrismaClientKnownRequestError',
+    code: 'P2002',
+  });
+  expect(summarizeError(Object.assign(new Error('x'), { code: 'x'.repeat(65) }))).toEqual({ name: 'Error' });
+});
+
+it('7 the catalogue is a frozen copy and refuses empty target lists', () => {
+  const definitions = { 'room.closed': { targets: ['room'] as ['room'] } };
+  const catalogue = defineActions(definitions);
+  definitions['room.closed'].targets.push('hotel' as never);
+  expect(catalogue.definitions['room.closed'].targets).toEqual(['room']);
+  expect(Object.isFrozen(catalogue.definitions['room.closed'])).toBe(true);
+  expect(Object.isFrozen(catalogue.definitions['room.closed'].targets)).toBe(true);
+  // @ts-expect-error declared targets must name at least one type
+  defineActions({ 'room.closed': { targets: [] } });
+});
+
+it('8 invalid geo from a resolver, set() or the event is dropped field by field with a warning', async () => {
+  const { client, events, onWarning } = acknowledged();
+  const audit = await createAudit({ client, geo: () => ({ country: 'portugal', city: 'Porto' }) }, {}, new Request('http://host'));
+  audit('resolved');
+  audit('own', { context: { geo: { country: 'DE', region: 'x'.repeat(200) } } });
+  audit.set({ context: { geo: 'nowhere' as never } });
+  audit('scoped');
+  await audit.pending();
+  await client.shutdown();
+  const geo = Object.fromEntries(sentEvents().map((event) => [event.action, event.context?.geo]));
+  expect(geo).toEqual({ resolved: { city: 'Porto' }, own: { country: 'DE' }, scoped: { city: 'Porto' } });
+  expect(events()).toHaveLength(3);
+  expect(onWarning.mock.calls.map(([warning]) => warning.field).sort()).toEqual(
+    ['context.geo', 'context.geo.country', 'context.geo.country', 'context.geo.region'].sort(),
+  );
 });

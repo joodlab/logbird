@@ -8,22 +8,40 @@ export interface AuditVariables {
 }
 export interface LogbirdOptions extends CaptureOptions<Context> {
   /**
-   * One `http.<method>` event per tracked request, sent after the handler, with `metadata` `{ path, status, durationMs,
+   * One `http.<method>` event per tracked request, sent after the handler, with `metadata` `{ path, status?, durationMs,
    * events, error? }`: `events` counts the request's own `audit()` calls, `error` summarizes what the handler threw
-   * (`name`, and `code`/`status` when it has them; never the stack, the message only with `includeErrorMessage`).
+   * (`name`, and `code`/`status` when they are identifiers; never the stack, the message only with
+   * `includeErrorMessage`). `status` is left out when an exception escaped Hono's error handling, since the final status
+   * is then decided outside this middleware.
    */
   autoTrack?: AutoTrackOptions<Context>;
 }
 export function logbird(options: LogbirdOptions): MiddlewareHandler<{ Variables: AuditVariables }> & { shutdown: () => Promise<void> } {
   const middleware: MiddlewareHandler<{ Variables: AuditVariables }> = async (c, next) => {
-    const { audit, finish } = await captureRequest(options, c, c.req.raw, options.autoTrack);
+    let autoTrack: AutoTrackOptions<Context> | undefined;
+    try {
+      autoTrack = options.autoTrack;
+    } catch {
+      // A throwing option never fails the request: it is reported and the request is not tracked.
+      report(options.onError, new LogbirdError('capture_failed'), options.client);
+    }
+    const { audit, finish } = await captureRequest(options, c, c.req.raw, autoTrack);
     c.set('audit', audit);
+    let escaped: { error: unknown } | undefined;
     try {
       await next();
+    } catch (error) {
+      // Hono's compose hands only Error instances to onError; anything else escapes here. Observe it, re-throw unchanged.
+      escaped = { error };
+      throw error;
     } finally {
-      // Hono's compose catches the handler's error and sets c.error; c.res is then the error response.
       try {
-        finish({ status: c.res.status, path: c.req.path, error: c.error });
+        // Runs only for a tracked request, so an untracked one never touches c.res.
+        finish(() =>
+          escaped
+            ? { path: c.req.path, error: escaped.error, threw: true }
+            : { path: c.req.path, status: c.res.status, error: c.error, threw: c.error !== undefined },
+        );
       } catch {
         report(options.onError, new LogbirdError('capture_failed'), options.client);
       }
