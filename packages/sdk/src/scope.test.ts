@@ -549,3 +549,72 @@ it('final 6 an explicit context.geo undefined on an event clears the client defa
   const geo = Object.fromEntries(sentEvents().map((event) => [event.action, event.context?.geo ?? null]));
   expect(geo).toEqual({ cleared: null, kept: { country: 'DE' } });
 });
+
+// --- PR #433 CodeRabbit round ---
+
+it('cr 1 asParent bounds an operationId resolver that never settles and keeps one generated id for the tree', async () => {
+  vi.useFakeTimers();
+  try {
+    const onError = vi.fn();
+    const { client, events } = fixture();
+    const operationId = () => new Promise<string>(() => undefined);
+    const pending = captureRequest({ client, onError, operationId }, {}, new Request('http://host', { method: 'POST' }), { asParent: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    const capture = await pending;
+    capture.audit('child');
+    capture.finish(() => ({ status: 200, path: '/' }));
+    await capture.audit.pending();
+    const ids = events().map((event) => event.context?.operationId);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toEqual(expect.any(String));
+    expect(ids[1]).toBe(ids[0]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: 'capture_resolver_failed' }));
+    await client.shutdown();
+  } finally {
+    vi.useRealTimers();
+  }
+}, 2000);
+
+it('cr 3 each event gets its own copies of scope values, so beforeSend cannot change the scope or another event', async () => {
+  acknowledged();
+  const client = new Logbird({
+    endpoint: 'http://logbird.test',
+    apiKey: 'fixture',
+    beforeSend: (event) => {
+      if (event.actor) event.actor.id = `user/${event.actor.id}`;
+      const flow = event.metadata?.flow as { steps: string[] } | undefined;
+      flow?.steps.push(event.action);
+      const extra = event.context?.extra as { seen: number } | undefined;
+      if (extra) extra.seen++;
+      return event;
+    },
+  });
+  const audit = await createAudit({ client }, {}, new Request('http://host'));
+  audit.set({ actor: { id: '42' }, metadata: { flow: { steps: [] } }, context: { extra: { seen: 0 } } });
+  audit('first');
+  await audit.pending();
+  await client.flush();
+  audit('second');
+  await audit.pending();
+  const carrier = await audit.carrier();
+  await client.shutdown();
+  expect(sentEvents().map((event) => [event.actor?.id, event.metadata?.flow, event.context?.extra])).toEqual([
+    ['user/42', { steps: ['first'] }, { seen: 1 }],
+    ['user/42', { steps: ['second'] }, { seen: 1 }],
+  ]);
+  expect(carrier.actor).toEqual({ id: '42' });
+});
+
+it('cr 4 an empty optionalTargets list accepts no target types (compile time and in development)', async () => {
+  vi.stubEnv('NODE_ENV', 'development');
+  const { client, onWarning } = acknowledged();
+  const catalogue = defineActions({ 'session.started': { optionalTargets: [] } });
+  const audit = typedAudit(await createAudit({ client }, {}, new Request('http://host')), catalogue);
+  audit('session.started');
+  // @ts-expect-error no target type is declared, so none is accepted
+  audit('session.started', { targets: [{ type: 'room', id: 1 }] });
+  await audit.pending();
+  await client.shutdown();
+  expect(onWarning).toHaveBeenCalledWith({ code: 'action_targets_unexpected', field: 'targets', action: 'session.started', unexpected: ['room'] });
+});

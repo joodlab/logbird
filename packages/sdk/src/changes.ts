@@ -6,6 +6,12 @@ import type { LogbirdWarning } from './party-warnings';
 export const MAX_CHANGES = 256;
 /** Nesting a value is copied to; deeper content is recorded as `"[Truncated]"`. */
 const SNAPSHOT_DEPTH = 64;
+/**
+ * Values copied per call, both records together. Shared references are copied once per place they appear, so a small
+ * graph of repeated references can stand for an exponential tree: past this budget the rest is `"[Truncated]"` and the
+ * result reports `changes_truncated` with `incomplete: true`.
+ */
+export const MAX_SNAPSHOT_NODES = 100_000;
 
 // Read back by the client when the event is sent, so a cut reaches `onWarning`. Shared across SDK copies.
 const truncation = Symbol.for('@logbird/sdk/changes-truncated/v1');
@@ -145,7 +151,14 @@ export function changesBetween(before: object | null | undefined, after: object 
   const onTheWay = (path: string[]) => only?.some((pattern) => leadsTo(pattern, path)) === true;
 
   /** A pruned, owned copy of the value at `path`; `undefined` when absent or left out. */
+  let nodes = 0;
+  let incomplete = false;
   const snapshot = (raw: unknown, path: string[], ancestors: object[], key: string): Snapshot | undefined => {
+    if (++nodes > MAX_SNAPSHOT_NODES) {
+      incomplete = true;
+      // No fingerprint: content past the budget never compares equal, so no change is hidden.
+      return new Marker('[Truncated]');
+    }
     if (raw === UNREADABLE) return new Marker('[Unreadable]');
     try {
       let value = raw;
@@ -239,7 +252,7 @@ export function changesBetween(before: object | null | undefined, after: object 
     return copy !== null && typeof copy === 'object' && !(copy instanceof Marker) ? copy : {};
   };
   diff(record(before), record(after), []);
-  if (count > changes.length) Object.defineProperty(changes, truncation, { value: { count, limit } });
+  if (count > changes.length || incomplete) Object.defineProperty(changes, truncation, { value: { count, limit, incomplete } });
   return changes;
 }
 
@@ -247,8 +260,17 @@ export function changesBetween(before: object | null | undefined, after: object 
 export function truncatedChanges(event: EventInput): LogbirdWarning | undefined {
   try {
     const changes = Object.getOwnPropertyDescriptor(event, 'changes')?.value;
-    const cut = Array.isArray(changes) ? (Reflect.get(changes, truncation) as { count: number; limit: number } | undefined) : undefined;
-    if (cut) return { code: 'changes_truncated', field: 'changes', count: cut.count, limit: cut.limit };
+    const cut = Array.isArray(changes)
+      ? (Reflect.get(changes, truncation) as { count: number; limit: number; incomplete?: boolean } | undefined)
+      : undefined;
+    if (cut)
+      return {
+        code: 'changes_truncated',
+        field: 'changes',
+        count: cut.count,
+        limit: cut.limit,
+        ...(cut.incomplete ? { incomplete: true as const } : {}),
+      };
   } catch {
     // A hostile event is refused elsewhere; no warning.
   }

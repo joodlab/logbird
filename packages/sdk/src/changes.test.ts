@@ -1,6 +1,6 @@
 import { EVENT_LIMITS } from '@logbird/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
-import { MAX_CHANGES } from './changes';
+import { MAX_CHANGES, truncatedChanges } from './changes';
 import { changesBetween, Logbird } from './index';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -197,4 +197,19 @@ it('redacts a change whose dot-path field matches a key rule', async () => {
   const sent = JSON.parse(String(fetcher.mock.calls[0]?.[1].body)).events[0].changes[0];
   expect(JSON.stringify(sent)).not.toContain('1234');
   expect(JSON.stringify(sent)).not.toContain('9876');
+});
+
+it('cr 2 bounds total copy work for shared references and reports an incomplete diff', () => {
+  let shared: Record<string, unknown> = { v: 0 };
+  for (let i = 0; i < 20; i++) shared = { left: shared, right: shared };
+  const started = performance.now();
+  const changes = changesBetween({ payload: shared, name: 'a' }, { payload: shared, name: 'b' });
+  expect(performance.now() - started).toBeLessThan(2000);
+  expect(changes.map((change) => change.field)).toContain('name');
+  expect(truncatedChanges({ action: 'x', changes })).toMatchObject({ code: 'changes_truncated', field: 'changes', incomplete: true });
+  // Ordinary repeated references still compare correctly and report nothing.
+  const node = { n: 1 };
+  const small = changesBetween({ a: node, b: node }, { a: node, b: { n: 2 } });
+  expect(small).toEqual([{ field: 'b.n', before: 1, after: 2 }]);
+  expect(truncatedChanges({ action: 'x', changes: small })).toBeUndefined();
 });

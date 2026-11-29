@@ -268,14 +268,19 @@ const SCOPE_PARTIES = ['actor', 'impersonator', 'tenant'] as const;
  */
 const SCOPE_BYTES = 64 * 1024;
 /** Fills what the event leaves out from the scope captured when audit() was called. */
+/** A copy of a scope value (plain JSON data), so no event shares an object with the scope or another event. */
+const copyOwn = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
+/** A copy of a scope record that keeps its explicit `undefined` keys (deliberate clears). */
+const ownRecord = (record: Record<string, unknown>) => Object.fromEntries(Object.entries(record).map(([key, value]) => [key, copyOwn(value)]));
+/** Fills what the event leaves out from the scope captured when audit() was called, with copies of its own. */
 function applyScope(scope: AuditScope, event: Partial<EventInput>): Partial<EventInput> {
   const out: Partial<EventInput> = { ...event };
-  for (const field of SCOPE_PARTIES) if (!Object.hasOwn(event, field) && Object.hasOwn(scope, field)) out[field] = scope[field] as never;
+  for (const field of SCOPE_PARTIES) if (!Object.hasOwn(event, field) && Object.hasOwn(scope, field)) out[field] = copyOwn(scope[field]) as never;
   // An event that sets `metadata` or `context` to a non-object keeps its own value: the event's fields win.
   if (scope.metadata && (!Object.hasOwn(event, 'metadata') || (event.metadata && typeof event.metadata === 'object')))
-    out.metadata = { ...scope.metadata, ...event.metadata };
+    out.metadata = { ...ownRecord(scope.metadata), ...event.metadata };
   if (scope.context && (!Object.hasOwn(event, 'context') || (event.context && typeof event.context === 'object')))
-    out.context = { ...scope.context, ...event.context };
+    out.context = { ...ownRecord(scope.context), ...event.context };
   return out;
 }
 function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput, operationPinned = false): Audit {
@@ -516,6 +521,8 @@ export interface RequestCapture {
   finish(read: () => RequestResult): void;
 }
 const DEFAULT_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
+/** How long `asParent` waits for the `operationId` resolver before the handler runs. */
+const PIN_RESOLVER_MS = 1000;
 const monotonic = (): number => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
 
 function own(error: unknown, key: string): unknown {
@@ -609,8 +616,19 @@ export async function captureRequest<C>(
       try {
         const resolver = options.operationId;
         if (typeof resolver === 'function') {
-          const value = await resolver(context);
-          if (typeof value === 'string' && value) pins.operationId = value;
+          // Awaited before the handler runs, so it is bounded: a resolver that does not settle in time is reported and
+          // the tree keeps the generated (or header) operation id.
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const timeout = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new LogbirdError('capture_resolver_failed')), PIN_RESOLVER_MS);
+            (timer as { unref?: () => void }).unref?.();
+          });
+          try {
+            const value = await Promise.race([Promise.resolve(resolver(context)), timeout]);
+            if (typeof value === 'string' && value) pins.operationId = value;
+          } finally {
+            clearTimeout(timer);
+          }
         }
       } catch {
         report(options.onError, new LogbirdError('capture_resolver_failed'), options.client);
@@ -667,7 +685,7 @@ export type ActionTargets<D extends ActionDefinition> = D extends { targets: rea
         ...ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>[],
       ];
     }
-  : D extends { optionalTargets: readonly [string, ...string[]] }
+  : D extends { optionalTargets: readonly string[] }
     ? { targets?: ActionTarget<TargetTypes<D['optionalTargets']>>[] }
     : { targets?: EventInput['targets'] };
 /** The `changes` a catalogue entry requires or allows. */

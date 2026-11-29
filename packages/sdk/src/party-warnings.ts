@@ -16,6 +16,8 @@ export type LogbirdWarning =
       field: 'changes';
       count: number;
       limit: number;
+      /** The records were larger than `changesBetween` copies (100,000 values): `count` is a lower bound. */
+      incomplete?: true;
     }
   | {
       /** A typed audit (`typedAudit`) was called with an action its catalogue does not define. */

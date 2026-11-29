@@ -272,6 +272,7 @@ export type LogbirdWarning = {
     field: 'changes';
     count: number;
     limit: number;
+    incomplete?: true;
 } | {
     code: 'action_unknown';
     field: 'action';

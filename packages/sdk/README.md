@@ -651,7 +651,8 @@ index included, or part of one) and `**` any number: `ignore: ['updatedAt', '*.e
 key containing a dot is not escaped: `a.b` names both the key `"a.b"` and `b` inside `a`. Cycles become
 `"[Circular]"`, content nested deeper than 64 levels `"[Truncated]"`, a throwing getter `"[Unreadable]"`; none throws.
 It returns at most 256 changes (`limit` can lower it); a longer diff is cut and the client warns `changes_truncated`
-when the event is sent. Client redaction applies to the values like any other field.
+when the event is sent. It copies at most 100,000 values per call (shared references count once per place); past that
+the rest is `"[Truncated]"` and the warning has `incomplete: true`. Client redaction applies to the values like any other field.
 
 `defineActions({...})` declares an application's actions once (copied and frozen; a declared `targets` list names at
 least one type). `typedAudit(audit, actions)` from `@logbird/sdk/integration` makes TypeScript refuse:
@@ -680,7 +681,8 @@ request's `audit()` calls; `error` is `summarizeError(error)`: `name`, and `code
 (`/^[A-Za-z0-9_.:-]{1,64}$/`, never the message or stack), an HTTP `status`, and the message (256 characters) only with
 `includeErrorMessage`. The request event is never a child of another event. With `asParent: true` the request event's
 id is allocated at the start and becomes the default `context.parentEventId` of the request's events and carriers, the
-operation id is resolved once at the start for the whole tree, and the request event is dated when the request started;
+operation id is resolved once at the start for the whole tree (a resolver that takes over a second is reported as
+`capture_resolver_failed` and the generated id is used), and the request event is dated when the request started;
 `skip` then runs before the handler (it sees the request, not the final status). Delivery is not atomic: under queue
 pressure an action can be delivered while its request event is dropped as `queue_full`, leaving it pointing at a parent
 that was never stored.

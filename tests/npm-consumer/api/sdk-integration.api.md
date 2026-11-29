@@ -37,7 +37,7 @@ export type ActionTargets<D extends ActionDefinition> = D extends {
 } ? {
     targets: [ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>, ...ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>[]];
 } : D extends {
-    optionalTargets: readonly [string, ...string[]];
+    optionalTargets: readonly string[];
 } ? {
     targets?: ActionTarget<TargetTypes<D['optionalTargets']>>[];
 } : {
