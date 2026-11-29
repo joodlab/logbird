@@ -17,7 +17,7 @@ export interface ActionDefinition {
     changes?: boolean;
     description?: string;
     optionalTargets?: readonly string[];
-    targets?: readonly string[];
+    targets?: readonly [string, ...string[]];
 }
 
 // @public
@@ -35,7 +35,7 @@ export interface ActionSummary {
 }
 
 // @public
-export function changesBetween(before: unknown, after: unknown, options?: ChangesOptions): EventChange[];
+export function changesBetween(before: object | null | undefined, after: object | null | undefined, options?: ChangesOptions): EventChange[];
 
 // @public (undocumented)
 export interface ChangesOptions {
@@ -281,6 +281,14 @@ export type LogbirdWarning = {
     field: 'targets';
     action: string;
     missing: string[];
+} | {
+    code: 'action_targets_unexpected';
+    field: 'targets';
+    action: string;
+    unexpected: string[];
+} | {
+    code: 'geo_invalid';
+    field: 'context.geo' | 'context.geo.country' | 'context.geo.region' | 'context.geo.city';
 } | {
     code: 'action_changes_missing';
     field: 'changes';

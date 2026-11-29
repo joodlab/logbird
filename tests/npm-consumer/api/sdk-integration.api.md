@@ -191,11 +191,7 @@ export function report(onError: CaptureOptions<unknown>['onError'], error: unkno
 export interface RequestCapture {
     // (undocumented)
     audit: Audit;
-    finish(result: {
-        status: number;
-        path: string;
-        error?: unknown;
-    }): void;
+    finish(read: () => RequestResult): void;
 }
 
 // @public
@@ -208,6 +204,16 @@ export interface RequestErrorSummary {
     name: string;
     // (undocumented)
     status?: number;
+}
+
+// @public
+export interface RequestResult {
+    // (undocumented)
+    error?: unknown;
+    // (undocumented)
+    path: string;
+    status?: number;
+    threw?: boolean;
 }
 
 // @public
@@ -247,8 +253,8 @@ export interface TypedAuditOptions {
 
 // Warnings were encountered during analysis:
 //
-// dist/integration.d.mts:172:3 - (ae-forgotten-export) The symbol "EntityId" needs to be exported by the entry point integration.d.mts
-// dist/integration.d.mts:194:3 - (ae-forgotten-export) The symbol "EventInput" needs to be exported by the entry point integration.d.mts
+// dist/integration.d.mts:188:3 - (ae-forgotten-export) The symbol "EntityId" needs to be exported by the entry point integration.d.mts
+// dist/integration.d.mts:210:3 - (ae-forgotten-export) The symbol "EventInput" needs to be exported by the entry point integration.d.mts
 
 // (No @packageDocumentation comment for this package)
 
