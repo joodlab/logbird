@@ -17,6 +17,7 @@ export function attachAudit(event: H3Event, client: Logbird, hooks: LogbirdHooks
       executor: hooks.executor,
       useOperationHeader: hooks.useOperationHeader,
       useRequestIdHeader: hooks.useRequestIdHeader,
+      geo: hooks.geo,
       onError: hooks.onError,
     },
     event,

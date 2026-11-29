@@ -1,0 +1,111 @@
+import { EVENT_LIMITS } from '@logbird/contracts';
+import { afterEach, expect, it, vi } from 'vitest';
+import { MAX_CHANGES } from './changes';
+import { changesBetween, Logbird } from './index';
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('keeps the cap equal to the server limit', () => {
+  expect(MAX_CHANGES).toBe(EVENT_LIMITS.changes);
+});
+
+it('lists the differing fields as dot paths, deep for plain objects', () => {
+  const before = { name: 'Garden room', rate: 120, address: { city: 'Lisbon', zip: '1000' }, tags: ['quiet'], same: { a: 1 } };
+  const after = { name: 'Garden room', rate: 135, address: { city: 'Porto', zip: '1000' }, tags: ['quiet', 'view'], same: { a: 1 } };
+  expect(changesBetween(before, after)).toEqual([
+    { field: 'rate', before: 120, after: 135 },
+    { field: 'address.city', before: 'Lisbon', after: 'Porto' },
+    { field: 'tags', before: ['quiet'], after: ['quiet', 'view'] },
+  ]);
+});
+
+it('compares arrays by index on request', () => {
+  const changes = changesBetween({ lines: [{ qty: 1 }, { qty: 2 }] }, { lines: [{ qty: 1 }, { qty: 3 }, { qty: 4 }] }, { arrays: 'index' });
+  expect(changes).toEqual([
+    { field: 'lines.1.qty', before: 2, after: 3 },
+    { field: 'lines.2.qty', after: 4 },
+  ]);
+});
+
+it('records added and removed fields without the missing side, and a missing record as empty', () => {
+  expect(changesBetween({ a: 1, gone: 'x', blank: undefined }, { a: 1, added: true, blank: undefined })).toEqual([
+    { field: 'gone', before: 'x' },
+    { field: 'added', after: true },
+  ]);
+  expect(changesBetween(undefined, { id: 7, address: { city: 'Faro' } })).toEqual([
+    { field: 'id', after: 7 },
+    { field: 'address.city', after: 'Faro' },
+  ]);
+  expect(changesBetween({ id: 7 }, null)).toEqual([{ field: 'id', before: 7 }]);
+  // null is a value, not an empty object.
+  expect(changesBetween({ address: null }, { address: { city: 'Faro' } })).toEqual([{ field: 'address', before: null, after: { city: 'Faro' } }]);
+});
+
+it('compares dates by time and records them as ISO text, and values with toJSON by their JSON', () => {
+  const decimal = (value: string) => ({ toJSON: () => value, internal: Math.random() });
+  const changes = changesBetween(
+    { at: new Date('2026-11-29T10:00:00Z'), same: new Date(5), price: Object.setPrototypeOf(decimal('1.10'), class {}.prototype) },
+    { at: new Date('2026-11-29T11:00:00Z'), same: new Date(5), price: Object.setPrototypeOf(decimal('1.20'), class {}.prototype) },
+  );
+  expect(changes).toEqual([
+    { field: 'at', before: '2026-11-29T10:00:00.000Z', after: '2026-11-29T11:00:00.000Z' },
+    { field: 'price', before: '1.10', after: '1.20' },
+  ]);
+});
+
+it('ignores paths and globs, and limits to an allow-list', () => {
+  const before = { updatedAt: 1, name: 'a', meta: { etag: 'x', v: 1 }, room: { etag: 'y', rate: 1 }, secret: { pin: 1 } };
+  const after = { updatedAt: 2, name: 'b', meta: { etag: 'x2', v: 2 }, room: { etag: 'y2', rate: 2 }, secret: { pin: 2 } };
+  expect(changesBetween(before, after, { ignore: ['updatedAt', '*.etag', 'secret'] }).map((c) => c.field)).toEqual(['name', 'meta.v', 'room.rate']);
+  expect(changesBetween(before, after, { only: ['room.rate', 'name'] }).map((c) => c.field)).toEqual(['name', 'room.rate']);
+  expect(changesBetween(before, after, { only: ['room'], ignore: ['**.etag'] }).map((c) => c.field)).toEqual(['room.rate']);
+  expect(changesBetween(before, after, { ignore: ['*At', 'm*'] }).map((c) => c.field)).toEqual(['name', 'room.etag', 'room.rate', 'secret.pin']);
+});
+
+it('stops at maxDepth and records the deeper object whole', () => {
+  const deep = (value: number) => ({ a: { b: { c: { d: { e: { f: value } } } } } });
+  expect(changesBetween(deep(1), deep(2))).toEqual([{ field: 'a.b.c.d.e', before: { f: 1 }, after: { f: 2 } }]);
+  expect(changesBetween(deep(1), deep(2), { maxDepth: 1 })).toEqual([{ field: 'a', before: deep(1).a, after: deep(2).a }]);
+});
+
+it('does not hang on cycles and records them as text', () => {
+  const before: Record<string, unknown> = { name: 'a' };
+  before.self = before;
+  const after: Record<string, unknown> = { name: 'b' };
+  after.self = after;
+  const changes = changesBetween(before, after);
+  expect(changes[0]).toEqual({ field: 'name', before: 'a', after: 'b' });
+  expect(() => JSON.stringify(changes)).not.toThrow();
+  const loop: unknown[] = [];
+  loop.push(loop);
+  expect(changesBetween({ list: [] }, { list: loop })).toEqual([{ field: 'list', before: [], after: ['[Circular]'] }]);
+});
+
+it('copies values when called, so a later mutation is not recorded', () => {
+  const after = { tags: ['a'] };
+  const changes = changesBetween({ tags: [] }, after);
+  after.tags.push('b');
+  expect(changes).toEqual([{ field: 'tags', before: [], after: ['a'] }]);
+});
+
+it('caps at the server limit and warns through the client when the event is sent', async () => {
+  const before = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`f${i}`, i]));
+  const after = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`f${i}`, i + 1]));
+  const changes = changesBetween(before, after);
+  expect(changes).toHaveLength(256);
+  expect(changesBetween(before, after, { limit: 10 })).toHaveLength(10);
+  expect(changesBetween(before, after, { limit: 1000 })).toHaveLength(256);
+  const onWarning = vi.fn();
+  const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+    const events = JSON.parse(String(init.body)).events as { id: string }[];
+    return Response.json({ accepted: events.length, ids: events.map((event) => event.id), rejected: [], warnings: [] }, { status: 202 });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const client = new Logbird({ endpoint: 'http://logbird.test', apiKey: 'fixture', onWarning });
+  client.track({ action: 'room.bulk_updated', changes });
+  client.track({ action: 'room.updated', changes: changesBetween({ a: 1 }, { a: 2 }) });
+  await client.shutdown();
+  expect(onWarning).toHaveBeenCalledOnce();
+  expect(onWarning).toHaveBeenCalledWith({ code: 'changes_truncated', field: 'changes', count: 300, limit: 256 });
+  expect(JSON.parse(String(fetcher.mock.calls[0]?.[1].body)).events[0].changes).toHaveLength(256);
+});

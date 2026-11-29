@@ -1,5 +1,6 @@
 import { Logbird } from '@logbird/sdk';
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { expect, it, vi } from 'vitest';
 import { type AuditVariables, logbird } from './index';
 
@@ -285,4 +286,69 @@ it('counts the automatic event when the Hono skip hook throws', async () => {
   await capture.shutdown();
   expect(client.droppedByReason).toEqual({ invalid: 1 });
   expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ action: 'http.post' }), { reason: 'invalid', mayBeStored: false });
+});
+
+it('autoTrack records duration, event count and a safe summary of a thrown error', async () => {
+  const client = new Logbird({ enabled: false });
+  const track = vi.spyOn(client, 'track');
+  const capture = logbird({ client, autoTrack: {} });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.post('/plain', () => {
+    throw new Error('fixture-private-message');
+  });
+  app.post('/http', (c) => {
+    c.var.audit('room.checked');
+    throw new HTTPException(409, { message: 'fixture-private-message' });
+  });
+  app.post('/ok', (c) => {
+    c.var.audit.set({ metadata: { flow: 'fixture' } });
+    c.var.audit('room.created');
+    return c.text('ok', 201);
+  });
+  expect((await app.request('/plain', { method: 'POST' })).status).toBe(500);
+  expect((await app.request('/http', { method: 'POST' })).status).toBe(409);
+  expect((await app.request('/ok', { method: 'POST' })).status).toBe(201);
+  await capture.shutdown();
+  const requests = track.mock.calls.map(([event]) => event).filter((event) => event.action === 'http.post');
+  expect(requests.map((event) => [event.outcome, event.metadata])).toEqual([
+    ['failure', { path: '/plain', status: 500, durationMs: expect.any(Number), events: 0, error: { name: 'Error' } }],
+    ['failure', { path: '/http', status: 409, durationMs: expect.any(Number), events: 1, error: { name: 'HTTPException', status: 409 } }],
+    ['success', { flow: 'fixture', path: '/ok', status: 201, durationMs: expect.any(Number), events: 1 }],
+  ]);
+  expect(JSON.stringify(track.mock.calls)).not.toContain('fixture-private-message');
+});
+
+it('autoTrack includes the error message only on request, cut to 256 characters', async () => {
+  const client = new Logbird({ enabled: false });
+  const track = vi.spyOn(client, 'track');
+  const capture = logbird({ client, autoTrack: { includeErrorMessage: true } });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.delete('/', () => {
+    throw new Error('m'.repeat(400));
+  });
+  await app.request('/', { method: 'DELETE' });
+  await capture.shutdown();
+  expect(track.mock.calls[0]?.[0].metadata?.error).toEqual({ name: 'Error', message: 'm'.repeat(256) });
+});
+
+it('autoTrack.asParent puts the request event at the root of its events', async () => {
+  const client = new Logbird({ enabled: false });
+  const track = vi.spyOn(client, 'track');
+  const capture = logbird({ client, autoTrack: { asParent: true } });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.patch('/rooms/:id', (c) => {
+    const changed = c.var.audit('room.rate_changed');
+    c.var.audit('room.repriced', { context: { parentEventId: changed } });
+    return c.text('ok');
+  });
+  await app.request('/rooms/1', { method: 'PATCH' });
+  await capture.shutdown();
+  const [changed, repriced, request] = track.mock.calls.map(([event]) => event);
+  expect(request).toMatchObject({ action: 'http.patch', metadata: { events: 2, status: 200 } });
+  expect(request?.context?.parentEventId).toBeUndefined();
+  expect(changed?.context?.parentEventId).toBe(request?.id);
+  expect(repriced?.context?.parentEventId).toBe(changed?.id);
 });

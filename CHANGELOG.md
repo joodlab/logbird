@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Highlights
+
+- The TypeScript SDK adds request-scoped context (`audit.set()`), richer automatic request events in Hono (`durationMs`, event count, a safe error summary, and an optional `asParent` tree), `changesBetween()` for before/after diffs, and typed action catalogues (`defineActions` + `typedAudit`). See [Recipes](docs/integrating-a-backend.md#recipes).
+
+### Changes
+
+**SDK.** `audit.set({ actor, impersonator, tenant, metadata, context })` adds to every later event of a request or job; the event's own fields win, then `set()`, then resolvers, then client `defaults`. `changesBetween(before, after, options)` returns dot-path changes (deep for plain objects, `ignore`/`only` patterns, `maxDepth`, cycle-safe) capped at the server's 256, with a `changes_truncated` warning. `defineActions()` and `typedAudit()` refuse unknown actions and missing targets or changes at compile time and warn through `onWarning` in development. The opt-in `geo: 'cloudflare' | 'vercel' | resolver` capture option fills `context.geo` from trusted edge headers; `EventInput['context']` now types `client` and `geo`. `LogbirdWarning` is now a union of codes, each with its `field`.
+
+**Hono.** `autoTrack` request events carry `metadata.durationMs`, `metadata.events` and, when the handler threw, `metadata.error` (`name`, `code`, `status`; the message only with `includeErrorMessage`). `autoTrack.asParent` nests the request's events under the request event (off by default). The Nuxt module's hooks accept `geo`.
+
+### Known limits
+
+- `autoTrack` is in the Hono adapter only; TanStack Start and Nuxt get `set()` and `geo`, and can build a request event with `captureRequest` from `@logbird/sdk/integration`.
+- Code that switches over every `LogbirdWarning['code']` needs cases for the new codes.
+
 ## 0.5.0
 
 ### Highlights

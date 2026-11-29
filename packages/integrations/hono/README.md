@@ -76,7 +76,13 @@ app.post('/records', c => { c.var.audit('record.created', { targets: [{ type: 'r
 ```
 
 Options: `client`, optional `actor(c)`, `impersonator(c)` and `tenant(c)` resolvers (sync/async), optional `executor(c)`, `ip(c)`, `requestId(c)`, `operationId(c)`,
-`useOperationHeader`, `useRequestIdHeader`, `onError(error)`, `autoTrack: { methods?: string[], skip?: (c) => boolean }`. Defaults track POST/PUT/PATCH/DELETE.
+`useOperationHeader`, `useRequestIdHeader`, `geo` (`'cloudflare'`, `'vercel'` or a resolver; off by default, see the SDK's `CaptureOptions.geo`), `onError(error)`,
+`autoTrack: { methods?: string[], skip?: (c) => boolean, asParent?: boolean, includeErrorMessage?: boolean }`. Defaults track POST/PUT/PATCH/DELETE.
+The request event is `http.<method>` with `metadata` `{ path, status, durationMs, events, error? }`: `events` counts the request's own `audit()` calls,
+`error` is `{ name, code?, status? }` when the handler threw (never the stack; the message, cut to 256 characters, only with `includeErrorMessage`).
+`asParent: true` makes the request event the `context.parentEventId` of the request's other events (those that set none), so the console's operation tree
+shows the request with its actions under it; `skip` then runs before the handler. `c.var.audit.set({ metadata, context, actor, tenant })` adds to every
+later event of the request, the request event included; see [request context](../../sdk/README.md#request-context-diffs-and-typed-actions).
 The SDK reads the inbound `x-logbird-operation` and `x-request-id` headers only with `useOperationHeader` and `useRequestIdHeader` (off by default): any caller can send these headers, so enable them only behind a trusted ingress that sets them itself or strips or overwrites what a client sent.
 The flags set only the fallback: an id set on the event, then a `requestId(c)` / `operationId(c)` resolver that returns a value, take precedence; otherwise the header, when its flag is on and its value is at most 256 characters, and a generated UUID last.
 Use authenticated context for resolvers. Headers only supply correlation, never authorization.

@@ -355,6 +355,85 @@ and parent event ID through trusted job data; the worker records its own executo
 and attempt. See the [Hono adapter](../packages/integrations/hono/README.md) and
 [worker guide](../packages/sdk/README.md#requests-and-workers).
 
+## Recipes
+
+These use the request-scoped `audit` of an adapter (`c.var.audit` in Hono, `context.audit` in TanStack Start,
+`event.context.audit` in Nuxt) or of `jobAudit`. Logbird records one event per business action and never samples;
+these helpers only make each event carry more without repeating yourself.
+
+### Request summary
+
+`autoTrack` sends one `http.<method>` event per tracked request (POST, PUT, PATCH and DELETE by default), after the
+handler. Its `metadata` holds `path`, `status`, `durationMs`, `events` (how many `audit()` calls the request made) and,
+when the handler threw, `error: { name, code?, status? }`: the `code` and HTTP `status` of the error when it has them,
+never the stack, and the message only with `includeErrorMessage: true` (cut to 256 characters). With
+`asParent: true` the request event's id is allocated when the request starts and becomes the `context.parentEventId` of
+the request's other events, so the console's operation tree shows the request with its actions under it.
+
+`audit.set()` adds context to every **later** event of the request, the request event included:
+
+```ts
+const capture = logbird({ client, actor, tenant, autoTrack: { asParent: true } });
+app.use(capture);
+app.use('/hotels/:hotelId/*', async (c, next) => {
+  c.var.audit.set({ metadata: { hotelId: c.req.param('hotelId'), plan: 'pro' } });
+  await next();
+});
+```
+
+Precedence, highest first: the event's own fields, `set()`, the capture resolvers (`actor`, `tenant`, `ip`, `geo`, …),
+the client's `defaults`. `set()` replaces `actor`, `impersonator` and `tenant` and merges `metadata` and `context` one
+level deep; the operation, request and trace ids cannot be changed. There is no request-wide `targets`: a target says
+what one action acted on, and a default would attach it to every other action of the request.
+
+### Diff on update
+
+```ts
+import { changesBetween } from '@logbird/sdk';
+
+const before = await rooms.find(id);
+const after = await rooms.update(id, input);
+c.var.audit('room.updated', {
+  targets: [{ type: 'room', id }],
+  changes: changesBetween(before, after, { ignore: ['updatedAt', '*.etag'] }),
+});
+```
+
+Nested plain objects become dot paths (`address.city`) up to `maxDepth` (5); arrays are compared whole unless
+`arrays: 'index'`; Dates are compared by time and recorded as ISO text; an added or removed field has no `before` or
+`after`. Use `only` for an allow-list. At most 256 changes (what the server indexes) are returned; past that the client
+reports `changes_truncated` through `onWarning`. The values are copied when you call it and are redacted by the
+client like every other field when the event is sent, so leave out what must never be stored with `ignore`.
+
+### Typed action catalogue
+
+```ts
+import { defineActions } from '@logbird/sdk';
+import { typedAudit } from '@logbird/sdk/integration';
+
+export const actions = defineActions({
+  'booking.cancelled': { targets: ['booking'], description: 'A guest or the hotel cancelled a booking.' },
+  'room.rate_changed': { targets: ['room'], changes: true },
+});
+
+const audit = typedAudit(c.var.audit, actions);
+audit('booking.cancelled', { targets: [{ type: 'booking', id: booking.id }] });
+audit('booking.canceled'); // TypeScript error: not in the catalogue
+```
+
+The declared targets are required and are the only target types accepted (`optionalTargets` adds more); `changes: true`
+requires changes. In development (`NODE_ENV` set and not `production`) the same checks run when an event is recorded
+and report `action_unknown`, `action_targets_missing` or `action_changes_missing` through `onWarning`; the event is
+sent as given and nothing throws. `actions.list()` returns every action for generated docs.
+
+### Country from a trusted edge
+
+`geo: 'cloudflare'` (country from `cf-ipcountry`) or `geo: 'vercel'` (country, region and city from the
+`x-vercel-ip-*` headers) fills `context.geo`; a function computes it instead. It is off by default. Turn a preset on
+only when that edge is the only way in, since it overwrites these headers on every request; reached any other way, any
+caller can send them. The SDK sends `context.userAgent` as before; the browser, OS and device in `context.client` are
+derived on the server.
+
 ## Fail-open delivery and retries
 
 `track()` queues synchronously and never throws; it does not wait for storage.

@@ -1,35 +1,31 @@
 import { LogbirdError } from '@logbird/sdk';
-import { type Audit, type CaptureOptions, createAudit, report, shutdown } from '@logbird/sdk/integration';
+import { type Audit, type AutoTrackOptions, type CaptureOptions, captureRequest, report, shutdown } from '@logbird/sdk/integration';
 import type { Context, MiddlewareHandler } from 'hono';
 
-export type { Audit } from '@logbird/sdk/integration';
+export type { Audit, AuditScope, AutoTrackOptions } from '@logbird/sdk/integration';
 export interface AuditVariables {
   audit: Audit;
 }
 export interface LogbirdOptions extends CaptureOptions<Context> {
-  autoTrack?: { methods?: string[]; skip?: (context: Context) => boolean };
+  /**
+   * One `http.<method>` event per tracked request, sent after the handler, with `metadata` `{ path, status, durationMs,
+   * events, error? }`: `events` counts the request's own `audit()` calls, `error` summarizes what the handler threw
+   * (`name`, and `code`/`status` when it has them; never the stack, the message only with `includeErrorMessage`).
+   */
+  autoTrack?: AutoTrackOptions<Context>;
 }
 export function logbird(options: LogbirdOptions): MiddlewareHandler<{ Variables: AuditVariables }> & { shutdown: () => Promise<void> } {
   const middleware: MiddlewareHandler<{ Variables: AuditVariables }> = async (c, next) => {
-    const audit = await createAudit(options, c, c.req.raw);
+    const { audit, finish } = await captureRequest(options, c, c.req.raw, options.autoTrack);
     c.set('audit', audit);
     try {
       await next();
     } finally {
-      let action: string | undefined;
+      // Hono's compose catches the handler's error and sets c.error; c.res is then the error response.
       try {
-        const auto = options.autoTrack;
-        if (auto && (auto.methods ?? ['POST', 'PUT', 'PATCH', 'DELETE']).includes(c.req.method)) {
-          action = `http.${c.req.method.toLowerCase()}`;
-          if (!auto.skip?.(c)) {
-            audit(action, {
-              outcome: c.error || c.res.status >= 400 ? 'failure' : 'success',
-              metadata: { path: c.req.path, status: c.res.status },
-            });
-          }
-        }
+        finish({ status: c.res.status, path: c.req.path, error: c.error });
       } catch {
-        report(options.onError, new LogbirdError('capture_failed'), options.client, action);
+        report(options.onError, new LogbirdError('capture_failed'), options.client);
       }
       // Hono throws when no execution context exists on Node.
       let execution: { waitUntil: (promise: Promise<unknown>) => void } | undefined;
