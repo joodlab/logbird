@@ -252,11 +252,15 @@ internal sealed class ClrChangeReader
     {
         if (!_usesLazyLoading.TryGetValue(type, out var lazy))
         {
-            const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
             lazy = type.Namespace == "Castle.Proxies"
-                || type.GetInterfaces().Any(i => i.FullName == "Microsoft.EntityFrameworkCore.Proxies.Internal.IProxyLazyLoader")
-                || type.GetProperties(Members).Any(p => IsLazyLoader(p.Name, p.PropertyType))
-                || type.GetFields(Members).Any(f => IsLazyLoader(f.Name, f.FieldType));
+                || type.GetInterfaces().Any(i => i.FullName == "Microsoft.EntityFrameworkCore.Proxies.Internal.IProxyLazyLoader");
+            for (Type? current = type; !lazy && current is not null; current = current.BaseType)
+            {
+                lazy = current.GetProperties(Members).Any(p => IsLazyLoader(p.Name, p.PropertyType))
+                    || current.GetFields(Members).Any(f => IsLazyLoader(f.Name, f.FieldType));
+            }
+
             _usesLazyLoading.Add(type, lazy);
         }
 

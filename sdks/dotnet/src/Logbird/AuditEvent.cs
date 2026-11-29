@@ -130,6 +130,15 @@ public sealed class AuditEvent
 
     internal bool IsRequestSummary { get; set; }
 
+    internal bool HasReservedId { get; set; }
+
+    internal AuditEvent CopyWithId(string id)
+    {
+        var copy = (AuditEvent)MemberwiseClone();
+        copy.Id = id;
+        return copy;
+    }
+
     internal AuditContext? ContextOrNull => _context;
 
     internal JsonObject? MetadataOrNull => _metadata;

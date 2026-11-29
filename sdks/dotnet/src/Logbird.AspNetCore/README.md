@@ -122,9 +122,10 @@ exact JSON digits and can exceed JavaScript's safe integer range. Set `IncludeEr
 characters of the message.
 
 `AsParent` reserves a summary id and an operation id at request start. Other events use the summary id as the
-default parent. The summary is a root. It uses the request start timestamp in parent mode and the finish timestamp
-otherwise. Under queue pressure, a child can reach Logbird while its summary is dropped. The `Skip` predicate runs
-before the handler in parent mode and after it otherwise.
+default parent. The summary keeps the reserved id through `BeforeSend`. It remains a root and uses the request
+start timestamp in parent mode and the finish timestamp otherwise. Under queue pressure, a child can reach
+Logbird while its summary is dropped. The `Skip` predicate runs before the handler in parent mode and after it
+otherwise.
 
 Logbird queues the summary when the ASP.NET Core request pipeline returns to its middleware. The response body
 may already have reached the client by then. `FlushAsync()` covers the events already queued when it is called,

@@ -122,7 +122,10 @@ public sealed class RequestAuditOptions
     /// <summary>Returns true to skip a request. Runs before the handler in parent mode and after it otherwise.</summary>
     public Func<HttpContext, bool>? Skip { get; set; }
 
-    /// <summary>Reserve the request event's id at the start and use it as the default parent for the request's events.</summary>
+    /// <summary>
+    /// Reserve the request event's id at the start and use it as the default parent for the request's events.
+    /// The summary keeps its reserved id through <see cref="LogbirdOptions.BeforeSend"/>.
+    /// </summary>
     public bool AsParent { get; set; }
 
     /// <summary>Include up to 256 characters of the exception message. Off by default.</summary>

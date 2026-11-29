@@ -254,7 +254,8 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
             if (_beforeSend is not null)
             {
                 // Like the TypeScript SDK: defaults, id, timestamp, context and metadata are applied before the hook, and
-                // what the hook returns is sent as it is (only a missing or blank id is repaired).
+                // the hook's result supplies the fields to send. A parent summary keeps the id its children use.
+                var reservedId = source.HasReservedId ? id : null;
                 var copy = source.Clone();
                 copy.Id = id;
                 copy.OccurredAt = occurredAt;
@@ -269,7 +270,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
                     return id ?? auditEvent?.Id;
                 }
 
-                source = result;
+                source = reservedId is not null && result.Id != reservedId ? result.CopyWithId(reservedId) : result;
                 action = source.Action ?? string.Empty;
                 id = source.Id;
                 occurredAt = source.OccurredAt;

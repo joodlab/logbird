@@ -16,6 +16,41 @@ namespace Logbird.AspNetCore.Tests;
 public partial class AspNetCoreTests
 {
     [Theory]
+    [InlineData("mutate")]
+    [InlineData("replace")]
+    [InlineData("oversized")]
+    public async Task Parent_summary_keeps_reserved_id_and_ordinary_event_keeps_BeforeSend_rewrite(string mode)
+    {
+        await using var app = await App.StartAsync(a => a.MapPost("/", (IAuditLog audit) =>
+        {
+            audit.Record("child.created");
+            return Results.NoContent();
+        }), requests: o => o.AutoTrack = new RequestAuditOptions { AsParent = true }, options: o => o.BeforeSend = e =>
+        {
+            if (e.Action == "child.created")
+            {
+                e.Id = "rewritten-child";
+                return e;
+            }
+
+            if (mode == "mutate")
+            {
+                e.Id = "rewritten-summary";
+                return e;
+            }
+
+            return new AuditEvent(e.Action) { Id = mode == "oversized" ? new string('x', 1_100_000) : "rewritten-summary" };
+        });
+        using var response = await app.Http.PostAsync("/", null);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var events = await app.FlushedEventsAsync();
+        var child = Assert.Single(events, e => e.GetProperty("action").GetString() == "child.created");
+        var summary = Assert.Single(events, e => e.GetProperty("action").GetString() == "http.post");
+        Assert.Equal("rewritten-child", child.GetProperty("id").GetString());
+        Assert.Equal(Parent(child), summary.GetProperty("id").GetString());
+    }
+
+    [Theory]
     [InlineData("no-content", 204)]
     [InlineData("ok", 200)]
     [InlineData("accepted", 202)]

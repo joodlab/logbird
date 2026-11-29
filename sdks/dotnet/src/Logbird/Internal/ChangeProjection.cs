@@ -45,6 +45,11 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
             }
 
             var comparison = new ChangeProjection(options ?? new ChangesOptions(), readClr);
+            if (comparison._only is { Length: 0 })
+            {
+                return comparison._result;
+            }
+
             var left = comparison.Record(before);
             var right = comparison.Record(after);
             comparison.Diff(left, right);

@@ -135,6 +135,31 @@ namespace Logbird.Tests
             Assert.Equal("new", change.After!.GetValue<string>());
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Empty_only_selection_never_reads_ordinary_or_extension_data_getters(bool includeEmptyPattern)
+        {
+            var before = new CountedProperties();
+            var after = new CountedProperties();
+            Assert.Empty(AuditChanges.Between(before, after, new ChangesOptions { Only = includeEmptyPattern ? [""] : [] }));
+            Assert.Equal(0, before.ReadCount());
+            Assert.Equal(0, after.ReadCount());
+        }
+
+        [Fact]
+        public void Derived_EF_entities_skip_navigation_with_a_private_base_loader_and_POCOs_still_traverse()
+        {
+            var before = new InheritedLazyEntity("old");
+            var after = new InheritedLazyEntity("new");
+            Assert.Equal("city", Assert.Single(AuditChanges.Between(before, after)).Field);
+            Assert.Equal(0, before.LoadCount());
+            Assert.Equal(0, after.LoadCount());
+
+            var plain = AuditChanges.Between(new { Address = new { City = "old" } }, new { Address = new { City = "new" } });
+            Assert.Equal("address.city", Assert.Single(plain).Field);
+        }
+
         [Fact]
         public void Ef_property_snapshots_and_lazy_entities_skip_infrastructure_and_navigation()
         {
@@ -184,6 +209,41 @@ namespace Logbird.Tests
         {
             [JsonExtensionData]
             public IDictionary<string, object?>? Extra { get; init; }
+        }
+
+        private sealed class CountedProperties
+        {
+            private int _reads;
+
+            public int Status => ++_reads;
+
+            [JsonExtensionData]
+            public IDictionary<string, object?> Extra => new Dictionary<string, object?> { ["extraStatus"] = ++_reads };
+
+            public int ReadCount() => _reads;
+        }
+
+        private abstract class LazyLoaderBase
+        {
+            private readonly Action<object, string> _lazyLoader;
+            private int _loads;
+
+            protected LazyLoaderBase() => _lazyLoader = (_, _) => _loads++;
+
+            protected List<int> LoadOrders()
+            {
+                _lazyLoader(this, "Orders");
+                return [1];
+            }
+
+            public int LoadCount() => _loads;
+        }
+
+        private sealed class InheritedLazyEntity(string city) : LazyLoaderBase
+        {
+            public string City { get; } = city;
+
+            public List<int> Orders => LoadOrders();
         }
 
         private sealed record Model([property: JsonConverter(typeof(JsonStringEnumConverter<State>))] State State,

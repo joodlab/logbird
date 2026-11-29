@@ -79,6 +79,7 @@ internal sealed class RequestSummary(HttpContext http, AuditRequestFeature featu
             audit.RecordSummary(action, e =>
             {
                 e.Id = feature.SummaryEventId;
+                e.HasReservedId = e.Id is not null;
                 e.OccurredAt = _asParent ? _occurredAt : DateTimeOffset.UtcNow;
                 e.Outcome = failed ? AuditOutcome.Failure : AuditOutcome.Success;
                 e.Metadata = metadata;
