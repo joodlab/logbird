@@ -17,6 +17,7 @@ internal sealed class RedactionPath
 
     private static readonly (string Field, string[] Segments)[] Identifiers = Enumerable
         .Concat(["id", "action"], Redactor.IdentifierFields)
+        .Concat(Redactor.CorrelationFields.Select(key => "context." + key))
         .Select(field => (field, field.Replace("[]", ".*").Split('.')))
         .ToArray();
 

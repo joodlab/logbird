@@ -348,7 +348,7 @@ options.Redaction
 ```
 
 `AddPaths` always masks the selected location, and `KeepPaths` exempts that
-node from its key match while leaving descendant checks active. Use
+node from its own key match and value scans while leaving descendant checks active. Use
 case-sensitive dot-separated segments from the event root. A whole `*`
 segment matches one object key or array index, as in `targets.*.name`.
 Escape a literal dot, star, or backslash with a backslash. Use a C# verbatim
@@ -358,7 +358,8 @@ the option and the zero-based entry index.
 
 **Identifier fields are never redacted** (`Redactor.IdentifierFields`): the actor's type and id, the impersonator's
 and tenant's id, the executor's type, id, job id and attempt, and each target's type and id, as well as the event's own
-`id` and `action`. They are structural: a redacted id would merge every identity into one and destroy the trail, and an
+`id` and `action`. The direct `context` correlation IDs `operationId`, `parentEventId`, `requestId` and `traceId`
+have the same protection, including when a rule matches their parent. They are structural: a redacted id would merge every identity into one and destroy the trail, and an
 executor's attempt must stay a number. If your pattern would match one of their names (for example `AddKeys("id")`),
 Logbird reports it once at startup through the logger and `OnError` and keeps running, redacting everything else. To
 pseudonymise an id, transform it before recording, for example with a keyed hash.
@@ -367,10 +368,69 @@ pseudonymise an id, transform it before recording, for example with a keyed hash
 `AddKeys("actor")`) redacts every other field of that party, such as its name and email, and keeps its identifier
 fields; so does a pattern matching a target's index (`^0$`). A party object is never replaced as a whole (a party
 that is not an object, such as a string `actor`, is replaced like any other value). A change's before and
-after values are replaced when its `field` is a string that `ChangeFields` matches.
+after values are replaced when `ChangeFields` matches the whole `field`. With
+the default `ChangeFields` setting, `Keys` and `AddKeys` check the whole name
+and each dot-separated segment, so `^pin$` matches `account.pin`.
 After protecting identifiers, the precedence is `AddPaths`, change field
-matches, whole-party matches, `KeepPaths`, then key patterns. A path exemption
+matches, whole-party or whole-context matches, `KeepPaths`, then key and value patterns. A path exemption
 for `actor.email` leaves a whole-party match on `actor` in force.
+
+### Scan values
+
+The default policy also scans surviving strings, including array entries and
+change values. It masks JWTs, Bearer and Basic credentials, PEM private keys, URL
+passwords (including password-only URLs), recognized API key formats and
+Luhn-valid card numbers with a supported issuer prefix, length and boundary.
+For example, `Authorization: Bearer example-token` becomes
+`Authorization: Bearer [redacted]`, and `4111-1111-1111-1111` becomes
+`****1111`. Standalone Basic credentials must decode to bytes containing a colon.
+Standalone Bearer credentials must have at least 20 token68 characters before
+padding, with a digit or a token symbol. Ordinary Basic and Bearer prose,
+attached order references, all 13-digit values and Maestro-only ranges are preserved.
+See the shared detector rules for supported card lengths and boundaries.
+[TypeScript SDK detector reference](../../packages/sdk/README.md#scan-values)
+
+The API-key value detector recognizes `lb_ingest_`, `lb_read_`, `tm_ingest_`, `tm_read_`, `gho_`, `ghp_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `npm_`, `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`, `sk-` (including `sk-proj-` and `sk-ant-`), `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`, `AKIA`, `ASIA`, and `AIza`.
+Classic GitHub token bodies must have 36 alphanumeric characters. AWS coverage
+is for access key IDs. Unprefixed AWS secret access keys are not detected by value.
+
+```csharp
+options.Redaction
+    .EnableValueDetectors(ValueDetectors.Email)
+    .DisableValueDetectors(ValueDetectors.PaymentCard);
+options.Redaction.AddValuePattern(
+    new Regex("CUST-[0-9]{6}", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)),
+    "[customer]");
+```
+
+The default flags are `ValueDetectors.Secrets`. `EnableValueDetectors` adds
+detectors to the current selection. `DisableValueDetectors` removes them.
+`BuiltInValueDetectors` reports the current selection. Opt into `Email`,
+`Phone`, `Iban` or `Ipv4` individually, or enable all four with
+`ValueDetectors.Pii`. The masks retain
+the first character and top-level domain of emails, the last four digits
+of international phone numbers, the last four characters of IBANs with a
+registered country and length and valid checksum, and the last octet of IPv4 addresses.
+For example, `KeepPaths("metadata.routingId", "metadata.build")` preserves
+both values while the phone and IP detectors scan other fields.
+
+Call `DisableValueDetectors(options.Redaction.BuiltInValueDetectors)` to run
+custom value patterns alone, or set `ScanValues = false` to skip all value scanning. Set
+`Enabled = false` to disable redaction altogether. For standalone redaction,
+call `options.Redaction.CreateRedactor()?.Redact(eventJson)`.
+The existing `new Redactor(keys, changeFields, replacement)` constructor also
+runs the default secret detectors. Use
+`new Redactor(keys, changeFields, replacement, scanValues: false)` to skip its
+value scans. Pass `null` for each key argument you want to default.
+Custom patterns run after the built-ins in registration order. Each non-empty
+match receives a literal replacement, defaulting to `Redaction.Replacement`.
+The `\d`, `\w` and `\s` shorthands and their complements use ASCII
+classes in both SDKs. Portable patterns use case-sensitive literals, explicit
+character classes, ordinary groups, alternation and quantifiers. Anchors,
+`.`, `\b`, `\B`, case-insensitive matching, lookbehind, Unicode properties,
+named groups and engine-specific flags are outside the portable subset.
+Use trusted, linear-time patterns with a timeout. The scan skips strings above
+65,536 UTF-16 code units to bound capture-time work. Key and path rules still apply.
 
 Redaction follows the same rules as the TypeScript SDK's client redaction: both run one shared fixture of cases
 (`tests/Logbird.Tests/Fixtures/redaction-parity.json`). With the default pattern and names added with `AddKeys` (matched

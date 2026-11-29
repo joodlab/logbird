@@ -2,12 +2,24 @@
 
 ## Unreleased
 
-- Ingest fills missing client details from the event's user agent. Self-hosters can also opt in to location
-  enrichment with a local MaxMind City or Country database. The event drawer and read API show the stored
-  values, and the query language and facets can filter by them. Run the Logbird migration step for PostgreSQL
-  and ClickHouse before starting the updated server and worker. Older rows keep empty enrichment columns with no backfill. The additive
-  ClickHouse columns can remain if you roll back. Webhook review holds persist until someone confirms or edits
-  the filter.
+### Highlights
+
+- **TypeScript and .NET SDKs now mask recognizable secrets inside string values by default.** They detect JWTs, Basic or Bearer credentials with authorization context or an unambiguous token, complete PEM private keys, URL passwords with or without a username, known API key formats, and Luhn-valid cards with a supported issuer prefix, length and boundary. Ordinary Basic and Bearer prose and attached order references are preserved. Email, phone, registered checksum-valid IBAN and IPv4 value detectors are opt-in.
+
+- Ingest fills missing client details from the event's user agent. Self-hosters can opt in to location
+  enrichment with a local MaxMind City or Country database. The drawer and read API show the stored values.
+  The query language, SQL mode and facets can filter by them.
+
+### Self-hoster and SDK upgrade actions
+
+- Review payloads that intentionally store detector-shaped text. In TypeScript, set `redaction.values.builtins.<detector> = false`, or set `redaction.values = false` to use key and path rules alone. In .NET, use `Redaction.DisableValueDetectors(detectors)` or set `Redaction.ScanValues = false`. `Redaction.EnableValueDetectors(detectors)` adds detectors to the current selection. Deploy the updated configuration with each SDK client. [TypeScript detector names](packages/sdk/README.md#scan-values) · [.NET configuration](sdks/dotnet/README.md#scan-values)
+- The .NET `new Redactor(keys, changeFields, replacement)` constructor runs the default secret value detectors. Use the `scanValues: false` overload to keep key and change-field redaction alone.
+- The API-key value detector recognizes `lb_ingest_`, `lb_read_`, `tm_ingest_`, `tm_read_`, `gho_`, `ghp_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `npm_`, `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`, `sk-` (including `sk-proj-` and `sk-ant-`), `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`, `AKIA`, `ASIA`, and `AIza`. AWS coverage is for access key IDs. Unprefixed AWS secret access keys are not detected by value. Card scanning excludes 13-digit values, including 4-prefixed EAN-13 barcodes.
+- Value scanning runs before an SDK sends an event. Direct HTTP ingestion and existing stored events keep their current behavior. Strings above 65,536 UTF-16 code units bypass value scanning.
+- Use `keepPaths` in TypeScript or `KeepPaths` in .NET to exempt exact locations such as routing IDs or build versions from key matches and value scans. Explicit redaction paths and matching change fields still take precedence. Event, party and correlation identifiers are protected. Default change-field redaction checks both the full field name and each dot-separated segment.
+- Run the Logbird migration step for PostgreSQL and ClickHouse before starting the updated server and worker.
+  Older rows keep empty enrichment columns with no backfill. The additive ClickHouse columns can remain if you
+  roll back. Webhook review holds persist until someone confirms or edits the filter.
 - Core `client.*` and `geo.*` fields win over literal attribute names. Before this release, a term such
   as `geo.country:FR` read the attribute. Use `attr.geo.country:FR` to keep that meaning. The upgrade holds
   potentially affected webhook filters for review and opens affected saved views with explicit attribute
