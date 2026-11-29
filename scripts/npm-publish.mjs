@@ -9,7 +9,7 @@ const registry = 'https://registry.npmjs.org';
 /** What npm holds for a package: the integrity of `version` if it is published, and the version `latest` points at. */
 async function registryState(name, version) {
   const response = await fetch(`${registry}/${encodeURIComponent(name)}`, { headers: { accept: 'application/vnd.npm.install-v1+json' } });
-  if (response.status === 404) return {};
+  if (response.status === 404) return { missing: true };
   if (!response.ok) throw new Error(`npm lookup for ${name} returned HTTP ${response.status}`);
   const packument = await response.json();
   const published = packument.versions?.[version];
@@ -33,7 +33,7 @@ export async function publishAssets(folder, version, lookup, publish) {
   for (const [index, { name }] of PACKAGES.entries()) {
     const { path } = assets[index];
     const integrity = `sha512-${createHash('sha512').update(readFileSync(path)).digest('base64')}`;
-    const { integrity: existing, latest } = await lookup(name, version);
+    const { integrity: existing, latest, missing } = await lookup(name, version);
     if (existing === integrity) {
       console.log(`Skipping ${name}@${version}: npm already has the same tarball integrity`);
       continue;
@@ -42,7 +42,15 @@ export async function publishAssets(folder, version, lookup, publish) {
     // A re-run of an older release must not move `latest` back from a newer one that has already been published.
     const backfill = latest !== undefined && latestIsNewer(latest, version);
     if (backfill) console.log(`::notice::${name}@${version} is published under the backfill tag: latest stays at ${latest}`);
-    await publish(path, backfill ? 'backfill' : 'latest');
+    try {
+      await publish(path, backfill ? 'backfill' : 'latest');
+    } catch (cause) {
+      if (!missing) throw cause;
+      throw new Error(
+        `First publish of ${name}@${version} failed. Set up its trusted publisher before retrying. If npm requires a package to exist first, see "One-time npm setup (owner)" in docs/releases.md.`,
+        { cause },
+      );
+    }
   }
 }
 
