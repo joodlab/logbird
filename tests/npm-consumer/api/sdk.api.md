@@ -4,8 +4,53 @@
 
 ```ts
 
+// @public
+export interface ActionCatalogue<D extends Record<string, ActionDefinition> = Record<string, ActionDefinition>> {
+    readonly definitions: Readonly<D>;
+    // (undocumented)
+    has(action: string): action is Extract<keyof D, string>;
+    list(): ActionSummary[];
+}
+
+// @public
+export interface ActionDefinition {
+    changes?: boolean;
+    description?: string;
+    optionalTargets?: readonly string[];
+    targets?: readonly [string, ...string[]];
+}
+
+// @public
+export interface ActionSummary {
+    // (undocumented)
+    action: string;
+    // (undocumented)
+    changes: boolean;
+    // (undocumented)
+    description?: string;
+    // (undocumented)
+    optionalTargets: readonly string[];
+    // (undocumented)
+    targets: readonly string[];
+}
+
+// @public
+export function changesBetween(before: object | null | undefined, after: object | null | undefined, options?: ChangesOptions): EventChange[];
+
+// @public (undocumented)
+export interface ChangesOptions {
+    arrays?: 'whole' | 'index';
+    ignore?: readonly string[];
+    limit?: number;
+    maxDepth?: number;
+    only?: readonly string[];
+}
+
 // @public (undocumented)
 export const DEFAULT_SECRET_KEYS: RegExp;
+
+// @public
+export function defineActions<const D extends Record<string, ActionDefinition>>(definitions: D): ActionCatalogue<D>;
 
 // @public (undocumented)
 export interface DropDetails {
@@ -23,6 +68,34 @@ export type DropReason = 'queue_full' | 'rejected' | 'http_error' | 'too_large' 
 
 // @public
 export type EntityId = string | number;
+
+// @public
+export type EventChange = NonNullable<EventInput['changes']>[number];
+
+// @public
+export interface EventClient {
+    // (undocumented)
+    browser?: {
+        name?: string;
+        version?: string;
+    };
+    // (undocumented)
+    device?: 'desktop' | 'mobile' | 'tablet' | 'bot' | 'unknown';
+    // (undocumented)
+    os?: {
+        name?: string;
+        version?: string;
+    };
+}
+
+// @public
+export interface EventGeo {
+    // (undocumented)
+    city?: string;
+    country?: string;
+    // (undocumented)
+    region?: string;
+}
 
 // @public
 export interface EventInput {
@@ -52,6 +125,8 @@ export interface EventInput {
         traceId?: string;
         ip?: string;
         userAgent?: string;
+        client?: EventClient;
+        geo?: EventGeo;
         [key: string]: unknown;
     };
     // (undocumented)
@@ -188,13 +263,38 @@ export interface LogbirdOptions {
     shutdownTimeoutMs?: number;
 }
 
-// @public (undocumented)
-export interface LogbirdWarning {
-    // (undocumented)
+// @public
+export type LogbirdWarning = {
     code: 'party_id_normalization';
-    // (undocumented)
     field: 'actor.id' | 'impersonator.id' | 'executor.id' | 'tenant.id' | 'targets' | `targets[${number}].id` | `targets[${number}].type`;
-}
+} | {
+    code: 'changes_truncated';
+    field: 'changes';
+    count: number;
+    limit: number;
+    incomplete?: true;
+} | {
+    code: 'action_unknown';
+    field: 'action';
+    action: string;
+} | {
+    code: 'action_targets_missing';
+    field: 'targets';
+    action: string;
+    missing: string[];
+} | {
+    code: 'action_targets_unexpected';
+    field: 'targets';
+    action: string;
+    unexpected: string[];
+} | {
+    code: 'geo_invalid';
+    field: 'context.geo' | 'context.geo.country' | 'context.geo.region' | 'context.geo.city';
+} | {
+    code: 'action_changes_missing';
+    field: 'changes';
+    action: string;
+};
 
 // @public
 export const MAX_WEBHOOK_SIGNATURES = 10;

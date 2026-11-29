@@ -1,7 +1,9 @@
+import type { ActionCatalogue, ActionDefinition } from './actions';
 import { getCaptureQueue } from './capture-queue';
 import { LogbirdError, safeDiagnostic } from './errors';
-import { checkEventBounds } from './event-bounds';
-import { type EventInput, type Logbird, uuidv7 } from './index';
+import { checkEventBounds, stringifyEvent } from './event-bounds';
+import { type EntityId, type EventClient, type EventGeo, type EventInput, type Logbird, uuidv7 } from './index';
+import type { LogbirdWarning } from './party-warnings';
 export interface AuditCarrier {
   operationId: string;
   requestId?: string;
@@ -11,10 +13,47 @@ export interface AuditCarrier {
   impersonator?: EventInput['impersonator'];
   tenant?: EventInput['tenant'];
 }
+/** Context a request or job adds to its later events with `audit.set()`. Its correlation ids are fixed. */
+export interface AuditScopeContext {
+  parentEventId?: string;
+  ip?: string;
+  userAgent?: string;
+  client?: EventClient;
+  geo?: EventGeo;
+  /** Fixed for the request or job: set it with the `operationId` resolver or `useOperationHeader`. */
+  operationId?: never;
+  /** Fixed for the request or job: set it with the `requestId` resolver or `useRequestIdHeader`. */
+  requestId?: never;
+  /** Fixed for the request: it comes from `traceparent`. */
+  traceId?: never;
+  [key: string]: unknown;
+}
+/**
+ * What `audit.set()` adds to every later event of the request or job. Targets are deliberately absent: a target says
+ * what one action acted on, and a request-wide default would put it on unrelated actions of the same request.
+ */
+export interface AuditScope {
+  /** Replaces the resolved actor (not merged field by field). `undefined` sends none. */
+  actor?: EventInput['actor'];
+  impersonator?: EventInput['impersonator'];
+  tenant?: EventInput['tenant'];
+  /** Merged one level deep into what earlier `set()` calls gave; later keys win. */
+  metadata?: Record<string, unknown>;
+  /** Merged one level deep, like `metadata`. */
+  context?: AuditScopeContext;
+}
 export interface Audit {
   (action: string, event?: Partial<EventInput>): string;
   pending(): Promise<void>;
   carrier(partial?: Partial<AuditCarrier>): Promise<AuditCarrier>;
+  /**
+   * Adds to every event this audit records **after** the call (events already recorded keep what they had).
+   * Precedence, highest first: the event's own fields, then `set()`, then the capture resolvers, then the client's
+   * `defaults`. `actor`, `impersonator` and `tenant` replace; `metadata` and `context` merge one level deep. A carrier
+   * made afterwards carries the actor, impersonator, tenant and `parentEventId` set here. Never throws: an unreadable
+   * value is reported through `onError` (`capture_failed`) and that call changes nothing.
+   */
+  set(scope: AuditScope): void;
 }
 /** A capture option computed per request or job from the host's context, synchronously or not. */
 export type Resolver<C, T> = (context: C) => T | Promise<T>;
@@ -48,6 +87,16 @@ export interface CaptureOptions<C> {
    * events are recorded and searched under, and can make unrelated requests look like one.
    */
   useRequestIdHeader?: boolean;
+  /**
+   * Fill `context.geo` from the headers a trusted edge adds: `'cloudflare'` reads `cf-ipcountry` (country only; `XX` and
+   * `T1` are ignored), `'vercel'` reads `x-vercel-ip-country`, `x-vercel-ip-country-region` and `x-vercel-ip-city`
+   * (URL-decoded). A resolver computes it per event instead. Off by default; a `geo` set on the event or with
+   * `audit.set()` takes precedence.
+   *
+   * Turn a preset on only when that edge is the only way in: it sets these headers on every request, replacing what a
+   * client sent. Reached any other way, any caller can send them and choose the country its events are recorded with.
+   */
+  geo?: 'cloudflare' | 'vercel' | Resolver<C, EventGeo | undefined>;
   onError?: (error: LogbirdError) => void;
 }
 export function report(onError: CaptureOptions<unknown>['onError'], error: unknown, client?: Logbird, refusedAction?: string): void {
@@ -69,6 +118,18 @@ export function report(onError: CaptureOptions<unknown>['onError'], error: unkno
  * `trace:` search should be read that way; an ingress that must not trust it should strip or overwrite the header.
  */
 export async function createAudit<C>(options: CaptureOptions<C>, context: C, request: Request): Promise<Audit> {
+  return requestAudit(options, context, request);
+}
+/** Without own `undefined` fields, so the envelope never erases the client's `defaults` (context.geo, tenant…). */
+function compact<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
+}
+/** What the automatic request event fixes when the request starts (`asParent`). */
+interface RequestPins {
+  parentEventId: string;
+  operationId?: string;
+}
+async function requestAudit<C>(options: CaptureOptions<C>, context: C, request: Request, pins?: RequestPins): Promise<Audit> {
   if (typeof window !== 'undefined') throw new LogbirdError('capture_server_only');
   // A correlation id is used whole or not at all (#206): cutting two long ids to 256 characters could make them one.
   // Longer than 256 means ignored, with the usual generated fallback, as in the ASP.NET Core integration.
@@ -77,24 +138,157 @@ export async function createAudit<C>(options: CaptureOptions<C>, context: C, req
     return value && value.length <= 256 ? value : undefined;
   };
   const trace = request.headers.get('traceparent')?.match(/^([\da-f]{2})-([\da-f]{32})-([\da-f]{16})-[\da-f]{2}$/);
-  return capture(options, context, {
-    action: '',
-    executor: { type: 'api' },
-    context: {
-      // Inbound correlation headers are used only when the application opts in (#321): any caller can send them. Only
-      // `true` opts in, so a value wired from an environment variable (the string 'false') fails closed.
-      operationId: (options.useOperationHeader === true ? header('x-logbird-operation') : undefined) ?? uuidv7(),
-      requestId: (options.useRequestIdHeader === true ? header('x-request-id') : undefined) ?? uuidv7(),
-      // W3C Trace Context, as in the ASP.NET Core integration: version ff is forbidden, an all-zero trace or parent id is
-      // invalid.
-      traceId: trace && trace[1] !== 'ff' && trace[2] !== '0'.repeat(32) && trace[3] !== '0'.repeat(16) ? trace[2] : undefined,
-      userAgent: request.headers.get('user-agent')?.slice(0, 1024) ?? undefined,
+  // Geo preset warnings wait until the audit (and its client's warning route) exists.
+  const geoWarnings: LogbirdWarning[] = [];
+  let preset: string | undefined;
+  try {
+    const geo = options.geo;
+    preset = typeof geo === 'string' ? geo : undefined;
+  } catch {
+    // A throwing option getter never fails the request.
+    report(options.onError, new LogbirdError('capture_failed'), options.client);
+  }
+  // A pinned tree keeps one operation id for the request and its events, whatever the resolver answers later. The
+  // options object itself is passed on untouched: inherited resolvers and getters keep working, read lazily.
+  const audit = capture(
+    options,
+    context,
+    {
+      action: '',
+      executor: { type: 'api' },
+      context: compact({
+        // Inbound correlation headers are used only when the application opts in (#321): any caller can send them. Only
+        // `true` opts in, so a value wired from an environment variable (the string 'false') fails closed.
+        operationId: pins?.operationId ?? (options.useOperationHeader === true ? header('x-logbird-operation') : undefined) ?? uuidv7(),
+        requestId: (options.useRequestIdHeader === true ? header('x-request-id') : undefined) ?? uuidv7(),
+        // W3C Trace Context, as in the ASP.NET Core integration: version ff is forbidden, an all-zero trace or parent id is
+        // invalid.
+        traceId: trace && trace[1] !== 'ff' && trace[2] !== '0'.repeat(32) && trace[3] !== '0'.repeat(16) ? trace[2] : undefined,
+        userAgent: request.headers.get('user-agent')?.slice(0, 1024) ?? undefined,
+        // Edge headers are read only for a preset the application named (any other value fails closed).
+        geo: preset === undefined ? undefined : edgeGeo(preset, request.headers, (warning) => geoWarnings.push(warning)),
+        parentEventId: pins?.parentEventId,
+      }),
     },
-  });
+    pins !== undefined,
+  );
+  const warnAudit = Reflect.get(audit, auditWarn) as (warning: LogbirdWarning) => void;
+  for (const warning of geoWarnings) warnAudit(warning);
+  return audit;
 }
-function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput): Audit {
+const GEO_TEXT = 128;
+/**
+ * The geo fields the server accepts (country: two upper-case letters; region and city: text up to 128 characters).
+ * Anything else is dropped with a `geo_invalid` warning, so one bad field never makes the server refuse the event.
+ */
+function cleanGeo(value: unknown, warn: (warning: LogbirdWarning) => void): EventGeo | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    warn({ code: 'geo_invalid', field: 'context.geo' });
+    return undefined;
+  }
+  const source = value as Record<string, unknown>;
+  const out: EventGeo = {};
+  const country = source.country;
+  if (typeof country === 'string' && COUNTRY.test(country)) out.country = country;
+  else if (country !== undefined) warn({ code: 'geo_invalid', field: 'context.geo.country' });
+  for (const field of ['region', 'city'] as const) {
+    const text = source[field];
+    if (typeof text === 'string' && text.length <= GEO_TEXT) out[field] = text;
+    else if (text !== undefined) warn({ code: 'geo_invalid', field: `context.geo.${field}` });
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+/** An owned, plain copy of a value under the same JSON rules as `track` (toJSON applied); throws when it has none. */
+function plainCopy(value: unknown): unknown {
+  if (value === undefined) return undefined;
+  const text = stringifyEvent(value);
+  if (text === undefined) throw new LogbirdError('capture_failed');
+  return JSON.parse(text);
+}
+/** A plain copy of a record that keeps its explicit `undefined` keys (a deliberate clear) and drops functions. */
+function plainRecord(value: unknown): Record<string, unknown> {
+  checkEventBounds(value);
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new LogbirdError('capture_failed');
+  // A record with toJSON is what toJSON returns, read before anything is removed from it.
+  if (typeof (value as { toJSON?: unknown }).toJSON === 'function') {
+    const copy = plainCopy(value);
+    if (copy === null || typeof copy !== 'object' || Array.isArray(copy)) throw new LogbirdError('capture_failed');
+    return copy as Record<string, unknown>;
+  }
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(value)) {
+    const item = (value as Record<string, unknown>)[key];
+    if (item === undefined) out[key] = undefined;
+    else if (typeof item !== 'function' && typeof item !== 'symbol') out[key] = plainCopy(item);
+  }
+  return out;
+}
+const COUNTRY = /^[A-Z]{2}$/;
+function edgeGeo(preset: string, headers: Headers, warn: (warning: LogbirdWarning) => void): EventGeo | undefined {
+  const country = (name: string) => {
+    const value = headers.get(name)?.trim().toUpperCase();
+    if (!value) return;
+    // XX: unknown, T1: Tor (Cloudflare). Both are the edge saying "no country", not a bad value: left out silently.
+    if (value === 'XX' || value === 'T1') return;
+    if (COUNTRY.test(value)) return value;
+    warn({ code: 'geo_invalid', field: 'context.geo.country' });
+  };
+  const text = (name: string, field: 'region' | 'city'): string | undefined => {
+    const value = headers.get(name);
+    if (!value) return;
+    let decoded: string | undefined;
+    try {
+      decoded = decodeURIComponent(value).trim();
+    } catch {
+      // Not valid percent-encoding.
+    }
+    // Used whole or not at all, like the correlation ids.
+    if (decoded !== undefined && decoded.length <= GEO_TEXT) return decoded || undefined;
+    warn({ code: 'geo_invalid', field: `context.geo.${field}` });
+  };
+  let geo: EventGeo;
+  if (preset === 'cloudflare') geo = { country: country('cf-ipcountry') };
+  else if (preset === 'vercel')
+    geo = {
+      country: country('x-vercel-ip-country'),
+      region: text('x-vercel-ip-country-region', 'region'),
+      city: text('x-vercel-ip-city', 'city'),
+    };
+  else return;
+  const present = Object.fromEntries(Object.entries(geo).filter(([, value]) => value !== undefined)) as EventGeo;
+  return Object.keys(present).length ? present : undefined;
+}
+const auditWarn = Symbol.for('@logbird/sdk/audit-warn/v1');
+const auditCount = Symbol.for('@logbird/sdk/audit-count/v1');
+const SCOPE_PARTIES = ['actor', 'impersonator', 'tenant'] as const;
+/**
+ * Serialized UTF-8 bytes `set()` may hold in all (parties, metadata and context together): a quarter of the 256 KiB
+ * event limit, so the scope plus an ordinary event stays under it.
+ */
+const SCOPE_BYTES = 64 * 1024;
+/** Fills what the event leaves out from the scope captured when audit() was called. */
+/** A copy of a scope value (plain JSON data), so no event shares an object with the scope or another event. */
+const copyOwn = <T>(value: T): T => (value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T));
+/** A copy of a scope record that keeps its explicit `undefined` keys (deliberate clears). */
+const ownRecord = (record: Record<string, unknown>) => Object.fromEntries(Object.entries(record).map(([key, value]) => [key, copyOwn(value)]));
+/** Fills what the event leaves out from the scope captured when audit() was called, with copies of its own. */
+function applyScope(scope: AuditScope, event: Partial<EventInput>): Partial<EventInput> {
+  const out: Partial<EventInput> = { ...event };
+  for (const field of SCOPE_PARTIES) if (!Object.hasOwn(event, field) && Object.hasOwn(scope, field)) out[field] = copyOwn(scope[field]) as never;
+  // An event that sets `metadata` or `context` to a non-object keeps its own value: the event's fields win.
+  if (scope.metadata && (!Object.hasOwn(event, 'metadata') || (event.metadata && typeof event.metadata === 'object')))
+    out.metadata = { ...ownRecord(scope.metadata), ...event.metadata };
+  if (scope.context && (!Object.hasOwn(event, 'context') || (event.context && typeof event.context === 'object')))
+    out.context = { ...ownRecord(scope.context), ...event.context };
+  return out;
+}
+function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput, operationPinned = false): Audit {
   const queue = getCaptureQueue(options.client);
   const local = new Set<Promise<unknown>>();
+  let scope: AuditScope = {};
+  let recorded = 0;
+  const warn = (warning: LogbirdWarning) => queue.warn?.(warning);
   function register<T>(promise: Promise<T>): Promise<T> {
     local.add(promise);
     const remove = () => {
@@ -107,28 +301,39 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
     const merged: EventInput = { ...envelope, ...event, action: event.action ?? '', context: { ...envelope.context, ...event.context } };
     const fields = carrierOnly
       ? (['actor', 'impersonator', 'tenant', 'requestId', 'operationId'] as const)
-      : (['actor', 'impersonator', 'tenant', 'executor', 'ip', 'requestId', 'operationId'] as const);
+      : (['actor', 'impersonator', 'tenant', 'executor', 'ip', 'requestId', 'operationId', 'geo'] as const);
     await Promise.all(
       fields.map(async (field) => {
-        const inContext = field === 'ip' || field === 'requestId' || field === 'operationId';
+        const inContext = field === 'ip' || field === 'requestId' || field === 'operationId' || field === 'geo';
         const overrides = inContext ? event.context : event;
         if (overrides && Object.hasOwn(overrides, field)) return;
-        const resolver = options[field];
-        if (!resolver) return;
+        if (field === 'operationId' && operationPinned) return;
         const target = inContext ? merged.context! : merged;
         try {
+          // Read here, inside the try: an option getter that throws is reported like a failing resolver.
+          // A geo preset is a string, read from the headers once in createAudit.
+          const resolver = options[field] as Resolver<C, unknown> | string | undefined;
+          if (typeof resolver !== 'function') return;
           const value = await resolver(context);
-          // Missing correlation resolvers retain the request's stable fallback.
-          if (value !== undefined || (field !== 'requestId' && field !== 'operationId')) target[field] = value;
+          // Missing correlation (and geo) resolvers retain the request's fallback.
+          if (value !== undefined || (field !== 'requestId' && field !== 'operationId' && field !== 'geo')) target[field] = value;
         } catch {
           delete target[field];
           queue.notify(options.onError, new LogbirdError('capture_resolver_failed'));
         }
       }),
     );
+    if (!carrierOnly && merged.context && Object.hasOwn(merged.context, 'geo')) {
+      // The key stays when it is undefined (an explicit clear, or a value with nothing valid left): it overrides the
+      // client's `defaults.context.geo`, as any explicit key does.
+      merged.context.geo = cleanGeo(merged.context.geo, warn);
+    }
     return merged;
   }
   const audit = ((action: string, event: Partial<EventInput> = {}) => {
+    recorded++;
+    // The scope as it is now: a later set() does not reach this event, even though it resolves later.
+    const scoped = scope;
     let supplied: unknown;
     let invalidId = false;
     try {
@@ -151,7 +356,7 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
         );
         const occurredAt = fields.occurredAt;
         return resolve({
-          ...fields,
+          ...applyScope(scoped, fields),
           action,
           id,
           occurredAt: typeof occurredAt === 'string' || typeof occurredAt === 'number' ? occurredAt : timestamp,
@@ -168,15 +373,18 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
   const prepareCarrier = async (partial: Partial<AuditCarrier>) => {
     try {
       const { actor, impersonator, tenant, ...correlation } = partial;
-      const event = await resolve(
+      const scoped = scope;
+      const parties = applyScope(
+        { ...scoped, metadata: undefined, context: undefined },
         {
           ...('actor' in partial ? { actor } : {}),
           ...('impersonator' in partial ? { impersonator } : {}),
           ...('tenant' in partial ? { tenant } : {}),
-          context: correlation,
         },
-        true,
       );
+      // set() may point later events at a parent, or clear it with `parentEventId: undefined`: carriers follow both.
+      const parent = scoped.context && Object.hasOwn(scoped.context, 'parentEventId') ? { parentEventId: scoped.context.parentEventId } : {};
+      const event = await resolve({ ...parties, context: { ...parent, ...correlation } }, true);
       return JSON.parse(
         JSON.stringify({
           operationId: event.context?.operationId ?? envelope.context?.operationId,
@@ -193,6 +401,37 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
     }
   };
   audit.carrier = (partial = {}) => register(prepareCarrier(partial));
+  audit.set = (partial) => {
+    try {
+      if (!partial || typeof partial !== 'object') return;
+      // Every value is read once and copied here, under the same JSON rules as `track`: what the caller changes on its
+      // objects later reaches no event or carrier. A value that cannot be copied fails this call only; the scope keeps
+      // what it had.
+      checkEventBounds(partial);
+      const next: AuditScope = { ...scope };
+      for (const field of SCOPE_PARTIES) {
+        if (Object.hasOwn(partial, field)) next[field] = plainCopy(partial[field]) as never;
+      }
+      if (partial.metadata !== undefined) next.metadata = { ...scope.metadata, ...plainRecord(partial.metadata) };
+      if (partial.context !== undefined) {
+        // Copied (toJSON applied) before the reserved keys are removed, so nothing can bring them back.
+        const { operationId: _operation, requestId: _request, traceId: _trace, ...rest } = plainRecord(partial.context);
+        if (Object.hasOwn(rest, 'geo')) {
+          const geo = cleanGeo(rest.geo, warn);
+          if (geo) rest.geo = geo;
+          else if (rest.geo !== undefined) delete rest.geo;
+        }
+        next.context = { ...scope.context, ...rest };
+      }
+      // One budget for everything set() holds, so an ordinary event still fits the 256 KiB event limit.
+      if (new TextEncoder().encode(JSON.stringify(next)).length > SCOPE_BYTES) throw new LogbirdError('capture_failed');
+      scope = next;
+    } catch {
+      queue.notify(options.onError, new LogbirdError('capture_failed'));
+    }
+  };
+  Object.defineProperty(audit, auditWarn, { value: warn });
+  Object.defineProperty(audit, auditCount, { get: () => recorded });
   return audit;
 }
 export interface JobAuditOptions {
@@ -210,8 +449,7 @@ export function jobAudit(options: JobAuditOptions): Audit {
   return capture({ client: options.client, onError: options.onError }, undefined, {
     action: '',
     actor: options.actor ?? carrier?.actor ?? { type: 'system', id: 'scheduler' },
-    impersonator: options.impersonator ?? carrier?.impersonator,
-    tenant: options.tenant ?? carrier?.tenant,
+    ...compact({ impersonator: options.impersonator ?? carrier?.impersonator, tenant: options.tenant ?? carrier?.tenant }),
     executor: {
       type: 'worker',
       id: executor?.id ?? job.queueName ?? 'worker',
@@ -219,12 +457,12 @@ export function jobAudit(options: JobAuditOptions): Audit {
       jobId: job.id === undefined ? undefined : String(job.id),
       attempt: (job.attemptsMade ?? 0) + 1,
     },
-    context: {
+    context: compact({
       operationId: carrier?.operationId ?? uuidv7(),
       requestId: carrier?.requestId,
       traceId: carrier?.traceId,
       parentEventId: carrier?.parentEventId,
-    },
+    }),
   });
 }
 export async function shutdown(options: Pick<CaptureOptions<unknown>, 'client' | 'onError'>): Promise<void> {
@@ -232,4 +470,316 @@ export async function shutdown(options: Pick<CaptureOptions<unknown>, 'client' |
     report(options.onError, error, options.client);
     throw error;
   });
+}
+
+// --- The automatic request event -------------------------------------------------------------------------------------
+
+/** The automatic request event of an adapter: one `http.<method>` event per tracked request. */
+export interface AutoTrackOptions<C> {
+  /** Methods tracked, matched exactly (upper case, as the request has them). Defaults to POST, PUT, PATCH and DELETE. */
+  methods?: string[];
+  /** Return `true` to send no request event. Runs after the handler, or before it with `asParent`. */
+  skip?: (context: C) => boolean;
+  /**
+   * Allocate the request event's id when the request starts and make it the `context.parentEventId` of the request's
+   * other events (those that set none themselves), so the console's operation tree shows the request with its actions
+   * under it. The request event is still sent at the end, dated when the request started, and the operation id is
+   * resolved once at the start for the whole tree. Defaults to `false`.
+   *
+   * Delivery is not atomic: under queue pressure (`maxQueueSize`) an action can be delivered while its request event is
+   * dropped as `queue_full`, leaving the action pointing at a parent that was never stored.
+   */
+  asParent?: boolean;
+  /** Record the thrown error's message (cut to 256 characters) in the request event. Defaults to `false`. */
+  includeErrorMessage?: boolean;
+}
+/** What the request event records about an error the handler threw. Never a stack; the message only on request. */
+export interface RequestErrorSummary {
+  name: string;
+  code?: string | number;
+  status?: number;
+  message?: string;
+}
+/** How a request ended, read by `RequestCapture.finish` only when the request is tracked. */
+export interface RequestResult {
+  path: string;
+  /** The final status; leave it out when it is not known (an exception escaped the handler). */
+  status?: number;
+  error?: unknown;
+  /** `true` when the handler threw, whatever value it threw. */
+  threw?: boolean;
+  /** `true` when the request ended without a response this adapter can read (recorded as a failure, no status). */
+  incomplete?: boolean;
+}
+export interface RequestCapture {
+  audit: Audit;
+  /**
+   * Sends the request event (when this request is tracked) with its path, status, duration, error summary and the
+   * number of events the request recorded. `read` runs only for a tracked request, so an untracked one touches nothing
+   * of the response. Call it once, after the handler. Never throws.
+   */
+  finish(read: () => RequestResult): void;
+}
+const DEFAULT_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
+/** How long `asParent` waits for the `operationId` resolver before the handler runs. */
+const PIN_RESOLVER_MS = 1000;
+const monotonic = (): number => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+
+function own(error: unknown, key: string): unknown {
+  try {
+    return (error as Record<string, unknown>)[key];
+  } catch {
+    return undefined;
+  }
+}
+const IDENTIFIER = /^[A-Za-z0-9_.:-]{1,64}$/;
+/**
+ * The safe summary of a thrown value: its name, and a `code` and HTTP `status` when it has them. A name or code is kept
+ * only when it looks like an identifier (`/^[A-Za-z0-9_.:-]{1,64}$/`) and is not the error's message or stack, so free
+ * text never reaches the event unless `includeMessage` asks for it.
+ */
+export function summarizeError(error: unknown, includeMessage = false): RequestErrorSummary {
+  const summary: RequestErrorSummary = { name: 'Error' };
+  if (error === null || typeof error !== 'object') return summary;
+  const message = own(error, 'message');
+  const stack = own(error, 'stack');
+  const identifier = (value: unknown): value is string =>
+    typeof value === 'string' &&
+    IDENTIFIER.test(value) &&
+    value !== message &&
+    value !== stack &&
+    !(typeof message === 'string' && message.includes(value) && value.length > 16);
+  const name = own(error, 'name');
+  let constructorName: unknown;
+  try {
+    constructorName = Object.getPrototypeOf(error)?.constructor?.name;
+  } catch {
+    // A hostile prototype: keep the plain name.
+  }
+  // A subclass that does not set `name` (Hono's HTTPException) is named by its constructor.
+  const chosen = identifier(name) && name !== 'Error' ? name : constructorName;
+  if (identifier(chosen) && chosen !== 'Object') summary.name = chosen;
+  const code = own(error, 'code');
+  if (identifier(code) || (typeof code === 'number' && Number.isFinite(code))) summary.code = code;
+  const status = own(error, 'status') ?? own(error, 'statusCode');
+  if (typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599) summary.status = status;
+  if (includeMessage && typeof message === 'string' && message) summary.message = message.slice(0, 256);
+  return summary;
+}
+
+/**
+ * For adapters: captures the request like `createAudit` and prepares its automatic request event. With
+ * `autoTrack.asParent`, the request event's id is the default `parentEventId` of the request's other events and the
+ * operation id is resolved once, at the start. A throwing option or `skip` never fails the request: it is reported
+ * through `onError` and the request is not tracked.
+ */
+export async function captureRequest<C>(
+  options: CaptureOptions<C>,
+  context: C,
+  request: Request,
+  autoTrack?: AutoTrackOptions<C>,
+): Promise<RequestCapture> {
+  const started = monotonic();
+  const startedAt = new Date().toISOString();
+  let tracked = false;
+  let action = '';
+  let asParent = false;
+  let includeMessage = false;
+  let skip: AutoTrackOptions<C>['skip'];
+  try {
+    if (autoTrack) {
+      // Matched exactly, as before: `methods: ['post']` tracks nothing, since the method is upper case.
+      const methods = autoTrack.methods ?? DEFAULT_METHODS;
+      tracked = Array.isArray(methods) && methods.includes(request.method);
+      action = `http.${request.method.toLowerCase()}`;
+      asParent = autoTrack.asParent === true;
+      includeMessage = autoTrack.includeErrorMessage === true;
+      skip = autoTrack.skip;
+    }
+  } catch {
+    tracked = false;
+    report(options.onError, new LogbirdError('capture_failed'), options.client);
+  }
+  let pins: RequestPins | undefined;
+  if (tracked && asParent) {
+    let skipped = false;
+    try {
+      // Decided before the handler, so no event points at a request event that is never sent.
+      skipped = skip?.(context) === true;
+    } catch {
+      skipped = true;
+      report(options.onError, new LogbirdError('capture_failed'), options.client, action);
+    }
+    if (skipped) tracked = false;
+    else {
+      pins = { parentEventId: uuidv7() };
+      try {
+        const resolver = options.operationId;
+        if (typeof resolver === 'function') {
+          // Awaited before the handler runs, so it is bounded: a resolver that does not settle in time is reported and
+          // the tree keeps the generated (or header) operation id.
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const timeout = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new LogbirdError('capture_resolver_failed')), PIN_RESOLVER_MS);
+            (timer as { unref?: () => void }).unref?.();
+          });
+          try {
+            const value = await Promise.race([Promise.resolve(resolver(context)), timeout]);
+            if (typeof value === 'string' && value) pins.operationId = value;
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+      } catch {
+        report(options.onError, new LogbirdError('capture_resolver_failed'), options.client);
+      }
+    }
+  }
+  const audit = await requestAudit(options, context, request, pins);
+  let finished = false;
+  return {
+    audit,
+    finish(read) {
+      if (finished || !tracked) return;
+      finished = true;
+      try {
+        if (!pins && skip?.(context)) return;
+        const events = Reflect.get(audit, auditCount) as number;
+        const result = read();
+        const status = typeof result.status === 'number' ? result.status : undefined;
+        const thrown = result.threw === true || (result.error !== undefined && result.error !== null);
+        const failed = thrown || result.incomplete === true;
+        audit(action, {
+          ...(pins ? { id: pins.parentEventId, occurredAt: startedAt } : {}),
+          outcome: failed || (status !== undefined && status >= 400) ? 'failure' : 'success',
+          // The request event is the root of its tree in both modes, never a child of what set() pointed events at.
+          context: { parentEventId: undefined },
+          metadata: {
+            path: result.path,
+            ...(status === undefined ? {} : { status }),
+            durationMs: Math.round(monotonic() - started),
+            events,
+            ...(thrown ? { error: summarizeError(result.error, includeMessage) } : {}),
+          },
+        });
+      } catch {
+        report(options.onError, new LogbirdError('capture_failed'), options.client, action);
+      }
+    },
+  };
+}
+
+// --- Typed actions ---------------------------------------------------------------------------------------------------
+
+/** The named fields of an event, without its index signature. */
+export type EventFields = { [K in keyof EventInput as string extends K ? never : number extends K ? never : K]?: EventInput[K] };
+/** A target of one of the given types. */
+export type ActionTarget<T extends string> = { type: T; id: EntityId; name?: string; [key: string]: unknown };
+/** The string members of a declared type list. */
+export type TargetTypes<X> = X extends readonly (infer T)[] ? Extract<T, string> : never;
+/** The `targets` a catalogue entry requires or allows. */
+export type ActionTargets<D extends ActionDefinition> = D extends { targets: readonly [string, ...string[]] }
+  ? {
+      targets: [
+        ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>,
+        ...ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>[],
+      ];
+    }
+  : D extends { optionalTargets: readonly string[] }
+    ? { targets?: ActionTarget<TargetTypes<D['optionalTargets']>>[] }
+    : { targets?: EventInput['targets'] };
+/** The `changes` a catalogue entry requires or allows. */
+export type ActionChanges<D extends ActionDefinition> = D extends { changes: true }
+  ? { changes: NonNullable<EventInput['changes']> }
+  : { changes?: EventInput['changes'] };
+/** The event a typed audit takes for one catalogue entry: its targets and changes are required as declared. */
+export type ActionEvent<D extends ActionDefinition> = Omit<EventFields, 'action' | 'targets' | 'changes'> &
+  ActionTargets<D> &
+  ActionChanges<D> & { [key: string]: unknown };
+/** The event argument of a typed audit: optional when the entry requires nothing. */
+export type ActionArgs<D extends ActionDefinition> =
+  // biome-ignore lint/complexity/noBannedTypes: `{}` asks whether every field of the event is optional.
+  {} extends ActionEvent<D> ? [event?: ActionEvent<D>] : [event: ActionEvent<D>];
+/** `audit` restricted to the actions of a catalogue. */
+export interface TypedAudit<D extends Record<string, ActionDefinition>> {
+  <K extends Extract<keyof D, string>>(action: K, ...event: ActionArgs<D[K]>): string;
+  pending: Audit['pending'];
+  carrier: Audit['carrier'];
+  set: Audit['set'];
+  /** The audit it wraps, for an action outside the catalogue. */
+  readonly untyped: Audit;
+}
+export interface TypedAuditOptions {
+  /**
+   * Check each event against its catalogue entry when it is recorded, and report through the client's `onWarning` an
+   * action outside the catalogue, a missing required target type, a target type the entry does not declare, or missing
+   * changes (the event is sent as given either way). Defaults to `true` when `process.env.NODE_ENV` exists and is
+   * not `production`, otherwise `false`.
+   */
+  validate?: boolean;
+}
+function developing(): boolean {
+  try {
+    const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+    return env?.NODE_ENV !== undefined && env.NODE_ENV !== 'production';
+  } catch {
+    return false;
+  }
+}
+/**
+ * Wraps a request's or job's `audit` so TypeScript accepts only the catalogue's actions. For an entry with `targets`,
+ * the compiler requires a `targets` array and accepts only the declared types (`targets` and `optionalTargets`); for
+ * `changes: true` it requires a `changes` array. It cannot see whether each declared type is present or the array is
+ * empty: in development the runtime check reports that, and undeclared target types, through `onWarning`. It never
+ * throws.
+ *
+ * ```ts
+ * const audit = typedAudit(c.var.audit, actions);
+ * audit('booking.cancelled', { targets: [{ type: 'booking', id: booking.id }] });
+ * audit('booking.canceled'); // TypeScript error: not in the catalogue
+ * ```
+ */
+export function typedAudit<D extends Record<string, ActionDefinition>>(
+  audit: Audit,
+  actions: ActionCatalogue<D>,
+  options: TypedAuditOptions = {},
+): TypedAudit<D> {
+  const validate = options.validate ?? developing();
+  const warn = (warning: LogbirdWarning) => {
+    try {
+      (Reflect.get(audit, auditWarn) as ((warning: LogbirdWarning) => void) | undefined)?.(warning);
+    } catch {
+      // A warning never fails a capture.
+    }
+  };
+  const check = (action: string, event: Partial<EventInput> | undefined) => {
+    if (!actions.has(action)) {
+      warn({ code: 'action_unknown', field: 'action', action: action.slice(0, 200) });
+      return;
+    }
+    const definition = actions.definitions[action] as ActionDefinition;
+    const targets = event?.targets;
+    const present = new Set(Array.isArray(targets) ? targets.map((target) => target?.type) : []);
+    const missing = (definition.targets ?? []).filter((type) => !present.has(type));
+    if (missing.length) warn({ code: 'action_targets_missing', field: 'targets', action, missing });
+    if (definition.targets || definition.optionalTargets) {
+      const allowed = new Set<unknown>([...(definition.targets ?? []), ...(definition.optionalTargets ?? [])]);
+      const unexpected = [...present].filter((type) => !allowed.has(type)).map((type) => String(type).slice(0, 64));
+      if (unexpected.length) warn({ code: 'action_targets_unexpected', field: 'targets', action, unexpected });
+    }
+    const changes = event?.changes;
+    if (definition.changes === true && !(Array.isArray(changes) && changes.length))
+      warn({ code: 'action_changes_missing', field: 'changes', action });
+  };
+  const typed = ((action: string, event?: Partial<EventInput>) => {
+    if (validate) {
+      try {
+        check(String(action), event);
+      } catch {
+        // An unreadable event is reported by audit() itself.
+      }
+    }
+    return audit(action, event);
+  }) as unknown as TypedAudit<D>;
+  return Object.assign(typed, { pending: audit.pending, carrier: audit.carrier, set: audit.set, untyped: audit });
 }

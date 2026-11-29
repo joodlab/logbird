@@ -46,7 +46,7 @@ partial events can override actor/executor for delegated work and add parentEven
 Node hosts call the adapter shutdown method on their own lifecycle; no process handlers are installed.
 Edge hosts register flush with executionCtx.waitUntil. A returned response alone is not proof of delivery.
 
-Hono exposes c.var.audit and optional non-GET autoTrack. TanStack exposes request and function
+Hono exposes c.var.audit and optional non-GET autoTrack (a request summary with status, duration, event count and a safe error summary; `asParent` nests the request's events under it). TanStack exposes request and function
 middleware with context.audit; install request middleware once to share correlation across functions.
 Nuxt installs a Nitro request plugin and close hook. Its /api/_logbird/events proxy denies by
 default: configure a server-only authorization module exporting authorize(event, query) and optional

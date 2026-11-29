@@ -1,4 +1,4 @@
-import type { EventInput } from '@logbird/sdk';
+import type { EventGeo, EventInput } from '@logbird/sdk';
 import type { SearchInput } from '@logbird/sdk/read';
 import type { H3Event } from 'h3';
 export interface LogbirdHooks {
@@ -10,5 +10,7 @@ export interface LogbirdHooks {
   useOperationHeader?: boolean;
   /** Use an inbound `x-request-id` header as the request id. Off by default; see `CaptureOptions.useRequestIdHeader`. */
   useRequestIdHeader?: boolean;
+  /** Fill `context.geo` from a trusted edge's headers, or compute it. Off by default; see `CaptureOptions.geo`. */
+  geo?: 'cloudflare' | 'vercel' | ((event: H3Event) => EventGeo | undefined | Promise<EventGeo | undefined>);
   onError?: (error: Error) => void;
 }

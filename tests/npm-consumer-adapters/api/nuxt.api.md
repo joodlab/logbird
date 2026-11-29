@@ -4,6 +4,7 @@
 
 ```ts
 
+import type { EventGeo } from '@logbird/sdk';
 import type { EventInput } from '@logbird/sdk';
 import { H3Event } from 'h3';
 import { NuxtModule } from '@nuxt/schema';
@@ -24,6 +25,7 @@ export interface LogbirdHooks {
     authorize: (event: H3Event, query: Readonly<Record<string, unknown>>) => false | SearchInput | Promise<false | SearchInput>;
     // (undocumented)
     executor?: (event: H3Event) => EventInput['executor'] | Promise<EventInput['executor']>;
+    geo?: 'cloudflare' | 'vercel' | ((event: H3Event) => EventGeo | undefined | Promise<EventGeo | undefined>);
     // (undocumented)
     onError?: (error: Error) => void;
     // (undocumented)

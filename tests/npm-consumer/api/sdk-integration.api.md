@@ -4,16 +4,55 @@
 
 ```ts
 
+// Warning: (ae-forgotten-export) The symbol "ActionDefinition" needs to be exported by the entry point integration.d.mts
+//
+// @public
+export type ActionArgs<D extends ActionDefinition> = {} extends ActionEvent<D> ? [event?: ActionEvent<D>] : [event: ActionEvent<D>];
+
+// @public
+export type ActionChanges<D extends ActionDefinition> = D extends {
+    changes: true;
+} ? {
+    changes: NonNullable<EventInput['changes']>;
+} : {
+    changes?: EventInput['changes'];
+};
+
+// @public
+export type ActionEvent<D extends ActionDefinition> = Omit<EventFields, 'action' | 'targets' | 'changes'> & ActionTargets<D> & ActionChanges<D> & {
+    [key: string]: unknown;
+};
+
+// @public
+export type ActionTarget<T extends string> = {
+    type: T;
+    id: EntityId;
+    name?: string;
+    [key: string]: unknown;
+};
+
+// @public
+export type ActionTargets<D extends ActionDefinition> = D extends {
+    targets: readonly [string, ...string[]];
+} ? {
+    targets: [ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>, ...ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>[]];
+} : D extends {
+    optionalTargets: readonly string[];
+} ? {
+    targets?: ActionTarget<TargetTypes<D['optionalTargets']>>[];
+} : {
+    targets?: EventInput['targets'];
+};
+
 // @public (undocumented)
 export interface Audit {
-    // Warning: (ae-forgotten-export) The symbol "EventInput" needs to be exported by the entry point integration.d.mts
-    //
     // (undocumented)
     (action: string, event?: Partial<EventInput>): string;
     // (undocumented)
     carrier(partial?: Partial<AuditCarrier>): Promise<AuditCarrier>;
     // (undocumented)
     pending(): Promise<void>;
+    set(scope: AuditScope): void;
 }
 
 // @public (undocumented)
@@ -34,6 +73,48 @@ export interface AuditCarrier {
     traceId?: string;
 }
 
+// @public
+export interface AuditScope {
+    actor?: EventInput['actor'];
+    context?: AuditScopeContext;
+    // (undocumented)
+    impersonator?: EventInput['impersonator'];
+    metadata?: Record<string, unknown>;
+    // (undocumented)
+    tenant?: EventInput['tenant'];
+}
+
+// @public
+export interface AuditScopeContext {
+    // (undocumented)
+    [key: string]: unknown;
+    // Warning: (ae-forgotten-export) The symbol "EventClient" needs to be exported by the entry point integration.d.mts
+    //
+    // (undocumented)
+    client?: EventClient;
+    // Warning: (ae-forgotten-export) The symbol "EventGeo" needs to be exported by the entry point integration.d.mts
+    //
+    // (undocumented)
+    geo?: EventGeo;
+    // (undocumented)
+    ip?: string;
+    operationId?: never;
+    // (undocumented)
+    parentEventId?: string;
+    requestId?: never;
+    traceId?: never;
+    // (undocumented)
+    userAgent?: string;
+}
+
+// @public
+export interface AutoTrackOptions<C> {
+    asParent?: boolean;
+    includeErrorMessage?: boolean;
+    methods?: string[];
+    skip?: (context: C) => boolean;
+}
+
 // @public (undocumented)
 export interface CaptureOptions<C> {
     // (undocumented)
@@ -44,6 +125,7 @@ export interface CaptureOptions<C> {
     client: Logbird;
     // (undocumented)
     executor?: Resolver<C, EventInput['executor']>;
+    geo?: 'cloudflare' | 'vercel' | Resolver<C, EventGeo | undefined>;
     // (undocumented)
     impersonator?: Resolver<C, EventInput['impersonator']>;
     // (undocumented)
@@ -63,7 +145,13 @@ export interface CaptureOptions<C> {
 }
 
 // @public
+export function captureRequest<C>(options: CaptureOptions<C>, context: C, request: Request, autoTrack?: AutoTrackOptions<C>): Promise<RequestCapture>;
+
+// @public
 export function createAudit<C>(options: CaptureOptions<C>, context: C, request: Request): Promise<Audit>;
+
+// @public
+export type EventFields = { [K in keyof EventInput as string extends K ? never : number extends K ? never : K]?: EventInput[K]; };
 
 // @public (undocumented)
 export function jobAudit(options: JobAuditOptions): Audit;
@@ -99,11 +187,75 @@ export interface JobAuditOptions {
 // @public (undocumented)
 export function report(onError: CaptureOptions<unknown>['onError'], error: unknown, client?: Logbird, refusedAction?: string): void;
 
+// @public (undocumented)
+export interface RequestCapture {
+    // (undocumented)
+    audit: Audit;
+    finish(read: () => RequestResult): void;
+}
+
+// @public
+export interface RequestErrorSummary {
+    // (undocumented)
+    code?: string | number;
+    // (undocumented)
+    message?: string;
+    // (undocumented)
+    name: string;
+    // (undocumented)
+    status?: number;
+}
+
+// @public
+export interface RequestResult {
+    // (undocumented)
+    error?: unknown;
+    incomplete?: boolean;
+    // (undocumented)
+    path: string;
+    status?: number;
+    threw?: boolean;
+}
+
 // @public
 export type Resolver<C, T> = (context: C) => T | Promise<T>;
 
 // @public (undocumented)
 export function shutdown(options: Pick<CaptureOptions<unknown>, 'client' | 'onError'>): Promise<void>;
+
+// @public
+export function summarizeError(error: unknown, includeMessage?: boolean): RequestErrorSummary;
+
+// @public
+export type TargetTypes<X> = X extends readonly (infer T)[] ? Extract<T, string> : never;
+
+// @public
+export interface TypedAudit<D extends Record<string, ActionDefinition>> {
+    // (undocumented)
+    <K extends Extract<keyof D, string>>(action: K, ...event: ActionArgs<D[K]>): string;
+    // (undocumented)
+    carrier: Audit['carrier'];
+    // (undocumented)
+    pending: Audit['pending'];
+    // (undocumented)
+    set: Audit['set'];
+    readonly untyped: Audit;
+}
+
+// Warning: (ae-forgotten-export) The symbol "ActionCatalogue" needs to be exported by the entry point integration.d.mts
+//
+// @public
+export function typedAudit<D extends Record<string, ActionDefinition>>(audit: Audit, actions: ActionCatalogue<D>, options?: TypedAuditOptions): TypedAudit<D>;
+
+// @public (undocumented)
+export interface TypedAuditOptions {
+    validate?: boolean;
+}
+
+// Warnings were encountered during analysis:
+//
+// dist/integration.d.mts:190:3 - (ae-forgotten-export) The symbol "EntityId" needs to be exported by the entry point integration.d.mts
+// dist/integration.d.mts:212:3 - (ae-forgotten-export) The symbol "EventInput" needs to be exported by the entry point integration.d.mts
 
 // (No @packageDocumentation comment for this package)
 

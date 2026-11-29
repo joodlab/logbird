@@ -331,11 +331,17 @@ ordinary JSON data and convert accessor-backed values to plain data at capture.
 The final 256 KiB cap measures the actual serialized UTF-8 bytes. A redaction
 result that exceeds this output limit is reported as `too_large`.
 
-`onWarning` receives a `party_id_normalization` code and the field name when
-party identifiers or target types may be indexed differently because of
-whitespace, length or lone surrogates, or when there are more than 64 targets.
-The SDK sends the values as supplied. The server decides whether to accept
-the event.
+`onWarning` receives a warning with a stable `code` and the `field` it is about:
+`party_id_normalization` when party identifiers or target types may be indexed
+differently because of whitespace, length or lone surrogates, or when there are
+more than 64 targets; `changes_truncated` (with `count` and `limit`) when the
+event's changes come from a `changesBetween` that found more than it kept; and
+`action_unknown`, `action_targets_missing` (with `missing`),
+`action_targets_unexpected` (with `unexpected`) or `action_changes_missing` from a
+validating `typedAudit`; and `geo_invalid` when a `context.geo` field the server
+would refuse was left out of a captured event. Otherwise the SDK sends the values
+as supplied. The server decides whether to accept the event. No warning handler is
+installed by default: pass `onWarning` to see them.
 
 `LogbirdError` supports a stable `code` and safe numeric `status` and `count`
 fields when applicable. Use these fields for operational logs. The SDK reports
@@ -616,6 +622,79 @@ Treat carriers as trusted internal data, not authentication. Worker executor use
 string jobId and attemptsMade + 1. Explicit actor/impersonator/tenant override the carrier; absent actor
 uses system/scheduler. No BullMQ dependency is required. Use integration `shutdown(options)`
 when pending captures may still exist rather than calling client.shutdown directly.
+
+## Request context, diffs and typed actions
+
+`audit.set(scope)` (on `createAudit`, every adapter's request audit and `jobAudit`) adds to every event recorded
+**after** the call: `actor`, `impersonator` and `tenant` replace the resolved value, `metadata` and `context` merge one
+level deep (later keys win). The operation, request and trace ids are fixed. Precedence, highest first: the event's own
+fields, `set()`, the resolvers, the client's `defaults`. Carriers made afterwards carry the scoped parties and
+`parentEventId` (an explicit `context: { parentEventId: undefined }` clears it for both). Values are copied when
+`set()` is called, under the same JSON rules as `track` (`toJSON` applied), so changing your objects afterwards reaches
+no event or carrier. `set()` never throws: a value that cannot be copied (a BigInt, a cycle, a throwing getter) makes
+that call report `capture_failed` and leaves the scope as it was, as does a call that would make everything `set()`
+holds larger than 64 KiB of JSON (one budget for parties, metadata and context, so an ordinary event still fits). It takes no `targets`: a target says what one action
+acted on, and a request-wide default would put it on the request's other actions.
+
+```ts
+audit.set({ tenant: { id: hotel.id }, metadata: { plan: hotel.plan } });
+audit('room.rate_changed', { targets: [{ type: 'room', id }], changes: changesBetween(before, after) });
+```
+
+`changesBetween(before, after, options?)` returns `changes`. Both records are first copied as JSON sees them (`toJSON`
+applied, so a Date is ISO text and a Decimal its JSON), leaving out `ignore`d paths and keeping only `only` paths, also
+inside arrays and values recorded whole; a left-out property is never read. Then the differing fields are listed as dot
+paths, deep for plain objects up to `maxDepth` (default 5); arrays compared whole (`arrays: 'index'` compares items as
+`items.0`). A field on one side only, an empty object or array included, leaves out `before` or `after`; a missing or
+non-object record counts as empty. `ignore` and `only` take dot-path patterns where `*` matches one segment (an array
+index included, or part of one) and `**` any number: `ignore: ['updatedAt', '*.etag', 'lines.*.note']`. A literal
+key containing a dot is not escaped: `a.b` names both the key `"a.b"` and `b` inside `a`. Cycles become
+`"[Circular]"`, content nested deeper than 64 levels `"[Truncated]"`, a throwing getter `"[Unreadable]"`; none throws.
+It returns at most 256 changes (`limit` can lower it); a longer diff is cut and the client warns `changes_truncated`
+when the event is sent. It copies at most 100,000 values per call (shared references count once per place); past that
+the rest is `"[Truncated]"` and the warning has `incomplete: true`. Client redaction applies to the values like any other field.
+
+`defineActions({...})` declares an application's actions once (copied and frozen; a declared `targets` list names at
+least one type). `typedAudit(audit, actions)` from `@logbird/sdk/integration` makes TypeScript refuse:
+
+- an action outside the catalogue;
+- an event without a `targets` array when the entry declares `targets`, or with a target type the entry does not
+  declare (`targets` and `optionalTargets`);
+- an event without a `changes` array when the entry has `changes: true`.
+
+The compiler cannot see whether each declared target type is present or whether `changes` is empty. With `validate`
+(default: `NODE_ENV` set and not `production`) a runtime check reports those, and undeclared target types and unknown
+actions from untyped callers, through `onWarning` (`action_targets_missing`, `action_changes_missing`,
+`action_targets_unexpected`, `action_unknown`); the event is sent either way. `actions.list()` returns every entry for
+generated docs; `typedAudit(...).untyped` is the plain audit.
+
+```ts
+const actions = defineActions({ 'booking.cancelled': { targets: ['booking'] }, 'room.rate_changed': { targets: ['room'], changes: true } });
+const typed = typedAudit(audit, actions);
+typed('booking.cancelled', { targets: [{ type: 'booking', id: 'bk_1042' }] });
+```
+
+`captureRequest(options, hostContext, request, autoTrack?)` is what the Hono adapter's `autoTrack` uses; other adapters
+can use it the same way. `finish(() => ({ path, status?, error?, threw? }))` sends `http.<method>` with `metadata`
+`{ path, status?, durationMs, events, error? }`; the callback runs only for a tracked request. `events` counts the
+request's `audit()` calls; `error` is `summarizeError(error)`: `name`, and `code` when they look like identifiers
+(`/^[A-Za-z0-9_.:-]{1,64}$/`, never the message or stack), an HTTP `status`, and the message (256 characters) only with
+`includeErrorMessage`. The request event is never a child of another event. With `asParent: true` the request event's
+id is allocated at the start and becomes the default `context.parentEventId` of the request's events and carriers, the
+operation id is resolved once at the start for the whole tree (a resolver that takes over a second is reported as
+`capture_resolver_failed` and the generated id is used), and the request event is dated when the request started;
+`skip` then runs before the handler (it sees the request, not the final status). Delivery is not atomic: under queue
+pressure an action can be delivered while its request event is dropped as `queue_full`, leaving it pointing at a parent
+that was never stored.
+
+`geo: 'cloudflare' | 'vercel' | resolver` fills `context.geo` (`{ country, region?, city? }`, country as ISO 3166-1
+alpha-2). `'cloudflare'` reads `cf-ipcountry` and ignores `XX` and `T1`; `'vercel'` reads `x-vercel-ip-country`,
+`x-vercel-ip-country-region` and `x-vercel-ip-city` (URL-decoded, used whole up to 128 characters). Off by default.
+Whatever its source (preset, resolver, `set()` or the event), a geo field the server would refuse (a country that is not
+two upper-case letters, a region or city over 128 characters) is left out with a `geo_invalid` warning.
+Turn a preset on only when that edge is the only way in: any other caller can send these headers. The SDK does not
+parse `userAgent`; `context.client` (browser, OS, device) is derived on the server, which never overwrites a value you
+sent.
 
 ## Event ids and retries
 

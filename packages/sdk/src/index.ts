@@ -1,11 +1,14 @@
 import { acknowledge } from './acknowledgement';
 import { attachCaptureQueue } from './capture-queue';
+import { truncatedChanges } from './changes';
 import { LogbirdError, safeDiagnostic } from './errors';
 import { checkEventBounds, inputBoundReason, stringifyEvent } from './event-bounds';
 import { type LogbirdWarning, partyWarnings } from './party-warnings';
 import { createRedactor, type RedactionOptions } from './redaction';
 import { ACKNOWLEDGEMENT_BYTES, cancelBody, isRedirect, readJson } from './response';
 
+export { type ActionCatalogue, type ActionDefinition, type ActionSummary, defineActions } from './actions';
+export { type ChangesOptions, changesBetween, type EventChange } from './changes';
 export { LogbirdError, type LogbirdErrorCode, type LogbirdErrorDetails } from './errors';
 export type { LogbirdWarning } from './party-warnings';
 
@@ -44,6 +47,19 @@ function retryAfterSeconds(headers: Headers): number | undefined {
  * 64-bit ids as strings. The server indexes a numeric id as the plain decimal of its value.
  */
 export type EntityId = string | number;
+/** The client software of a request, as `context.client`. */
+export interface EventClient {
+  browser?: { name?: string; version?: string };
+  os?: { name?: string; version?: string };
+  device?: 'desktop' | 'mobile' | 'tablet' | 'bot' | 'unknown';
+}
+/** Where a request came from, as `context.geo`. */
+export interface EventGeo {
+  /** ISO 3166-1 alpha-2, upper case. */
+  country?: string;
+  region?: string;
+  city?: string;
+}
 /** Copied structural envelope: no runtime or workspace dependency in the published SDK. */
 export interface EventInput {
   action: string;
@@ -67,6 +83,10 @@ export interface EventInput {
     traceId?: string;
     ip?: string;
     userAgent?: string;
+    /** The client software, derived from `userAgent`. The server fills what is missing; a value sent here is kept. */
+    client?: EventClient;
+    /** Where the request came from. Set by the `geo` capture option or by you; the server never overwrites it. */
+    geo?: EventGeo;
     [key: string]: unknown;
   };
   metadata?: Record<string, unknown>;
@@ -325,6 +345,9 @@ export class Logbird {
       refuse: (identity) => {
         if (snapshot.enabled !== false) this.refuse(identity, 'invalid');
       },
+      warn: (warning) => {
+        if (snapshot.enabled !== false) this.notify(this.options.onWarning, warning);
+      },
     });
     if (snapshot.redaction !== false) {
       this.serializeRedacted = createRedactor(snapshot.redaction, (error) => this.report(error));
@@ -437,6 +460,8 @@ export class Logbird {
     this.queue.push({ ...entry, sequence: ++this.lastSequence });
     if (this.options.onWarning) {
       for (const warning of partyWarnings(entry.event)) this.notify(this.options.onWarning, warning);
+      const cut = truncatedChanges(event);
+      if (cut) this.notify(this.options.onWarning, cut);
     }
     if (this.queue.length >= this.batchSize) this.backgroundFlush();
     else this.schedule();
