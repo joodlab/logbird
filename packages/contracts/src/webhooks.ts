@@ -95,7 +95,7 @@ export const webhookEndpointSchema = z.object({
     .enum(['webhook_filter_review_required', 'webhook_filter_invalid'])
     .optional()
     .describe(
-      'Discovery and delivery are paused. webhook_filter_review_required: confirm a filter stored before webhook delivery. ' +
+      'Discovery and delivery are paused. webhook_filter_review_required: confirm a filter stored under an earlier query language. ' +
         'webhook_filter_invalid: the stored filter cannot run, for example a regex that RE2 rejects. ' +
         'Include a valid filterQuery in an endpoint PATCH to resume from the saved cursor.',
     ),

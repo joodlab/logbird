@@ -12,6 +12,7 @@ import {
 import { storedWebhookScope, type WebhookScope } from '@logbird/contracts';
 import { type Prisma, prisma, type WebhookEndpoint, withIngestReceiptGate } from '@logbird/database';
 import { WEBHOOK_LOG_RETENTION_MS, webhookCursorClock, webhookCursorNeedsReview, webhookCursorStart } from '@logbird/database/webhooks';
+import { resolveEnrichmentFilterHolds } from './webhook-enrichment-review';
 import { webhookWatermark } from './webhook-policy';
 
 const DISCOVERY_PAGE_SIZE = 10_000;
@@ -253,6 +254,7 @@ function permanentFilterError(error: unknown) {
 }
 
 export async function scanWebhooks(ch: ClickHouseClient) {
+  await resolveEnrichmentFilterHolds();
   const endpoints = await prisma.webhookEndpoint.findMany({
     where: { enabled: true, cursorReviewRequired: false, filterReviewRequired: false },
     orderBy: [{ scanAttemptedAt: { sort: 'asc', nulls: 'first' } }, { id: 'asc' }],

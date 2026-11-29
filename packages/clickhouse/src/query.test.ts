@@ -6,6 +6,20 @@ import { compileQuery, parseQuery, QueryError } from './query';
 const literalValues = ['a\tb', 'a\nb', 'a\rb', '"', '\\', ':', 'a b', ' surrounded ', '*', '(', ')', 'OR', 'العربية', '🦜'];
 
 describe('query language', () => {
+  it('reserves enrichment keys and keeps explicit attribute lookups available', () => {
+    for (const q of ['geo.future:London', '_exists_:"CLIENT.OS"', 'NOT client.browser.version:131']) {
+      try {
+        compileQuery(q);
+        expect.unreachable('A reserved field should be refused');
+      } catch (error) {
+        expect(error).toMatchObject({ details: { reason: 'unknown_field', hint: expect.stringContaining('attr.') } });
+      }
+    }
+    expect(() => compileQuery('client.os.version:18')).toThrow('versions are not filterable');
+    expect(compileQuery('client.browser.name:Chrome').sql).toBe(compileQuery('client.browser:Chrome').sql);
+    expect(compileQuery('client.os.name:iOS').sql).toBe(compileQuery('client.os:iOS').sql);
+    expect(compileQuery('attr.geo.future:London').params).toMatchObject({ q0: 'geo.future' });
+  });
   it('round-trips generated exact field values through compilation', () => {
     for (const value of [...literalValues, 'team*', 'a*b', 'a*b*', 'a\\*']) {
       for (const field of ['actor', 'tenant', 'target']) {

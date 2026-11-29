@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import { translateQueryToSql } from '../../../apps/app/src/lib/query-translate';
 import { createClickHouseClient, createQueryClickHouseClient, insertEvents } from './client';
 import { normalizeEvent } from './normalize';
 import { exportEvents, facets, histogram, searchEvents } from './queries';
@@ -15,6 +16,21 @@ afterAll(async () => {
 import { attacks, positives } from '../test-fixtures/sql';
 
 describe.runIf(enabled)('real ClickHouse SQL guard', () => {
+  it('accepts the console SQL translation of all six enrichment fields', async () => {
+    if (!restricted) throw new Error('Expected restricted query client');
+    for (const [q, column] of [
+      ['client.browser:Chrome', 'client_browser'],
+      ['client.os:iOS', 'client_os'],
+      ['client.device:mobile', 'client_device'],
+      ['geo.country:GB', 'geo_country'],
+      ['geo.region:England', 'geo_region'],
+      ['geo.city:London', 'geo_city'],
+    ] as const) {
+      const sql = translateQueryToSql(q);
+      expect(sql).toContain(column);
+      await expect(validateSql(restricted, sql ?? '')).resolves.toBe(sql);
+    }
+  });
   it.each(attacks)('rejects %s', async (q) => {
     await expect(validateSql(restricted!, q)).rejects.toThrow();
   });

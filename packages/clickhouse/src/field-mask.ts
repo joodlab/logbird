@@ -21,8 +21,14 @@ export { maskedEmail } from './actor-name-mask';
 export function maskEvent(event: AuditEvent, mask: Masks, secret?: Buffer): AuditEvent {
   if (!mask?.length) return event;
   const masked: AuditEvent = { ...event, context: { ...event.context }, attributes: { ...event.attributes } };
-  if (mask.includes('ip')) masked.context.ip = '';
-  if (mask.includes('user_agent')) masked.context.userAgent = '';
+  if (mask.includes('ip')) {
+    masked.context.ip = '';
+    delete masked.context.geo;
+  }
+  if (mask.includes('user_agent')) {
+    masked.context.userAgent = '';
+    delete masked.context.client;
+  }
   if (mask.includes('actor_email')) {
     if (!secret) throw new Error('The actor_email mask requires a field mask key.');
     if (masked.actor) {
@@ -72,7 +78,8 @@ function maskedFieldError(start: number | null, end: number | null): never {
 export function compileMaskedQuery(q: string, mask: Masks, clock?: number, options?: CompileOptions) {
   const compiled = compileQuery(q, clock, options);
   if (!mask?.length) return compiled;
-  if (mask.some((preset) => new RegExp(`\\b${MASKED_COLUMNS[preset]}\\b`).test(compiled.sql))) maskedFieldError(0, q.length);
+  const hiddenColumns = mask.flatMap((preset) => MASKED_COLUMNS[preset]);
+  if (new RegExp(`\\b(?:${hiddenColumns.join('|')})\\b`).test(compiled.sql)) maskedFieldError(0, q.length);
   for (const [, key] of compiled.sql.matchAll(/(?:attributes\[|mapContains\(attributes,)\{(q\d+):String\}/g))
     if (key && maskedAttribute(mask, String(compiled.params[key]))) maskedFieldError(0, q.length);
   // After the checks above (the rewrite itself reads actor_email): a filter cannot select on a name that carries the
@@ -84,7 +91,7 @@ export function compileMaskedQuery(q: string, mask: Masks, clock?: number, optio
 export function assertNotMasked(scope: Pick<ReadScope, 'mask'> | null, input: { q?: string; field?: string; by?: string }) {
   if (!scope?.mask?.length) return;
   if (input.q) compileMaskedQuery(input.q, scope.mask);
-  const hidden = scope.mask.map((preset) => MASKED_COLUMNS[preset]);
+  const hidden = scope.mask.flatMap((preset) => MASKED_COLUMNS[preset]);
   for (const field of [input.field, input.by]) {
     if (!field) continue;
     const column = facetColumn(field);

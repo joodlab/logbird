@@ -8,6 +8,7 @@ import { backfillAuthEmailHashes, flushFailedSignIns } from './auth-failures';
 import { clickhouse, maintenanceClickhouse, queryClickhouse } from './clickhouse';
 import { startDestructiveMaintenanceReconciler } from './destructive-maintenance';
 import { env } from './env';
+import { loadGeoIp } from './event-enrichment';
 import { drainExportAudits } from './export-stream';
 import { ingest } from './ingest';
 import { startAuditDrainer } from './outbox-delivery';
@@ -17,18 +18,21 @@ import { rateLimitStore } from './rate-limit';
 await assertSupportedClickHouse(clickhouse);
 try {
   const schema = await clickhouse.query({
-    query: 'SELECT changes_before_kind, changes_after_kind FROM events LIMIT 0',
+    query:
+      'SELECT changes_before_kind, changes_after_kind, client_browser, client_browser_version, client_os, client_os_version, client_device, geo_country, geo_region, geo_city FROM events LIMIT 0',
     format: 'JSONEachRow',
   });
   await schema.json();
 } catch (cause) {
   throw new Error(
-    'Cannot read the ClickHouse change kind columns. Ensure ClickHouse is reachable and run the Logbird migrate step before starting the API.',
+    'Cannot read the ClickHouse change kind and event enrichment columns. Ensure ClickHouse is reachable and run the Logbird migrate step before starting the API.',
     {
       cause,
     },
   );
 }
+
+await loadGeoIp(env.GEOIP_DATABASE_PATH);
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, () =>
   console.log(JSON.stringify({ level: 'info', event: 'server.ready', port: env.PORT })),

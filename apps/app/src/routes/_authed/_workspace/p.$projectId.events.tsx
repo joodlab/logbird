@@ -1,7 +1,7 @@
 import { queryLangSchema } from '@logbird/contracts';
 import { Button } from '@logbird/ui/components/ui/button';
 import { useQuery } from '@tanstack/react-query';
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { BookmarkIcon, InfoIcon, LinkIcon, XIcon } from 'lucide-react';
 import { useCallback } from 'react';
 import { z } from 'zod';
@@ -27,8 +27,15 @@ export const Route = createFileRoute('/_authed/_workspace/p/$projectId/events')(
   validateSearch: searchSchema,
   staticData: { crumb: 'Explorer', range: true },
   // The explorer searches the trimmed query (scopedQuery): prefetch exactly that, so a padded saved query loads once.
-  loaderDeps: ({ search }) => ({ q: (search.q ?? '').trim(), lang: search.lang ?? 'query', range: search.range }),
-  loader: ({ context, params, deps }) => {
+  loaderDeps: ({ search }) => ({ q: (search.q ?? '').trim(), lang: search.lang ?? 'query', range: search.range, view: search.view }),
+  loader: async ({ context, params, deps }) => {
+    if (deps.view && deps.lang === 'query') {
+      const views = await context.queryClient.ensureQueryData(viewsQuery(params.projectId));
+      const view = views.find((entry) => entry.id === deps.view);
+      if (view?.legacyQuery?.trim() === deps.q) {
+        throw redirect({ to: '/p/$projectId/events', params, search: (prev) => ({ ...prev, q: view.state.q }), replace: true });
+      }
+    }
     const range = deps.range && isValidRange(deps.range) ? deps.range : DEFAULT_RANGE;
     context.queryClient.prefetchInfiniteQuery(eventsInfiniteQuery(params.projectId, range, deps.q, deps.lang));
     context.queryClient.prefetchQuery(histogramQuery(params.projectId, range, deps.q, deps.lang));
@@ -112,6 +119,11 @@ function ExplorerPage() {
             </Button>
           </span>
         </div>
+      ) : null}
+      {view?.legacyQuery ? (
+        <p className="border-b bg-muted/40 px-4 py-2 text-muted-foreground text-xs" role="note">
+          This saved view uses explicit attribute filters for client and location, preserving the results from before enrichment.
+        </p>
       ) : null}
       {view && loose ? (
         <div

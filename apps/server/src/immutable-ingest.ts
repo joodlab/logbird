@@ -27,6 +27,7 @@ import {
 import { ingestRecoveryRetryAfter } from '@logbird/worker/ingest-recovery';
 import { clickhouse } from './clickhouse';
 import { ApiError } from './errors';
+import { enrichEvent } from './event-enrichment';
 import { isolateIngestRows, STORAGE_PARSE_REJECTION } from './ingest-parse-isolation';
 import { ingestReceiptFailureResponse, isDatabaseFailure, receiptErrorDetails } from './ingest-receipt-errors';
 
@@ -330,6 +331,7 @@ async function persistRows(
     const keepClaims = (part: EventRow[]) => {
       for (const row of part) releasable.delete(row.event_id);
     };
+    for (const row of rows) enrichEvent(row);
     const outcome = await isolateIngestRows(rows, leaseExpiresAt, (part, body) =>
       insertEvents(clickhouse, part, leaseExpiresAt, body).then(
         () => keepClaims(part),

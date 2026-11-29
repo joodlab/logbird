@@ -2,7 +2,7 @@
  * The syntax hint row under the query bar: one line saying what the token under the caret expects, in the
  * spirit of Datadog's search hints. Pure (no React) so it is cheap to compute on every keystroke.
  */
-import { isUnknownChangesKey } from '@logbird/contracts';
+import { isUnknownChangesKey, unknownQueryFieldHint } from '@logbird/contracts';
 import { attributeKey, coreField, sqlColumn, sqlSignature } from '@/lib/query-catalog';
 import type { QueryCompletion } from '@/lib/query-language';
 import type { QueryFix } from '@/lib/query-lint';
@@ -54,6 +54,10 @@ export function queryHint(context: QueryCompletion, draft: string, caret: number
         c(`attr.${context.field}`),
       ],
     };
+  if (context.kind === 'value' || context.kind === 'range' || context.kind === 'regex') {
+    const hint = unknownQueryFieldHint(context.field);
+    if (hint) return { label: `${context.field} · not a field`, parts: [hint] };
+  }
   switch (context.kind) {
     case 'key': {
       if (!draft.trim()) {

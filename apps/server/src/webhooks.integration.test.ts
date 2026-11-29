@@ -539,6 +539,57 @@ it('sends one filter-review email per held endpoint across repeated worker passe
   }
 });
 
+it('clears a quoted-value enrichment hold without moving its cursor or sending a review email', async () => {
+  expect(['127.0.0.1', 'localhost', '::1']).toContain(process.env.SMTP_HOST);
+  const mailpit = process.env.MAILPIT_URL || 'http://127.0.0.1:8025';
+  const fixture = `qa-enrichment-review-${projectId}`;
+  const description = (label: string) => `${fixture} ${label}`;
+  const search = async () => {
+    const response = await fetch(new URL(`/api/v1/search?query=${encodeURIComponent(fixture)}`, mailpit));
+    expect(response.ok).toBe(true);
+    const { messages } = (await response.json()) as { messages: { ID: string; Subject: string }[] };
+    return messages.filter(({ Subject }) => Subject === 'Review a webhook filter');
+  };
+  try {
+    const { endpoint: quoted } = await create('owner', {
+      url: receiver,
+      filterQuery: 'action:"geo.city:London"',
+      description: description('quoted value'),
+    });
+    const { endpoint: bare } = await create('owner', {
+      url: receiver,
+      filterQuery: 'NOT (_exists_:"client.browser.name" OR geo.city:London)',
+      description: description('bare fields'),
+    });
+    await prisma.webhookEndpoint.updateMany({
+      where: { id: { in: [quoted.id, bare.id] } },
+      data: { filterReviewRequired: true, filterReviewReason: 'enrichment_query_candidate', filterReviewNoticeClaimedAt: null },
+    });
+    const find = (id: string) => prisma.webhookEndpoint.findUniqueOrThrow({ where: { id } });
+    const cursor = (e: Awaited<ReturnType<typeof find>>) => [e.cursorReceivedAt, e.cursorEventId, e.cursorVerifiedFloor, e.lastScannedAt];
+    const before = [cursor(await find(quoted.id)), cursor(await find(bare.id))];
+    await Promise.all([sendWebhookFilterReviewNotices(projectId), sendWebhookFilterReviewNotices(projectId)]);
+    const after = [await find(quoted.id), await find(bare.id)];
+    expect(after.map(cursor)).toEqual(before);
+    expect(after[0]).toMatchObject({ filterReviewRequired: false, filterReviewReason: null, filterReviewNoticeClaimedAt: null });
+    expect(after[1]).toMatchObject({ filterReviewRequired: true, filterReviewReason: null, filterReviewNoticeClaimedAt: expect.any(Date) });
+    const messages = await search();
+    expect(messages).toHaveLength(1);
+    const content = (await (await fetch(new URL(`/api/v1/message/${messages[0]?.ID}`, mailpit))).json()) as { Text: string };
+    expect(content.Text).toContain('bare fields');
+  } finally {
+    const messages = await search();
+    if (messages.length) {
+      const response = await fetch(new URL('/api/v1/messages', mailpit), {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ IDs: messages.map(({ ID }) => ID) }),
+      });
+      expect(response.ok).toBe(true);
+    }
+  }
+});
+
 it('retries settlement of a known 204 under the same claim without posting again', async () => {
   const { endpoint } = await create();
   expect((await request(`${base()}/${endpoint.id}/test`, 'POST')).status).toBe(202);
