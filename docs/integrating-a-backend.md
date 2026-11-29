@@ -21,14 +21,17 @@ variable is passed to `endpoint`; the SDK does not read it automatically.
 
 ### Install the SDK
 
-The TypeScript packages are not on npm yet, so `pnpm add @logbird/sdk` finds nothing.
-Each GitHub Release attaches them instead: `logbird-sdk-X.Y.Z.tgz`, `logbird-hono-X.Y.Z.tgz`,
+Install a published version from npm, for example `pnpm add @logbird/sdk@0.5.0`.
+Version 0.5.0 is available on npm for the SDK, Hono, Vue, Nuxt and TanStack Start.
+`@logbird/prisma` is currently unpublished. Check the registry for each package
+and version. Use matching versions of the SDK and adapter.
+
+For versions unavailable on npm, use the matching GitHub Release assets.
+The assets include `logbird-sdk-X.Y.Z.tgz`, `logbird-hono-X.Y.Z.tgz`,
 `logbird-vue-X.Y.Z.tgz`, `logbird-nuxt-X.Y.Z.tgz`, `logbird-tanstack-start-X.Y.Z.tgz` and
 `logbird-prisma-X.Y.Z.tgz` (on releases that include the Prisma integration),
 built JavaScript with type declarations, packed exactly as a publish to npm would pack them, plus a
-`SHA256SUMS` file. Install an exact version from those files. (Releases before 0.4.1 have
-none; use 0.4.1 or later.) Publishing to the npm registry is planned and would remove
-the need for either tarball recipe.
+`SHA256SUMS` file. The tarball recipes below apply to releases starting with 0.4.1.
 
 Requirements, as the packages' manifests state them:
 
@@ -365,10 +368,19 @@ containing customer text. Wrap request writes in `withPrismaAudit(audit, run)` t
 inherit your backend integration's actor, tenant and correlation. Writes made
 outside request scope can use a configured system actor.
 
-Use the extended client's `$transaction` to delay capture until commit. An event
-with `metadata.transaction: 'uncommitted-unknown'` means the integration could only
-observe the statement result. Raw SQL and nested writes require explicit capture.
-See the package README for before-read costs, coverage and transaction limits.
+The extended client's `$transaction` buffers writes until settlement. Events
+with `outcome: 'unknown'` and `metadata.transaction: 'uncommitted-unknown'`
+preserve observed writes when the commit cannot be established. Examples
+include a caught statement error, raw transaction control, an executed write
+followed by a rejecting query hook, or unavailable transaction metadata.
+Native savepoints follow the enclosing transaction. Raw SQL writes and nested
+model writes require explicit events.
+
+Capture uses stored scalar values under the configured field policy.
+Computed result transformations and read policies added on a derived client
+do not protect audit values. An explicit
+`defaultCapture: { capture: 'full' }` captures values for unclassified models.
+See the package README for before-read costs and identity handling.
 
 ## Fail-open delivery and retries
 

@@ -50,7 +50,7 @@ export type PrismaRow = Readonly<Record<string, unknown>>;
 export type PrismaVerb = 'created' | 'updated' | 'deleted';
 
 // @public (undocumented)
-export type PrismaWrite = 'create' | 'update' | 'upsert' | 'delete' | 'createMany' | 'updateMany' | 'deleteMany';
+export type PrismaWrite = 'create' | 'update' | 'upsert' | 'delete' | 'createMany' | 'updateMany' | 'deleteMany' | 'createManyAndReturn' | 'updateManyAndReturn';
 
 // @public (undocumented)
 export function withPrismaAudit<T>(audit: Audit, run: () => T | PromiseLike<T>, context?: {

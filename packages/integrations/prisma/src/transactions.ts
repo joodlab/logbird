@@ -1,101 +1,189 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export type Transaction = (this: object, input: unknown, options?: unknown) => Promise<unknown>;
-
-type Emit = () => void;
+type Settlement = 'open' | 'committed' | 'uncertain' | 'rolled-back';
+interface Entry {
+  emit: (uncertain: boolean) => void;
+  index: number;
+  executed: boolean;
+}
 interface Frame {
-  parent?: Frame;
+  enclosing?: Frame;
   kind: 'itx' | 'batch';
   id?: string | number;
   client?: object;
-  events: { emit: Emit; index: number }[];
-  closed: boolean;
+  events: Entry[];
+  settlement: Settlement;
+  rawControl: boolean;
+  failedStatement: boolean;
+  callbackReturned: boolean;
+  batchAborts?: Set<unknown>;
 }
 
-const transactions = new AsyncLocalStorage<Frame>();
-export const wrappedTransactions = new WeakSet<Transaction>();
+type Location = { kind: 'root' | 'unknown' } | { kind: 'transaction'; frame: Frame; index: number };
 
-// Prisma 6 and 7 expose neither commit callbacks nor transaction identity in query extensions.
-// Keep the optional runtime metadata in this file so a changed implementation degrades safely.
+const transactions = new AsyncLocalStorage<Frame[]>();
 const transactionId = Symbol.for('prisma.client.transaction.id');
 const transactionScope = Symbol.for('prisma.client.transaction.scope_context');
 
 function interactiveId(client: object): string | undefined {
-  const properties = client as Record<symbol, unknown>;
-  const scope = properties[transactionScope] as { txId?: unknown } | undefined;
-  const id = scope?.txId ?? properties[transactionId];
-  if (typeof id === 'string') return id;
+  try {
+    const scope: unknown = Reflect.get(client, transactionScope);
+    const id = scope && typeof scope === 'object' ? Reflect.get(scope, 'txId') : undefined;
+    const value = id ?? Reflect.get(client, transactionId);
+    if (typeof value === 'string') return value;
+  } catch {
+    // A missing transaction identifier disables association and before reads.
+  }
 }
 
-export function locateTransaction(query: object): {
-  frame?: Frame;
-  index: number;
-  beforeRead: 'root' | 'transaction' | 'unavailable';
-  unknown: boolean;
-} {
-  const internal = (query as { __internalParams?: { transaction?: unknown } }).__internalParams;
-  if (internal && 'transaction' in internal && internal.transaction === undefined) {
-    return { index: 0, beforeRead: 'root', unknown: false };
-  }
-  const tx = internal?.transaction as { kind?: unknown; id?: unknown; index?: unknown } | undefined;
-  if (tx?.kind === 'itx' && typeof tx.id === 'string') {
-    for (let frame = transactions.getStore(); frame; frame = frame.parent) {
-      if (frame.kind === 'itx' && frame.id === tx.id) {
-        return { frame, index: 0, beforeRead: frame.client && !frame.closed ? 'transaction' : 'unavailable', unknown: false };
+export function locateTransaction(query: object): Location {
+  try {
+    const internal: unknown = Reflect.get(query, '__internalParams');
+    if (!(internal && typeof internal === 'object' && 'transaction' in internal)) return { kind: 'unknown' };
+    const tx = internal.transaction;
+    if (tx === undefined) return { kind: 'root' };
+    const frames = transactions.getStore() ?? [];
+    if (tx && typeof tx === 'object') {
+      const { kind, id, index } = tx as Record<string, unknown>;
+      if (kind === 'itx' && typeof id === 'string') {
+        const frame = frames.find((current) => current.kind === 'itx' && current.id === id);
+        if (frame) return { kind: 'transaction', frame, index: 0 };
+      }
+      if (kind === 'batch' && typeof id === 'number' && Number.isSafeInteger(id) && typeof index === 'number' && Number.isSafeInteger(index)) {
+        const [frame] = frames;
+        if (frame?.kind === 'batch' && (frame.id === undefined || frame.id === id)) {
+          frame.id = id;
+          return { kind: 'transaction', frame, index };
+        }
       }
     }
+  } catch {
+    // Prisma's private metadata may have a different shape in future versions.
   }
-  if (tx?.kind === 'batch' && typeof tx.id === 'number' && typeof tx.index === 'number') {
-    const frame = transactions.getStore();
-    if (frame?.kind === 'batch' && (frame.id === undefined || frame.id === tx.id)) {
-      frame.id = tx.id;
-      return { frame, index: tx.index, beforeRead: 'unavailable', unknown: false };
+  return { kind: 'unknown' };
+}
+
+export function beforeClient(location: Location, root: object): object | undefined {
+  if (location.kind === 'root') return root;
+  if (location.kind === 'transaction' && location.frame.settlement === 'open') return location.frame.client;
+}
+
+export function statementFailed(location: Location): void {
+  if (location.kind === 'transaction') location.frame.failedStatement = true;
+}
+
+const rejectedBatchCodes = new Set(['P2002', 'P2003', 'P2025', 'P2034']);
+
+export function observeEngineRejection(params: unknown, error: unknown): void {
+  const location = locateTransaction({ __internalParams: params });
+  if (location.kind !== 'transaction' || location.frame.kind !== 'batch') return;
+  try {
+    // The terminal engine returned a database rejection, which differs from a
+    // hook throwing after a successful response or a connection losing the reply.
+    const code: unknown = error && typeof error === 'object' ? Reflect.get(error, 'code') : undefined;
+    if (typeof code === 'string' && rejectedBatchCodes.has(code)) {
+      location.frame.batchAborts ??= new Set();
+      location.frame.batchAborts.add(error);
     }
+  } catch {
+    // Keep the uncertainty fallback if the rejection cannot be classified.
   }
-  return { index: 0, beforeRead: 'unavailable', unknown: true };
 }
 
-export function enqueue(location: ReturnType<typeof locateTransaction>, emit: Emit): void {
-  if (!location.frame) emit();
-  else if (!location.frame.closed) location.frame.events.push({ emit, index: location.index });
+const rawOperation = /^\$(?:query|execute)Raw(?:Unsafe|Typed)?$/;
+const transactionControl = /\b(?:savepoint|rollback|release|commit|abort|begin|end)\b|\bstart\s+transaction\b/i;
+
+export function observeRawControl(location: Location, operation: string, args: unknown): void {
+  if (location.kind !== 'transaction' || !rawOperation.test(operation)) return;
+  let sql: unknown;
+  try {
+    if (Array.isArray(args)) sql = args[0];
+    else if (args && typeof args === 'object') sql = Reflect.get(args, 'text') ?? Reflect.get(args, 'sql');
+  } catch {
+    // An unreadable raw statement can also contain transaction control.
+  }
+  if (typeof sql === 'string' && !transactionControl.test(sql)) return;
+  for (let frame: Frame | undefined = location.frame; frame; frame = frame.enclosing) frame.rawControl = true;
 }
 
-export function wrapTransaction(transaction: Transaction): Transaction {
-  const wrapped: Transaction = async function (input, options) {
-    const frame: Frame = {
-      parent: transactions.getStore(),
-      kind: typeof input === 'function' ? 'itx' : 'batch',
+function deliver(frame: Frame, entry: Entry): void {
+  if (frame.settlement === 'rolled-back') return;
+  if (frame.kind === 'batch' && frame.settlement === 'uncertain' && !entry.executed) return;
+  if (frame.settlement === 'open') {
+    frame.events.push(entry);
+    return;
+  }
+  const uncertain = frame.settlement === 'uncertain' || frame.failedStatement || frame.rawControl;
+  if (frame.enclosing) {
+    deliver(frame.enclosing, { ...entry, emit: (outerUncertain) => entry.emit(uncertain || outerUncertain) });
+  } else {
+    entry.emit(uncertain);
+  }
+}
+
+export function enqueue(location: Location, emit: Entry['emit'], executed: boolean): void {
+  if (location.kind === 'transaction') deliver(location.frame, { emit, executed, index: location.index });
+  else emit(location.kind === 'unknown');
+}
+
+function settle(frame: Frame, outcome: Settlement): void {
+  frame.settlement = outcome;
+  const events = frame.events.splice(0).sort((a, b) => a.index - b.index);
+  for (const event of events) deliver(frame, event);
+}
+
+export function wrapTransaction(transaction: Transaction, observe: (client: object) => void): Transaction {
+  return async function (input, options) {
+    const parents = transactions.getStore() ?? [];
+    const newFrame = (kind: Frame['kind']): Frame => ({
+      kind,
+      settlement: 'open',
       events: [],
-      closed: false,
-    };
-    const callback =
-      typeof input === 'function'
-        ? (tx: object) => {
-            const id = interactiveId(tx);
-            if (id !== undefined) {
-              frame.id = id;
-              frame.client = tx;
-            }
-            return input(tx);
-          }
-        : input;
-    let result: unknown;
-    try {
-      result = await transactions.run(frame, () => transaction.call(this, callback, options));
-    } finally {
-      frame.closed = true;
-    }
-    // Newer Prisma runtimes can release a savepoint without committing the enclosing transaction.
-    for (let parent = frame.parent; parent && frame.kind === 'itx' && frame.id !== undefined; parent = parent.parent) {
-      if (parent.kind !== 'itx' || parent.id !== frame.id) continue;
-      if (!parent.closed) {
-        for (const event of frame.events) parent.events.push(event);
+      failedStatement: false,
+      rawControl: false,
+      callbackReturned: false,
+    });
+
+    if (typeof input !== 'function') {
+      const frame = newFrame('batch');
+      let result: unknown;
+      try {
+        result = await transactions.run([frame, ...parents], () => transaction.call(this, input, options));
+      } catch (error) {
+        // A Prisma batch can have finished in the engine even when a query extension rejects the result.
+        settle(frame, !frame.rawControl && frame.batchAborts?.has(error) ? 'rolled-back' : 'uncertain');
+        throw error;
       }
+      settle(frame, 'committed');
       return result;
     }
-    for (const event of frame.events.sort((a, b) => a.index - b.index)) event.emit();
+
+    let attempt: Frame | undefined;
+    const callback = async (tx: object) => {
+      if (attempt) settle(attempt, 'rolled-back');
+      const frame = newFrame('itx');
+      attempt = frame;
+      frame.id = interactiveId(tx);
+      if (frame.id !== undefined) {
+        frame.client = tx;
+        frame.enclosing = parents.find((parent) => parent.kind === 'itx' && parent.id === frame.id);
+      }
+      observe(tx);
+      // Observe lazy Prisma promises within this attempt's context.
+      const result = await transactions.run([frame, ...parents], async () => input(tx));
+      frame.callbackReturned = true;
+      return result;
+    };
+
+    let result: unknown;
+    try {
+      result = await transaction.call(this, callback, options);
+    } catch (error) {
+      if (attempt) settle(attempt, attempt.callbackReturned || attempt.rawControl ? 'uncertain' : 'rolled-back');
+      throw error;
+    }
+    if (attempt) settle(attempt, attempt.callbackReturned ? 'committed' : 'uncertain');
     return result;
   };
-  wrappedTransactions.add(wrapped);
-  return wrapped;
 }
