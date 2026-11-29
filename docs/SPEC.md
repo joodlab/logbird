@@ -186,6 +186,12 @@ Semantics worth documenting to users:
 
 Normalization rules (server):
 - Lift recognized fields into columns. Search strings replace lone surrogates with `toWellFormed()` and are trimmed/capped; non-string `before/after` are JSON-stringified.
+- On first storage the server fills missing `context.client.browser.{name,version}`,
+  `context.client.os.{name,version}` and `context.client.device` from `context.userAgent`.
+  The device is desktop, mobile, tablet, bot or unknown. If a local City or Country MMDB is configured,
+  the server fills missing `context.geo.{country,region,city}` from a public `context.ip`. Country is an
+  uppercase ISO 3166-1 alpha-2 code. Both lookups use fields inside the event. The server keeps supplied
+  values and the original payload and retry identity. Raw user-agent parsing is bounded to 1024 UTF-16 code units.
 - Every other top-level key and everything under `metadata` (and unknown keys inside actor/tenant/executor/
   targets/context) is flattened to `attributes` with dot paths (`metadata.plan.tier`), max depth 6, max 256 keys,
   values stringified and capped at 2 KB. Arrays become JSON strings.
@@ -244,6 +250,14 @@ CREATE TABLE events
   trace_id          String,
   ip                String,
   user_agent        String,
+  client_browser    LowCardinality(String),
+  client_browser_version String,
+  client_os         LowCardinality(String),
+  client_os_version String,
+  client_device     LowCardinality(String),
+  geo_country       LowCardinality(String),
+  geo_region        LowCardinality(String),
+  geo_city          String,
   attributes        Map(LowCardinality(String), String),
   payload           String CODEC(ZSTD(3)),
   conformance       UInt8,
@@ -276,6 +290,7 @@ The two change kind arrays share the order and 256-entry cap of `changes_fields`
 leave both empty. If the stored payload and indexed values disagree on the kind, the
 affected kind array stays empty.
 The additive migration leaves the text columns, original payload and existing parts in place.
+Event enrichment columns also use a metadata-only migration. Older rows have empty defaults.
 
 Rollups (materialized views, populated on insert):
 - `events_by_minute` (SummingMergeTree): `project_id, environment, bucket DateTime('UTC') = toStartOfMinute,

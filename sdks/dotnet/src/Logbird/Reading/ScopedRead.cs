@@ -487,6 +487,7 @@ internal static class FacetFields
         "executor", "executor.type", "target", "target.type", "source", "env", "actor.id", "actor.name", "actor.email",
         "impersonator.id", "impersonator.name", "tenant.name", "executor.name", "job", "attempt", "target.name",
         "changes.field", "changes.before", "changes.after", "operation", "parent", "request", "trace", "id", "ip",
+        "client.browser", "client.os", "client.device", "geo.country", "geo.region", "geo.city",
         "conformance", "occurredAt", "timestamp", "receivedAt", "description",
     ];
 

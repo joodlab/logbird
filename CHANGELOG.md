@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Ingest fills missing client details from the event's user agent. Self-hosters can also opt in to location
+  enrichment with a local MaxMind City or Country database. The event drawer and read API show the stored
+  values, and the query language and facets can filter by them. Apply the ClickHouse migration before
+  starting the updated server.
+
 ## 0.5.0
 
 ### Highlights

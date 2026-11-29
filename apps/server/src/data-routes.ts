@@ -90,7 +90,8 @@ const doc = (summary: string, schema: z.ZodType, status = 200, security = 'sessi
         {
           requestBody: {
             required: true,
-            description: 'Single event or batch. Gzip supported; 1000 events, 5 MiB decoded body, 256 KiB per event.',
+            description:
+              'Single event or batch. Gzip supported, up to 1000 events, 5 MiB decoded body and 256 KiB per event. The server fills missing context.client fields from the event’s context.userAgent and, when an IP database is configured, missing context.geo fields from the event’s context.ip.',
             content: { 'application/json': { schema: ingestRequestSchema, example: { action: 'document.updated' } } },
           },
           parameters: [

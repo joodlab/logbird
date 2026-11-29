@@ -627,6 +627,14 @@ function EventDetailBody({
         }`;
   const attributes = Object.entries(e.attributes).sort(([a], [b]) => a.localeCompare(b));
   const ctx = e.context;
+  const client = [
+    [ctx.client?.browser?.name, ctx.client?.browser?.version].filter(Boolean).join(' '),
+    [ctx.client?.os?.name, ctx.client?.os?.version].filter(Boolean).join(' '),
+    ctx.client?.device,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const location = [ctx.geo?.country, ctx.geo?.region, ctx.geo?.city].filter(Boolean).join(' · ');
   const caused = useChildren(detail, { updatedAt: detailUpdatedAt, fetching: detailFetching }, e, projectId);
   const depth = detail?.parents.length ?? 0;
   // Shown only when the raw payload below shows the payload (no error) and it confirms the counts.
@@ -916,6 +924,8 @@ function EventDetailBody({
             <KV label="Trace" onFilter={onFilter} term={formatTerm('trace', ctx.traceId)} value={ctx.traceId} />
             <KV label="IP" value={ctx.ip} />
             <KV label="User agent" mono={false} value={ctx.userAgent} />
+            <KV label="Client" mono={false} value={client} />
+            <KV label="Location" mono={false} value={location} />
             {/* "1 m 1 s after", not "61002 ms after": the delay reads at a glance, and the exact milliseconds follow it in
                 plain text for keyboard, touch and screen-reader users alike. */}
             <KV copy={false} label="Received" mono={false} value={receivedLine(e)} />

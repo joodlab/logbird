@@ -194,6 +194,10 @@ export async function where(ch: ClickHouseClient, projectId: string, q: RangeQue
 }
 const iso = (s: string) => new Date(s.endsWith('Z') ? s : `${s.replace(' ', 'T')}Z`).toISOString();
 export function toEvent(r: StoredEventRow & { category?: string }): AuditEvent {
+  const browser = r.client_browser || r.client_browser_version;
+  const os = r.client_os || r.client_os_version;
+  const client = browser || os || r.client_device;
+  const geo = r.geo_country || r.geo_region || r.geo_city;
   // Parts written by older servers have empty kind arrays. Never infer a kind from ambiguous text.
   const beforeKinds = r.changes_before_kind?.length === r.changes_fields.length ? r.changes_before_kind : undefined;
   const afterKinds = r.changes_after_kind?.length === r.changes_fields.length ? r.changes_after_kind : undefined;
@@ -239,6 +243,14 @@ export function toEvent(r: StoredEventRow & { category?: string }): AuditEvent {
       traceId: r.trace_id,
       ip: r.ip,
       userAgent: r.user_agent,
+      ...(client && {
+        client: {
+          ...(browser && { browser: { name: r.client_browser || undefined, version: r.client_browser_version || undefined } }),
+          ...(os && { os: { name: r.client_os || undefined, version: r.client_os_version || undefined } }),
+          device: r.client_device || undefined,
+        },
+      }),
+      ...(geo && { geo: { country: r.geo_country || undefined, region: r.geo_region || undefined, city: r.geo_city || undefined } }),
     },
     attributes: r.attributes,
     conformance: r.conformance,

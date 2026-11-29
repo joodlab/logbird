@@ -213,6 +213,64 @@
                           },
                           "context": {
                             "properties": {
+                              "client": {
+                                "properties": {
+                                  "browser": {
+                                    "properties": {
+                                      "name": {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "maxLength": 64,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "device": {
+                                    "enum": [
+                                      "desktop",
+                                      "mobile",
+                                      "tablet",
+                                      "bot",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "os": {
+                                    "properties": {
+                                      "name": {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "maxLength": 64,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "geo": {
+                                "properties": {
+                                  "city": {
+                                    "maxLength": 128,
+                                    "type": "string"
+                                  },
+                                  "country": {
+                                    "pattern": "^[A-Z]{2}$",
+                                    "type": "string"
+                                  },
+                                  "region": {
+                                    "maxLength": 128,
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
                               "ip": {
                                 "type": "string"
                               },
@@ -641,7 +699,7 @@
               }
             }
           },
-          "description": "Single event or batch. Gzip supported; 1000 events, 5 MiB decoded body, 256 KiB per event.",
+          "description": "Single event or batch. Gzip supported, up to 1000 events, 5 MiB decoded body and 256 KiB per event. The server fills missing context.client fields from the event’s context.userAgent and, when an IP database is configured, missing context.geo fields from the event’s context.ip.",
           "required": true
         },
         "responses": {
@@ -1066,6 +1124,64 @@
                         },
                         "context": {
                           "properties": {
+                            "client": {
+                              "properties": {
+                                "browser": {
+                                  "properties": {
+                                    "name": {
+                                      "maxLength": 128,
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "maxLength": 64,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "device": {
+                                  "enum": [
+                                    "desktop",
+                                    "mobile",
+                                    "tablet",
+                                    "bot",
+                                    "unknown"
+                                  ],
+                                  "type": "string"
+                                },
+                                "os": {
+                                  "properties": {
+                                    "name": {
+                                      "maxLength": 128,
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "maxLength": 64,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "geo": {
+                              "properties": {
+                                "city": {
+                                  "maxLength": 128,
+                                  "type": "string"
+                                },
+                                "country": {
+                                  "pattern": "^[A-Z]{2}$",
+                                  "type": "string"
+                                },
+                                "region": {
+                                  "maxLength": 128,
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
                             "ip": {
                               "type": "string"
                             },
@@ -1364,6 +1480,64 @@
                           },
                           "context": {
                             "properties": {
+                              "client": {
+                                "properties": {
+                                  "browser": {
+                                    "properties": {
+                                      "name": {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "maxLength": 64,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "device": {
+                                    "enum": [
+                                      "desktop",
+                                      "mobile",
+                                      "tablet",
+                                      "bot",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "os": {
+                                    "properties": {
+                                      "name": {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "maxLength": 64,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "geo": {
+                                "properties": {
+                                  "city": {
+                                    "maxLength": 128,
+                                    "type": "string"
+                                  },
+                                  "country": {
+                                    "pattern": "^[A-Z]{2}$",
+                                    "type": "string"
+                                  },
+                                  "region": {
+                                    "maxLength": 128,
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
                               "ip": {
                                 "type": "string"
                               },
@@ -2004,6 +2178,12 @@
                     "trace",
                     "id",
                     "ip",
+                    "client.browser",
+                    "client.os",
+                    "client.device",
+                    "geo.country",
+                    "geo.region",
+                    "geo.city",
                     "conformance",
                     "occurredAt",
                     "timestamp",
@@ -2074,6 +2254,12 @@
                     "trace",
                     "id",
                     "ip",
+                    "client.browser",
+                    "client.os",
+                    "client.device",
+                    "geo.country",
+                    "geo.region",
+                    "geo.city",
                     "conformance",
                     "occurredAt",
                     "timestamp",

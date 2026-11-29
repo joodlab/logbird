@@ -133,6 +133,14 @@ one only when it has an id; tracked in #409). Under a scope with the
 
 These fields also work in webhook filters.
 
+### Event client and location
+
+`client.browser:Chrome`, `client.os:"macOS"`, and `client.device:mobile` match the stored client names and
+device category. `geo.country:FR`, `geo.region:"Île-de-France"`, and `geo.city:Paris` match the stored
+location. All six fields work as facets, including as the grouping field `by`. Browser and OS versions
+appear in the returned context. Events stored before enrichment have empty columns. On scoped reads,
+the IP mask blocks location filters and facets, and the user-agent mask blocks client filters and facets.
+
 ## Field catalog
 
 | Field | Aliases | Type | SQL column | Suggest source |
@@ -169,6 +177,12 @@ These fields also work in webhook filters.
 | source |  | string | source | column |
 | id |  | string | event_id | none |
 | ip |  | string | ip | none |
+| client.browser |  | string | client_browser | column |
+| client.os |  | string | client_os | column |
+| client.device |  | string | client_device | column |
+| geo.country |  | string | geo_country | column |
+| geo.region |  | string | geo_region | column |
+| geo.city |  | string | geo_city | column |
 | conformance |  | number | conformance | none |
 | occurredAt | timestamp | date | timestamp | none |
 | receivedAt |  | date | received_at | none |
