@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import {
   apiKeySchema,
+  contextInputSchema,
   createApiKeySchema,
   createSavedViewSchema,
   facetQuerySchema,
@@ -9,6 +11,15 @@ import {
   viewerTokenRequestSchema,
   workspaceNameSuggestionSchema,
 } from './index';
+
+it('keeps the device vocabulary open', () => {
+  expect(contextInputSchema.parse({ client: { device: 'future-device' } }).client?.device).toBe('future-device');
+});
+
+it('describes enrichment masks in the public viewer token schema', () => {
+  const policy = JSON.stringify(z.toJSONSchema(viewerTokenRequestSchema));
+  for (const text of ['removes `context.geo`', 'removes `context.client`', '`geo.*` fields', '`client.*` fields']) expect(policy).toContain(text);
+});
 
 const key = {
   id: 'key_1',

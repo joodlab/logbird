@@ -72,7 +72,9 @@ A scope matches the ids Logbird **stored**, the same ids the console shows on a 
 
 ## Masks
 
-- `ip` empties `context.ip`; `user_agent` empties `context.userAgent`.
+- `ip` empties `context.ip` and removes `context.geo` (country, region and city).
+  `user_agent` empties `context.userAgent` and removes `context.client`.
+  These masks also hide their corresponding context attribute paths and refuse filters and facets on the masked fields.
 - `actor_email` replaces `actor.email` with `masked:<24 hex>`, a keyed hash that is stable per project, so a viewer
   can still group by person without seeing the address.
 - Because the pseudonym is stable per project, it is also linkable. A reader who can cause an event with an address
@@ -134,10 +136,10 @@ A scope matches the ids Logbird **stored**, the same ids the console shows on a 
   added in Unicode 17 can differ between them (#365).
 - **Any mask also drops the original payload:** detail returns `payload: null`, and `jsonl-evidence` exports answer
   422 `masked_export`.
-- A masked scope can't filter or facet on a masked field or on the matching attribute paths (`context.ip`,
-  `context.userAgent`, `actor.email`, and for `actor_email` also `actor.name` and `impersonator.name` as attributes,
-  and `impersonator.email` and the paths below it) (422
-  `invalid_query`, reason `not_allowed`), because the answer would reveal the hidden value.
+- A masked scope can't filter or facet on a masked field or its matching attribute paths. These include
+  `context.ip` and `context.geo` for `ip`, `context.userAgent` and `context.client` for `user_agent`, and
+  `actor.email`, `actor.name`, `impersonator.name` and `impersonator.email` for `actor_email`. Filters on these
+  paths or their descendants return 422 `invalid_query` with reason `not_allowed`.
 
 ## Keys
 

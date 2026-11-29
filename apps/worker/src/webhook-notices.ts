@@ -1,6 +1,7 @@
 import { hasAdminRole, prisma, workspaceAdminRoles } from '@logbird/database';
 import { sendWebhookDisabled, sendWebhookFilterReview, smtpTarget } from '@logbird/email/send';
 import { webhookDatabaseTime } from './webhook-clock';
+import { ENRICHMENT_FILTER_CANDIDATE, resolveEnrichmentFilterHolds } from './webhook-enrichment-review';
 
 export async function sendWebhookDisableNotices(projectId?: string) {
   const now = await webhookDatabaseTime();
@@ -39,7 +40,12 @@ export async function sendWebhookDisableNotices(projectId?: string) {
 
 export async function sendWebhookFilterReviewNotices(projectId?: string) {
   if (!smtpTarget().host) return;
-  const pending = { filterReviewRequired: true, filterReviewNoticeClaimedAt: null };
+  await resolveEnrichmentFilterHolds(projectId);
+  const pending = {
+    filterReviewRequired: true,
+    filterReviewNoticeClaimedAt: null,
+    OR: [{ filterReviewReason: null }, { filterReviewReason: { not: ENRICHMENT_FILTER_CANDIDATE } }],
+  };
   const endpoints = await prisma.webhookEndpoint.findMany({
     where: { ...pending, projectId },
     select: { id: true, url: true, description: true, updatedAt: true, project: { select: { id: true, name: true, organizationId: true } } },

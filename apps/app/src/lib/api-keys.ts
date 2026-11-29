@@ -30,8 +30,8 @@ export const SCOPE_LIMITS = { tenantId: 250, targetType: 60, targetId: 250, acti
 
 export const MASK_LABEL: Record<ScopeMask, string> = { ip: 'IP address', user_agent: 'User agent', actor_email: 'Actor email' };
 export const MASK_HINT: Record<ScopeMask, string> = {
-  ip: 'context.ip is emptied',
-  user_agent: 'context.userAgent is emptied',
+  ip: 'Hides the IP address and location',
+  user_agent: 'Hides the user agent and client details',
   actor_email: 'actor and impersonator emails become stable hashes',
 };
 

@@ -4,11 +4,11 @@
  */
 import {
   QUERY_FIELDS as CONTRACT_FIELDS,
-  isUnknownChangesKey,
   type QueryFieldInfo,
   type QueryFieldType,
   SQL_ALLOWED_COLUMNS,
   SQL_ALLOWED_FUNCTIONS,
+  unknownQueryFieldHint,
 } from '@logbird/contracts';
 
 export interface QueryKeySpec extends QueryFieldInfo {
@@ -103,7 +103,7 @@ export function attributeKey(key: string): string {
 export function attributeQueryKey(attr: string): string {
   // A key the query language would read as something else gets the explicit `attr.` prefix: a core field, an empty
   // key, a key that itself starts with `attr.`/`attributes.` (the prefix is stripped once), or `_exists_`.
-  return coreField(attr) || attr === '' || attr === '_exists_' || /^(attr|attributes)\./.test(attr) || isUnknownChangesKey(attr)
+  return coreField(attr) || attr === '' || attr === '_exists_' || /^(attr|attributes)\./.test(attr) || unknownQueryFieldHint(attr)
     ? `attr.${attr}`
     : attr;
 }
