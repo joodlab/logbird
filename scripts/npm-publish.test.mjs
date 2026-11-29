@@ -81,18 +81,24 @@ test('a re-run of an older release leaves latest on the newer version', async (t
   );
 });
 
-test('reports the owner setup when npm rejects a package with no registry entry', async (t) => {
+test('reports Prisma first-publish failure after publishing the other five packages', async (t) => {
   const failure = new Error('npm publish failed');
+  const published = [];
   await assert.rejects(
     publishAssets(
       fixture(t),
       version,
       (name) => ({ missing: name === '@logbird/prisma' }),
-      (path) => {
+      (path, tag) => {
         if (basename(path) === files.at(-1)) throw failure;
+        published.push([basename(path), tag]);
       },
     ),
     (error) => /First publish of @logbird\/prisma@1\.2\.3 failed.*trusted publisher/.test(error.message) && error.cause === failure,
+  );
+  assert.deepEqual(
+    published,
+    files.slice(0, -1).map((file) => [file, 'latest']),
   );
 });
 
