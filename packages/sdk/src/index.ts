@@ -8,7 +8,7 @@ import { createRedactor, type RedactionOptions } from './redaction';
 import { ACKNOWLEDGEMENT_BYTES, cancelBody, isRedirect, readJson } from './response';
 
 export { type ActionCatalogue, type ActionDefinition, type ActionSummary, defineActions } from './actions';
-export { type ChangesOptions, changesBetween } from './changes';
+export { type ChangesOptions, changesBetween, type EventChange } from './changes';
 export { LogbirdError, type LogbirdErrorCode, type LogbirdErrorDetails } from './errors';
 export type { LogbirdWarning } from './party-warnings';
 

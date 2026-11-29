@@ -496,22 +496,28 @@ export async function captureRequest<C>(
 
 // --- Typed actions ---------------------------------------------------------------------------------------------------
 
-type KnownKeys<T> = { [K in keyof T as string extends K ? never : number extends K ? never : K]: T[K] };
-type TargetOf<T extends string> = { type: T; id: EntityId; name?: string; [key: string]: unknown };
-type TypesOf<X> = X extends readonly (infer T)[] ? Extract<T, string> : never;
-type TargetsField<D extends ActionDefinition> = D extends { targets: readonly [string, ...string[]] }
-  ? { targets: TargetOf<TypesOf<D['targets']> | TypesOf<D['optionalTargets']>>[] }
+/** The named fields of an event, without its index signature. */
+export type EventFields = { [K in keyof EventInput as string extends K ? never : number extends K ? never : K]?: EventInput[K] };
+/** A target of one of the given types. */
+export type ActionTarget<T extends string> = { type: T; id: EntityId; name?: string; [key: string]: unknown };
+/** The string members of a declared type list. */
+export type TargetTypes<X> = X extends readonly (infer T)[] ? Extract<T, string> : never;
+/** The `targets` a catalogue entry requires or allows. */
+export type ActionTargets<D extends ActionDefinition> = D extends { targets: readonly [string, ...string[]] }
+  ? { targets: ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>[] }
   : D extends { optionalTargets: readonly [string, ...string[]] }
-    ? { targets?: TargetOf<TypesOf<D['optionalTargets']>>[] }
+    ? { targets?: ActionTarget<TargetTypes<D['optionalTargets']>>[] }
     : { targets?: EventInput['targets'] };
-type ChangesField<D extends ActionDefinition> = D extends { changes: true }
+/** The `changes` a catalogue entry requires or allows. */
+export type ActionChanges<D extends ActionDefinition> = D extends { changes: true }
   ? { changes: NonNullable<EventInput['changes']> }
   : { changes?: EventInput['changes'] };
 /** The event a typed audit takes for one catalogue entry: its targets and changes are required as declared. */
-export type ActionEvent<D extends ActionDefinition> = Omit<KnownKeys<Partial<EventInput>>, 'action' | 'targets' | 'changes'> &
-  TargetsField<D> &
-  ChangesField<D> & { [key: string]: unknown };
-type ActionArgs<D extends ActionDefinition> =
+export type ActionEvent<D extends ActionDefinition> = Omit<EventFields, 'action' | 'targets' | 'changes'> &
+  ActionTargets<D> &
+  ActionChanges<D> & { [key: string]: unknown };
+/** The event argument of a typed audit: optional when the entry requires nothing. */
+export type ActionArgs<D extends ActionDefinition> =
   // biome-ignore lint/complexity/noBannedTypes: `{}` asks whether every field of the event is optional.
   {} extends ActionEvent<D> ? [event?: ActionEvent<D>] : [event: ActionEvent<D>];
 /** `audit` restricted to the actions of a catalogue. */

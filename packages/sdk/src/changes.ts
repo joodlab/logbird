@@ -29,7 +29,8 @@ export interface ChangesOptions {
   limit?: number;
 }
 
-type Change = NonNullable<EventInput['changes']>[number];
+/** One entry of an event's `changes`. */
+export type EventChange = NonNullable<EventInput['changes']>[number];
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -139,13 +140,13 @@ function leadsTo(pattern: Pattern, path: string[], p = 0, s = 0): boolean {
  * At most `limit` (256) changes are returned; when more differ, the event's client reports a `changes_truncated`
  * warning through `onWarning` when the event is sent (keep the returned array as is for that).
  */
-export function changesBetween(before: unknown, after: unknown, options: ChangesOptions = {}): Change[] {
+export function changesBetween(before: unknown, after: unknown, options: ChangesOptions = {}): EventChange[] {
   const wholeArrays = options.arrays !== 'index';
   const maxDepth = Number.isInteger(options.maxDepth) && (options.maxDepth as number) > 0 ? (options.maxDepth as number) : 5;
   const limit = Number.isInteger(options.limit) && (options.limit as number) >= 0 ? Math.min(options.limit as number, MAX_CHANGES) : MAX_CHANGES;
   const ignore = compile(options.ignore) ?? [];
   const only = compile(options.only);
-  const changes: Change[] = [];
+  const changes: EventChange[] = [];
   let count = 0;
   const seen = new WeakMap<object, WeakSet<object>>();
 
@@ -155,7 +156,7 @@ export function changesBetween(before: unknown, after: unknown, options: Changes
   const emit = (path: string[], left: unknown, right: unknown) => {
     count++;
     if (changes.length >= limit) return;
-    const change: Change = { field: path.join('.') };
+    const change: EventChange = { field: path.join('.') };
     const b = copy(left);
     const a = copy(right);
     if (b !== undefined) change.before = b;
