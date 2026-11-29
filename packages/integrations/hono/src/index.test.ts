@@ -443,3 +443,18 @@ it('4 a non-Error throw escaping next() is recorded without a placeholder status
   expect(request?.outcome).toBe('failure');
   expect(request?.metadata).toEqual({ path: '/', durationMs: expect.any(Number), events: 0, error: { name: 'Error' } });
 });
+
+it('final 2 a handler that returns no response is recorded as a failure without a status', async () => {
+  const client = new Logbird({ enabled: false });
+  const track = vi.spyOn(client, 'track');
+  const capture = logbird({ client, autoTrack: {} });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.post('/', (() => undefined) as never);
+  const response = await app.request('/', { method: 'POST' });
+  expect(response.status).toBe(500);
+  await capture.shutdown();
+  const request = track.mock.calls.map(([event]) => event).find((event) => event.action === 'http.post');
+  expect(request?.outcome).toBe('failure');
+  expect(request?.metadata).toEqual({ path: '/', durationMs: expect.any(Number), events: 0 });
+});

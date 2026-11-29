@@ -457,3 +457,95 @@ it('8 invalid geo from a resolver, set() or the event is dropped field by field 
     ['context.geo', 'context.geo.country', 'context.geo.country', 'context.geo.region'].sort(),
   );
 });
+
+// --- PR #433 final round ---
+
+it('final 1 set() has one size budget for the whole scope and keeps the previous scope when it is exceeded', async () => {
+  const onError = vi.fn();
+  const { client, events } = acknowledged();
+  const audit = await createAudit({ client, onError }, {}, new Request('http://host'));
+  audit.set({ metadata: { a: 'x'.repeat(40 * 1024) } });
+  // Each value alone is within the budget; together they are not.
+  audit.set({ context: { b: 'y'.repeat(40 * 1024) }, tenant: { id: 'second-call' } });
+  audit('after.budget');
+  await audit.pending();
+  await client.shutdown();
+  const [event] = events();
+  expect(String(event?.metadata?.a)).toHaveLength(40 * 1024);
+  expect(event?.context?.b).toBeUndefined();
+  expect(event?.tenant).toBeUndefined();
+  expect(sentEvents().map((sent) => sent.action)).toEqual(['after.budget']);
+  expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: 'capture_failed' }));
+});
+
+it('final 3 a typed event for an action with targets needs at least one target (compile time)', async () => {
+  const { client } = fixture();
+  const catalogue = defineActions({ 'room.moved': { targets: ['room', 'hotel'] } });
+  const audit = typedAudit(await createAudit({ client }, {}, new Request('http://host')), catalogue, { validate: false });
+  audit('room.moved', {
+    targets: [
+      { type: 'room', id: 1 },
+      { type: 'hotel', id: 2 },
+    ],
+  });
+  // @ts-expect-error an empty targets array is refused when the entry declares targets
+  audit('room.moved', { targets: [] });
+  await audit.pending();
+  await client.shutdown();
+});
+
+it('final 4 geo presets warn geo_invalid when they drop a bad header value, but not for XX or T1', async () => {
+  const { client, events, onWarning } = acknowledged();
+  const requests: [string, Record<string, string>][] = [
+    ['cloudflare', { 'cf-ipcountry': 'Portugal' }],
+    ['cloudflare', { 'cf-ipcountry': 'XX' }],
+    ['cloudflare', { 'cf-ipcountry': 'T1' }],
+    ['vercel', { 'x-vercel-ip-country': 'ES', 'x-vercel-ip-city': '%E0%A4%A', 'x-vercel-ip-country-region': 'r'.repeat(129) }],
+  ];
+  for (const [geo, headers] of requests) {
+    const audit = await createAudit({ client, geo: geo as 'cloudflare' }, {}, new Request('http://host', { headers }));
+    audit(`geo.${geo}`);
+    await audit.pending();
+  }
+  await client.shutdown();
+  expect(events().map((event) => event.context?.geo)).toEqual([undefined, undefined, undefined, { country: 'ES' }]);
+  expect(onWarning.mock.calls.map(([warning]) => warning)).toEqual([
+    { code: 'geo_invalid', field: 'context.geo.country' },
+    { code: 'geo_invalid', field: 'context.geo.region' },
+    { code: 'geo_invalid', field: 'context.geo.city' },
+  ]);
+});
+
+it('final 5 asParent keeps inherited resolvers and reads option getters lazily, never failing the request', async () => {
+  const onError = vi.fn();
+  const { client, events } = fixture();
+  const options = Object.create({ tenant: () => ({ id: 'inherited-tenant' }) }) as Parameters<typeof captureRequest>[0];
+  Object.assign(options, { client, onError });
+  Object.defineProperty(options, 'actor', {
+    get() {
+      throw new Error('fixture');
+    },
+  });
+  const capture = await captureRequest(options, {}, new Request('http://host', { method: 'POST' }), { asParent: true });
+  capture.audit('child');
+  capture.finish(() => ({ status: 200, path: '/' }));
+  await capture.audit.pending();
+  expect(events().map((event) => [event.action, event.tenant?.id])).toEqual([
+    ['child', 'inherited-tenant'],
+    ['http.post', 'inherited-tenant'],
+  ]);
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: 'capture_resolver_failed' })));
+  await client.shutdown();
+});
+
+it('final 6 an explicit context.geo undefined on an event clears the client default', async () => {
+  acknowledged();
+  const client = new Logbird({ endpoint: 'http://logbird.test', apiKey: 'fixture', defaults: { context: { geo: { country: 'DE' } } } });
+  const audit = await createAudit({ client }, {}, new Request('http://host'));
+  audit('cleared', { context: { geo: undefined } });
+  audit('kept');
+  await audit.pending();
+  await client.shutdown();
+  const geo = Object.fromEntries(sentEvents().map((event) => [event.action, event.context?.geo ?? null]));
+  expect(geo).toEqual({ cleared: null, kept: { country: 'DE' } });
+});

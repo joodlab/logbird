@@ -37,11 +37,13 @@ export function logbird(options: LogbirdOptions): MiddlewareHandler<{ Variables:
     } finally {
       try {
         // Runs only for a tracked request, so an untracked one never touches c.res.
-        finish(() =>
-          escaped
-            ? { path: c.req.path, error: escaped.error, threw: true }
-            : { path: c.req.path, status: c.res.status, error: c.error, threw: c.error !== undefined },
-        );
+        finish(() => {
+          if (escaped) return { path: c.req.path, error: escaped.error, threw: true };
+          // A handler that returned no response leaves the context unfinalized; Hono then answers 500 outside this
+          // middleware. Its c.res would be a placeholder, so record a failure without a status instead.
+          if (!c.finalized) return { path: c.req.path, incomplete: true };
+          return { path: c.req.path, status: c.res.status, error: c.error, threw: c.error !== undefined };
+        });
       } catch {
         report(options.onError, new LogbirdError('capture_failed'), options.client);
       }

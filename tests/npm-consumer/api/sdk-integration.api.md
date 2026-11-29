@@ -35,7 +35,7 @@ export type ActionTarget<T extends string> = {
 export type ActionTargets<D extends ActionDefinition> = D extends {
     targets: readonly [string, ...string[]];
 } ? {
-    targets: ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>[];
+    targets: [ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>, ...ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>[]];
 } : D extends {
     optionalTargets: readonly [string, ...string[]];
 } ? {
@@ -210,6 +210,7 @@ export interface RequestErrorSummary {
 export interface RequestResult {
     // (undocumented)
     error?: unknown;
+    incomplete?: boolean;
     // (undocumented)
     path: string;
     status?: number;
@@ -253,8 +254,8 @@ export interface TypedAuditOptions {
 
 // Warnings were encountered during analysis:
 //
-// dist/integration.d.mts:188:3 - (ae-forgotten-export) The symbol "EntityId" needs to be exported by the entry point integration.d.mts
-// dist/integration.d.mts:210:3 - (ae-forgotten-export) The symbol "EventInput" needs to be exported by the entry point integration.d.mts
+// dist/integration.d.mts:190:3 - (ae-forgotten-export) The symbol "EntityId" needs to be exported by the entry point integration.d.mts
+// dist/integration.d.mts:212:3 - (ae-forgotten-export) The symbol "EventInput" needs to be exported by the entry point integration.d.mts
 
 // (No @packageDocumentation comment for this package)
 

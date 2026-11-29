@@ -191,7 +191,7 @@ it.skip('redacts a change whose dot-path field matches a key rule (#434: https:/
     return Response.json({ accepted: events.length, ids: events.map((event) => event.id), rejected: [], warnings: [] }, { status: 202 });
   });
   vi.stubGlobal('fetch', fetcher);
-  const client = new Logbird({ endpoint: 'http://logbird.test', apiKey: 'fixture', redaction: { keys: [/^pin$/] } as never });
+  const client = new Logbird({ endpoint: 'http://logbird.test', apiKey: 'fixture', redaction: { keys: /^pin$/ } as never });
   client.track({ action: 'account.updated', changes: changesBetween({ account: { pin: '1234' } }, { account: { pin: '9876' } }) });
   await client.shutdown();
   const sent = JSON.parse(String(fetcher.mock.calls[0]?.[1].body)).events[0].changes[0];

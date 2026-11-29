@@ -80,7 +80,7 @@ Options: `client`, optional `actor(c)`, `impersonator(c)` and `tenant(c)` resolv
 `autoTrack: { methods?: string[], skip?: (c) => boolean, asParent?: boolean, includeErrorMessage?: boolean }`. Defaults track POST/PUT/PATCH/DELETE; methods match exactly (upper case).
 Without `autoTrack` the middleware never reads `c.res`. The request event is `http.<method>` with `metadata` `{ path, status?, durationMs, events, error? }`: `events` counts the request's own `audit()` calls,
 `error` is `{ name, code?, status? }` when the handler threw (name and code only when they look like identifiers; never the stack; the message, cut to 256 characters, only with `includeErrorMessage`).
-A value thrown past Hono's error handler (a non-Error throw) is recorded without `status` and re-thrown unchanged.
+A value thrown past Hono's error handler (a non-Error throw) is recorded without `status` and re-thrown unchanged; a handler that returns no response (Hono answers 500) is recorded as a failure without `status`.
 `asParent: true` makes the request event the `context.parentEventId` of the request's other events (those that set none), so the console's operation tree
 shows the request with its actions under it; `skip` then runs before the handler, and under queue pressure an action can be delivered while its request event is dropped. `c.var.audit.set({ metadata, context, actor, tenant })` adds to every
 later event of the request, the request event included; see [request context](../../sdk/README.md#request-context-diffs-and-typed-actions).

@@ -562,7 +562,8 @@ fields, `set()`, the resolvers, the client's `defaults`. Carriers made afterward
 `parentEventId` (an explicit `context: { parentEventId: undefined }` clears it for both). Values are copied when
 `set()` is called, under the same JSON rules as `track` (`toJSON` applied), so changing your objects afterwards reaches
 no event or carrier. `set()` never throws: a value that cannot be copied (a BigInt, a cycle, a throwing getter) makes
-that call report `capture_failed` and leaves the scope as it was. It takes no `targets`: a target says what one action
+that call report `capture_failed` and leaves the scope as it was, as does a call that would make everything `set()`
+holds larger than 64 KiB of JSON (one budget for parties, metadata and context, so an ordinary event still fits). It takes no `targets`: a target says what one action
 acted on, and a request-wide default would put it on the request's other actions.
 
 ```ts

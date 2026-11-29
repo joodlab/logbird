@@ -138,25 +138,43 @@ async function requestAudit<C>(options: CaptureOptions<C>, context: C, request: 
     return value && value.length <= 256 ? value : undefined;
   };
   const trace = request.headers.get('traceparent')?.match(/^([\da-f]{2})-([\da-f]{32})-([\da-f]{16})-[\da-f]{2}$/);
-  // A pinned tree keeps one operation id for the request and its events, whatever the resolver answers later.
-  const captureOptions = pins ? { ...options, operationId: undefined } : options;
-  return capture(captureOptions, context, {
-    action: '',
-    executor: { type: 'api' },
-    context: compact({
-      // Inbound correlation headers are used only when the application opts in (#321): any caller can send them. Only
-      // `true` opts in, so a value wired from an environment variable (the string 'false') fails closed.
-      operationId: pins?.operationId ?? (options.useOperationHeader === true ? header('x-logbird-operation') : undefined) ?? uuidv7(),
-      requestId: (options.useRequestIdHeader === true ? header('x-request-id') : undefined) ?? uuidv7(),
-      // W3C Trace Context, as in the ASP.NET Core integration: version ff is forbidden, an all-zero trace or parent id is
-      // invalid.
-      traceId: trace && trace[1] !== 'ff' && trace[2] !== '0'.repeat(32) && trace[3] !== '0'.repeat(16) ? trace[2] : undefined,
-      userAgent: request.headers.get('user-agent')?.slice(0, 1024) ?? undefined,
-      // Edge headers are read only for a preset the application named (any other value fails closed).
-      geo: typeof options.geo === 'string' ? edgeGeo(options.geo, request.headers) : undefined,
-      parentEventId: pins?.parentEventId,
-    }),
-  });
+  // Geo preset warnings wait until the audit (and its client's warning route) exists.
+  const geoWarnings: LogbirdWarning[] = [];
+  let preset: string | undefined;
+  try {
+    const geo = options.geo;
+    preset = typeof geo === 'string' ? geo : undefined;
+  } catch {
+    // A throwing option getter never fails the request.
+    report(options.onError, new LogbirdError('capture_failed'), options.client);
+  }
+  // A pinned tree keeps one operation id for the request and its events, whatever the resolver answers later. The
+  // options object itself is passed on untouched: inherited resolvers and getters keep working, read lazily.
+  const audit = capture(
+    options,
+    context,
+    {
+      action: '',
+      executor: { type: 'api' },
+      context: compact({
+        // Inbound correlation headers are used only when the application opts in (#321): any caller can send them. Only
+        // `true` opts in, so a value wired from an environment variable (the string 'false') fails closed.
+        operationId: pins?.operationId ?? (options.useOperationHeader === true ? header('x-logbird-operation') : undefined) ?? uuidv7(),
+        requestId: (options.useRequestIdHeader === true ? header('x-request-id') : undefined) ?? uuidv7(),
+        // W3C Trace Context, as in the ASP.NET Core integration: version ff is forbidden, an all-zero trace or parent id is
+        // invalid.
+        traceId: trace && trace[1] !== 'ff' && trace[2] !== '0'.repeat(32) && trace[3] !== '0'.repeat(16) ? trace[2] : undefined,
+        userAgent: request.headers.get('user-agent')?.slice(0, 1024) ?? undefined,
+        // Edge headers are read only for a preset the application named (any other value fails closed).
+        geo: preset === undefined ? undefined : edgeGeo(preset, request.headers, (warning) => geoWarnings.push(warning)),
+        parentEventId: pins?.parentEventId,
+      }),
+    },
+    pins !== undefined,
+  );
+  const warnAudit = Reflect.get(audit, auditWarn) as (warning: LogbirdWarning) => void;
+  for (const warning of geoWarnings) warnAudit(warning);
+  return audit;
 }
 const GEO_TEXT = 128;
 /**
@@ -207,28 +225,36 @@ function plainRecord(value: unknown): Record<string, unknown> {
   return out;
 }
 const COUNTRY = /^[A-Z]{2}$/;
-function edgeGeo(preset: string, headers: Headers): EventGeo | undefined {
+function edgeGeo(preset: string, headers: Headers, warn: (warning: LogbirdWarning) => void): EventGeo | undefined {
   const country = (name: string) => {
     const value = headers.get(name)?.trim().toUpperCase();
-    // XX: unknown, T1: Tor (Cloudflare). Neither is a country.
-    return value && COUNTRY.test(value) && value !== 'XX' && value !== 'T1' ? value : undefined;
+    if (!value) return;
+    // XX: unknown, T1: Tor (Cloudflare). Both are the edge saying "no country", not a bad value: left out silently.
+    if (value === 'XX' || value === 'T1') return;
+    if (COUNTRY.test(value)) return value;
+    warn({ code: 'geo_invalid', field: 'context.geo.country' });
   };
-  const text = (name: string): string | undefined => {
+  const text = (name: string, field: 'region' | 'city'): string | undefined => {
     const value = headers.get(name);
-    let decoded = '';
+    if (!value) return;
+    let decoded: string | undefined;
     try {
-      decoded = value ? decodeURIComponent(value).trim() : '';
+      decoded = decodeURIComponent(value).trim();
     } catch {
-      // Not valid percent-encoding: no value.
-      decoded = '';
+      // Not valid percent-encoding.
     }
     // Used whole or not at all, like the correlation ids.
-    return decoded && decoded.length <= 128 ? decoded : undefined;
+    if (decoded !== undefined && decoded.length <= GEO_TEXT) return decoded || undefined;
+    warn({ code: 'geo_invalid', field: `context.geo.${field}` });
   };
   let geo: EventGeo;
   if (preset === 'cloudflare') geo = { country: country('cf-ipcountry') };
   else if (preset === 'vercel')
-    geo = { country: country('x-vercel-ip-country'), region: text('x-vercel-ip-country-region'), city: text('x-vercel-ip-city') };
+    geo = {
+      country: country('x-vercel-ip-country'),
+      region: text('x-vercel-ip-country-region', 'region'),
+      city: text('x-vercel-ip-city', 'city'),
+    };
   else return;
   const present = Object.fromEntries(Object.entries(geo).filter(([, value]) => value !== undefined)) as EventGeo;
   return Object.keys(present).length ? present : undefined;
@@ -236,6 +262,11 @@ function edgeGeo(preset: string, headers: Headers): EventGeo | undefined {
 const auditWarn = Symbol.for('@logbird/sdk/audit-warn/v1');
 const auditCount = Symbol.for('@logbird/sdk/audit-count/v1');
 const SCOPE_PARTIES = ['actor', 'impersonator', 'tenant'] as const;
+/**
+ * Serialized UTF-8 bytes `set()` may hold in all (parties, metadata and context together): a quarter of the 256 KiB
+ * event limit, so the scope plus an ordinary event stays under it.
+ */
+const SCOPE_BYTES = 64 * 1024;
 /** Fills what the event leaves out from the scope captured when audit() was called. */
 function applyScope(scope: AuditScope, event: Partial<EventInput>): Partial<EventInput> {
   const out: Partial<EventInput> = { ...event };
@@ -247,7 +278,7 @@ function applyScope(scope: AuditScope, event: Partial<EventInput>): Partial<Even
     out.context = { ...scope.context, ...event.context };
   return out;
 }
-function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput): Audit {
+function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput, operationPinned = false): Audit {
   const queue = getCaptureQueue(options.client);
   const local = new Set<Promise<unknown>>();
   let scope: AuditScope = {};
@@ -271,11 +302,13 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
         const inContext = field === 'ip' || field === 'requestId' || field === 'operationId' || field === 'geo';
         const overrides = inContext ? event.context : event;
         if (overrides && Object.hasOwn(overrides, field)) return;
-        // A geo preset is a string, read from the headers once in createAudit.
-        const resolver = options[field] as Resolver<C, unknown> | string | undefined;
-        if (typeof resolver !== 'function') return;
+        if (field === 'operationId' && operationPinned) return;
         const target = inContext ? merged.context! : merged;
         try {
+          // Read here, inside the try: an option getter that throws is reported like a failing resolver.
+          // A geo preset is a string, read from the headers once in createAudit.
+          const resolver = options[field] as Resolver<C, unknown> | string | undefined;
+          if (typeof resolver !== 'function') return;
           const value = await resolver(context);
           // Missing correlation (and geo) resolvers retain the request's fallback.
           if (value !== undefined || (field !== 'requestId' && field !== 'operationId' && field !== 'geo')) target[field] = value;
@@ -286,9 +319,9 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
       }),
     );
     if (!carrierOnly && merged.context && Object.hasOwn(merged.context, 'geo')) {
-      const geo = cleanGeo(merged.context.geo, warn);
-      if (geo) merged.context.geo = geo;
-      else delete merged.context.geo;
+      // The key stays when it is undefined (an explicit clear, or a value with nothing valid left): it overrides the
+      // client's `defaults.context.geo`, as any explicit key does.
+      merged.context.geo = cleanGeo(merged.context.geo, warn);
     }
     return merged;
   }
@@ -385,6 +418,8 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
         }
         next.context = { ...scope.context, ...rest };
       }
+      // One budget for everything set() holds, so an ordinary event still fits the 256 KiB event limit.
+      if (new TextEncoder().encode(JSON.stringify(next)).length > SCOPE_BYTES) throw new LogbirdError('capture_failed');
       scope = next;
     } catch {
       queue.notify(options.onError, new LogbirdError('capture_failed'));
@@ -468,6 +503,8 @@ export interface RequestResult {
   error?: unknown;
   /** `true` when the handler threw, whatever value it threw. */
   threw?: boolean;
+  /** `true` when the request ended without a response this adapter can read (recorded as a failure, no status). */
+  incomplete?: boolean;
 }
 export interface RequestCapture {
   audit: Audit;
@@ -592,7 +629,8 @@ export async function captureRequest<C>(
         const events = Reflect.get(audit, auditCount) as number;
         const result = read();
         const status = typeof result.status === 'number' ? result.status : undefined;
-        const failed = result.threw === true || (result.error !== undefined && result.error !== null);
+        const thrown = result.threw === true || (result.error !== undefined && result.error !== null);
+        const failed = thrown || result.incomplete === true;
         audit(action, {
           ...(pins ? { id: pins.parentEventId, occurredAt: startedAt } : {}),
           outcome: failed || (status !== undefined && status >= 400) ? 'failure' : 'success',
@@ -603,7 +641,7 @@ export async function captureRequest<C>(
             ...(status === undefined ? {} : { status }),
             durationMs: Math.round(monotonic() - started),
             events,
-            ...(failed ? { error: summarizeError(result.error, includeMessage) } : {}),
+            ...(thrown ? { error: summarizeError(result.error, includeMessage) } : {}),
           },
         });
       } catch {
@@ -623,7 +661,12 @@ export type ActionTarget<T extends string> = { type: T; id: EntityId; name?: str
 export type TargetTypes<X> = X extends readonly (infer T)[] ? Extract<T, string> : never;
 /** The `targets` a catalogue entry requires or allows. */
 export type ActionTargets<D extends ActionDefinition> = D extends { targets: readonly [string, ...string[]] }
-  ? { targets: ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>[] }
+  ? {
+      targets: [
+        ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>,
+        ...ActionTarget<TargetTypes<D['targets']> | TargetTypes<D['optionalTargets']>>[],
+      ];
+    }
   : D extends { optionalTargets: readonly [string, ...string[]] }
     ? { targets?: ActionTarget<TargetTypes<D['optionalTargets']>>[] }
     : { targets?: EventInput['targets'] };
