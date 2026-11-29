@@ -1,5 +1,6 @@
 import { Logbird } from '@logbird/sdk';
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { expect, it, vi } from 'vitest';
 import { type AuditVariables, logbird } from './index';
 
@@ -285,4 +286,175 @@ it('counts the automatic event when the Hono skip hook throws', async () => {
   await capture.shutdown();
   expect(client.droppedByReason).toEqual({ invalid: 1 });
   expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ action: 'http.post' }), { reason: 'invalid', mayBeStored: false });
+});
+
+it('autoTrack records duration, event count and a safe summary of a thrown error', async () => {
+  const client = new Logbird({ enabled: false });
+  const track = vi.spyOn(client, 'track');
+  const capture = logbird({ client, autoTrack: {} });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.post('/plain', () => {
+    throw new Error('fixture-private-message');
+  });
+  app.post('/http', (c) => {
+    c.var.audit('room.checked');
+    throw new HTTPException(409, { message: 'fixture-private-message' });
+  });
+  app.post('/ok', (c) => {
+    c.var.audit.set({ metadata: { flow: 'fixture' } });
+    c.var.audit('room.created');
+    return c.text('ok', 201);
+  });
+  expect((await app.request('/plain', { method: 'POST' })).status).toBe(500);
+  expect((await app.request('/http', { method: 'POST' })).status).toBe(409);
+  expect((await app.request('/ok', { method: 'POST' })).status).toBe(201);
+  await capture.shutdown();
+  const requests = track.mock.calls.map(([event]) => event).filter((event) => event.action === 'http.post');
+  expect(requests.map((event) => [event.outcome, event.metadata])).toEqual([
+    ['failure', { path: '/plain', status: 500, durationMs: expect.any(Number), events: 0, error: { name: 'Error' } }],
+    ['failure', { path: '/http', status: 409, durationMs: expect.any(Number), events: 1, error: { name: 'HTTPException', status: 409 } }],
+    ['success', { flow: 'fixture', path: '/ok', status: 201, durationMs: expect.any(Number), events: 1 }],
+  ]);
+  expect(JSON.stringify(track.mock.calls)).not.toContain('fixture-private-message');
+});
+
+it('autoTrack includes the error message only on request, cut to 256 characters', async () => {
+  const client = new Logbird({ enabled: false });
+  const track = vi.spyOn(client, 'track');
+  const capture = logbird({ client, autoTrack: { includeErrorMessage: true } });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.delete('/', () => {
+    throw new Error('m'.repeat(400));
+  });
+  await app.request('/', { method: 'DELETE' });
+  await capture.shutdown();
+  expect(track.mock.calls[0]?.[0].metadata?.error).toEqual({ name: 'Error', message: 'm'.repeat(256) });
+});
+
+it('autoTrack.asParent puts the request event at the root of its events', async () => {
+  const client = new Logbird({ enabled: false });
+  const track = vi.spyOn(client, 'track');
+  const capture = logbird({ client, autoTrack: { asParent: true } });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.patch('/rooms/:id', (c) => {
+    const changed = c.var.audit('room.rate_changed');
+    c.var.audit('room.repriced', { context: { parentEventId: changed } });
+    return c.text('ok');
+  });
+  await app.request('/rooms/1', { method: 'PATCH' });
+  await capture.shutdown();
+  const [changed, repriced, request] = track.mock.calls.map(([event]) => event);
+  expect(request).toMatchObject({ action: 'http.patch', metadata: { events: 2, status: 200 } });
+  expect(request?.context?.parentEventId).toBeUndefined();
+  expect(changed?.context?.parentEventId).toBe(request?.id);
+  expect(repriced?.context?.parentEventId).toBe(changed?.id);
+});
+
+// --- PR #433 review fixes (item 4) ---
+
+it('4 without autoTrack the middleware never reads c.res and keeps the returned Response', async () => {
+  const client = new Logbird({ enabled: false });
+  const capture = logbird({ client });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  let reads = -1;
+  app.use(async (_c, next) => {
+    await next();
+    expect(reads).toBe(0);
+  });
+  app.use(capture);
+  app.use(async (c, next) => {
+    await next();
+    // From here on, count what the logbird middleware reads while it finishes.
+    const proto = Object.getPrototypeOf(c);
+    const descriptor = Object.getOwnPropertyDescriptor(proto, 'res') as PropertyDescriptor;
+    reads = 0;
+    Object.defineProperty(c, 'res', {
+      configurable: true,
+      get() {
+        reads++;
+        return descriptor.get?.call(c);
+      },
+      set(value) {
+        descriptor.set?.call(c, value);
+      },
+    });
+  });
+  const response = new Response('kept', { status: 202 });
+  app.post('/', () => response);
+  const result = await app.request('/', { method: 'POST' });
+  expect(result.status).toBe(202);
+  expect(await result.text()).toBe('kept');
+  await capture.shutdown();
+});
+
+it('4 keeps exact method matching: methods ["post"] tracks nothing, as before', async () => {
+  const client = new Logbird({ enabled: false });
+  const track = vi.spyOn(client, 'track');
+  const capture = logbird({ client, autoTrack: { methods: ['post'] } });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.post('/', (c) => c.text('ok'));
+  await app.request('/', { method: 'POST' });
+  await capture.shutdown();
+  expect(track).not.toHaveBeenCalled();
+});
+
+it('4 a throwing option never fails the request', async () => {
+  const client = new Logbird({ enabled: false });
+  const onError = vi.fn();
+  const options = { client, onError } as Parameters<typeof logbird>[0];
+  Object.defineProperty(options, 'autoTrack', {
+    get() {
+      throw new Error('fixture');
+    },
+  });
+  const methods = Object.defineProperty({}, 'methods', {
+    get() {
+      throw new Error('fixture');
+    },
+  });
+  for (const capture of [logbird(options), logbird({ client, onError, autoTrack: methods })]) {
+    const app = new Hono<{ Variables: AuditVariables }>();
+    app.use(capture);
+    app.post('/', (c) => c.text('ok'));
+    const response = await app.request('/', { method: 'POST' });
+    expect(response.status).toBe(200);
+    await capture.shutdown();
+  }
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(2));
+});
+
+it('4 a non-Error throw escaping next() is recorded without a placeholder status and re-thrown unchanged', async () => {
+  const client = new Logbird({ enabled: false });
+  const track = vi.spyOn(client, 'track');
+  const capture = logbird({ client, autoTrack: {} });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  const thrown = { reason: 'fixture-non-error' };
+  app.post('/', () => {
+    throw thrown;
+  });
+  await expect(app.request('/', { method: 'POST' })).rejects.toBe(thrown);
+  await capture.shutdown();
+  const request = track.mock.calls.map(([event]) => event).find((event) => event.action === 'http.post');
+  expect(request?.outcome).toBe('failure');
+  expect(request?.metadata).toEqual({ path: '/', durationMs: expect.any(Number), events: 0, error: { name: 'Error' } });
+});
+
+it('final 2 a handler that returns no response is recorded as a failure without a status', async () => {
+  const client = new Logbird({ enabled: false });
+  const track = vi.spyOn(client, 'track');
+  const capture = logbird({ client, autoTrack: {} });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.post('/', (() => undefined) as never);
+  const response = await app.request('/', { method: 'POST' });
+  expect(response.status).toBe(500);
+  await capture.shutdown();
+  const request = track.mock.calls.map(([event]) => event).find((event) => event.action === 'http.post');
+  expect(request?.outcome).toBe('failure');
+  expect(request?.metadata).toEqual({ path: '/', durationMs: expect.any(Number), events: 0 });
 });

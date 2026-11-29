@@ -5,17 +5,23 @@
 ```ts
 
 import { Audit } from '@logbird/sdk/integration';
+import { AuditScope } from '@logbird/sdk/integration';
+import { AutoTrackOptions } from '@logbird/sdk/integration';
 import { CaptureOptions } from '@logbird/sdk/integration';
 import { Context } from 'hono';
 import { MiddlewareHandler } from 'hono';
 
 export { Audit }
 
+export { AuditScope }
+
 // @public (undocumented)
 export interface AuditVariables {
     // (undocumented)
     audit: Audit;
 }
+
+export { AutoTrackOptions }
 
 // @public (undocumented)
 export function logbird(options: LogbirdOptions): MiddlewareHandler<{
@@ -26,11 +32,7 @@ export function logbird(options: LogbirdOptions): MiddlewareHandler<{
 
 // @public (undocumented)
 export interface LogbirdOptions extends CaptureOptions<Context> {
-    // (undocumented)
-    autoTrack?: {
-        methods?: string[];
-        skip?: (context: Context) => boolean;
-    };
+    autoTrack?: AutoTrackOptions<Context>;
 }
 
 // (No @packageDocumentation comment for this package)
