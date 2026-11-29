@@ -198,6 +198,7 @@ if (project.run) {
   rmSync(join(here, 'out'), { recursive: true, force: true });
   run(process.execPath, [tsc7, '-p', 'tsconfig.json']);
   run(process.execPath, [join(here, 'out', 'main.js')]);
+  run(process.execPath, [join(here, 'out', 'prisma.js')]);
 }
 
 // 5. Public API reports, from the installed declarations: compared with api/, or written there with --update-api.

@@ -1,11 +1,10 @@
-// Runs the packed SDK, Hono and Prisma integrations against an in-process stand-in for the
+// Runs the packed @logbird/sdk and @logbird/hono the way an application does, against an in-process stand-in for the
 // Logbird server on a loopback port: no network and no Logbird server. Prints one line per check and exits 1 on the
 // first failure.
 import { once } from 'node:events';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { type AuditVariables, logbird } from '@logbird/hono';
-import { logbirdPrisma, withPrismaAudit } from '@logbird/prisma';
 import {
   type DropDetails,
   type EventInput,
@@ -228,34 +227,6 @@ try {
   const direct = received.at(-1) as { action: string; context: { requestId: string } } | undefined;
   expect(direct?.action === 'direct.capture' && direct.context.requestId === 'req_trusted', 'the opted-in header to be used');
   pass('createAudit: useRequestIdHeader takes the inbound header');
-
-  // Exercise the installed Prisma entry point with a minimal host client.
-  type WriteHook = (params: { model: string; operation: string; args: object; query: (args: object) => Promise<unknown> }) => Promise<unknown>;
-  let write!: WriteHook;
-  const prismaHost = {
-    $transaction: async () => undefined,
-    $extends(extension: { query: { $allModels: { $allOperations: WriteHook } } }) {
-      write = extension.query.$allModels.$allOperations;
-      return this;
-    },
-  };
-  const extend = logbirdPrisma({ client, models: { Invoice: { capture: 'summary' } } });
-  extend(prismaHost);
-  await withPrismaAudit(audit, () => write({ model: 'Invoice', operation: 'create', args: {}, query: async () => ({ id: 'inv_11' }) }), {
-    parentEventId: 'evt_parent',
-  });
-  await audit.pending();
-  await client.flush();
-  const viaPrisma = received.at(-1) as EventInput | undefined;
-  expect(
-    viaPrisma?.action === 'invoice.created' &&
-      viaPrisma.targets?.[0]?.id === 'inv_11' &&
-      viaPrisma.context?.requestId === 'req_trusted' &&
-      viaPrisma.context?.parentEventId === 'evt_parent' &&
-      viaPrisma.metadata?.transaction === 'uncommitted-unknown',
-    'the Prisma integration captures the model target and request audit context',
-  );
-  pass('Prisma extension: write target, audit scope and unknown-transaction marker');
   await capture.shutdown();
 
   // 4. A trail read: trailQuery builds the query, readAuditTrail sends it and reads the page; no selector throws.
