@@ -82,6 +82,7 @@ One .env.example serves source development and containers. Empty URL overrides l
 | POSTGRES_USER / POSTGRES_DB | logbird / logbird |
 | DATABASE_URL | Optional complete URL; otherwise composed from credentials |
 | CLICKHOUSE_URL / CLICKHOUSE_USER / CLICKHOUSE_DATABASE | http://clickhouse:8123 / logbird / logbird; keep database logbird because restricted policies name it explicitly |
+| GEOIP_DATABASE_PATH | Optional server path to a local GeoIP2 or GeoLite2 City or Country `.mmdb` file. Empty disables IP lookup. |
 | REDIS_URL / BULLMQ_PREFIX | redis://redis:6379/0 / {logbird} |
 | CLICKHOUSE_MAINTENANCE_MAX_EXECUTION_SECONDS | 600; per-statement ClickHouse budget for migration copies and cold maintenance, 600-86400. Raise only for very large histories ([upgrade copy limits](#upgrade-copy-limits)) |
 | SMTP_HOST / SMTP_PORT / SMTP_SECURE | No host default / 587 / false (STARTTLS); true for implicit TLS, usually 465 |
@@ -104,6 +105,30 @@ One .env.example serves source development and containers. Empty URL overrides l
 | LOGBIRD_PRIMARY_ENV | Optional second developer env file for source query provisioning |
 
 URL-encode special characters in manual connection URLs. Generated hex values need no encoding. .env.example preserves optional BASE_URL, SMOKE_* and LOGBIRD_*_KEY smoke inputs. Tagged releases publish images; PR Docker checks build without pushing.
+
+## Optional IP geolocation
+
+Download the City or Country MMDB from your MaxMind account under the applicable license. For GeoLite2, see
+[MaxMind's download instructions](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/) and the
+[GeoLite2 End User License Agreement](https://www.maxmind.com/en/geolite2/eula). Keep the file current and restart
+the server after replacing it. Logbird opens the file once at startup and logs a warning if it cannot open it.
+
+For source development, set `GEOIP_DATABASE_PATH` to the path on the host. For Docker Compose, add a local
+override for the server and include it with your usual Compose files. Uncomment and adapt the example mount
+and environment entry when enabling the lookup.
+
+```yaml
+services:
+  server:
+    # volumes:
+    #   - ./GeoLite2-City.mmdb:/geoip/database.mmdb:ro
+    # environment:
+    #   GEOIP_DATABASE_PATH: /geoip/database.mmdb
+```
+
+The City edition can supply country, region and city. The Country edition supplies country. Lookup uses the IP
+inside the event and skips private, loopback and other special-use addresses. Existing events keep their stored
+values. Follow your retention and access policies for the location data you collect.
 
 ## SMTP and first login
 

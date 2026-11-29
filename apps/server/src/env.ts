@@ -22,6 +22,7 @@ export const env = createEnv({
     /** Reads per minute with viewer tokens, per minting key and tenant (they also count toward the project read limit). */
     VIEWER_READ_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(300),
     PORT: z.coerce.number().int().min(1).max(65_535).default(4601),
+    GEOIP_DATABASE_PATH: z.string().optional(),
     APP_URL: z.url(),
     BETTER_AUTH_SECRET: z.string().min(32),
     WEBHOOK_SECRET_KEY: z.preprocess(

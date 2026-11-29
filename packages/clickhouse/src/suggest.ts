@@ -1,4 +1,4 @@
-import { CHANGES_FIELD_HINT, isUnknownChangesKey, QUERY_FIELDS, QueryError, type SuggestResponse, type suggestQuerySchema } from '@logbird/contracts';
+import { QUERY_FIELDS, QueryError, type SuggestResponse, type suggestQuerySchema, unknownQueryFieldHint } from '@logbird/contracts';
 import type { z } from 'zod';
 import type { ClickHouseClient } from './client';
 import { read, where } from './queries';
@@ -7,14 +7,14 @@ import { read, where } from './queries';
 const SPARSE_COLUMNS = new Set(['impersonator_id']);
 
 export async function suggestValues(ch: ClickHouseClient, p: string, q: z.infer<typeof suggestQuerySchema>): Promise<SuggestResponse> {
-  // A refused changes.* key has no values: suggesting a literal attribute's values would lead to a 422 on search.
-  if (isUnknownChangesKey(q.field))
-    throw new QueryError(`Unknown field ${q.field}. ${CHANGES_FIELD_HINT}`, {
+  const hint = unknownQueryFieldHint(q.field);
+  if (hint)
+    throw new QueryError(`Unknown field ${q.field}. ${hint}`, {
       lang: 'query',
       reason: 'unknown_field',
       start: null,
       end: null,
-      hint: CHANGES_FIELD_HINT,
+      hint,
     });
   const f = QUERY_FIELDS.find((f) => f.key === q.field || f.aliases?.includes(q.field));
   // A supplied filter is validated even when the field has no suggestions, so a refused query never looks complete.

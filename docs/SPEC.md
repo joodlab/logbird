@@ -186,6 +186,14 @@ Semantics worth documenting to users:
 
 Normalization rules (server):
 - Lift recognized fields into columns. Search strings replace lone surrogates with `toWellFormed()` and are trimmed/capped; non-string `before/after` are JSON-stringified.
+- On first storage the server can fill `context.client.browser`, `context.client.os` and `context.client.device`
+  from `context.userAgent`. It fills each name/version pair only when neither member was supplied. Versions are
+  as reported by the user agent. The server omits known frozen OS versions (macOS 10.15.7, Windows NT 10.0,
+  and reduced Android 10 with model K). The open device vocabulary includes desktop, mobile, tablet, tv, bot
+  and unknown. With a local City or Country MMDB, the server uses a public `context.ip` to fill
+  `context.geo.{country,region,city}` only when none of those fields was supplied. Country uses uppercase ISO
+  3166-1 alpha-2. The server preserves supplied values, the original payload and retry identity. User-agent
+  parsing is bounded to 1024 UTF-16 code units.
 - Every other top-level key and everything under `metadata` (and unknown keys inside actor/tenant/executor/
   targets/context) is flattened to `attributes` with dot paths (`metadata.plan.tier`), max depth 6, max 256 keys,
   values stringified and capped at 2 KB. Arrays become JSON strings.
@@ -244,6 +252,14 @@ CREATE TABLE events
   trace_id          String,
   ip                String,
   user_agent        String,
+  client_browser    LowCardinality(String),
+  client_browser_version String,
+  client_os         LowCardinality(String),
+  client_os_version String,
+  client_device     LowCardinality(String),
+  geo_country       LowCardinality(String),
+  geo_region        LowCardinality(String),
+  geo_city          String,
   attributes        Map(LowCardinality(String), String),
   payload           String CODEC(ZSTD(3)),
   conformance       UInt8,
@@ -276,6 +292,7 @@ The two change kind arrays share the order and 256-entry cap of `changes_fields`
 leave both empty. If the stored payload and indexed values disagree on the kind, the
 affected kind array stays empty.
 The additive migration leaves the text columns, original payload and existing parts in place.
+Event enrichment columns also use a metadata-only migration. Older rows have empty defaults.
 
 Rollups (materialized views, populated on insert):
 - `events_by_minute` (SummingMergeTree): `project_id, environment, bucket DateTime('UTC') = toStartOfMinute,
@@ -533,7 +550,9 @@ Full guide: [scoped read access](scoped-read-access.md); token format and secret
 - **CORS:** those five GET routes answer preflights for any origin without credentials; the response is readable only
   by an origin on the minting key's `embedOrigins` (other browser origins: 403 `origin_not_allowed`); 401s are
   readable by any origin. Keys never get CORS.
-- **Masks:** `ip`, `user_agent` (emptied), `actor_email` (`masked:<hmac>` per project, HKDF info
+- **Masks:** `ip` empties `context.ip`, removes `context.geo`, and refuses location filters and facets.
+  `user_agent` empties `context.userAgent`, removes `context.client`, and refuses client filters and facets.
+  `actor_email` uses `masked:<hmac>` per project (HKDF info
   `logbird-field-mask-v1`; covers the actor's email, the impersonator's email attribute `impersonator.email` (paths
   below it are removed), and an actor or impersonator name that carries an address). Any mask nulls the detail payload and refuses `jsonl-evidence` (422 `masked_export`); a
   masked scope can't filter or facet on masked columns (422 `invalid_query`, reason `not_allowed`).

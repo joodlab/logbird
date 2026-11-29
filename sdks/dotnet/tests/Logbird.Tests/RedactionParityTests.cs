@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -54,6 +56,32 @@ public class RedactionParityTests
             options.KeepPaths(kept.Select(path => (string)path!).ToArray());
         }
 
+        options.ScanValues = (bool?)(parityCase["values"] as JsonValue) != false;
+        if (parityCase["values"] is JsonObject values)
+        {
+            if ((bool?)(values["builtins"] as JsonValue) == false)
+            {
+                options.DisableValueDetectors(options.BuiltInValueDetectors);
+            }
+            else if (values["builtins"] is JsonObject builtins)
+            {
+                foreach (var entry in builtins)
+                {
+                    Assert.True(Enum.TryParse<ValueDetectors>(entry.Key, ignoreCase: true, out var detector));
+                    if ((bool)entry.Value!) options.EnableValueDetectors(detector);
+                    else options.DisableValueDetectors(detector);
+                }
+            }
+
+            if (values["patterns"] is JsonArray patterns)
+            {
+                foreach (var pattern in patterns)
+                {
+                    options.AddValuePattern(new Regex((string)pattern!["pattern"]!, regexOptions), (string?)pattern["replacement"]);
+                }
+            }
+        }
+
         return options;
     }
 
@@ -62,13 +90,32 @@ public class RedactionParityTests
     public void Matches_the_shared_fixture(string name)
     {
         var parityCase = Cases().Single(c => (string)c!["name"]! == name)!;
-        var redactor = Options(parityCase).CreateRedactor()!;
+        var redactor = (bool?)parityCase["constructorScanValues"] is { } scanValues
+            ? new Redactor(null, null, null, scanValues)
+            : Options(parityCase).CreateRedactor()!;
         var input = parityCase["input"]!.AsObject();
+        if (parityCase["syntheticKeyParts"] is JsonArray keys)
+        {
+            input["metadata"]!["note"] = string.Join(" ", keys.Select(parts =>
+            {
+                var prefix = (string)parts![0]!;
+                var repeat = (int)parts[1]!;
+                var fill = (string)parts[2]!;
+                return "(" + prefix + string.Concat(Enumerable.Repeat(fill, repeat)) + ")";
+            }));
+        }
+
         var original = input.ToJsonString();
 
         var result = redactor.Redact(input);
 
-        Assert.True(JsonNode.DeepEquals(parityCase["expectedDotnet"] ?? parityCase["expected"], result), name + ": " + result.ToJsonString());
+        var expected = parityCase["expectedDotnet"] ?? parityCase["expected"];
+        Assert.True(JsonNode.DeepEquals(expected, result), name + ": " + result.ToJsonString());
+        if ((bool?)parityCase["valueParity"] == true)
+        {
+            var json = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+            Assert.Equal(expected!.ToJsonString(json), result.ToJsonString(json));
+        }
         Assert.Equal(original, input.ToJsonString());
     }
 
@@ -89,6 +136,61 @@ public class RedactionParityTests
     public static IEnumerable<object[]> ClientCases() => Cases()
         .Where(c => c!["addKeys"] is not null && c["paths"] is null && c["keepPaths"] is null)
         .Select(c => new object[] { (string)c!["name"]! });
+
+    [Fact]
+    public void Preserves_all_402_ordinary_audit_strings_with_default_scanning_or_exact_PII_exemptions()
+    {
+        var input = new JsonObject { ["id"] = "fixture", ["action"] = "booking.updated", ["metadata"] = Fixture()["ordinaryAuditValues"]!.DeepClone() };
+        var baseline = new RedactionOptions { ScanValues = false }.CreateRedactor()!.Redact(input).ToJsonString();
+        Assert.Equal(baseline, new Redactor().Redact(input).ToJsonString());
+        var options = new RedactionOptions().EnableValueDetectors(ValueDetectors.Pii)
+            .KeepPaths("metadata.phoneId.*", "metadata.version.*");
+        Assert.Equal(baseline, options.CreateRedactor()!.Redact(input).ToJsonString());
+    }
+
+    [Fact]
+    public void Bounds_string_scanning_and_completes_long_near_misses()
+    {
+        var redactor = new RedactionOptions().EnableValueDetectors(ValueDetectors.Pii).CreateRedactor()!;
+        const string secret = "Authorization: Bearer fictional-token";
+        var atLimit = secret.PadRight(65_536, 'x');
+        var overLimit = (secret + " ").PadRight(65_537, 'x');
+        var result = redactor.Redact(new JsonObject { ["atLimit"] = atLimit, ["overLimit"] = overLimit, ["password"] = overLimit });
+        Assert.Equal("Authorization: Bearer [redacted]", (string?)result["atLimit"]);
+        Assert.Equal(overLimit, (string?)result["overLimit"]);
+        Assert.Equal("[redacted]", (string?)result["password"]);
+
+        var nearMisses = new[]
+        {
+            new string('a', 65_536),
+            string.Concat(Enumerable.Repeat("1 ", 32_768)),
+            string.Concat(Enumerable.Repeat("4 ", 32_768)),
+            "Authorization:".PadRight(65_536, ' '),
+            "eyJ" + new string('a', 32_000) + "." + new string('b', 32_000) + ".",
+            string.Concat(Enumerable.Repeat("-----BEGIN RSA PRIVATE KEY-----\n", 2_000)),
+        };
+        foreach (var value in nearMisses)
+        {
+            Assert.Equal(value, (string?)redactor.Redact(new JsonObject { ["note"] = value })["note"]);
+        }
+    }
+
+    [Fact]
+    public async Task Scans_values_before_serializing_the_wire_event()
+    {
+        using var server = new FakeServer();
+        using var transport = new HttpClient(server);
+        await using var client = new LogbirdClient(new LogbirdOptions
+        {
+            Endpoint = new Uri("https://logbird.example.invalid"),
+            IngestKey = "fictional",
+            Redaction = new RedactionOptions().AddValuePattern(new Regex("CASE-[0-9]{3}")),
+        }, transport);
+        client.Track(new AuditEvent("fictional") { Metadata = new JsonObject { ["note"] = "Authorization: Bearer fictional-token, ref CASE-123" } });
+        Assert.True(await client.FlushAsync());
+        var sent = JsonNode.Parse(Assert.Single(Assert.Single(server.Requests).RawEvents))!;
+        Assert.Equal("Authorization: Bearer [redacted], ref [redacted]", (string?)sent["metadata"]!["note"]);
+    }
 
     [Theory]
     [MemberData(nameof(ClientCases))]

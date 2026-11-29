@@ -12,7 +12,7 @@ export { type ChangesOptions, changesBetween, type EventChange } from './changes
 export { LogbirdError, type LogbirdErrorCode, type LogbirdErrorDetails } from './errors';
 export type { LogbirdWarning } from './party-warnings';
 
-export { DEFAULT_SECRET_KEYS, IDENTIFIER_FIELDS, type RedactionOptions, redact } from './redaction';
+export { DEFAULT_SECRET_KEYS, IDENTIFIER_FIELDS, type RedactionOptions, redact, type ValueDetector, type ValueRedactionOptions } from './redaction';
 export {
   generateWebhookSecret,
   MAX_WEBHOOK_SIGNATURES,

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isRawJson, type RawJson } from './json';
+import { QUERY_BYTES, QUERY_TERMS } from './query-syntax';
 
 /**
  * Logbird accepts ANY JSON object as an event. Only `action` is required.
@@ -64,9 +65,9 @@ export const REQUEST_LIMITS = {
   facetValues: 100,
   facetGroups: 20,
   /** UTF-8 bytes of `q` (422 invalid_query above). */
-  queryBytes: 4096,
+  queryBytes: QUERY_BYTES,
   /** Terms in `q`, and nesting levels of parentheses (422 invalid_query above). */
-  queryTerms: 64,
+  queryTerms: QUERY_TERMS,
   queryDepth: 16,
   /** Body of a viewer-token request (413 payload_too_large above). */
   viewerTokenBodyBytes: 16 * 1024,
@@ -110,6 +111,22 @@ export const changeInputSchema = z.object({
   after: z.unknown().optional(),
 });
 
+const clientDeviceSchema = z.string().max(64).describe('Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.');
+const clientSoftwareSchema = z.object({ name: z.string().max(128).optional(), version: z.string().max(64).optional() });
+const eventClientSchema = z.object({
+  browser: clientSoftwareSchema.optional(),
+  os: clientSoftwareSchema.optional(),
+  device: clientDeviceSchema.optional(),
+});
+const eventGeoSchema = z.object({
+  country: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .optional(),
+  region: z.string().max(128).optional(),
+  city: z.string().max(128).optional(),
+});
+
 export const contextInputSchema = z.looseObject({
   operationId: id.optional(),
   parentEventId: id.optional(),
@@ -117,6 +134,8 @@ export const contextInputSchema = z.looseObject({
   traceId: id.optional(),
   ip: z.string().max(64).optional(),
   userAgent: z.string().max(1024).optional(),
+  client: eventClientSchema.optional(),
+  geo: eventGeoSchema.optional(),
 });
 
 /** What clients send. Loose on purpose: unknown keys are accepted and stored. */
@@ -261,6 +280,8 @@ export const eventSchema = z.object({
     traceId: z.string(),
     ip: z.string(),
     userAgent: z.string(),
+    client: eventClientSchema.optional(),
+    geo: eventGeoSchema.optional(),
   }),
   attributes: z.record(z.string(), z.string()),
   conformance: z.number(), // 0..100: share of recommended envelope fields present

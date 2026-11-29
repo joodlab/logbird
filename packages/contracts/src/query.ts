@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isEnrichmentQueryKey, MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES } from './query-syntax';
 
 // Zod-free, so the query parser (query-syntax.ts) can be bundled into the SDK without zod.
 export { QUERY_DIALECT_PREFIX } from './query-dialect';
@@ -26,7 +27,7 @@ export type QueryLang = z.infer<typeof queryLangSchema>;
  */
 export const QUERY_ERROR_REASONS = [
   'syntax', // cannot be parsed
-  'unknown_field', // sql: identifier not in SQL_ALLOWED_COLUMNS; query: a `changes.<x>` key that is not a field (other unknown fields are attributes)
+  'unknown_field', // sql: identifier not in SQL_ALLOWED_COLUMNS; query: unknown key in a reserved namespace
   'not_allowed', // sql: function/construct outside the allowlist (subquery, table function, SETTINGS, arrayJoin…)
   'type', // value does not fit the field (e.g. attempt:>abc, bad date, invalid regex)
   'too_complex', // byte/term/nesting limits
@@ -120,6 +121,32 @@ export const QUERY_FIELDS: readonly QueryFieldInfo[] = [
   { key: 'source', type: 'string', column: 'source', description: 'External system that supplied the change', suggest: 'column' },
   { key: 'id', type: 'string', column: 'event_id', description: 'Event id', suggest: 'none' },
   { key: 'ip', type: 'string', column: 'ip', description: 'Client IP', suggest: 'none' },
+  {
+    key: 'client.browser',
+    aliases: ['client.browser.name'],
+    type: 'string',
+    column: 'client_browser',
+    description: 'Client browser name',
+    suggest: 'column',
+  },
+  {
+    key: 'client.os',
+    aliases: ['client.os.name'],
+    type: 'string',
+    column: 'client_os',
+    description: 'Client operating system name',
+    suggest: 'column',
+  },
+  {
+    key: 'client.device',
+    type: 'string',
+    column: 'client_device',
+    description: 'For example desktop, mobile, tablet, tv, bot or unknown',
+    suggest: 'column',
+  },
+  { key: 'geo.country', type: 'string', column: 'geo_country', description: 'Uppercase two-letter country code', suggest: 'column' },
+  { key: 'geo.region', type: 'string', column: 'geo_region', description: 'Region or subdivision name', suggest: 'column' },
+  { key: 'geo.city', type: 'string', column: 'geo_city', description: 'City name', suggest: 'column' },
   { key: 'conformance', type: 'number', column: 'conformance', description: 'Envelope conformance 0–100', suggest: 'none' },
   { key: 'occurredAt', aliases: ['timestamp'], type: 'date', column: 'timestamp', description: 'When it happened (UTC)', suggest: 'none' },
   { key: 'receivedAt', type: 'date', column: 'received_at', description: 'When Logbird received it (UTC)', suggest: 'none' },
@@ -134,6 +161,12 @@ export const isUnknownChangesKey = (field: string) => {
 };
 export const CHANGES_FIELD_HINT =
   'Use changes.field, changes.before or changes.after (lower case). Changes are not attributes, so another changes.* key never matches; use attr.<key> for a literal attribute.';
+
+export function unknownQueryFieldHint(field: string): string | undefined {
+  if (isUnknownChangesKey(field)) return CHANGES_FIELD_HINT;
+  if (!isEnrichmentQueryKey(field) || QUERY_FIELDS.some((f) => f.key === field || f.aliases?.includes(field))) return undefined;
+  return 'Use client.browser, client.os, client.device, geo.country, geo.region or geo.city (lower case). Browser and OS versions are not filterable. Use attr.<key> for a literal attribute.';
+}
 
 /** Identifiers SQL mode may reference. `attributes` is Map(String, String): `attributes['metadata.plan'] = 'pro'`. */
 export const SQL_ALLOWED_COLUMNS = [
@@ -172,6 +205,12 @@ export const SQL_ALLOWED_COLUMNS = [
   'trace_id',
   'ip',
   'user_agent',
+  'client_browser',
+  'client_os',
+  'client_device',
+  'geo_country',
+  'geo_region',
+  'geo_city',
   'attributes',
   'conformance',
   'schema_version',
@@ -350,7 +389,7 @@ export const SQL_ALLOWED_FUNCTIONS = [
 export const suggestQuerySchema = z.object({
   /** A QUERY_FIELDS key/alias, or an attribute key (`attr.metadata.plan` / `metadata.plan`). */
   field: z.string().min(1).max(256),
-  q: z.string().max(4096).optional(),
+  q: z.string().max(MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES).optional(),
   lang: queryLangSchema.optional(),
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),

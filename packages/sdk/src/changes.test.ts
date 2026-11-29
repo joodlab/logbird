@@ -184,14 +184,14 @@ it('6f bounds deep input without RangeError and says truncated, never circular, 
   expect(changesBetween({ deep: chain(80, 1) }, { deep: chain(80, 1) })).toEqual([]);
 });
 
-// Key redaction rules apply to each dot segment of `changes[].field` once #434 (value redaction) lands.
-it.skip('redacts a change whose dot-path field matches a key rule (#434: https://github.com/joodlab/logbird/pull/434)', async () => {
+// Key redaction rules apply to each dot segment of `changes[].field` (#434).
+it('redacts a change whose dot-path field matches a key rule', async () => {
   const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
     const events = JSON.parse(String(init.body)).events as { id: string }[];
     return Response.json({ accepted: events.length, ids: events.map((event) => event.id), rejected: [], warnings: [] }, { status: 202 });
   });
   vi.stubGlobal('fetch', fetcher);
-  const client = new Logbird({ endpoint: 'http://logbird.test', apiKey: 'fixture', redaction: { keys: /^pin$/ } as never });
+  const client = new Logbird({ endpoint: 'http://logbird.test', apiKey: 'fixture', redaction: { keys: /^pin$/ } });
   client.track({ action: 'account.updated', changes: changesBetween({ account: { pin: '1234' } }, { account: { pin: '9876' } }) });
   await client.shutdown();
   const sent = JSON.parse(String(fetcher.mock.calls[0]?.[1].body)).events[0].changes[0];

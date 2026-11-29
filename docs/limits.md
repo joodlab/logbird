@@ -76,7 +76,7 @@ To stay under the limits, split a bulk operation into several events that share 
 | Search page (`limit`) | 200 events (default 50) | 422 `validation_error` |
 | Facet values (`limit`) | 100 (default 10) | 422 `validation_error` |
 | Facet second level (`byLimit`) | 20 (default 5) | 422 `validation_error` |
-| Query size (`q`) | 4096 UTF-8 bytes | 422 `invalid_query` |
+| Query size (`q`) | 4096 UTF-8 bytes, excluding `attr.` on `client.*` and `geo.*` field names in the query language | 422 `invalid_query` |
 | Query terms (`q`) | 64 terms | 422 `invalid_query` |
 | Query nesting (`q`) | 16 levels of parentheses | 422 `invalid_query` |
 | Search count (`total`) | 10001 | `total` stops there and `totalExact` is false |
