@@ -41,6 +41,7 @@ public sealed class LogbirdOptions
     /// <summary>
     /// Runs on a copy of every event after defaults, id and timestamp are applied and before redaction. Return the event
     /// (changed or not) to send it, or <see langword="null"/> to skip it. If it throws, the event is dropped and reported.
+    /// A request summary with an id reserved for child events keeps that id through the hook.
     /// It runs synchronously on the thread calling <c>Track</c>, so it must be fast and must not block.
     /// </summary>
     public Func<AuditEvent, AuditEvent?>? BeforeSend { get; set; }
@@ -92,6 +93,12 @@ public sealed class LogbirdOptions
     /// The exception message never contains event data or keys. Exceptions thrown by the callback are ignored.
     /// </summary>
     public Action<Exception>? OnError { get; set; }
+
+    /// <summary>
+    /// Opt in to action catalogue checks, typically in development. Warnings go to <see cref="OnError"/>
+    /// as <see cref="LogbirdEventWarning"/>. The catalogue does not affect delivery.
+    /// </summary>
+    public AuditActions? Actions { get; set; }
 
     /// <summary>
     /// Called once for every event the SDK stops trying to deliver: queue overflow, a server rejection, a permanent HTTP

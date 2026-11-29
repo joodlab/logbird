@@ -126,6 +126,19 @@ public sealed class AuditEvent
 
     internal bool EmitChanges => _changes is { Count: > 0 } || (_changesAssigned && _changes is not null);
 
+    internal ComparedChanges? ChangeComparison => _changes as ComparedChanges;
+
+    internal bool IsRequestSummary { get; set; }
+
+    internal bool HasReservedId { get; set; }
+
+    internal AuditEvent CopyWithId(string id)
+    {
+        var copy = (AuditEvent)MemberwiseClone();
+        copy.Id = id;
+        return copy;
+    }
+
     internal AuditContext? ContextOrNull => _context;
 
     internal JsonObject? MetadataOrNull => _metadata;
@@ -170,7 +183,12 @@ public sealed class AuditEvent
 
         var copy = (AuditEvent)MemberwiseClone();
         copy._targets = _targets is null ? null : new List<AuditTarget>(_targets);
-        copy._changes = _changes is null ? null : _changes.Select(change => change?.DeepClone()!).ToList();
+        copy._changes = _changes switch
+        {
+            null => null,
+            ComparedChanges compared => new ComparedChanges(compared),
+            _ => _changes.Select(change => change?.DeepClone()!).ToList(),
+        };
         copy._context = _context?.Clone();
         copy._metadata = (JsonObject?)JsonTree.Clone(_metadata);
         return copy;

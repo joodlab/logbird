@@ -1,4 +1,17 @@
 #nullable enable
+Logbird.AuditActionDefinition
+Logbird.AuditActionDefinition.Action.get -> string!
+Logbird.AuditActionDefinition.AuditActionDefinition(string! action) -> void
+Logbird.AuditActionDefinition.Changes.get -> bool
+Logbird.AuditActionDefinition.Changes.init -> void
+Logbird.AuditActionDefinition.Description.get -> string?
+Logbird.AuditActionDefinition.Description.init -> void
+Logbird.AuditActionDefinition.OptionalTargets.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
+Logbird.AuditActionDefinition.OptionalTargets.init -> void
+Logbird.AuditActionDefinition.Targets.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
+Logbird.AuditActionDefinition.Targets.init -> void
+Logbird.AuditActions
+Logbird.AuditActions.Definitions.get -> System.Collections.Generic.IReadOnlyList<Logbird.AuditActionDefinition!>!
 Logbird.AuditActor
 Logbird.AuditActor.<Clone>$() -> Logbird.AuditActor!
 Logbird.AuditActor.AuditActor(string! Type, string! Id) -> void
@@ -19,8 +32,27 @@ Logbird.AuditChange.Before.get -> System.Text.Json.Nodes.JsonNode?
 Logbird.AuditChange.Field.get -> string!
 Logbird.AuditChange.HasAfter.get -> bool
 Logbird.AuditChange.HasBefore.get -> bool
+Logbird.AuditChanges
+Logbird.AuditClient
+Logbird.AuditClient.AuditClient() -> void
+Logbird.AuditClient.Browser.get -> Logbird.AuditClientProduct?
+Logbird.AuditClient.Browser.init -> void
+Logbird.AuditClient.Device.get -> string?
+Logbird.AuditClient.Device.init -> void
+Logbird.AuditClient.Os.get -> Logbird.AuditClientProduct?
+Logbird.AuditClient.Os.init -> void
+Logbird.AuditClientProduct
+Logbird.AuditClientProduct.AuditClientProduct() -> void
+Logbird.AuditClientProduct.Name.get -> string?
+Logbird.AuditClientProduct.Name.init -> void
+Logbird.AuditClientProduct.Version.get -> string?
+Logbird.AuditClientProduct.Version.init -> void
 Logbird.AuditContext
 Logbird.AuditContext.AuditContext() -> void
+Logbird.AuditContext.Client.get -> Logbird.AuditClient?
+Logbird.AuditContext.Client.set -> void
+Logbird.AuditContext.Geo.get -> Logbird.AuditGeo?
+Logbird.AuditContext.Geo.set -> void
 Logbird.AuditContext.Ip.get -> string?
 Logbird.AuditContext.Ip.set -> void
 Logbird.AuditContext.OperationId.get -> string?
@@ -88,6 +120,14 @@ Logbird.AuditExecutor.Name.get -> string?
 Logbird.AuditExecutor.Name.init -> void
 Logbird.AuditExecutor.Type.get -> string!
 Logbird.AuditExecutor.Type.init -> void
+Logbird.AuditGeo
+Logbird.AuditGeo.AuditGeo() -> void
+Logbird.AuditGeo.City.get -> string?
+Logbird.AuditGeo.City.init -> void
+Logbird.AuditGeo.Country.get -> string?
+Logbird.AuditGeo.Country.init -> void
+Logbird.AuditGeo.Region.get -> string?
+Logbird.AuditGeo.Region.init -> void
 Logbird.AuditImpersonator
 Logbird.AuditImpersonator.<Clone>$() -> Logbird.AuditImpersonator!
 Logbird.AuditImpersonator.AuditImpersonator(string! Id) -> void
@@ -119,6 +159,20 @@ Logbird.AuditTenant.Id.get -> string!
 Logbird.AuditTenant.Id.init -> void
 Logbird.AuditTenant.Name.get -> string?
 Logbird.AuditTenant.Name.init -> void
+Logbird.ChangesOptions
+Logbird.ChangesOptions.ArraysByIndex.get -> bool
+Logbird.ChangesOptions.ArraysByIndex.init -> void
+Logbird.ChangesOptions.ChangesOptions() -> void
+Logbird.ChangesOptions.Ignore.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
+Logbird.ChangesOptions.Ignore.init -> void
+Logbird.ChangesOptions.JsonOptions.get -> System.Text.Json.JsonSerializerOptions?
+Logbird.ChangesOptions.JsonOptions.init -> void
+Logbird.ChangesOptions.Limit.get -> int
+Logbird.ChangesOptions.Limit.init -> void
+Logbird.ChangesOptions.MaxDepth.get -> int
+Logbird.ChangesOptions.MaxDepth.init -> void
+Logbird.ChangesOptions.Only.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
+Logbird.ChangesOptions.Only.init -> void
 Logbird.DropReason
 Logbird.DropReason.HttpError = 2 -> Logbird.DropReason
 Logbird.DropReason.Invalid = 5 -> Logbird.DropReason
@@ -279,6 +333,8 @@ Logbird.LogbirdEventWarning.Action.get -> string!
 Logbird.LogbirdEventWarning.EventId.get -> string!
 Logbird.LogbirdEventWarning.Reason.get -> string!
 Logbird.LogbirdOptions
+Logbird.LogbirdOptions.Actions.get -> Logbird.AuditActions?
+Logbird.LogbirdOptions.Actions.set -> void
 Logbird.LogbirdOptions.AllowInsecureHttp.get -> bool
 Logbird.LogbirdOptions.AllowInsecureHttp.set -> void
 Logbird.LogbirdOptions.BatchSize.get -> int
@@ -356,10 +412,15 @@ Logbird.RedactionOptions
 Logbird.RedactionOptions.AddedKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Logbird.RedactionOptions.AddKeys(params string![]! names) -> Logbird.RedactionOptions!
 Logbird.RedactionOptions.AddPaths(params string![]! paths) -> Logbird.RedactionOptions!
+Logbird.RedactionOptions.AddValuePattern(System.Text.RegularExpressions.Regex! pattern, string? replacement = null) -> Logbird.RedactionOptions!
+Logbird.RedactionOptions.BuiltInValueDetectors.get -> Logbird.ValueDetectors
 Logbird.RedactionOptions.ChangeFields.get -> System.Text.RegularExpressions.Regex?
 Logbird.RedactionOptions.ChangeFields.set -> void
+Logbird.RedactionOptions.CreateRedactor() -> Logbird.Redactor?
+Logbird.RedactionOptions.DisableValueDetectors(Logbird.ValueDetectors detectors) -> Logbird.RedactionOptions!
 Logbird.RedactionOptions.Enabled.get -> bool
 Logbird.RedactionOptions.Enabled.set -> void
+Logbird.RedactionOptions.EnableValueDetectors(Logbird.ValueDetectors detectors) -> Logbird.RedactionOptions!
 Logbird.RedactionOptions.KeepPaths(params string![]! paths) -> Logbird.RedactionOptions!
 Logbird.RedactionOptions.KeptPaths.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Logbird.RedactionOptions.Keys.get -> System.Text.RegularExpressions.Regex!
@@ -368,9 +429,12 @@ Logbird.RedactionOptions.Paths.get -> System.Collections.Generic.IReadOnlyList<s
 Logbird.RedactionOptions.RedactionOptions() -> void
 Logbird.RedactionOptions.Replacement.get -> string!
 Logbird.RedactionOptions.Replacement.set -> void
+Logbird.RedactionOptions.ScanValues.get -> bool
+Logbird.RedactionOptions.ScanValues.set -> void
 Logbird.Redactor
 Logbird.Redactor.Redact(System.Text.Json.Nodes.JsonObject! eventJson) -> System.Text.Json.Nodes.JsonObject!
 Logbird.Redactor.Redactor(System.Text.RegularExpressions.Regex? keys = null, System.Text.RegularExpressions.Regex? changeFields = null, string? replacement = null) -> void
+Logbird.Redactor.Redactor(System.Text.RegularExpressions.Regex? keys, System.Text.RegularExpressions.Regex? changeFields, string? replacement, bool scanValues) -> void
 Logbird.SortOrder
 Logbird.SortOrder.Ascending = 1 -> Logbird.SortOrder
 Logbird.SortOrder.Descending = 0 -> Logbird.SortOrder
@@ -435,6 +499,20 @@ Logbird.StoredEvent.Tenant.get -> Logbird.AuditTenant?
 Logbird.StoredEvent.Tenant.init -> void
 Logbird.StoredEvent.Timestamp.get -> System.DateTimeOffset
 Logbird.StoredEvent.Timestamp.init -> void
+Logbird.ValueDetectors
+Logbird.ValueDetectors.ApiKey = 16 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Authorization = 2 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Email = 64 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Iban = 256 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Ipv4 = 512 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Jwt = 1 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.None = 0 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.PaymentCard = 32 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Phone = 128 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Pii = Logbird.ValueDetectors.Email | Logbird.ValueDetectors.Phone | Logbird.ValueDetectors.Iban | Logbird.ValueDetectors.Ipv4 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.PrivateKey = 4 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Secrets = Logbird.ValueDetectors.Jwt | Logbird.ValueDetectors.Authorization | Logbird.ValueDetectors.PrivateKey | Logbird.ValueDetectors.UrlCredentials | Logbird.ValueDetectors.ApiKey | Logbird.ValueDetectors.PaymentCard -> Logbird.ValueDetectors
+Logbird.ValueDetectors.UrlCredentials = 8 -> Logbird.ValueDetectors
 Logbird.ViewerMask
 Logbird.ViewerMask.ActorEmail = 4 -> Logbird.ViewerMask
 Logbird.ViewerMask.Ip = 1 -> Logbird.ViewerMask
@@ -482,6 +560,7 @@ const Logbird.AuditSeverity.Critical = "critical" -> string!
 const Logbird.AuditSeverity.Info = "info" -> string!
 const Logbird.AuditSeverity.Notice = "notice" -> string!
 const Logbird.AuditSeverity.Warning = "warning" -> string!
+const Logbird.AuditChanges.MaxChanges = 256 -> int
 const Logbird.DroppedEvent.MaxDetailLength = 1024 -> int
 const Logbird.DroppedEvent.MaxIdLength = 256 -> int
 const Logbird.Redactor.DefaultReplacement = "[redacted]" -> string!
@@ -512,6 +591,7 @@ override Logbird.StoredChange.GetHashCode() -> int
 override Logbird.StoredChange.ToString() -> string!
 override Logbird.ViewerScope.ToString() -> string!
 override Logbird.ViewerToken.ToString() -> string!
+static Logbird.AuditActions.Define(params Logbird.AuditActionDefinition![]! definitions) -> Logbird.AuditActions!
 static Logbird.AuditActor.ApiKey(string! id, string? name = null) -> Logbird.AuditActor!
 static Logbird.AuditActor.Service(string! id, string? name = null) -> Logbird.AuditActor!
 static Logbird.AuditActor.System(string! id, string? name = null) -> Logbird.AuditActor!
@@ -531,6 +611,9 @@ static Logbird.AuditTarget.operator !=(Logbird.AuditTarget? left, Logbird.AuditT
 static Logbird.AuditTarget.operator ==(Logbird.AuditTarget? left, Logbird.AuditTarget? right) -> bool
 static Logbird.AuditTenant.operator !=(Logbird.AuditTenant? left, Logbird.AuditTenant? right) -> bool
 static Logbird.AuditTenant.operator ==(Logbird.AuditTenant? left, Logbird.AuditTenant? right) -> bool
+static Logbird.AuditChanges.Between(System.Text.Json.JsonElement before, System.Text.Json.JsonElement after, Logbird.ChangesOptions? options = null) -> System.Collections.Generic.IList<Logbird.AuditChange!>!
+static Logbird.AuditChanges.Between(System.Text.Json.Nodes.JsonNode? before, System.Text.Json.Nodes.JsonNode? after, Logbird.ChangesOptions? options = null) -> System.Collections.Generic.IList<Logbird.AuditChange!>!
+static Logbird.AuditChanges.Between(object? before, object? after, Logbird.ChangesOptions? options = null) -> System.Collections.Generic.IList<Logbird.AuditChange!>!
 static Logbird.EventSearch.ForTrail(string? targetId = null, string? actorId = null, string? tenantId = null, string? query = null, System.DateTimeOffset? from = null, System.DateTimeOffset? to = null, int? limit = null, string? cursor = null, string? targetType = null) -> Logbird.EventSearch!
 static Logbird.EventSearch.ForTrail(string? targetId, string? actorId, string? tenantId, string? query, System.DateTimeOffset? from, System.DateTimeOffset? to, int? limit, string? cursor) -> Logbird.EventSearch!
 static Logbird.EventSearch.Quote(string! value) -> string!

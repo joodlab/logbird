@@ -174,7 +174,7 @@ public class AcceptanceBarTests
         Assert.Equal("[redacted]", e.GetProperty("actor").GetProperty("email").GetString());
         Assert.Equal("acct_7", e.GetProperty("tenant").GetProperty("id").GetString());
         Assert.Equal("inv_1", e.GetProperty("targets")[0].GetProperty("id").GetString());
-        Assert.Equal("[redacted]", e.GetProperty("context").GetProperty("requestId").GetString());
+        Assert.Equal("req_1", e.GetProperty("context").GetProperty("requestId").GetString());
         Assert.Equal("[redacted]", e.GetProperty("metadata").GetProperty("customerId").GetString());
         var report = Assert.Single(errors);
         Assert.Contains("never redacted", report.Message);

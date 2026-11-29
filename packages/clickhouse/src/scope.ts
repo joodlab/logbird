@@ -36,10 +36,10 @@ export function scopePredicate(scope: ReadScope | null | undefined): { sql: stri
 }
 
 /** Columns a masked scope may neither return nor filter or facet on (a filter would be an oracle). */
-export const MASKED_COLUMNS: Record<NonNullable<ReadScope['mask']>[number], string> = {
-  ip: 'ip',
-  user_agent: 'user_agent',
-  actor_email: 'actor_email',
+export const MASKED_COLUMNS: Record<NonNullable<ReadScope['mask']>[number], string[]> = {
+  ip: ['ip', 'geo_country', 'geo_region', 'geo_city'],
+  user_agent: ['user_agent', 'client_browser', 'client_browser_version', 'client_os', 'client_os_version', 'client_device'],
+  actor_email: ['actor_email'],
 };
 /**
  * Attribute paths a mask removes (an event may carry them as literal dotted keys), each with every path below it: a
@@ -48,8 +48,8 @@ export const MASKED_COLUMNS: Record<NonNullable<ReadScope['mask']>[number], stri
  * a key's case, and a privacy mask must not depend on the producer's spelling. Paths here are written in lower case.
  */
 export const MASKED_ATTRIBUTES: Record<NonNullable<ReadScope['mask']>[number], string[]> = {
-  ip: ['context.ip'],
-  user_agent: ['context.useragent'],
+  ip: ['context.ip', 'context.geo'],
+  user_agent: ['context.useragent', 'context.client'],
   // Literal dotted copies of the masked fields (a top-level `"impersonator.name": ...` key is stored as an attribute):
   // the name rule cannot judge them against their email, so they go, like `actor.email`.
   actor_email: ['actor.email', 'actor.name', 'impersonator.name'],

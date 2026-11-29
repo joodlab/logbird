@@ -61,6 +61,27 @@ function numericId(v: unknown, maxLength: number): string | null {
   return scientific !== null && scientific.length <= maxLength ? scientific : null;
 }
 const value = (v: unknown): string => (typeof v === 'string' ? v : (JSON.stringify(v) ?? ''));
+
+// An unusable supplied value still reserves its unit; only a missing field can be filled.
+const enrichmentText = (v: unknown, cap: number) => (typeof v === 'string' ? capText(wellFormed(v), cap) : v === undefined ? undefined : '');
+
+function senderEnrichment(context: Record<string, unknown>) {
+  if (context.client === undefined && context.geo === undefined) return;
+  const client = object(context.client);
+  const browser = object(client.browser);
+  const os = object(client.os);
+  const geo = object(context.geo);
+  return {
+    client_browser: enrichmentText(browser.name, 128),
+    client_browser_version: enrichmentText(browser.version, 64),
+    client_os: enrichmentText(os.name, 128),
+    client_os_version: enrichmentText(os.version, 64),
+    client_device: enrichmentText(client.device, 64),
+    geo_country: geo.country === undefined ? undefined : typeof geo.country === 'string' && /^[A-Z]{2}$/.test(geo.country) ? geo.country : '',
+    geo_region: enrichmentText(geo.region, 128),
+    geo_city: enrichmentText(geo.city, 128),
+  };
+}
 // Non-string values already have JSON text here, including exact numbers represented internally by JSON.rawJSON.
 function indexedChangeKind(input: unknown, text: string): ChangeValueKind | undefined {
   if (typeof input === 'string') return 'string';
@@ -361,6 +382,7 @@ export function normalizeEvent(input: unknown, ctx: { projectId: string; receive
     trace_id: idText(context.traceId),
     ip: text(context.ip, 64),
     user_agent: text(context.userAgent, 1024),
+    ...senderEnrichment(context),
     attributes,
     payload,
     conformance: Math.round(
@@ -397,6 +419,6 @@ export function normalizeEvent(input: unknown, ctx: { projectId: string; receive
   return { ok: true as const, row, id, warning, payloadInput, cuts: cuts.map(({ attribute: _attribute, ...cut }) => cut) };
 }
 export type EventRow = Extract<ReturnType<typeof normalizeEvent>, { ok: true }>['row'];
-type ChangeKindColumns = 'changes_before_kind' | 'changes_after_kind';
-/** Legacy JSONEachRow writers and stored rows can omit the kind columns. normalizeEvent always emits both. */
-export type StoredEventRow = Omit<EventRow, ChangeKindColumns> & Partial<Pick<EventRow, ChangeKindColumns>>;
+type AddedColumns = 'changes_before_kind' | 'changes_after_kind' | keyof NonNullable<ReturnType<typeof senderEnrichment>>;
+/** Legacy JSONEachRow writers and stored fixtures can omit columns added after the initial schema. */
+export type StoredEventRow = Omit<EventRow, AddedColumns> & Partial<Pick<EventRow, AddedColumns>>;

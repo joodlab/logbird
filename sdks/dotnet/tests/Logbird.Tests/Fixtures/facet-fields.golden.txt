@@ -32,6 +32,14 @@ request
 trace
 id
 ip
+client.browser
+client.browser.name
+client.os
+client.os.name
+client.device
+geo.country
+geo.region
+geo.city
 conformance
 occurredAt
 timestamp

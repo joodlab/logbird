@@ -4,7 +4,60 @@
 
 ### Highlights
 
-- Background retention releases the project lock before ClickHouse finishes deleting expired events. Readers see those deletions while ClickHouse applies them. Ingest can briefly wait for the two steps that coordinate writes and deletion, and repairs and mixed-version upgrades can use synchronous retention (#268).
+- The TypeScript SDK adds request-scoped context (`audit.set()`), richer automatic request events in Hono (`durationMs`, event count, a safe error summary, and an optional `asParent` tree), `changesBetween()` for before/after diffs, and typed action catalogues (`defineActions` + `typedAudit`). See [Recipes](docs/integrating-a-backend.md#recipes).
+- **.NET audit enrichment.** ASP.NET Core request and job scopes can snapshot shared audit fields with `IAuditLog.Set`. Opt-in HTTP summaries record timing, status, action counts and safe error details. Logbird.AspNetCore can capture trusted edge geo. Logbird adds typed client and geo readback, record diffs via `AuditChanges.Between`, and action catalogues with development diagnostics.
+- **TypeScript and .NET SDKs now mask recognizable secrets inside string values by default.** They detect JWTs, Basic or Bearer credentials with authorization context or an unambiguous token, complete PEM private keys, URL passwords with or without a username, known API key formats, and Luhn-valid cards with a supported issuer prefix, length and boundary. Ordinary Basic and Bearer prose and attached order references are preserved. Email, phone, registered checksum-valid IBAN and IPv4 value detectors are opt-in.
+- Added `@logbird/prisma` for Prisma 6 and 7, with per-model field policies,
+  request-scoped audit context and commit-aware capture of top-level writes.
+  npm maintainers need to configure the new package's trusted publisher before
+  its first automated publication.
+
+- Ingest fills missing client details from the event's user agent. Self-hosters can opt in to location
+  enrichment with a local MaxMind City or Country database. The drawer and read API show the stored values.
+  The query language, SQL mode and facets can filter by them.
+
+### Self-hoster and SDK upgrade actions
+
+- Enable HTTP summaries and trusted edge location in `configureRequests`. Error messages and action catalogue checks are opt-in. The server's enrichment release supplies derived client information. [ASP.NET Core recipes](sdks/dotnet/src/Logbird.AspNetCore/README.md)
+- Review payloads that intentionally store detector-shaped text. In TypeScript, set `redaction.values.builtins.<detector> = false`, or set `redaction.values = false` to use key and path rules alone. In .NET, use `Redaction.DisableValueDetectors(detectors)` or set `Redaction.ScanValues = false`. `Redaction.EnableValueDetectors(detectors)` adds detectors to the current selection. Deploy the updated configuration with each SDK client. [TypeScript detector names](packages/sdk/README.md#scan-values) · [.NET configuration](sdks/dotnet/README.md#scan-values)
+- The .NET `new Redactor(keys, changeFields, replacement)` constructor runs the default secret value detectors. Use the `scanValues: false` overload to keep key and change-field redaction alone.
+- The API-key value detector recognizes `lb_ingest_`, `lb_read_`, `tm_ingest_`, `tm_read_`, `gho_`, `ghp_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `npm_`, `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`, `sk-` (including `sk-proj-` and `sk-ant-`), `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`, `AKIA`, `ASIA`, and `AIza`. AWS coverage is for access key IDs. Unprefixed AWS secret access keys are not detected by value. Card scanning excludes 13-digit values, including 4-prefixed EAN-13 barcodes.
+- Value scanning runs before an SDK sends an event. Direct HTTP ingestion and existing stored events keep their current behavior. Strings above 65,536 UTF-16 code units bypass value scanning.
+- Use `keepPaths` in TypeScript or `KeepPaths` in .NET to exempt exact locations such as routing IDs or build versions from key matches and value scans. Explicit redaction paths and matching change fields still take precedence. Event, party and correlation identifiers are protected. Default change-field redaction checks both the full field name and each dot-separated segment.
+- Run the Logbird migration step for PostgreSQL and ClickHouse before starting the updated server and worker.
+  Older rows keep empty enrichment columns with no backfill. The additive ClickHouse columns can remain if you
+  roll back. Webhook review holds persist until someone confirms or edits the filter.
+- Core `client.*` and `geo.*` fields win over literal attribute names. Before this release, a term such
+  as `geo.country:FR` read the attribute. Use `attr.geo.country:FR` to keep that meaning. The upgrade holds
+  potentially affected webhook filters for review and opens affected saved views with explicit attribute
+  references and a notice.
+
+### Changes
+
+**SDK.** `audit.set({ actor, impersonator, tenant, metadata, context })` adds to every later event of a request or job; the event's own fields win, then `set()`, then resolvers, then client `defaults`. `changesBetween(before, after, options)` returns dot-path changes (deep for plain objects, `ignore`/`only` patterns, `maxDepth`, cycle-safe) capped at the server's 256, with a `changes_truncated` warning. `defineActions()` and `typedAudit()` refuse unknown actions, undeclared target types and missing `targets`/`changes` arrays at compile time, and in development warn through `onWarning` about missing or unexpected target types and empty changes. `set()` copies its values when called. A `context.geo` field the server would refuse is left out with a `geo_invalid` warning. The opt-in `geo: 'cloudflare' | 'vercel' | resolver` capture option fills `context.geo` from trusted edge headers; `EventInput['context']` now types `client` and `geo`. `LogbirdWarning` is now a union of codes, each with its `field`.
+
+**Hono.** `autoTrack` request events carry `metadata.durationMs`, `metadata.events` and, when the handler threw, `metadata.error` (`name`, `code`, `status`; the message only with `includeErrorMessage`). `autoTrack.asParent` nests the request's events under the request event (off by default). The Nuxt module's hooks accept `geo`.
+
+### Known limits
+
+- Breaking type changes: the `Audit` interface now requires `set`, so a hand-written `Audit` implementation or mock must add it; `LogbirdWarning` is now a union of codes, so code that switches over every `code` needs cases for the new ones.
+- `autoTrack.asParent` does not make delivery atomic: under queue pressure an action can be delivered while its request event is dropped as `queue_full`.
+- `typedAudit` checks at compile time that `targets` and `changes` arrays are there and that target types are declared; that each declared type is present is checked at runtime in development only.
+- `autoTrack` is in the Hono adapter only; TanStack Start and Nuxt get `set()` and `geo`, and can build a request event with `captureRequest` from `@logbird/sdk/integration`.
+- `context.client` (browser, OS, device) is filled by the server from the enrichment release; the SDK only sends `context.userAgent`.
+
+### .NET behaviour changes
+
+- Built-in request and job logs advertise scope support through `IAuditLog.SupportsScope`. Existing custom logs can keep their current implementations. The default `Set` method has no effect.
+- Jobs still inherit the originating parent for their events. `job.Carrier()` only carries a parent set in the job's scope or supplied explicitly when creating the carrier. An event that explicitly sets `Context.ParentEventId = null` suppresses its inherited parent.
+- `AuditFill.Ip` also controls automatic geo, and `AuditFill.UserAgent` also controls automatic client information.
+
+## 0.5.0
+
+### Highlights
+
+- Hourly retention lets ingest continue while ClickHouse applies deletes. Readers see expired events disappear while the deletes are applying, and project Settings shows when the run is preparing, finishing or complete. (#296)
+- Release automation can publish the TypeScript SDK and integrations to npm through opt-in trusted publishing. GitHub Releases still attach the verified tarballs and checksums. (#423)
 
 ### Changes
 
@@ -12,13 +65,18 @@
 
 **Reads while an outside mutation is pending.** Every Logbird ClickHouse client reads with `apply_mutations_on_fly`. A mutation created outside Logbird whose condition uses `now()`, `rand()` or a subquery cannot be applied that way: while it is pending, console and API reads of the events answer `503 store_maintenance_blocking` ("A maintenance operation on the event store is blocking reads", `Retry-After: 30`). Ingest and `/readyz` are not affected. See "Stuck retention deletes" in [docs/self-hosting.md](docs/self-hosting.md) for finding and cancelling such a mutation.
 
-### Upgrade notes
+**Development seed.** Direct development loads coordinate with live writes and recover from interrupted loads. (#390)
 
-- **ClickHouse 26.9 or newer is required.** The server and worker now check it at startup and refuse to start against an older server, naming its version.
-- **Upgrade every server replica before starting the new worker.** A rolling upgrade requires every existing API replica to report a heartbeat. When upgrading from a release without server heartbeats, keep the new worker stopped until every old API replica has drained and stopped serving traffic.
-- The worker checks for heartbeat support at both retention fences. If a server seen in the last 90 seconds lacks support, or no server recently reported a heartbeat, the run uses the synchronous method and the project's ingest waits while ClickHouse deletes. Before restoring a pre-heartbeat server, stop the new worker and let pending retention deletes finish.
+### Self-hoster actions
+
+- **Drain every pre-0.5.0 API replica before starting the new worker.** Block ingress, stop `app`, `server` and `worker`, then take matched backups and upgrade with `LOGBIRD_VERSION=0.5.0`. Stop any old API replicas outside Compose too. The worker cannot detect a server that predates heartbeats. With no recent heartbeat or a recent heartbeat that lacks support, the worker falls back to synchronous retention and the project's ingest waits for deletes.
+- **Check ClickHouse before upgrading.** Both bundled Compose files already pin 26.9. External deployments need ClickHouse 26.9 or newer with `apply_mutations_on_fly`. The API and worker check this at startup. The Compose migration job applies the additive PostgreSQL changes for API heartbeats and retention verification before startup.
 - The ClickHouse writer needs `SYSTEM FLUSH ASYNC INSERT QUEUE` to settle an unresolved claim. If the flush fails at the first background retention fence, Settings records the canceled run and the reason. Synchronous retention and repair also require unresolved inserts to settle before they change stored rows.
-- If you rebuild a project's rollups by hand after killing a Logbird mutation, run `node --env-file=.env --import tsx scripts/repair-rollups.ts PROJECT`. Ingest for that project waits during the rebuild.
+
+### Recovery and known limits
+
+- Before rolling back to a pre-heartbeat API, stop the new worker and let all pending retention deletes finish while the new API is still available to reconcile them. Keep the matched backup and existing credentials. Follow [Stuck retention deletes](docs/self-hosting.md#stuck-retention-deletes) if a mutation blocks rollback.
+- If you kill a retention mutation on a derived table, wait for the remaining mutations, then run `node --env-file=.env --import tsx scripts/repair-rollups.ts PROJECT`. Ingest for that project waits during the rebuild. Lowering retention and repairs still use the exclusive project lock.
 
 ## 0.4.1
 

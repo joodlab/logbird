@@ -3,13 +3,13 @@
 ## Five-minute quickstart
 
 Install Docker Engine and Compose >=2.24.4 (Linux containers). The default stack
-pulls the four published GHCR images for `LOGBIRD_VERSION=0.4.1`; it does not
+pulls the four published GHCR images for `LOGBIRD_VERSION=0.5.0`; it does not
 compile source. Images are available only after the corresponding tagged release
 finishes publishing. Check the [release page](https://github.com/joodlab/logbird/releases)
 before installing; release preparation in Git is not proof of registry availability.
 
 ```sh
-git clone --branch v0.4.1 https://github.com/joodlab/logbird.git
+git clone --branch v0.5.0 https://github.com/joodlab/logbird.git
 cd logbird
 sh scripts/selfhost-init.sh
 # Configure SMTP in .env, or explicitly set AUTH_LOG_SIGN_IN_CODES=true.
@@ -82,6 +82,7 @@ One .env.example serves source development and containers. Empty URL overrides l
 | POSTGRES_USER / POSTGRES_DB | logbird / logbird |
 | DATABASE_URL | Optional complete URL; otherwise composed from credentials |
 | CLICKHOUSE_URL / CLICKHOUSE_USER / CLICKHOUSE_DATABASE | http://clickhouse:8123 / logbird / logbird; keep database logbird because restricted policies name it explicitly |
+| GEOIP_DATABASE_PATH | Optional server path to a local GeoIP2 or GeoLite2 City or Country `.mmdb` file. Empty disables IP lookup. |
 | REDIS_URL / BULLMQ_PREFIX | redis://redis:6379/0 / {logbird} |
 | CLICKHOUSE_MAINTENANCE_MAX_EXECUTION_SECONDS | 600; per-statement ClickHouse budget for migration copies and cold maintenance, 600-86400. Raise only for very large histories ([upgrade copy limits](#upgrade-copy-limits)) |
 | SMTP_HOST / SMTP_PORT / SMTP_SECURE | No host default / 587 / false (STARTTLS); true for implicit TLS, usually 465 |
@@ -96,7 +97,7 @@ One .env.example serves source development and containers. Empty URL overrides l
 | INGEST_RATE_LIMIT_PER_MINUTE / READ_RATE_LIMIT_PER_MINUTE | 3000 / 1200 per project key (shared Redis limits) |
 | VIEWER_READ_RATE_LIMIT_PER_MINUTE / VIEWER_TOKEN_MINT_RATE_LIMIT_PER_MINUTE | 300 per minting key and tenant (viewer-token reads, on top of the project read limit) / 600 viewer tokens minted per key. See [scoped read access](scoped-read-access.md) |
 | LOGBIRD_BIND / LOGBIRD_HTTP_PORT | 127.0.0.1 / 4600; only app is published |
-| LOGBIRD_IMAGE_REGISTRY / LOGBIRD_VERSION | ghcr.io/joodlab / 0.4.1; pulls `<registry>/logbird-<role>:<version>` |
+| LOGBIRD_IMAGE_REGISTRY / LOGBIRD_VERSION | ghcr.io/joodlab / 0.5.0; pulls `<registry>/logbird-<role>:<version>` |
 | LOGBIRD_SOURCE_VERSION | local; only the source-build override uses this tag |
 | LOGBIRD_DOMAIN / ACME_EMAIL | TLS hostname / optional ACME email |
 | NODE_ENV / PORT | Source development / 4601; containers force production and service ports |
@@ -104,6 +105,30 @@ One .env.example serves source development and containers. Empty URL overrides l
 | LOGBIRD_PRIMARY_ENV | Optional second developer env file for source query provisioning |
 
 URL-encode special characters in manual connection URLs. Generated hex values need no encoding. .env.example preserves optional BASE_URL, SMOKE_* and LOGBIRD_*_KEY smoke inputs. Tagged releases publish images; PR Docker checks build without pushing.
+
+## Optional IP geolocation
+
+Download the City or Country MMDB from your MaxMind account under the applicable license. For GeoLite2, see
+[MaxMind's download instructions](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/) and the
+[GeoLite2 End User License Agreement](https://www.maxmind.com/en/geolite2/eula). Keep the file current and restart
+the server after replacing it. Logbird opens the file once at startup and logs a warning if it cannot open it.
+
+For source development, set `GEOIP_DATABASE_PATH` to the path on the host. For Docker Compose, add a local
+override for the server and include it with your usual Compose files. Uncomment and adapt the example mount
+and environment entry when enabling the lookup.
+
+```yaml
+services:
+  server:
+    # volumes:
+    #   - ./GeoLite2-City.mmdb:/geoip/database.mmdb:ro
+    # environment:
+    #   GEOIP_DATABASE_PATH: /geoip/database.mmdb
+```
+
+The City edition can supply country, region and city. The Country edition supplies country. Lookup uses the IP
+inside the event and skips private, loopback and other special-use addresses. Existing events keep their stored
+values. Follow your retention and access policies for the location data you collect.
 
 ## SMTP and first login
 
@@ -328,8 +353,8 @@ instead of pulling, and the image-tag check doesn't apply.
    values and warns if the file still pins the old `LOGBIRD_IMAGE_REGISTRY=logbird`
    namespace; remove that line so the default `ghcr.io/joodlab` applies. It keeps the
    existing `LOGBIRD_VERSION`, and that value overrides the new revision's Compose
-   default, so set it to the tested release without the `v` (tag `v0.4.1` means
-   `LOGBIRD_VERSION=0.4.1`). A `LOGBIRD_VERSION` or `LOGBIRD_IMAGE_REGISTRY` exported in
+   default, so set it to the tested release without the `v` (tag `v0.5.0` means
+   `LOGBIRD_VERSION=0.5.0`). A `LOGBIRD_VERSION` or `LOGBIRD_IMAGE_REGISTRY` exported in
    your shell overrides the env file: unset it, or set it to the same values. Run
    `docker compose config --images` with the installation's project, env-file and `-f`
    flags and check the full names: all four must be
@@ -349,6 +374,20 @@ below for older Trailmark installations.
 
 See the [maintainer migration-cancellation check](releases.md#migration-cancellation-check)
 for signal handling; its live acceptance is pending in #77.
+
+### Background retention on upgrade and rollback
+
+When upgrading to 0.5.0 from a release without API heartbeats, keep the new worker
+stopped until every old API replica has drained and stopped. Include replicas
+outside the current Compose project. The worker only sees servers that report
+heartbeats, so one new API reporting support can enable background deletes while
+an old API is still serving traffic. The ordered stop in the upgrade procedure
+above covers a single Compose project.
+
+Before rolling back to a pre-heartbeat API, stop the new worker first. Keep the
+new API up to reconcile retention runs and wait for pending deletes to finish
+before replacing it. Follow [Stuck retention deletes](#stuck-retention-deletes)
+if the queue does not drain.
 
 ### Change value kinds on upgrade
 

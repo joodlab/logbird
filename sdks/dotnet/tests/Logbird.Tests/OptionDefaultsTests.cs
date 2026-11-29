@@ -8,5 +8,5 @@ public class OptionDefaultsTests
 {
     [Fact]
     public void Option_defaults_match_the_committed_record()
-        => Logbird.ApiBaseline.OptionDefaults.Verify("Logbird", [typeof(LogbirdOptions), typeof(RedactionOptions), typeof(LogbirdReadOptions), typeof(EventSearch)]);
+        => Logbird.ApiBaseline.OptionDefaults.Verify("Logbird", [typeof(LogbirdOptions), typeof(RedactionOptions), typeof(LogbirdReadOptions), typeof(EventSearch), typeof(ChangesOptions)]);
 }

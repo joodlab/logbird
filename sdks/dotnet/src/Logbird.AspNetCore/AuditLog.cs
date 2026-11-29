@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Security.Claims;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Logbird.Internal;
 using Microsoft.AspNetCore.Http;
 
@@ -38,7 +40,7 @@ public interface IAuditLog
     /// </param>
     /// <param name="fill">
     /// Which empty fields are filled from the request. When given, it replaces <see cref="LogbirdRequestOptions.Fill"/> for
-    /// this call. A field set to <see langword="null"/> counts as empty; to leave it out, remove its flag.
+    /// this call. For most fields null counts as empty. Explicitly setting the parent or geo to null suppresses its fallback.
     /// </param>
     string Record(string action, Action<AuditEvent>? configure = null, AuditFill? fill = null);
 
@@ -48,12 +50,25 @@ public interface IAuditLog
     string Record(AuditEvent auditEvent, AuditFill? fill = null);
 
     /// <summary>
+    /// Sets scoped fields for future events and carriers on Logbird's request and job logs. An event's values take
+    /// precedence. Logbird takes an owned snapshot, up to 64 KiB of JSON across the scope. A failed set leaves the
+    /// previous values in place and reports <c>capture_failed</c>.
+    /// </summary>
+    /// <remarks>Check <see cref="SupportsScope"/> when using a custom audit log. The default implementation does nothing.</remarks>
+#pragma warning disable CA1716 // Match the public scope API in the other SDKs.
+    void Set(AuditScope values) { }
+#pragma warning restore CA1716
+
+    /// <summary>Whether this audit log implements <see cref="Set"/>.</summary>
+    bool SupportsScope => false;
+
+    /// <summary>
     /// Captures the context a background job needs to continue this operation (operation, request and trace ids, actor,
     /// impersonator, tenant), as the request or job sees it, not as one event overrode it. Pass the id of the event that
     /// started the job as <paramref name="parentEventId"/>; to carry an event's own actor or operation instead, adjust
     /// the result with a <c>with</c> expression.
     /// </summary>
-    /// <param name="parentEventId">The event that caused the job, usually the id <see cref="Record(string, Action{AuditEvent}, AuditFill?)"/> returned.</param>
+    /// <param name="parentEventId">When supplied, overrides the current parent. Usually the id <see cref="Record(string, Action{AuditEvent}, AuditFill?)"/> returned.</param>
     AuditCarrier Carrier(string? parentEventId = null);
 }
 
@@ -61,9 +76,9 @@ public interface IAuditLog
 public interface IAuditLogFactory
 {
     /// <summary>
-    /// An audit log for one job attempt. With a carrier, events keep exactly the carrier's actor, impersonator, tenant,
-    /// request and trace ids and parent event (absent values stay absent; only a missing operation id is generated, so the
-    /// job's events still share one), and record the worker as executor.
+    /// An audit log for one job attempt. With a carrier, events use its parties and correlation ids and record
+    /// the worker as executor. Configured defaults fill missing parties and parent ids. A missing operation id
+    /// is generated once per job.
     /// Without a carrier (scheduled work), the actor is <c>AuditActor.System(worker)</c>, the operation is new and the
     /// trace id is the one current when this method is called. <see cref="IAuditLog.Carrier"/> on the result hands the
     /// same context to a follow-up job.
@@ -97,10 +112,10 @@ public enum AuditFill
     /// <summary>The operation, request and trace ids, and a job's parent event.</summary>
     Correlation = 16,
 
-    /// <summary>The client IP address.</summary>
+    /// <summary>The client IP address and approximate location.</summary>
     Ip = 32,
 
-    /// <summary>The user agent.</summary>
+    /// <summary>The user agent and client information.</summary>
     UserAgent = 64,
 
     /// <summary>Everything above.</summary>
@@ -110,6 +125,20 @@ public enum AuditFill
 /// <summary>The per-request context, captured once per request (the middleware, or the first event or carrier).</summary>
 internal sealed class AuditRequestFeature
 {
+    public AuditRequestFeature(AuditSink sink) => Scope = new AuditScopeState(sink);
+
+    public AuditScopeState Scope { get; }
+
+    private int _recorded;
+
+    public int Recorded => Volatile.Read(ref _recorded);
+
+    public void CountEvent() => Interlocked.Increment(ref _recorded);
+
+    public bool SummaryStarted { get; set; }
+
+    public string? SummaryEventId { get; set; }
+
     public string OperationId { get; init; } = string.Empty;
 
     public string? RequestId { get; init; }
@@ -119,6 +148,8 @@ internal sealed class AuditRequestFeature
     public string? Ip { get; init; }
 
     public string? UserAgent { get; init; }
+
+    public AuditGeo? Geo { get; init; }
 }
 
 /// <summary>
@@ -133,7 +164,7 @@ internal sealed class AuditSink
     private readonly LogbirdClient? _core;
     private readonly LogbirdClient _reporter;
 
-    public AuditSink(ILogbirdClient client, LogbirdClient reporter)
+    public AuditSink(ILogbirdClient client, LogbirdClient reporter, LogbirdRequestOptions options)
     {
         _client = client;
         _reporter = reporter;
@@ -143,7 +174,20 @@ internal sealed class AuditSink
             LogbirdClient core => core,
             _ => null,
         };
+        if (options.Defaults is { } defaults)
+        {
+            try
+            {
+                Defaults = AuditScopeState.Snapshot(defaults, this);
+            }
+            catch (Exception)
+            {
+                Warn("capture_failed", "Logbird could not capture audit defaults.");
+            }
+        }
     }
+
+    public AuditScope Defaults { get; } = new();
 
     /// <summary>Tracks the event and returns the id it was recorded under. Never throws.</summary>
     public string Track(AuditEvent auditEvent)
@@ -166,6 +210,10 @@ internal sealed class AuditSink
     }
 
     public void Diagnostic(string message) => (_core ?? _reporter).ReportDiagnostic(message);
+
+    public void Warn(string reason, string message, string action = "") => (_core ?? _reporter).ReportCaptureWarning(action, reason, message);
+
+    public void InvalidGeo(string field) => Warn("geo_invalid", "Logbird omitted invalid context.geo." + field + ".");
 
     public void Drop(DropReason reason, string? id, string? action, string detail) => (_core ?? _reporter).DropUnrecorded(reason, id, action, detail);
 }
@@ -232,16 +280,7 @@ internal static class Recording
         try
         {
             // The context may be a template the caller shares between events; fill a private copy.
-            var context = auditEvent.Context;
-            auditEvent.Context = new AuditContext
-            {
-                OperationId = context.OperationId,
-                ParentEventId = context.ParentEventId,
-                RequestId = context.RequestId,
-                TraceId = context.TraceId,
-                Ip = context.Ip,
-                UserAgent = context.UserAgent,
-            };
+            auditEvent.Context = auditEvent.Context.Clone();
             // The id is decided here (on the private event), so a disabled or host-provided client returns it too.
             auditEvent.Id ??= LogbirdClient.NewEventId();
             fill(auditEvent);
@@ -287,33 +326,91 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
     [ThreadStatic]
     private static bool t_resolving;
 
+    private readonly AuditScopeState _outsideRequest = new(sink);
+
     private AuditSink Client => sink;
 
+    private AuditRequestFeature? Feature(HttpContext? http)
+        => http is null ? null : RequestContext.GetOrCapture(http, options, Client);
+
+    public bool SupportsScope => true;
+
+    public void Set(AuditScope values)
+    {
+        try
+        {
+            (Feature(accessor.HttpContext)?.Scope ?? _outsideRequest).Set(values);
+        }
+        catch (Exception)
+        {
+            Client.Warn("capture_failed", "Logbird could not capture audit scope values.");
+        }
+    }
+
     public string Record(string action, Action<AuditEvent>? configure = null, AuditFill? fill = null)
-        => Recording.RecordNew(Client, action, configure, e => Fill(e, fill ?? options.Fill));
+        => Recording.RecordNew(Client, action, configure, CaptureFill(fill ?? options.Fill));
 
     public string Record(AuditEvent auditEvent, AuditFill? fill = null)
-        => Recording.RecordPrepared(Client, auditEvent, e => Fill(e, fill ?? options.Fill));
+        => Recording.RecordPrepared(Client, auditEvent, CaptureFill(fill ?? options.Fill));
+
+    internal string RecordSummary(string action, Action<AuditEvent> configure, HttpContext http, AuditRequestFeature feature)
+        => Recording.RecordNew(Client, action, configure, e =>
+        {
+            var metadata = e.Metadata;
+            Fill(e, options.Fill, http, feature, feature.Scope.Current, summary: true);
+            if (!metadata.ContainsKey("status"))
+            {
+                e.Metadata.Remove("status");
+            }
+
+            if (!metadata.ContainsKey("error"))
+            {
+                e.Metadata.Remove("error");
+            }
+        });
+
+    private Action<AuditEvent> CaptureFill(AuditFill fill)
+    {
+        HttpContext? http = null;
+        AuditRequestFeature? feature = null;
+        try
+        {
+            http = accessor.HttpContext;
+            feature = Feature(http);
+            feature?.CountEvent();
+        }
+        catch (Exception)
+        {
+            Client.Warn("capture_failed", "Logbird could not capture the request's context.");
+        }
+
+        var scope = feature?.Scope.Current ?? _outsideRequest.Current;
+        return e => Fill(e, fill, http, feature, scope, summary: false);
+    }
 
     public AuditCarrier Carrier(string? parentEventId = null)
     {
         try
         {
             var http = accessor.HttpContext;
-            var feature = http is null ? null : RequestContext.GetOrCapture(http, options, Client);
+            var feature = Feature(http);
+            var scope = feature?.Scope.Current ?? _outsideRequest.Current;
+            var defaults = Client.Defaults;
 
             // A request's carrier can always be written and read back unchanged (AuditCarrier.ToJson): a resolved party
             // or an id that could not (a party without its id, a lone surrogate) is left out and reported, never changed.
             var operationId = Kept(feature?.OperationId, "operation id");
-            var actor = http is null ? null : Resolve(options.ResolveActor ?? DefaultActor, http, "actor");
-            var impersonator = http is null || options.ResolveImpersonator is null ? null : Resolve(options.ResolveImpersonator, http, "impersonator");
-            var tenant = http is null ? null : Resolve(options.ResolveTenant ?? DefaultTenant, http, "tenant");
+            var actor = scope.ActorValue.Or(() => Actor(http, defaults));
+            var impersonator = scope.ImpersonatorValue.Or(() => Impersonator(http, defaults));
+            var tenant = scope.TenantValue.Or(() => Tenant(http, defaults));
+            var parent = (scope.Context?.ParentEventIdValue ?? default)
+                .Or(feature?.SummaryEventId ?? defaults.Context?.ParentEventId);
             return new AuditCarrier
             {
                 OperationId = operationId ?? LogbirdClient.NewEventId(),
                 RequestId = Kept(feature?.RequestId, "request id"),
                 TraceId = Kept(feature is null ? RequestContext.CurrentTraceId() : feature.TraceId, "trace id"),
-                ParentEventId = Kept(parentEventId, "parent event id"),
+                ParentEventId = Kept(parentEventId ?? parent, "parent event id"),
                 Actor = actor is null || AuditCarrier.Writable(actor) ? actor : Left<AuditActor>("actor"),
                 Impersonator = impersonator is null || AuditCarrier.Writable(impersonator) ? impersonator : Left<AuditImpersonator>("impersonator"),
                 Tenant = tenant is null || AuditCarrier.Writable(tenant) ? tenant : Left<AuditTenant>("tenant"),
@@ -346,51 +443,72 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
         return null;
     }
 
-    private void Fill(AuditEvent e, AuditFill fill)
+    private void Fill(AuditEvent e, AuditFill fill, HttpContext? http, AuditRequestFeature? feature, AuditScope scope, bool summary)
     {
-        var http = accessor.HttpContext;
-        if (http is not null)
+        var defaults = Client.Defaults;
+        if ((fill & AuditFill.Actor) != 0 && e.Actor is null)
         {
-            var feature = RequestContext.GetOrCapture(http, options, Client);
-            var context = e.Context;
-            if ((fill & AuditFill.Correlation) != 0)
-            {
-                context.OperationId ??= feature.OperationId;
-                context.RequestId ??= feature.RequestId;
-                context.TraceId ??= feature.TraceId;
-            }
+            e.Actor = scope.ActorValue.Or(() => Actor(http, defaults));
+        }
 
-            if ((fill & AuditFill.Ip) != 0)
-            {
-                context.Ip ??= feature.Ip;
-            }
+        if ((fill & AuditFill.Impersonator) != 0 && e.Impersonator is null)
+        {
+            e.Impersonator = scope.ImpersonatorValue.Or(() => Impersonator(http, defaults));
+        }
 
-            if ((fill & AuditFill.UserAgent) != 0)
-            {
-                context.UserAgent ??= feature.UserAgent;
-            }
-
-            if ((fill & AuditFill.Actor) != 0 && e.Actor is null)
-            {
-                e.Actor = Resolve(options.ResolveActor ?? DefaultActor, http, "actor");
-            }
-
-            if ((fill & AuditFill.Tenant) != 0 && e.Tenant is null)
-            {
-                e.Tenant = Resolve(options.ResolveTenant ?? DefaultTenant, http, "tenant");
-            }
-
-            if ((fill & AuditFill.Impersonator) != 0 && e.Impersonator is null && options.ResolveImpersonator is not null)
-            {
-                e.Impersonator = Resolve(options.ResolveImpersonator, http, "impersonator");
-            }
+        if ((fill & AuditFill.Tenant) != 0 && e.Tenant is null)
+        {
+            e.Tenant = scope.TenantValue.Or(() => Tenant(http, defaults));
         }
 
         if ((fill & AuditFill.Executor) != 0)
         {
             e.Executor ??= AuditExecutor.Api(options.ServiceName);
         }
+
+        var context = e.Context;
+        if ((fill & AuditFill.Correlation) != 0 || summary)
+        {
+            context.OperationId ??= feature?.OperationId;
+            context.RequestId ??= feature?.RequestId;
+            context.TraceId ??= feature?.TraceId;
+            if (summary || !context.HasParentEventId)
+            {
+                context.ParentEventId = summary ? null :
+                    (scope.Context?.ParentEventIdValue ?? default).Or(feature?.SummaryEventId ?? defaults.Context?.ParentEventId);
+            }
+        }
+
+        if ((fill & AuditFill.Ip) != 0)
+        {
+            context.Ip ??= (scope.Context?.IpValue ?? default).Or(feature?.Ip ?? defaults.Context?.Ip);
+            if (!context.HasGeo)
+            {
+                var geo = (scope.Context?.GeoValue ?? default).Or(() =>
+                    (http is null || options.ResolveGeo is null ? null : Resolve(options.ResolveGeo, http, "geo"))
+                    ?? feature?.Geo ?? defaults.Context?.Geo);
+                context.Geo = geo is null ? null : GeoValidation.Clean(geo, Client.InvalidGeo);
+            }
+        }
+
+        if ((fill & AuditFill.UserAgent) != 0)
+        {
+            context.UserAgent ??= (scope.Context?.UserAgentValue ?? default).Or(feature?.UserAgent ?? defaults.Context?.UserAgent);
+            context.Client ??= (scope.Context?.ClientValue ?? default).Or(defaults.Context?.Client);
+        }
+
+        AuditScopeState.FillMetadata(e, scope, defaults);
     }
+
+    private AuditActor? Actor(HttpContext? http, AuditScope defaults)
+        => http is null ? defaults.Actor : Resolve(options.ResolveActor ?? DefaultActor, http, "actor") ?? defaults.Actor;
+
+    private AuditImpersonator? Impersonator(HttpContext? http, AuditScope defaults)
+        => http is not null && options.ResolveImpersonator is { } resolve
+            ? Resolve(resolve, http, "impersonator") ?? defaults.Impersonator : defaults.Impersonator;
+
+    private AuditTenant? Tenant(HttpContext? http, AuditScope defaults)
+        => http is null ? defaults.Tenant : Resolve(options.ResolveTenant ?? DefaultTenant, http, "tenant") ?? defaults.Tenant;
 
     private T? Resolve<T>(Func<HttpContext, T?> resolver, HttpContext http, string kind)
         where T : class
@@ -408,7 +526,7 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
         }
         catch (Exception e)
         {
-            Client.Diagnostic("Logbird: the " + kind + " resolver threw " + e.GetType().Name + "; the event was recorded without it.");
+            Client.Diagnostic("Logbird: the " + kind + " resolver threw " + e.GetType().Name + "; using a fallback when available.");
             return null;
         }
         finally
@@ -442,6 +560,7 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
 internal sealed class JobAuditLog : IAuditLog
 {
     private readonly AuditSink _client;
+    private readonly AuditScopeState _scope;
     private readonly AuditCarrier _context;
     private readonly AuditExecutor _executor;
     private readonly AuditFill _defaultFill;
@@ -449,6 +568,7 @@ internal sealed class JobAuditLog : IAuditLog
     public JobAuditLog(AuditSink client, AuditCarrier? carrier, AuditExecutor executor, AuditFill defaultFill)
     {
         _client = client;
+        _scope = new AuditScopeState(client);
         _executor = executor;
         _defaultFill = defaultFill;
 
@@ -464,29 +584,53 @@ internal sealed class JobAuditLog : IAuditLog
             };
     }
 
+    public bool SupportsScope => true;
+
+    public void Set(AuditScope values) => _scope.Set(values);
+
     public string Record(string action, Action<AuditEvent>? configure = null, AuditFill? fill = null)
-        => Recording.RecordNew(_client, action, configure, e => Fill(e, fill ?? _defaultFill));
+        => Recording.RecordNew(_client, action, configure, CaptureFill(fill ?? _defaultFill));
 
     public string Record(AuditEvent auditEvent, AuditFill? fill = null)
-        => Recording.RecordPrepared(_client, auditEvent, e => Fill(e, fill ?? _defaultFill));
+        => Recording.RecordPrepared(_client, auditEvent, CaptureFill(fill ?? _defaultFill));
 
-    public AuditCarrier Carrier(string? parentEventId = null) => _context with { ParentEventId = parentEventId };
-
-    private void Fill(AuditEvent e, AuditFill fill)
+    public AuditCarrier Carrier(string? parentEventId = null)
     {
+        var scope = _scope.Current;
+        return _context with
+        {
+            Actor = scope.ActorValue.Or(_context.Actor ?? _client.Defaults.Actor),
+            Impersonator = scope.ImpersonatorValue.Or(_context.Impersonator ?? _client.Defaults.Impersonator),
+            Tenant = scope.TenantValue.Or(_context.Tenant ?? _client.Defaults.Tenant),
+            ParentEventId = parentEventId ?? scope.Context?.ParentEventId,
+        };
+    }
+
+    private string? Parent(AuditScope scope) => (scope.Context?.ParentEventIdValue ?? default)
+        .Or(_context.ParentEventId ?? _client.Defaults.Context?.ParentEventId);
+
+    private Action<AuditEvent> CaptureFill(AuditFill fill)
+    {
+        var scope = _scope.Current;
+        return e => Fill(e, fill, scope);
+    }
+
+    private void Fill(AuditEvent e, AuditFill fill, AuditScope scope)
+    {
+        var defaults = _client.Defaults;
         if ((fill & AuditFill.Actor) != 0)
         {
-            e.Actor ??= _context.Actor;
+            e.Actor ??= scope.ActorValue.Or(_context.Actor ?? defaults.Actor);
         }
 
         if ((fill & AuditFill.Impersonator) != 0)
         {
-            e.Impersonator ??= _context.Impersonator;
+            e.Impersonator ??= scope.ImpersonatorValue.Or(_context.Impersonator ?? defaults.Impersonator);
         }
 
         if ((fill & AuditFill.Tenant) != 0)
         {
-            e.Tenant ??= _context.Tenant;
+            e.Tenant ??= scope.TenantValue.Or(_context.Tenant ?? defaults.Tenant);
         }
 
         if ((fill & AuditFill.Executor) != 0)
@@ -500,8 +644,28 @@ internal sealed class JobAuditLog : IAuditLog
             context.OperationId ??= _context.OperationId;
             context.RequestId ??= _context.RequestId;
             context.TraceId ??= _context.TraceId;
-            context.ParentEventId ??= _context.ParentEventId;
+            if (!context.HasParentEventId)
+            {
+                context.ParentEventId = Parent(scope);
+            }
         }
+
+        if ((fill & AuditFill.Ip) != 0)
+        {
+            e.Context.Ip ??= (scope.Context?.IpValue ?? default).Or(defaults.Context?.Ip);
+            if (!e.Context.HasGeo)
+            {
+                e.Context.Geo = (scope.Context?.GeoValue ?? default).Or(defaults.Context?.Geo);
+            }
+        }
+
+        if ((fill & AuditFill.UserAgent) != 0)
+        {
+            e.Context.UserAgent ??= (scope.Context?.UserAgentValue ?? default).Or(defaults.Context?.UserAgent);
+            e.Context.Client ??= (scope.Context?.ClientValue ?? default).Or(defaults.Context?.Client);
+        }
+
+        AuditScopeState.FillMetadata(e, scope, defaults);
     }
 }
 
@@ -523,46 +687,51 @@ internal static partial class RequestContext
     /// </summary>
     public static AuditRequestFeature GetOrCapture(HttpContext http, LogbirdRequestOptions options, AuditSink client)
     {
-        AuditRequestFeature? existing = null;
-        try
+        // The same request can be observed from multiple DI scopes before UseLogbird runs. The gate has no
+        // request state of its own, so a pooled HttpContext still gets a fresh feature when its features reset.
+        lock (CaptureGates.GetValue(http, static _ => new object()))
         {
-            existing = http.Features.Get<AuditRequestFeature>();
-        }
-        catch (Exception e)
-        {
-            Report(client, "stored context", e);
-        }
+            try
+            {
+                if (http.Features.Get<AuditRequestFeature>() is { } existing)
+                {
+                    return existing;
+                }
+            }
+            catch (Exception e)
+            {
+                Report(client, "stored context", e);
+            }
 
-        if (existing is not null)
-        {
-            return existing;
-        }
+            var captured = Capture(http, options, client);
+            try
+            {
+                http.Features.Set(captured);
+            }
+            catch (Exception e)
+            {
+                Report(client, "stored context", e);
+            }
 
-        var captured = Capture(http, options, client);
-        try
-        {
-            http.Features.Set(captured);
+            return captured;
         }
-        catch (Exception e)
-        {
-            Report(client, "stored context", e);
-        }
-
-        return captured;
     }
+
+    private static readonly ConditionalWeakTable<HttpContext, object> CaptureGates = new();
 
     private static AuditRequestFeature Capture(HttpContext http, LogbirdRequestOptions options, AuditSink client)
     {
         // Each detail is optional: one that cannot be read is left out and reported; the rest are still captured.
         var operation = options.UseOperationHeader ? Read(client, "operation header", () => Id(http.Request.Headers, "X-Logbird-Operation")) : null;
         var requestId = options.UseRequestIdHeader ? Read(client, "request id header", () => Id(http.Request.Headers, "X-Request-Id")) : null;
-        return new AuditRequestFeature
+        return new AuditRequestFeature(client)
         {
             OperationId = operation ?? LogbirdClient.NewEventId(),
             RequestId = requestId ?? Read(client, "trace identifier", () => http.TraceIdentifier),
             TraceId = Read(client, "trace id", () => CurrentTraceId() ?? TraceParent(Header(http.Request.Headers, "traceparent"))),
             Ip = Read(client, "client IP", () => http.Connection.RemoteIpAddress?.ToString()),
             UserAgent = Read(client, "user agent", () => Truncate(Header(http.Request.Headers, "User-Agent"), MaxUserAgentLength)),
+            Geo = options.Geo == AuditGeoPreset.None ? null : Read(client, "edge geo headers", () => EdgeGeo.Read(http.Request.Headers, options.Geo, client)),
         };
     }
 
@@ -597,7 +766,8 @@ internal static partial class RequestContext
         return null;
     }
 
-    private static string? Read(AuditSink client, string what, Func<string?> read)
+    private static T? Read<T>(AuditSink client, string what, Func<T?> read)
+        where T : class
     {
         try
         {

@@ -15,10 +15,10 @@ public enum ViewerMask
     /// <summary>Nothing is hidden.</summary>
     None = 0,
 
-    /// <summary>Empties <c>context.ip</c>.</summary>
+    /// <summary>Empties <c>context.ip</c>, removes <c>context.geo</c>, and refuses location filters and facets.</summary>
     Ip = 1,
 
-    /// <summary>Empties <c>context.userAgent</c>.</summary>
+    /// <summary>Empties <c>context.userAgent</c>, removes <c>context.client</c>, and refuses client filters and facets.</summary>
     UserAgent = 2,
 
     /// <summary>Replaces <c>actor.email</c> with a stable keyed hash (<c>masked:…</c>).</summary>
@@ -487,6 +487,7 @@ internal static class FacetFields
         "executor", "executor.type", "target", "target.type", "source", "env", "actor.id", "actor.name", "actor.email",
         "impersonator.id", "impersonator.name", "tenant.name", "executor.name", "job", "attempt", "target.name",
         "changes.field", "changes.before", "changes.after", "operation", "parent", "request", "trace", "id", "ip",
+        "client.browser", "client.browser.name", "client.os", "client.os.name", "client.device", "geo.country", "geo.region", "geo.city",
         "conformance", "occurredAt", "timestamp", "receivedAt", "description",
     ];
 

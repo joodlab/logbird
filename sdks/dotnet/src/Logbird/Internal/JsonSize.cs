@@ -78,7 +78,10 @@ internal static class JsonSize
 
         if (e.ContextOrNull is { } context
             && (Add(context.OperationId) || Add(context.ParentEventId) || Add(context.RequestId) || Add(context.TraceId)
-                || Add(context.Ip) || Add(context.UserAgent)))
+                || Add(context.Ip) || Add(context.UserAgent)
+                || Add(context.Client?.Browser?.Name) || Add(context.Client?.Browser?.Version)
+                || Add(context.Client?.Os?.Name) || Add(context.Client?.Os?.Version) || Add(context.Client?.Device)
+                || Add(context.Geo?.Country) || Add(context.Geo?.Region) || Add(context.Geo?.City)))
         {
             return Shape.TooLarge;
         }

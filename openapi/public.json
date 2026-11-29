@@ -26,7 +26,7 @@
   "info": {
     "description": "Development documentation",
     "title": "Logbird API",
-    "version": "0.4.1"
+    "version": "0.5.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -54,12 +54,12 @@
             }
           },
           {
-            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
+            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes excluding `attr.` prefixes on `client.*` and `geo.*` field names. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
             "in": "query",
             "name": "q",
             "schema": {
               "example": "action:document.updated",
-              "maxLength": 4096,
+              "maxLength": 4416,
               "type": "string"
             }
           },
@@ -213,6 +213,59 @@
                           },
                           "context": {
                             "properties": {
+                              "client": {
+                                "properties": {
+                                  "browser": {
+                                    "properties": {
+                                      "name": {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "maxLength": 64,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "device": {
+                                    "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                    "maxLength": 64,
+                                    "type": "string"
+                                  },
+                                  "os": {
+                                    "properties": {
+                                      "name": {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "maxLength": 64,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "geo": {
+                                "properties": {
+                                  "city": {
+                                    "maxLength": 128,
+                                    "type": "string"
+                                  },
+                                  "country": {
+                                    "pattern": "^[A-Z]{2}$",
+                                    "type": "string"
+                                  },
+                                  "region": {
+                                    "maxLength": 128,
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
                               "ip": {
                                 "type": "string"
                               },
@@ -641,7 +694,7 @@
               }
             }
           },
-          "description": "Single event or batch. Gzip supported; 1000 events, 5 MiB decoded body, 256 KiB per event.",
+          "description": "Single event or batch. Gzip supported, up to 1000 events, 5 MiB decoded body and 256 KiB per event. The server fills missing context.client fields from the event’s context.userAgent and, when an IP database is configured, missing context.geo fields from the event’s context.ip.",
           "required": true
         },
         "responses": {
@@ -1066,6 +1119,59 @@
                         },
                         "context": {
                           "properties": {
+                            "client": {
+                              "properties": {
+                                "browser": {
+                                  "properties": {
+                                    "name": {
+                                      "maxLength": 128,
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "maxLength": 64,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "device": {
+                                  "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                  "maxLength": 64,
+                                  "type": "string"
+                                },
+                                "os": {
+                                  "properties": {
+                                    "name": {
+                                      "maxLength": 128,
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "maxLength": 64,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "geo": {
+                              "properties": {
+                                "city": {
+                                  "maxLength": 128,
+                                  "type": "string"
+                                },
+                                "country": {
+                                  "pattern": "^[A-Z]{2}$",
+                                  "type": "string"
+                                },
+                                "region": {
+                                  "maxLength": 128,
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
                             "ip": {
                               "type": "string"
                             },
@@ -1364,6 +1470,59 @@
                           },
                           "context": {
                             "properties": {
+                              "client": {
+                                "properties": {
+                                  "browser": {
+                                    "properties": {
+                                      "name": {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "maxLength": 64,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "device": {
+                                    "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                    "maxLength": 64,
+                                    "type": "string"
+                                  },
+                                  "os": {
+                                    "properties": {
+                                      "name": {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                      },
+                                      "version": {
+                                        "maxLength": 64,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "geo": {
+                                "properties": {
+                                  "city": {
+                                    "maxLength": 128,
+                                    "type": "string"
+                                  },
+                                  "country": {
+                                    "pattern": "^[A-Z]{2}$",
+                                    "type": "string"
+                                  },
+                                  "region": {
+                                    "maxLength": 128,
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
                               "ip": {
                                 "type": "string"
                               },
@@ -1720,12 +1879,12 @@
             }
           },
           {
-            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
+            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes excluding `attr.` prefixes on `client.*` and `geo.*` field names. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
             "in": "query",
             "name": "q",
             "schema": {
               "example": "action:document.updated",
-              "maxLength": 4096,
+              "maxLength": 4416,
               "type": "string"
             }
           },
@@ -1943,12 +2102,12 @@
             }
           },
           {
-            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
+            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes excluding `attr.` prefixes on `client.*` and `geo.*` field names. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
             "in": "query",
             "name": "q",
             "schema": {
               "example": "action:document.updated",
-              "maxLength": 4096,
+              "maxLength": 4416,
               "type": "string"
             }
           },
@@ -2004,6 +2163,14 @@
                     "trace",
                     "id",
                     "ip",
+                    "client.browser",
+                    "client.browser.name",
+                    "client.os",
+                    "client.os.name",
+                    "client.device",
+                    "geo.country",
+                    "geo.region",
+                    "geo.city",
                     "conformance",
                     "occurredAt",
                     "timestamp",
@@ -2074,6 +2241,14 @@
                     "trace",
                     "id",
                     "ip",
+                    "client.browser",
+                    "client.browser.name",
+                    "client.os",
+                    "client.os.name",
+                    "client.device",
+                    "geo.country",
+                    "geo.region",
+                    "geo.city",
                     "conformance",
                     "occurredAt",
                     "timestamp",
@@ -2529,7 +2704,7 @@
                         "type": "array"
                       },
                       "mask": {
-                        "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                        "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                         "example": [
                           "ip",
                           "user_agent"
@@ -2626,7 +2801,7 @@
                           "type": "array"
                         },
                         "mask": {
-                          "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                          "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                           "example": [
                             "ip",
                             "user_agent"
