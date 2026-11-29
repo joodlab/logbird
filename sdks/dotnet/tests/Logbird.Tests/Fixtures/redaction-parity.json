@@ -1,6 +1,38 @@
 {
   "description": "Redaction parity for the TypeScript and .NET SDKs. Both use the same expected JSON. keys and changeFields are pattern sources (ignoreCase applies the native case-insensitive flag to both); null uses the default (changeFields defaults to keys plus addKeys). replacement null uses [redacted]. Cases with paths or keepPaths exercise the path options. expectedDotnet documents a native regex difference.",
   "ordinaryAuditValues": {
+    "barcode4": [
+      "4001092815905",
+      "4031672326866",
+      "4010010019011",
+      "4020010019027",
+      "4030010019033",
+      "4040010019049",
+      "4050010019055",
+      "4060010019061",
+      "4070010019077",
+      "4080010019083",
+      "4090010019099",
+      "4010010019103",
+      "4020010019119",
+      "4030010019125",
+      "4040010019131",
+      "4050010019147",
+      "4060010019153",
+      "4070010019169",
+      "4080010019175",
+      "4090010019181",
+      "4010010019196",
+      "4020010019201",
+      "4030010019217",
+      "4040010019223",
+      "4050010019239",
+      "4060010019245",
+      "4070010019251",
+      "4080010019267",
+      "4090010019273",
+      "4010010019288"
+    ],
     "uuid": [
       "6249e407-fa56-45d9-851a-db0d398812fa",
       "357a65e9-9111-41ed-851a-6318993e37b2",
@@ -423,6 +455,208 @@
   ],
   "cases": [
     {
+      "name": "URL userinfo uses the last at sign in the authority",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "postgres://app:Pa@ss123@db:5432/x",
+            "smtp://me@example.com:apppw123@smtp.example.com:587",
+            "https://db.example.invalid/x:user@host.example.invalid"
+          ]
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "postgres://app:[redacted]@db:5432/x",
+            "smtp://me@example.com:[redacted]@smtp.example.com:587",
+            "https://db.example.invalid/x:user@host.example.invalid"
+          ]
+        }
+      }
+    },
+    {
+      "name": "4-prefixed EAN-13 barcodes and 13-digit Visa candidates stay intact",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "4001092815905",
+            "barcode: 4031672326866",
+            "4001 0928 15905",
+            "4111111111111111"
+          ]
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "4001092815905",
+            "barcode: 4031672326866",
+            "4001 0928 15905",
+            "****1111"
+          ]
+        }
+      }
+    },
+    {
+      "name": "portable custom patterns use explicit classes and literal delimiters",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "values": {
+        "builtins": false,
+        "patterns": [
+          {
+            "pattern": "CASE-1 terminal"
+          },
+          {
+            "pattern": "CASE[ _]1"
+          },
+          {
+            "pattern": "ID: CUST-[0-9]+"
+          },
+          {
+            "pattern": "[Kk]elvin"
+          }
+        ]
+      },
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "CASE-1\n",
+            "CASE\r1",
+            "CASE 1",
+            "éCUST-1",
+            "Kelvin",
+            "Kelvin",
+            "CASE-1 terminal",
+            "CASE_1",
+            "ID: CUST-1"
+          ]
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "CASE-1\n",
+            "CASE\r1",
+            "CASE 1",
+            "éCUST-1",
+            "Kelvin",
+            "[redacted]",
+            "[redacted]",
+            "[redacted]",
+            "[redacted]"
+          ]
+        }
+      }
+    },
+    {
+      "name": "GitHub user and refresh, Stripe test restricted and Slack app tokens are masked",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "syntheticKeyParts": [
+        ["ghu_", 36, "a"],
+        ["ghr_", 36, "a"],
+        ["rk_test_", 26, "a"],
+        ["xapp-", 1, "1-A0000000000-0000000000000-abcdef0000"]
+      ],
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": ""
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": "([redacted]) ([redacted]) ([redacted]) ([redacted])"
+        }
+      }
+    },
+    {
+      "name": "enabling email adds to the default secret detectors",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "values": {
+        "builtins": {
+          "email": true
+        }
+      },
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "contact fiction@example.invalid",
+            "Authorization: Bearer short"
+          ]
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "contact f***@***.invalid",
+            "Authorization: Bearer [redacted]"
+          ]
+        }
+      }
+    },
+    {
+      "name": "the standalone redactor can opt out of value scanning",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "constructorScanValues": false,
+      "values": false,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": "Authorization: Bearer short",
+          "password": "fictional"
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": "Authorization: Bearer short",
+          "password": "[redacted]"
+        }
+      }
+    },
+    {
       "name": "cards use the supported issuer ranges and lengths",
       "valueParity": true,
       "keys": null,
@@ -433,7 +667,6 @@
         "action": "fixture",
         "metadata": {
           "valid": [
-            "4000000000006",
             "4000000000000000006",
             "5100000000000008",
             "2221000000000009",
@@ -450,6 +683,7 @@
             "620000000000000005"
           ],
           "invalid": [
+            "4000000000006",
             "40000000000002",
             "5000000000000009",
             "2220000000000000",
@@ -470,7 +704,6 @@
         "metadata": {
           "valid": [
             "****0006",
-            "****0006",
             "****0008",
             "****0009",
             "****0005",
@@ -486,6 +719,7 @@
             "****0005"
           ],
           "invalid": [
+            "4000000000006",
             "40000000000002",
             "5000000000000009",
             "2220000000000000",

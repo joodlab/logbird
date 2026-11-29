@@ -15,7 +15,7 @@ internal sealed class ValueRedaction
     // Keep the detector grammar and ordering in sync with the TypeScript SDK. The explicit
     // ASCII classes avoid differences in the engines' character classes and case folding.
     private static readonly Regex PemMarker = Pattern("""-----(BEGIN|END) ((?:[A-Z0-9]+ ){0,4}PRIVATE KEY)-----""");
-    private static readonly Regex UrlCredentials = Pattern("""(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*://[^\x00-\x20:/@?#<>"']*:)[^\x00-\x20/@?#<>"']+@""");
+    private static readonly Regex UrlCredentials = Pattern("""(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*://[^\x00-\x20:/?#<>"']*:)[^\x00-\x20/?#<>"']+@""");
     private static readonly Regex Authorization = Pattern(
         "(?<![A-Za-z0-9_-])((?:" + Redactor.AsciiCaseless("proxy-") + ")?" + Redactor.AsciiCaseless("authorization") +
         """["']?[ \t]*[:=][ \t]*(?:["'][ \t]*)?)?(""" + Redactor.AsciiCaseless("bearer") + "|" + Redactor.AsciiCaseless("basic") +
@@ -24,7 +24,7 @@ internal sealed class ValueRedaction
     private static readonly Regex TokenMarker = Pattern("[0-9._~+/-]");
     private static readonly Regex Base64 = Pattern("""\A[A-Za-z0-9+/]+={0,2}\z""");
     private static readonly Regex Jwt = Pattern("""(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-])""");
-    private static readonly Regex ApiKey = Pattern("""(?<![A-Za-z0-9_-])(?:(?:lb|tm)_(?:read|ingest)_(?:[A-Za-z0-9]{48}|[A-Za-z0-9]{32})|gh[pos]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|npm_[A-Za-z0-9]{36}|(?:sk_live_|rk_live_|sk_test_)[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35})(?![A-Za-z0-9_])""");
+    private static readonly Regex ApiKey = Pattern("""(?<![A-Za-z0-9_-])(?:(?:lb|tm)_(?:read|ingest)_(?:[A-Za-z0-9]{48}|[A-Za-z0-9]{32})|gh[opusr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|npm_[A-Za-z0-9]{36}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{20,}|(?:xox[abprs]|xapp)-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35})(?![A-Za-z0-9_])""");
     private static readonly Regex ApiKeyMarker = Pattern("[_-]|AKIA|ASIA|AIza");
     private static readonly Regex DigitRun = Pattern("[0-9]+");
     private static readonly Regex Email = Pattern("""(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.){1,8}([A-Za-z]{2,63})(?![A-Za-z0-9_-]|\.[A-Za-z0-9])""");
@@ -169,7 +169,7 @@ internal sealed class ValueRedaction
         var firstTwo = (digits[0] - '0') * 10 + digits[1] - '0';
         var firstThree = firstTwo * 10 + digits[2] - '0';
         var firstFour = firstThree * 10 + digits[3] - '0';
-        if (digits[0] == '4') return length is 13 or 16 or 19;
+        if (digits[0] == '4') return length is 16 or 19;
         if (firstTwo is >= 51 and <= 55 || firstFour is >= 2221 and <= 2720) return length == 16;
         if (firstTwo is 34 or 37) return length == 15;
         if (firstTwo == 36) return length >= 14;

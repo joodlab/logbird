@@ -386,37 +386,49 @@ For example, `Authorization: Bearer example-token` becomes
 `****1111`. Standalone Basic credentials must decode to bytes containing a colon.
 Standalone Bearer credentials must have at least 20 token68 characters before
 padding, with a digit or a token symbol. Ordinary Basic and Bearer prose,
-attached order references and Maestro-only ranges are preserved.
+attached order references, all 13-digit values and Maestro-only ranges are preserved.
 See the shared detector rules for supported card lengths and boundaries.
 [TypeScript SDK detector reference](../../packages/sdk/README.md#scan-values)
 
+The API-key value detector recognizes `lb_ingest_`, `lb_read_`, `tm_ingest_`, `tm_read_`, `gho_`, `ghp_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `npm_`, `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`, `sk-` (including `sk-proj-` and `sk-ant-`), `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`, `AKIA`, `ASIA`, and `AIza`.
+Classic GitHub token bodies must have 36 alphanumeric characters. AWS coverage
+is for access key IDs. Unprefixed AWS secret access keys are not detected by value.
+
 ```csharp
-options.Redaction.BuiltInValueDetectors =
-    (ValueDetectors.Secrets & ~ValueDetectors.PaymentCard) | ValueDetectors.Email;
+options.Redaction
+    .EnableValueDetectors(ValueDetectors.Email)
+    .DisableValueDetectors(ValueDetectors.PaymentCard);
 options.Redaction.AddValuePattern(
     new Regex("CUST-[0-9]{6}", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)),
     "[customer]");
 ```
 
-The default flags are `ValueDetectors.Secrets`. Use `& ~ValueDetectors.XXX` to
-disable an individual detector. Opt into `Email`, `Phone`, `Iban` or `Ipv4`
-with `|`, or enable all four with `ValueDetectors.Pii`. The masks retain
+The default flags are `ValueDetectors.Secrets`. `EnableValueDetectors` adds
+detectors to the current selection. `DisableValueDetectors` removes them.
+`BuiltInValueDetectors` reports the current selection. Opt into `Email`,
+`Phone`, `Iban` or `Ipv4` individually, or enable all four with
+`ValueDetectors.Pii`. The masks retain
 the first character and top-level domain of emails, the last four digits
 of international phone numbers, the last four characters of IBANs with a
 registered country and length and valid checksum, and the last octet of IPv4 addresses.
 For example, `KeepPaths("metadata.routingId", "metadata.build")` preserves
 both values while the phone and IP detectors scan other fields.
 
-Set `BuiltInValueDetectors = ValueDetectors.None` to run custom value patterns
-alone, or `ScanValues = false` to skip all value scanning. Set
+Call `DisableValueDetectors(options.Redaction.BuiltInValueDetectors)` to run
+custom value patterns alone, or set `ScanValues = false` to skip all value scanning. Set
 `Enabled = false` to disable redaction altogether. For standalone redaction,
 call `options.Redaction.CreateRedactor()?.Redact(eventJson)`.
+The existing `new Redactor(keys, changeFields, replacement)` constructor also
+runs the default secret detectors. Use
+`new Redactor(keys, changeFields, replacement, scanValues: false)` to skip its
+value scans. Pass `null` for each key argument you want to default.
 Custom patterns run after the built-ins in registration order. Each non-empty
 match receives a literal replacement, defaulting to `Redaction.Replacement`.
 The `\d`, `\w` and `\s` shorthands and their complements use ASCII
-classes in both SDKs. Portable patterns use literals, character classes,
-ordinary groups, alternation and quantifiers. Lookbehind, Unicode properties,
-named groups and engine-specific flags are outside that subset.
+classes in both SDKs. Portable patterns use case-sensitive literals, explicit
+character classes, ordinary groups, alternation and quantifiers. Anchors,
+`.`, `\b`, `\B`, case-insensitive matching, lookbehind, Unicode properties,
+named groups and engine-specific flags are outside the portable subset.
 Use trusted, linear-time patterns with a timeout. The scan skips strings above
 65,536 UTF-16 code units to bound capture-time work. Key and path rules still apply.
 

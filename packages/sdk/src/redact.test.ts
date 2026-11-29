@@ -292,7 +292,7 @@ const fixture = JSON.parse(
   invalidIdentifiers: { name: string; path: string; input: EventInput }[];
 };
 
-it('preserves the 372 ordinary audit strings with default scanning or exact PII exemptions', () => {
+it('preserves the 402 ordinary audit strings with default scanning or exact PII exemptions', () => {
   const input = { id: 'fixture', action: 'booking.updated', metadata: fixture.ordinaryAuditValues };
   const baseline = JSON.stringify(redact({ values: false })(input));
   expect(JSON.stringify(redact()(input))).toBe(baseline);

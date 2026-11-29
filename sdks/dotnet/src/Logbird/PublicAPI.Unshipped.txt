@@ -358,12 +358,13 @@ Logbird.RedactionOptions.AddKeys(params string![]! names) -> Logbird.RedactionOp
 Logbird.RedactionOptions.AddPaths(params string![]! paths) -> Logbird.RedactionOptions!
 Logbird.RedactionOptions.AddValuePattern(System.Text.RegularExpressions.Regex! pattern, string? replacement = null) -> Logbird.RedactionOptions!
 Logbird.RedactionOptions.BuiltInValueDetectors.get -> Logbird.ValueDetectors
-Logbird.RedactionOptions.BuiltInValueDetectors.set -> void
 Logbird.RedactionOptions.ChangeFields.get -> System.Text.RegularExpressions.Regex?
 Logbird.RedactionOptions.ChangeFields.set -> void
 Logbird.RedactionOptions.CreateRedactor() -> Logbird.Redactor?
+Logbird.RedactionOptions.DisableValueDetectors(Logbird.ValueDetectors detectors) -> Logbird.RedactionOptions!
 Logbird.RedactionOptions.Enabled.get -> bool
 Logbird.RedactionOptions.Enabled.set -> void
+Logbird.RedactionOptions.EnableValueDetectors(Logbird.ValueDetectors detectors) -> Logbird.RedactionOptions!
 Logbird.RedactionOptions.KeepPaths(params string![]! paths) -> Logbird.RedactionOptions!
 Logbird.RedactionOptions.KeptPaths.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Logbird.RedactionOptions.Keys.get -> System.Text.RegularExpressions.Regex!
@@ -377,6 +378,7 @@ Logbird.RedactionOptions.ScanValues.set -> void
 Logbird.Redactor
 Logbird.Redactor.Redact(System.Text.Json.Nodes.JsonObject! eventJson) -> System.Text.Json.Nodes.JsonObject!
 Logbird.Redactor.Redactor(System.Text.RegularExpressions.Regex? keys = null, System.Text.RegularExpressions.Regex? changeFields = null, string? replacement = null) -> void
+Logbird.Redactor.Redactor(System.Text.RegularExpressions.Regex? keys, System.Text.RegularExpressions.Regex? changeFields, string? replacement, bool scanValues) -> void
 Logbird.SortOrder
 Logbird.SortOrder.Ascending = 1 -> Logbird.SortOrder
 Logbird.SortOrder.Descending = 0 -> Logbird.SortOrder

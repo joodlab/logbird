@@ -72,7 +72,7 @@ public enum ValueDetectors
 /// <para>
 /// Use <see cref="AddPaths"/> to force redaction at exact locations and <see cref="KeepPaths"/> to exempt an exact
 /// location from its own key match and value scans. Surviving string values are scanned for secrets. The direct
-/// context correlation IDs are protected like party identifiers. Enable personal data with <see cref="BuiltInValueDetectors"/>.
+/// context correlation IDs are protected like party identifiers. Enable personal data with <see cref="EnableValueDetectors"/>.
 /// </para>
 /// </remarks>
 public sealed class RedactionOptions
@@ -111,8 +111,26 @@ public sealed class RedactionOptions
     /// <summary>Whether string values are scanned. Defaults to <see langword="true"/>.</summary>
     public bool ScanValues { get; set; } = true;
 
-    /// <summary>The built-in detectors to run, defaulting to <see cref="ValueDetectors.Secrets"/>.</summary>
-    public ValueDetectors BuiltInValueDetectors { get; set; } = ValueDetectors.Secrets;
+    /// <summary>The enabled built-in detectors, defaulting to <see cref="ValueDetectors.Secrets"/>.</summary>
+    public ValueDetectors BuiltInValueDetectors { get; private set; } = ValueDetectors.Secrets;
+
+    /// <summary>Adds built-in detectors to the current selection.</summary>
+    /// <param name="detectors">The detectors to enable, for example <see cref="ValueDetectors.Email"/>.</param>
+    /// <returns>These options.</returns>
+    public RedactionOptions EnableValueDetectors(ValueDetectors detectors)
+    {
+        BuiltInValueDetectors |= detectors;
+        return this;
+    }
+
+    /// <summary>Removes built-in detectors from the current selection.</summary>
+    /// <param name="detectors">The detectors to disable.</param>
+    /// <returns>These options.</returns>
+    public RedactionOptions DisableValueDetectors(ValueDetectors detectors)
+    {
+        BuiltInValueDetectors &= ~detectors;
+        return this;
+    }
 
     /// <summary>
     /// Adds a trusted value pattern. Every non-empty match is replaced, in registration order after the built-ins.
@@ -254,13 +272,21 @@ public sealed class Redactor
     private readonly IReadOnlyList<string> _pathIdentifiersMatched = Array.Empty<string>();
     private readonly ValueRedaction? _values;
 
-    /// <summary>Creates a redactor.</summary>
+    /// <summary>Creates a redactor with default secret value scanning enabled.</summary>
     /// <param name="keys">Key pattern; defaults to <see cref="DefaultSecretKeys"/>.</param>
     /// <param name="changeFields">Change field pattern; defaults to <paramref name="keys"/>.</param>
     /// <param name="replacement">Replacement value; defaults to <c>[redacted]</c>.</param>
     public Redactor(Regex? keys = null, Regex? changeFields = null, string? replacement = null)
+        : this(keys, changeFields, replacement, scanValues: true) { }
+
+    /// <summary>Creates a redactor with configurable secret value scanning.</summary>
+    /// <param name="keys">Key pattern; defaults to <see cref="DefaultSecretKeys"/>.</param>
+    /// <param name="changeFields">Change field pattern; defaults to <paramref name="keys"/>.</param>
+    /// <param name="replacement">Replacement value; defaults to <see cref="DefaultReplacement"/>.</param>
+    /// <param name="scanValues">Whether to run the default secret value detectors.</param>
+    public Redactor(Regex? keys, Regex? changeFields, string? replacement, bool scanValues)
         : this(keys, changeFields, replacement, null, null, Array.Empty<string>(),
-            new ValueRedaction(ValueDetectors.Secrets, [], replacement ?? DefaultReplacement)) { }
+            scanValues ? new ValueRedaction(ValueDetectors.Secrets, [], replacement ?? DefaultReplacement) : null) { }
 
     internal Redactor(
         Regex? keys,

@@ -302,8 +302,8 @@ To prevent a key pattern from matching the entire party, keep `actor` itself.
 
 The direct `context` correlation IDs are protected by every rule. Strings
 outside an exact exemption are scanned for secrets. Opt into personal
-data masking by adding flags such as `ValueDetectors.Email` to
-`options.Redaction.BuiltInValueDetectors`. Use `ScanValues = false` for
+data masking with `options.Redaction.EnableValueDetectors(ValueDetectors.Email)`.
+Use `ScanValues = false` for
 key and path redaction alone. See the [.NET package redaction options](../sdks/dotnet/README.md#scan-values).
 
 Custom `Keys` and `ChangeFields` use each platform's native regex engine.

@@ -89,14 +89,14 @@ export interface RedactionOptions {
 const MAX_VALUE_LENGTH = 65_536;
 const PEM_MARKER = /-----(BEGIN|END) ((?:[A-Z0-9]+ ){0,4}PRIVATE KEY)-----/g;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: ASCII controls and spaces delimit URL userinfo.
-const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*:\/\/[^\x00-\x20:/@?#<>"']*:)[^\x00-\x20/@?#<>"']+@/g;
+const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*:\/\/[^\x00-\x20:/?#<>"']*:)[^\x00-\x20/?#<>"']+@/g;
 const AUTHORIZATION = /(?<![A-Za-z0-9_-])((?:proxy-)?authorization["']?[ \t]*[:=][ \t]*(?:["'][ \t]*)?)?(bearer|basic)[ \t]+/gi;
 const TOKEN68 = /([A-Za-z0-9._~+/-]+)=*/y;
 const TOKEN_MARKER = /[0-9._~+/-]/;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-])/g;
 const API_KEY =
-  /(?<![A-Za-z0-9_-])(?:(?:lb|tm)_(?:read|ingest)_(?:[A-Za-z0-9]{48}|[A-Za-z0-9]{32})|gh[pos]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|npm_[A-Za-z0-9]{36}|(?:sk_live_|rk_live_|sk_test_)[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35})(?![A-Za-z0-9_])/g;
+  /(?<![A-Za-z0-9_-])(?:(?:lb|tm)_(?:read|ingest)_(?:[A-Za-z0-9]{48}|[A-Za-z0-9]{32})|gh[opusr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|npm_[A-Za-z0-9]{36}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{20,}|(?:xox[abprs]|xapp)-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35})(?![A-Za-z0-9_])/g;
 const DIGIT_RUN = /[0-9]+/g;
 const API_KEY_MARKER = /[_-]|AKIA|ASIA|AIza/;
 const WORD_CHAR = /[A-Za-z0-9_]/;
@@ -170,7 +170,7 @@ function cardIssuerLength(digits: string): boolean {
   const firstTwo = Number(digits.slice(0, 2));
   const firstFour = Number(digits.slice(0, 4));
   const length = digits.length;
-  if (digits.startsWith('4')) return length === 13 || length === 16 || length === 19;
+  if (digits.startsWith('4')) return length === 16 || length === 19;
   if ((firstTwo >= 51 && firstTwo <= 55) || (firstFour >= 2221 && firstFour <= 2720)) return length === 16;
   if (firstTwo === 34 || firstTwo === 37) return length === 15;
   const firstThree = Math.floor(firstFour / 10);

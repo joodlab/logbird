@@ -410,13 +410,18 @@ entries, change values and other event strings.
 | `jwt` | Three non-empty base64url segments beginning with `eyJ`. |
 | `authorization` | In an `Authorization` or `Proxy-Authorization` header, assignment or quoted JSON pair, masks the entire Basic or Bearer token, including padding. Without that context, Basic must decode from Base64 to bytes containing a colon. Bearer must have at least 20 token68 characters before padding and include a digit or a token symbol (`-._~+/`). |
 | `privateKey` | A complete PEM private-key block, including its delimiters. |
-| `urlCredentials` | A password in `scheme://user:pass@host` or `scheme://:pass@host`, retaining any username. |
+| `urlCredentials` | A password in `scheme://user:pass@host` or `scheme://:pass@host`, retaining any username. Uses the last `@` in the authority before the host. |
 | `apiKey` | Recognized Logbird, GitHub, npm, Stripe, OpenAI, Anthropic, Slack, AWS and Google key formats. |
 | `paymentCard` | Luhn-valid candidates with a recognized issuer prefix and length, retaining the last four as `****1111`. Candidates may contain single spaces or hyphens. Prefixes attached to a letter, number, `-`, `_`, `/`, `#` or `+` are treated as part of the preceding identifier or expression. |
 
-Card ranges cover Visa (13, 16 or 19 digits), Mastercard (16), Amex (15),
+The API-key value detector recognizes `lb_ingest_`, `lb_read_`, `tm_ingest_`, `tm_read_`, `gho_`, `ghp_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `npm_`, `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`, `sk-` (including `sk-proj-` and `sk-ant-`), `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`, `AKIA`, `ASIA`, and `AIza`.
+Classic GitHub token bodies must have 36 alphanumeric characters. AWS coverage
+is for access key IDs. Unprefixed AWS secret access keys are not detected by value.
+
+Card ranges cover Visa (16 or 19 digits), Mastercard (16), Amex (15),
 Discover, JCB and UnionPay (16–19), and Diners Club (14 or 16–19, with
-14–19 for prefix 36). The detector leaves Maestro-only ranges and unrelated
+14–19 for prefix 36). The detector leaves all 13-digit values, including
+4-prefixed EAN-13 barcodes, as well as Maestro-only ranges and unrelated
 Luhn-valid numbers intact. Standalone prose such as `Basic plan renewed` and
 `Bearer bond issued` is preserved. Separate numbers may appear beside a card.
 If a business identifier shares a supported card shape, use `keepPaths` at its exact location.
@@ -447,12 +452,13 @@ the fixed masks that retain parts of cards or PII. For example,
 `keepPaths: ['metadata.routingId', 'metadata.build']` preserves those
 locations while their opt-in detectors scan elsewhere.
 
-For portable custom expressions, use literals, character classes, ordinary
-groups, alternation and quantifiers. Value-pattern shorthands
-`\d`, `\w`, `\s` and their complements use ASCII classes in both SDKs.
-Use ASCII case-sensitive matching for portable word boundaries and anchors.
-Lookbehind, Unicode properties, named groups and engine-specific flags are
-outside the shared subset.
+For portable custom expressions, use case-sensitive literals, explicit
+character classes, ordinary groups, alternation and quantifiers. Value-pattern
+shorthands `\d`, `\w`, `\s` and their complements use ASCII classes in both
+SDKs. Anchors, `.`, `\b`, `\B`, case-insensitive matching, lookbehind,
+Unicode properties, named groups and engine-specific flags are outside the
+portable subset. Use explicit classes and literal delimiters when sharing a
+pattern across SDKs.
 
 The SDK skips value scanning for strings over 65,536 UTF-16 code units to bound
 capture-time work. Key and path rules still apply. Use trusted, linear-time

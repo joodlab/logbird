@@ -61,15 +61,15 @@ public class RedactionParityTests
         {
             if ((bool?)(values["builtins"] as JsonValue) == false)
             {
-                options.BuiltInValueDetectors = ValueDetectors.None;
+                options.DisableValueDetectors(options.BuiltInValueDetectors);
             }
             else if (values["builtins"] is JsonObject builtins)
             {
                 foreach (var entry in builtins)
                 {
                     Assert.True(Enum.TryParse<ValueDetectors>(entry.Key, ignoreCase: true, out var detector));
-                    if ((bool)entry.Value!) options.BuiltInValueDetectors |= detector;
-                    else options.BuiltInValueDetectors &= ~detector;
+                    if ((bool)entry.Value!) options.EnableValueDetectors(detector);
+                    else options.DisableValueDetectors(detector);
                 }
             }
 
@@ -90,7 +90,9 @@ public class RedactionParityTests
     public void Matches_the_shared_fixture(string name)
     {
         var parityCase = Cases().Single(c => (string)c!["name"]! == name)!;
-        var redactor = Options(parityCase).CreateRedactor()!;
+        var redactor = (bool?)parityCase["constructorScanValues"] is { } scanValues
+            ? new Redactor(null, null, null, scanValues)
+            : Options(parityCase).CreateRedactor()!;
         var input = parityCase["input"]!.AsObject();
         if (parityCase["syntheticKeyParts"] is JsonArray keys)
         {
@@ -136,12 +138,12 @@ public class RedactionParityTests
         .Select(c => new object[] { (string)c!["name"]! });
 
     [Fact]
-    public void Preserves_all_372_ordinary_audit_strings_with_default_scanning_or_exact_PII_exemptions()
+    public void Preserves_all_402_ordinary_audit_strings_with_default_scanning_or_exact_PII_exemptions()
     {
         var input = new JsonObject { ["id"] = "fixture", ["action"] = "booking.updated", ["metadata"] = Fixture()["ordinaryAuditValues"]!.DeepClone() };
         var baseline = new RedactionOptions { ScanValues = false }.CreateRedactor()!.Redact(input).ToJsonString();
         Assert.Equal(baseline, new Redactor().Redact(input).ToJsonString());
-        var options = new RedactionOptions { BuiltInValueDetectors = ValueDetectors.Secrets | ValueDetectors.Pii }
+        var options = new RedactionOptions().EnableValueDetectors(ValueDetectors.Pii)
             .KeepPaths("metadata.phoneId.*", "metadata.version.*");
         Assert.Equal(baseline, options.CreateRedactor()!.Redact(input).ToJsonString());
     }
@@ -149,7 +151,7 @@ public class RedactionParityTests
     [Fact]
     public void Bounds_string_scanning_and_completes_long_near_misses()
     {
-        var redactor = new RedactionOptions { BuiltInValueDetectors = ValueDetectors.Secrets | ValueDetectors.Pii }.CreateRedactor()!;
+        var redactor = new RedactionOptions().EnableValueDetectors(ValueDetectors.Pii).CreateRedactor()!;
         const string secret = "Authorization: Bearer fictional-token";
         var atLimit = secret.PadRight(65_536, 'x');
         var overLimit = (secret + " ").PadRight(65_537, 'x');
