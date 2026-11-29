@@ -331,7 +331,7 @@ jobs:
         run: |
           listing="$(node scripts/npm-release-assets.mjs verify npm "$VERSION")"
           mapfile -t assets <<< "$listing"
-          (( ${#assets[@]} == 6 )) || { echo "::error::expected 6 npm assets, got ${#assets[@]}"; exit 1; }
+          (( ${#assets[@]} == 7 )) || { echo "::error::expected 7 npm assets, got ${#assets[@]}"; exit 1; }
           (cd npm && sha256sum --check SHA256SUMS)
           printf '%s\n' "${assets[@]}" > npm-assets.txt
       # No release for this tag: create it. A published release holding exactly this run's assets, byte for byte, is this

@@ -20,16 +20,23 @@ const SDK = {
   reports: { sdk: 'index.d.mts', 'sdk-integration': 'integration.d.mts', 'sdk-read': 'read.d.mts' },
 };
 const HONO = { name: '@logbird/hono', dir: 'packages/integrations/hono', reports: { hono: 'index.d.mts' } };
+const PRISMA = { name: '@logbird/prisma', dir: 'packages/integrations/prisma', reports: { prisma: 'index.d.mts' } };
 const VUE = { name: '@logbird/vue', dir: 'packages/integrations/vue', reports: { vue: 'index.d.mts' } };
 const NUXT = { name: '@logbird/nuxt', dir: 'packages/integrations/nuxt', reports: { nuxt: 'index.d.ts' } };
 const TANSTACK = { name: '@logbird/tanstack-start', dir: 'packages/integrations/tanstack-start', reports: { 'tanstack-start': 'index.d.mts' } };
 /**
- * phase1: @logbird/sdk and @logbird/hono, the packages applications install first, type-checked, run, and reported.
+ * phase1: the SDK, Hono and Prisma packages, type-checked, run, and reported.
  * adapters: the integrations not published yet, type-checked and reported only. They need the SDK (and Nuxt, Vue)
  * installed from their tarballs too; its report belongs to phase1.
  */
 const PROJECTS = {
-  phase1: { dir: 'npm-consumer', install: [SDK, HONO], report: [SDK, HONO], tsconfigs: ['tsconfig.json', 'tsconfig.bundler.json'], run: true },
+  phase1: {
+    dir: 'npm-consumer',
+    install: [SDK, HONO, PRISMA],
+    report: [SDK, HONO, PRISMA],
+    tsconfigs: ['tsconfig.json', 'tsconfig.bundler.json'],
+    run: true,
+  },
   adapters: {
     dir: 'npm-consumer-adapters',
     install: [SDK, VUE, NUXT, TANSTACK],

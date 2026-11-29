@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added `@logbird/prisma` for Prisma 6 and 7, with per-model field policies,
+  request-scoped audit context and commit-aware capture of top-level writes.
+  npm maintainers need to configure the new package's trusted publisher before
+  its first automated publication.
+
 ## 0.5.0
 
 ### Highlights
