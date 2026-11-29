@@ -2,10 +2,11 @@
   "name": "logbird-npm-consumer",
   "version": "0.5.0",
   "private": true,
-  "description": "Installs the packed @logbird/sdk and @logbird/hono tarballs like an outside application and checks them. See README.md.",
+  "description": "Checks the packed @logbird/sdk, @logbird/hono and @logbird/prisma tarballs in an outside application. See README.md.",
   "type": "module",
   "devDependencies": {
     "@microsoft/api-extractor": "7.60.1",
+    "@prisma/client": "7.10.0",
     "@types/node": "22.20.1",
     "hono": "4.13.21",
     "typescript": "7.0.2",

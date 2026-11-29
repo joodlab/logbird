@@ -5,6 +5,10 @@
 ### Highlights
 
 - **TypeScript and .NET SDKs now mask recognizable secrets inside string values by default.** They detect JWTs, Basic or Bearer credentials with authorization context or an unambiguous token, complete PEM private keys, URL passwords with or without a username, known API key formats, and Luhn-valid cards with a supported issuer prefix, length and boundary. Ordinary Basic and Bearer prose and attached order references are preserved. Email, phone, registered checksum-valid IBAN and IPv4 value detectors are opt-in.
+- Added `@logbird/prisma` for Prisma 6 and 7, with per-model field policies,
+  request-scoped audit context and commit-aware capture of top-level writes.
+  npm maintainers need to configure the new package's trusted publisher before
+  its first automated publication.
 
 ### Self-hoster and SDK upgrade actions
 

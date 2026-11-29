@@ -45,8 +45,8 @@ jobs:
       # The whole workspace: the SDK bundles parts of @logbird/contracts at build time.
       - run: pnpm install --frozen-lockfile
       - name: Test the import scan and the asset checks
-        run: node --test scripts/check-npm-packages.test.mjs scripts/npm-release-assets.test.mjs
-      # Builds and packs the five packages, runs scripts/check-npm-packages.mjs on the tarballs, writes SHA256SUMS.
+        run: node --test scripts/check-npm-packages.test.mjs scripts/npm-release-assets.test.mjs scripts/npm-publish.test.mjs
+      # Builds and packs the six packages, runs scripts/check-npm-packages.mjs on the tarballs, writes SHA256SUMS.
       - name: Build, pack and check
         env:
           VERSION: ${{ inputs.version }}
@@ -56,7 +56,7 @@ jobs:
         with:
           node-version: '24.22.3'
           package-manager-cache: false
-      - name: Dry-run npm publish for the five tarballs
+      - name: Dry-run npm publish for the six tarballs
         if: github.event_name == 'pull_request' && !inputs.release
         run: |
           npm install --global --ignore-scripts --registry=https://registry.npmjs.org npm@12.1.0
@@ -97,7 +97,7 @@ jobs:
         with:
           name: npm-packages
           path: tests/npm-consumer/.packages
-      - name: Check capture, client redaction, read and public API from tarballs
+      - name: Check capture (including Prisma), client redaction, read and public API from tarballs
         env:
           HONO: ${{ matrix.hono }}
         run: node tests/npm-consumer/run.mjs --skip-pack --hono="$HONO"
@@ -215,7 +215,7 @@ jobs:
           version="${VERSION:-$(node -p "require('./package.json').version")}"
           listing="$(node scripts/npm-release-assets.mjs verify npm "$version")"
           mapfile -t assets <<< "$listing"
-          (( ${#assets[@]} == 6 )) || { echo "::error::expected 6 npm assets, got ${#assets[@]}"; exit 1; }
+          (( ${#assets[@]} == 7 )) || { echo "::error::expected 7 npm assets, got ${#assets[@]}"; exit 1; }
           (cd npm && sha256sum --check SHA256SUMS)
           names=()
           for asset in "${assets[@]}"; do names+=("npm/$(basename "$asset")"); done
