@@ -9,6 +9,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Logbird;
@@ -96,7 +97,8 @@ async Task ReadAPage()
          "description":"","actor":{"type":"user","id":"u1","name":"Fictional","email":""},"impersonator":null,
          "executor":{"type":"worker","id":"w","name":"","jobId":"j1","attempt":2},"tenant":{"id":"t1","name":""},"source":null,
          "targets":[{"type":"invoice","id":"inv_1","name":"INV-1"}],"changes":[{"field":"limit","before":"24","after":"48"}],
-         "context":{"operationId":"op","parentEventId":"","requestId":"req","traceId":"","ip":"","userAgent":""},
+         "context":{"operationId":"op","parentEventId":"","requestId":"req","traceId":"","ip":"","userAgent":"",
+          "client":{"browser":{"name":"Firefox"},"device":"desktop"},"geo":{"country":"SA"}},
          "attributes":{"metadata.plan":"pro"},"conformance":77.8,"schemaVersion":"","sdk":"dotnet/0.1.0"}
         """;
     var server = new StandIn(_ => StandIn.Json(HttpStatusCode.OK, $$"""{"data":[{{stored}}],"nextCursor":null,"total":1,"tookMs":3.5}"""));
@@ -107,6 +109,7 @@ async Task ReadAPage()
     var read = page.Events.Single();
     Expect(read.Actor?.Id == "u1" && read.Executor?.JobId == "j1", "the parties to be read");
     Expect(read.Changes.Single().After == "48" && read.Attributes["metadata.plan"] == "pro", "changes and attributes to be read");
+    Expect(read.Context.Client?.Browser?.Name == "Firefox" && read.Context.Geo?.Country == "SA", "typed client and geo to be read");
     Expect(page.Total == 1 && page.NextCursor is null, "the page fields to be read");
     Pass("LogbirdReadClient.SearchAsync: a stored event deserialized");
 }
@@ -124,13 +127,29 @@ async Task AspNetCoreRequest()
         o.Endpoint = new Uri("https://audit.example.invalid");
         o.IngestKey = "lb_ingest_fictional";
         o.FlushInterval = TimeSpan.FromHours(1);
-    });
+    }, r => r.AutoTrack = new RequestAuditOptions { AsParent = true });
     builder.Services.AddHttpClient(LogbirdServiceCollectionExtensions.LogbirdHttpClientName).ConfigurePrimaryHttpMessageHandler(() => server);
     await using var app = builder.Build();
+    var pipelineCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    app.Use(async (http, next) =>
+    {
+        try
+        {
+            await next(http);
+            pipelineCompleted.TrySetResult();
+        }
+        catch (Exception error)
+        {
+            pipelineCompleted.TrySetException(error);
+            throw;
+        }
+    });
     app.UseLogbird();
     app.MapPost("/invoices/{id}", (string id, IAuditLog audit) =>
     {
-        var eventId = audit.Record("invoice.sent", e => e.Target("invoice", id));
+        audit.Set(new AuditScope { Context = new AuditScopeContext { Geo = new AuditGeo { Country = "SA" } } });
+        var changes = AuditChanges.Between(JsonNode.Parse("""{"status":"draft"}"""), JsonNode.Parse("""{"status":"sent"}"""));
+        var eventId = audit.Record(new AuditEvent("invoice.sent") { Changes = changes }.Target("invoice", id));
         return Results.Text(audit.Carrier(eventId).ToJson(), "application/json");
     });
     await app.StartAsync();
@@ -142,15 +161,21 @@ async Task AspNetCoreRequest()
         var carrier = AuditCarrier.FromJson(await response.Content.ReadAsStringAsync());
         Expect(!string.IsNullOrEmpty(carrier.OperationId) && !string.IsNullOrEmpty(carrier.ParentEventId), "the carrier to round-trip with its ids");
 
+        // The HTTP body can arrive before the application pipeline queues its summary.
+        await pipelineCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var hosted = app.Services.GetRequiredService<ILogbirdClient>();
         Expect(await hosted.FlushAsync(), "the hosted client to flush");
         var stats = hosted.Stats;
-        Expect(stats.Delivered == 1 && stats.Dropped == 0 && stats.Rejected == 0, $"one delivered event and no drop (delivered {stats.Delivered}, dropped {stats.Dropped}, rejected {stats.Rejected})");
-        var sent = server.Events.Single();
+        Expect(stats.Delivered == 2 && stats.Dropped == 0 && stats.Rejected == 0, $"two delivered events and no drop (delivered {stats.Delivered}, dropped {stats.Dropped}, rejected {stats.Rejected})");
+        var sent = server.Events.Single(e => e.GetProperty("action").GetString() == "invoice.sent");
+        var summary = server.Events.Single(e => e.GetProperty("action").GetString() == "http.post");
         Expect(sent.GetProperty("action").GetString() == "invoice.sent", "the recorded action to be sent");
         Expect(sent.GetProperty("targets")[0].GetProperty("id").GetString() == "inv_9", "the route value to reach the event");
         Expect(sent.GetProperty("id").GetString() == carrier.ParentEventId, "the carrier to name the recorded event");
         Expect(sent.GetProperty("context").GetProperty("operationId").GetString() == carrier.OperationId, "the request context to be filled");
+        Expect(sent.GetProperty("context").GetProperty("parentEventId").GetString() == summary.GetProperty("id").GetString(), "the summary to parent the action");
+        Expect(sent.GetProperty("context").GetProperty("geo").GetProperty("country").GetString() == "SA", "scoped geo to be sent");
+        Expect(sent.GetProperty("changes")[0].GetProperty("after").GetString() == "sent", "the JSON diff to be sent");
         Pass("ASP.NET Core on Kestrel: recorded in a request, carrier round-tripped, flushed");
     }
     finally

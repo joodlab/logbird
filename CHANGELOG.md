@@ -5,6 +5,7 @@
 ### Highlights
 
 - The TypeScript SDK adds request-scoped context (`audit.set()`), richer automatic request events in Hono (`durationMs`, event count, a safe error summary, and an optional `asParent` tree), `changesBetween()` for before/after diffs, and typed action catalogues (`defineActions` + `typedAudit`). See [Recipes](docs/integrating-a-backend.md#recipes).
+- **.NET audit enrichment.** ASP.NET Core request and job scopes can snapshot shared audit fields with `IAuditLog.Set`. Opt-in HTTP summaries record timing, status, action counts and safe error details. Logbird.AspNetCore can capture trusted edge geo. Logbird adds typed client and geo readback, record diffs via `AuditChanges.Between`, and action catalogues with development diagnostics.
 - **TypeScript and .NET SDKs now mask recognizable secrets inside string values by default.** They detect JWTs, Basic or Bearer credentials with authorization context or an unambiguous token, complete PEM private keys, URL passwords with or without a username, known API key formats, and Luhn-valid cards with a supported issuer prefix, length and boundary. Ordinary Basic and Bearer prose and attached order references are preserved. Email, phone, registered checksum-valid IBAN and IPv4 value detectors are opt-in.
 - Added `@logbird/prisma` for Prisma 6 and 7, with per-model field policies,
   request-scoped audit context and commit-aware capture of top-level writes.
@@ -17,6 +18,7 @@
 
 ### Self-hoster and SDK upgrade actions
 
+- Enable HTTP summaries and trusted edge location in `configureRequests`. Error messages and action catalogue checks are opt-in. The server's enrichment release supplies derived client information. [ASP.NET Core recipes](sdks/dotnet/src/Logbird.AspNetCore/README.md)
 - Review payloads that intentionally store detector-shaped text. In TypeScript, set `redaction.values.builtins.<detector> = false`, or set `redaction.values = false` to use key and path rules alone. In .NET, use `Redaction.DisableValueDetectors(detectors)` or set `Redaction.ScanValues = false`. `Redaction.EnableValueDetectors(detectors)` adds detectors to the current selection. Deploy the updated configuration with each SDK client. [TypeScript detector names](packages/sdk/README.md#scan-values) · [.NET configuration](sdks/dotnet/README.md#scan-values)
 - The .NET `new Redactor(keys, changeFields, replacement)` constructor runs the default secret value detectors. Use the `scanValues: false` overload to keep key and change-field redaction alone.
 - The API-key value detector recognizes `lb_ingest_`, `lb_read_`, `tm_ingest_`, `tm_read_`, `gho_`, `ghp_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `npm_`, `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`, `sk-` (including `sk-proj-` and `sk-ant-`), `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`, `AKIA`, `ASIA`, and `AIza`. AWS coverage is for access key IDs. Unprefixed AWS secret access keys are not detected by value. Card scanning excludes 13-digit values, including 4-prefixed EAN-13 barcodes.
@@ -43,6 +45,12 @@
 - `typedAudit` checks at compile time that `targets` and `changes` arrays are there and that target types are declared; that each declared type is present is checked at runtime in development only.
 - `autoTrack` is in the Hono adapter only; TanStack Start and Nuxt get `set()` and `geo`, and can build a request event with `captureRequest` from `@logbird/sdk/integration`.
 - `context.client` (browser, OS, device) is filled by the server from the enrichment release; the SDK only sends `context.userAgent`.
+
+### .NET behaviour changes
+
+- Built-in request and job logs advertise scope support through `IAuditLog.SupportsScope`. Existing custom logs can keep their current implementations. The default `Set` method has no effect.
+- Jobs still inherit the originating parent for their events. `job.Carrier()` only carries a parent set in the job's scope or supplied explicitly when creating the carrier. An event that explicitly sets `Context.ParentEventId = null` suppresses its inherited parent.
+- `AuditFill.Ip` also controls automatic geo, and `AuditFill.UserAgent` also controls automatic client information.
 
 ## 0.5.0
 

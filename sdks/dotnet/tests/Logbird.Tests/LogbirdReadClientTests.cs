@@ -14,7 +14,9 @@ public class LogbirdReadClientTests
          "description":"","actor":{"type":"user","id":"u1","name":"Fictional","email":""},"impersonator":null,
          "executor":{"type":"worker","id":"w","name":"","jobId":"j1","attempt":2},"tenant":{"id":"t1","name":""},"source":null,
          "targets":[{"type":"invoice","id":"inv_1","name":"INV-1"}],"changes":[{"field":"limit","before":"24","after":"48"}],
-         "context":{"operationId":"op","parentEventId":"","requestId":"req","traceId":"","ip":"","userAgent":""},
+         "context":{"operationId":"op","parentEventId":"","requestId":"req","traceId":"","ip":"","userAgent":"",
+          "client":{"browser":{"name":"Firefox","version":"129"},"os":{"name":"Linux"},"device":"desktop"},
+          "geo":{"country":"SA","region":"01","city":"Riyadh"}},
          "attributes":{"metadata.plan":"pro"},"conformance":77.8,"schemaVersion":"","sdk":"dotnet/0.1.0"}
         """;
 
@@ -46,6 +48,9 @@ public class LogbirdReadClientTests
         Assert.Equal(new AuditTarget("invoice", "inv_1") { Name = "INV-1" }, e.Targets.Single());
         Assert.Equal(new StoredChange("limit", "24", "48"), e.Changes.Single());
         Assert.Equal("op", e.Context.OperationId);
+        Assert.Equal(("Firefox", "129", "Linux", "desktop"),
+            (e.Context.Client!.Browser!.Name, e.Context.Client.Browser.Version, e.Context.Client.Os!.Name, e.Context.Client.Device));
+        Assert.Equal(("SA", "01", "Riyadh"), (e.Context.Geo!.Country, e.Context.Geo.Region, e.Context.Geo.City));
         Assert.Equal("pro", e.Attributes["metadata.plan"]);
         Assert.Null(page.NextCursor);
     }
@@ -73,6 +78,8 @@ public class LogbirdReadClientTests
         Assert.Equal("evt_1", detail!.Event.Id);
         Assert.Equal("invoice.updated", detail.Payload.GetProperty("action").GetString());
         Assert.Equal(5, detail.OperationSize);
+        Assert.Equal("desktop", detail.Event.Context.Client!.Device);
+        Assert.Equal("SA", detail.Event.Context.Geo!.Country);
         Assert.EndsWith("/v1/events/evt%2F1", server.Requests.First().Request.RequestUri!.AbsoluteUri);
         Assert.Null(await client.GetEventAsync("missing"));
     }

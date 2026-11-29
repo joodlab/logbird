@@ -18,7 +18,8 @@ removes or alters anything public, and read by hand what no layer catches.
      `PublicAPI.Unshipped.txt` with the `*REMOVED*` prefix; at publication both lines are dropped.
 2. **The defaults record** (`src/<package>/PublicAPI.Defaults.txt`, checked by `OptionDefaultsTests`).
    - **What it records:** the default value of every public property of the audited option types (`LogbirdOptions`,
-     `RedactionOptions`, `LogbirdReadOptions`, `EventSearch`, `LogbirdRequestOptions`), with nested options, regex
+      `RedactionOptions`, `LogbirdReadOptions`, `EventSearch`, `ChangesOptions`, `LogbirdRequestOptions`,
+      `RequestAuditOptions`), with nested options, regex
      pattern, options and timeout, and collection mutability.
    - **Why it exists:** defaults are behaviour, and neither Microsoft tool records them.
    - **To change a default on purpose:** run the tests with `LOGBIRD_UPDATE_PUBLIC_API=1` (never in CI) and commit the

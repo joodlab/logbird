@@ -12,7 +12,7 @@ internal static class EventJson
         => value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>Converts an event into a JSON object the redactor can walk. Caller-owned JSON nodes are deep cloned.</summary>
-    public static JsonObject ToJsonObject(AuditEvent e, string id, DateTimeOffset? occurredAt, string? environment, string? source, bool fullEnvelope)
+    public static JsonObject ToJsonObject(AuditEvent e, string id, DateTimeOffset? occurredAt, string? environment, string? source, bool fullEnvelope, Action<string>? invalidGeo = null)
     {
         var json = new JsonObject
         {
@@ -125,6 +125,29 @@ internal static class EventJson
                 Add(contextNode, "traceId", context.TraceId);
                 Add(contextNode, "ip", context.Ip);
                 Add(contextNode, "userAgent", context.UserAgent);
+                if (context.Client is { } client)
+                {
+                    var clientNode = new JsonObject();
+                    AddProduct(clientNode, "browser", client.Browser);
+                    AddProduct(clientNode, "os", client.Os);
+                    Add(clientNode, "device", client.Device);
+                    contextNode["client"] = clientNode;
+                }
+
+                var geo = context.Geo;
+                if (geo is not null && invalidGeo is not null)
+                {
+                    geo = GeoValidation.Clean(geo, invalidGeo);
+                }
+
+                if (geo is not null)
+                {
+                    var geoNode = new JsonObject();
+                    Add(geoNode, "country", geo.Country);
+                    Add(geoNode, "region", geo.Region);
+                    Add(geoNode, "city", geo.City);
+                    contextNode["geo"] = geoNode;
+                }
             }
 
             json["context"] = contextNode;
@@ -189,6 +212,19 @@ internal static class EventJson
         int code = c;
         return code is 0x09 or 0x0A or 0x0B or 0x0C or 0x0D or 0x20 or 0xA0 or 0x1680 or 0x2028 or 0x2029 or 0x202F
             or 0x205F or 0x3000 or 0xFEFF || code is >= 0x2000 and <= 0x200A;
+    }
+
+    private static void AddProduct(JsonObject json, string key, AuditClientProduct? product)
+    {
+        if (product is null)
+        {
+            return;
+        }
+
+        var node = new JsonObject();
+        Add(node, "name", product.Name);
+        Add(node, "version", product.Version);
+        json[key] = node;
     }
 
     private static void Add(JsonObject json, string key, string? value)

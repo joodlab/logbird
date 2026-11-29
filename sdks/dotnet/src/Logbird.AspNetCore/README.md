@@ -52,8 +52,9 @@ app.MapPut("/invoices/{id}", (string id, IAuditLog audit) =>
 - **Background jobs**: capture `audit.Carrier(parentEventId)` when you enqueue work, store it in the job payload
   (`carrier.ToJson()` and `AuditCarrier.FromJson(json)` work in trimmed and AOT apps, or include `AuditCarrier` in your
   own source-generated context), and record from the worker with
-  `factory.ForJob(carrier, jobId, attempt)`. The worker's events keep the carrier's actor, tenant and operation exactly
-  (absent values stay absent; only a missing operation id is generated); without a carrier they get a system actor. A carrier holds the request's context; to carry one event's own actor or
+  `factory.ForJob(carrier, jobId, attempt)`. The worker's events inherit the carrier's parties and operation. Jobs
+  without a carrier get a system actor. `job.Carrier()` uses a parent set in the job's scope, if present. Use
+  `job.Carrier(eventId)` when an event caused the next job. To carry one event's own actor or
   operation, adjust it with `carrier with { ... }`. Its `ToString()` prints no values, but a structured logger that
   serializes its properties would print the user and tenant ids, so do not log carriers.
 - **Shutdown**: a hosted service sends what is queued when the host stops, within `ShutdownTimeout` (10 seconds by
@@ -79,6 +80,65 @@ app.MapPut("/invoices/{id}", (string id, IAuditLog audit) =>
   `OnDrop` or `OnError`), they are only counted as `Filtered`; and an `OnDrop` notification skipped because the callback
   backlog is full is counted as lost (see the core README). The container hands out `ILogbirdClient` only; Logbird
   disposes its client itself at shutdown.
+
+## Set context for a request or job
+
+```csharp
+audit.Set(new AuditScope
+{
+    Tenant = new AuditTenant(tenantId),
+    Metadata = new JsonObject { ["regionCode"] = regionCode },
+    Context = new AuditScopeContext { ParentEventId = precedingActionId },
+});
+audit.Record("invoice.updated", e => e.Target("invoice", invoiceId));
+var carrier = audit.Carrier();
+```
+
+`Set` captures its values immediately for later `Record` and `Carrier` calls on the request or job. Per-event
+values win, followed by scoped values, resolvers and request or carrier context, then `LogbirdRequestOptions.Defaults`.
+A party resolver that returns null or throws falls back to the configured default. Resolver exceptions are reported.
+Metadata merges by top-level key. Each event supplies its own targets. Operation, request and trace ids are assigned
+by the request or job. Use `ParentEventId = null` in the scope to suppress an inherited parent for later events and
+carriers. A bad value or a combined snapshot above 64 KiB reports `capture_failed` through `OnError` and preserves
+the last successful scope. Custom logs can advertise scope support through `SupportsScope`. The default `Set` implementation is a no-op.
+
+## Record request summaries and edge geo
+
+```csharp
+builder.Services.AddLogbird(builder.Configuration.GetSection("Logbird"), configureRequests: r =>
+{
+    r.AutoTrack = new RequestAuditOptions { AsParent = true };
+    r.Geo = AuditGeoPreset.Vercel;
+});
+```
+
+`AutoTrack` captures `http.<method>` summaries for POST, PUT, PATCH and DELETE by default. `Methods` matches exactly.
+The summary contains the URI path including `PathBase`, without the query, plus the status, duration in milliseconds
+and count of explicit audit recording calls. Normal empty responses use the handler's HTTP status. An exception or
+request abort produces a failure without a response status. An HTTP status of 400 or higher also produces a failure.
+Exceptions continue up the pipeline unchanged. Error summaries carry an identifier-like name and, if available, an
+identifier or boxed integer from `Exception.Data["code"]` or `Exception.Data["Code"]`. Large integers are sent as
+exact JSON digits and can exceed JavaScript's safe integer range. Set `IncludeErrorMessage` to include up to 256
+characters of the message.
+
+`AsParent` reserves a summary id and an operation id at request start. Other events use the summary id as the
+default parent. The summary keeps the reserved id through `BeforeSend`. It remains a root and uses the request
+start timestamp in parent mode and the finish timestamp otherwise. Under queue pressure, a child can reach
+Logbird while its summary is dropped. The `Skip` predicate runs before the handler in parent mode and after it
+otherwise.
+
+Logbird queues the summary when the ASP.NET Core request pipeline returns to its middleware. The response body
+may already have reached the client by then. `FlushAsync()` covers the events already queued when it is called,
+so a flush triggered by receipt of the response body can finish before the summary is queued. The running client
+then sends the summary on its normal background delivery schedule. To include the summary in a specific flush,
+wait for the server pipeline to finish before calling `FlushAsync()`.
+
+Use `AuditGeoPreset.Cloudflare` for `CF-IPCountry`, or `Vercel` for the country, region and city headers. Configure
+this only at a trusted edge that strips or rewrites incoming values. Country is normalized to upper case. Edge
+values `XX` and `T1` are omitted. Vercel region and city are URI-decoded and capped at 128 characters. Invalid
+fields are omitted with `geo_invalid`. Location text with a lone UTF-16 surrogate is omitted as invalid. You can
+provide `ResolveGeo` or set location per scope or event. Setting
+event `Context.Geo` to null suppresses fallbacks. Removing `AuditFill.Ip` disables automatic location fill.
 
 See the [`Logbird` package README](https://github.com/joodlab/logbird/tree/master/sdks/dotnet) for options, failure
 handling, redaction, reading the trail and verifying webhooks.

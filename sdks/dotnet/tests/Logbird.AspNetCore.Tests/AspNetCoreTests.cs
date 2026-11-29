@@ -23,7 +23,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Logbird.AspNetCore.Tests;
 
-public class AspNetCoreTests
+public partial class AspNetCoreTests
 {
     private sealed class App : IAsyncDisposable
     {

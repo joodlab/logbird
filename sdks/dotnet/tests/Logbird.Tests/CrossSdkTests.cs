@@ -57,6 +57,13 @@ public class CrossSdkTests
                 TraceId = "4bf92f3577b34da6a3ce929d0e0e4736",
                 Ip = "203.0.113.9",
                 UserAgent = "Fictional/1.0",
+                Client = new AuditClient
+                {
+                    Browser = new AuditClientProduct { Name = "Firefox", Version = "129" },
+                    Os = new AuditClientProduct { Name = "Linux" },
+                    Device = "desktop",
+                },
+                Geo = new AuditGeo { Country = "SA", Region = "01", City = "Riyadh" },
             },
             Metadata = { ["plan"] = "pro", ["seats"] = 3, ["ratio"] = 1.5, ["nested"] = new System.Text.Json.Nodes.JsonObject { ["ok"] = true, ["none"] = null } },
             SchemaVersion = "1",
@@ -96,6 +103,21 @@ public class CrossSdkTests
                 ["inf"] = double.PositiveInfinity,
                 ["ninf"] = double.NegativeInfinity,
                 ["eps"] = double.Epsilon,
+            },
+        });
+        client.Track(new AuditEvent("http.post")
+        {
+            Id = "0193f2b6-6c00-7abc-8def-0123456789b1",
+            OccurredAt = new DateTimeOffset(2026, 11, 22, 8, 0, 4, TimeSpan.Zero),
+            Outcome = AuditOutcome.Failure,
+            Context = { OperationId = "op_1" },
+            Metadata =
+            {
+                ["path"] = "/invoices/inv_1",
+                ["status"] = 409,
+                ["durationMs"] = 34,
+                ["events"] = 2,
+                ["error"] = new JsonObject { ["name"] = "InvoiceException", ["code"] = "invoice.conflict" },
             },
         });
         Assert.True(await client.FlushAsync());
