@@ -198,8 +198,12 @@ With the missing hash, pnpm 11.8.0 reported this error on frozen install.
 
 Copy only allowlisted fields. Avoid request bodies, session objects, customer
 messages and full database rows. Prefer IDs over personal information.
-The client redacts common secret keys by default, after `beforeSend` and
-before checking the size of the outgoing JSON. The configuration above also
+The SDK redacts common secret keys and recognizable secret substrings by
+default, after `beforeSend` and before checking the outgoing JSON size.
+For example, `Bearer example-token` inside a note becomes
+`Bearer [redacted]`. Email, international phone numbers, IBANs and IPv4
+addresses remain available for audit attribution unless you opt into their
+value detectors or apply key and path rules. The configuration above also
 redacts keys containing `email`, `phone`, `notes`, or `name` wherever they occur,
 while keeping the staff names and emails at the four listed paths. A change
 whose `field` is `guest.email` has its present `before` and `after` values replaced

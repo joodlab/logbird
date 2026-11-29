@@ -210,6 +210,7 @@ export interface RedactionOptions {
     keys?: RegExp;
     paths?: string[];
     replacement?: string;
+    values?: false | ValueRedactionOptions;
 }
 
 // @public
@@ -231,6 +232,18 @@ export interface TrackOptions {
 
 // @public (undocumented)
 export function uuidv7(): string;
+
+// @public
+export type ValueDetector = 'jwt' | 'authorization' | 'privateKey' | 'urlCredentials' | 'apiKey' | 'paymentCard' | 'email' | 'phone' | 'iban' | 'ipv4';
+
+// @public
+export interface ValueRedactionOptions {
+    builtins?: false | Readonly<Partial<Record<ValueDetector, boolean>>>;
+    patterns?: readonly {
+        pattern: RegExp;
+        replacement?: string;
+    }[];
+}
 
 // @public
 export function verifyWebhook<T = unknown>(options: VerifyWebhookOptions): Promise<T>;

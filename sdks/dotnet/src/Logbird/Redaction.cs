@@ -9,6 +9,38 @@ using Logbird.Internal;
 
 namespace Logbird;
 
+/// <summary>Built-in detectors for secret and personal data in string values.</summary>
+[Flags]
+public enum ValueDetectors
+{
+    /// <summary>Run no built-in detectors.</summary>
+    None = 0,
+    /// <summary>Mask strings shaped like JSON Web Tokens.</summary>
+    Jwt = 1 << 0,
+    /// <summary>Mask Bearer and Basic credentials.</summary>
+    Authorization = 1 << 1,
+    /// <summary>Mask complete PEM private-key blocks.</summary>
+    PrivateKey = 1 << 2,
+    /// <summary>Mask passwords in URL userinfo.</summary>
+    UrlCredentials = 1 << 3,
+    /// <summary>Mask keys matching known provider formats.</summary>
+    ApiKey = 1 << 4,
+    /// <summary>Mask Luhn-valid card numbers, keeping the last four digits.</summary>
+    PaymentCard = 1 << 5,
+    /// <summary>Mask email addresses.</summary>
+    Email = 1 << 6,
+    /// <summary>Mask international phone numbers with a leading plus.</summary>
+    Phone = 1 << 7,
+    /// <summary>Mask IBANs that pass their checksum.</summary>
+    Iban = 1 << 8,
+    /// <summary>Mask the first three octets of IPv4 addresses.</summary>
+    Ipv4 = 1 << 9,
+    /// <summary>All secret detectors, enabled by default.</summary>
+    Secrets = Jwt | Authorization | PrivateKey | UrlCredentials | ApiKey | PaymentCard,
+    /// <summary>All opt-in personal data detectors.</summary>
+    Pii = Email | Phone | Iban | Ipv4,
+}
+
 /// <summary>
 /// Controls how secrets are removed before an event leaves your process. Enabled by default with
 /// <see cref="Redactor.DefaultSecretKeys"/>, which matches passwords, secrets, tokens, one-time codes, API keys,
@@ -39,8 +71,8 @@ namespace Logbird;
 /// </para>
 /// <para>
 /// Use <see cref="AddPaths"/> to force redaction at exact locations and <see cref="KeepPaths"/> to exempt an exact
-/// location from its own key match. The default pattern covers common secrets. Add literal names for personal data
-/// with <see cref="AddKeys"/>.
+/// location from its own key match. Surviving string values are scanned for secrets. Direct context correlation IDs
+/// are exempt from value scanning. Personal data detectors can be enabled with <see cref="BuiltInValueDetectors"/>.
 /// </para>
 /// </remarks>
 public sealed class RedactionOptions
@@ -51,6 +83,7 @@ public sealed class RedactionOptions
     private readonly List<string> _added = [];
     private readonly List<string> _paths = [];
     private readonly List<string> _keptPaths = [];
+    private readonly List<(Regex Pattern, string? Replacement)> _valuePatterns = [];
 
     /// <summary>
     /// Object keys whose values are replaced, matched as substrings (see the remarks). Defaults to
@@ -74,6 +107,25 @@ public sealed class RedactionOptions
 
     /// <summary>The replacement value. Defaults to <c>[redacted]</c>.</summary>
     public string Replacement { get; set; } = Redactor.DefaultReplacement;
+
+    /// <summary>Whether string values are scanned. Defaults to <see langword="true"/>.</summary>
+    public bool ScanValues { get; set; } = true;
+
+    /// <summary>The built-in detectors to run, defaulting to <see cref="ValueDetectors.Secrets"/>.</summary>
+    public ValueDetectors BuiltInValueDetectors { get; set; } = ValueDetectors.Secrets;
+
+    /// <summary>
+    /// Adds a trusted value pattern. Every non-empty match is replaced, in registration order after the built-ins.
+    /// Replacement text is literal and defaults to <see cref="Replacement"/>. Use bounded-time patterns.
+    /// </summary>
+    /// <param name="pattern">Regular expression to run on string values of up to 65,536 UTF-16 code units.</param>
+    /// <param name="replacement">Optional literal replacement for matches of this pattern.</param>
+    /// <returns>These options.</returns>
+    public RedactionOptions AddValuePattern(Regex pattern, string? replacement = null)
+    {
+        _valuePatterns.Add((Guard.NotNull(pattern, nameof(pattern)), replacement));
+        return this;
+    }
 
     /// <summary>
     /// Adds key names to redact as well as <see cref="Keys"/>, for example <c>AddKeys("email", "phone")</c>. Names are
@@ -127,10 +179,15 @@ public sealed class RedactionOptions
         return this;
     }
 
-    internal Redactor? CreateRedactor()
+    /// <summary>Creates a redactor that snapshots these options, or returns null when redaction is disabled.</summary>
+    public Redactor? CreateRedactor()
     {
         var paths = RedactionPath.Compile(_paths, _keptPaths, out var identifiersMatched);
-        return Enabled ? new Redactor(Keys, ChangeFields, Replacement, AddedPattern(), paths, identifiersMatched) : null;
+        if (!Enabled) return null;
+        var values = ScanValues && (BuiltInValueDetectors != ValueDetectors.None || _valuePatterns.Count > 0)
+            ? new ValueRedaction(BuiltInValueDetectors, _valuePatterns.Select(item => (item.Pattern, item.Replacement ?? Replacement)).ToArray(), Replacement)
+            : null;
+        return new Redactor(Keys, ChangeFields, Replacement, AddedPattern(), paths, identifiersMatched, values);
     }
 
     /// <summary>The added names as one pattern of their own, with the timeout of <see cref="Keys"/>; null when there are none.</summary>
@@ -194,17 +251,15 @@ public sealed class Redactor
     private readonly string _replacement;
     private readonly IReadOnlyList<RedactionPath>? _paths;
     private readonly IReadOnlyList<string> _pathIdentifiersMatched = Array.Empty<string>();
+    private readonly ValueRedaction? _values;
 
     /// <summary>Creates a redactor.</summary>
     /// <param name="keys">Key pattern; defaults to <see cref="DefaultSecretKeys"/>.</param>
     /// <param name="changeFields">Change field pattern; defaults to <paramref name="keys"/>.</param>
     /// <param name="replacement">Replacement value; defaults to <c>[redacted]</c>.</param>
     public Redactor(Regex? keys = null, Regex? changeFields = null, string? replacement = null)
-    {
-        _keys = keys ?? DefaultSecretKeys;
-        _changeFields = changeFields;
-        _replacement = replacement ?? DefaultReplacement;
-    }
+        : this(keys, changeFields, replacement, null, null, Array.Empty<string>(),
+            new ValueRedaction(ValueDetectors.Secrets, [], replacement ?? DefaultReplacement)) { }
 
     internal Redactor(
         Regex? keys,
@@ -212,12 +267,16 @@ public sealed class Redactor
         string? replacement,
         Regex? added,
         IReadOnlyList<RedactionPath>? paths,
-        IReadOnlyList<string> pathIdentifiersMatched)
-        : this(keys, changeFields, replacement)
+        IReadOnlyList<string> pathIdentifiersMatched,
+        ValueRedaction? values)
     {
+        _keys = keys ?? DefaultSecretKeys;
+        _changeFields = changeFields;
+        _replacement = replacement ?? DefaultReplacement;
         _added = added;
         _paths = paths;
         _pathIdentifiersMatched = pathIdentifiersMatched;
+        _values = values;
     }
 
     internal bool IsKey(string key) => _keys.IsMatch(key) || (_added?.IsMatch(key) ?? false);
@@ -283,6 +342,7 @@ public sealed class Redactor
 
     internal void RedactInPlace(JsonObject copy)
     {
+        HashSet<JsonNode>? replaced = null;
         if (copy["changes"] is JsonArray changes)
         {
             foreach (var item in changes)
@@ -293,19 +353,20 @@ public sealed class Redactor
                     continue;
                 }
 
-                if (change.ContainsKey("before"))
-                {
-                    change["before"] = _replacement;
-                }
-
-                if (change.ContainsKey("after"))
-                {
-                    change["after"] = _replacement;
-                }
+                ReplaceChangeValue(change, "before");
+                ReplaceChangeValue(change, "after");
             }
         }
 
-        Walk(copy);
+        Walk(copy, replaced);
+
+        void ReplaceChangeValue(JsonObject change, string key)
+        {
+            if (!change.ContainsKey(key)) return;
+            var masked = JsonValue.Create(_replacement)!;
+            change[key] = masked;
+            if (_values is not null) (replaced ??= []).Add(masked);
+        }
     }
 
     private enum Level
@@ -318,6 +379,7 @@ public sealed class Redactor
         Tenant,
         Targets,
         Target,
+        Context,
     }
 
     /// <summary>Whether <paramref name="key"/> is an identifier field of a party at <paramref name="level"/>.</summary>
@@ -348,7 +410,7 @@ public sealed class Redactor
     /// Replaces matching values without recursion. Each pending node carries the path branches for its location,
     /// so a key can match a literal branch, a wildcard branch, or both.
     /// </summary>
-    private void Walk(JsonObject root)
+    private void Walk(JsonObject root, HashSet<JsonNode>? replaced)
     {
         // Whole: the party path or key matched, so replace its non-identifier fields.
         var pending = new Stack<(JsonNode? Node, Level Level, bool Whole, IReadOnlyList<RedactionPath>? Paths)>();
@@ -391,6 +453,14 @@ public sealed class Redactor
                         {
                             obj[key] = _replacement;
                         }
+                        else if (level == Level.Top && key == "context" && value is JsonObject)
+                        {
+                            pending.Push((value, Level.Context, false, childPaths));
+                        }
+                        else if (value is JsonValue && (level != Level.Context || key is not ("operationId" or "parentEventId" or "requestId" or "traceId")))
+                        {
+                            if (ScanValue(value) is { } scanned) obj[key] = scanned;
+                        }
                         else
                         {
                             pending.Push((value, Level.Nested, false, childPaths));
@@ -416,6 +486,10 @@ public sealed class Redactor
                         {
                             array[i] = _replacement;
                         }
+                        else if (value is JsonValue)
+                        {
+                            if (ScanValue(value) is { } scanned) array[i] = scanned;
+                        }
                         else
                         {
                             pending.Push((value, Level.Nested, false, childPaths));
@@ -424,6 +498,13 @@ public sealed class Redactor
 
                     break;
             }
+        }
+
+        string? ScanValue(JsonNode value)
+        {
+            if (_values is null || replaced?.Contains(value) == true || !IsText(value, out var text)) return null;
+            var scanned = _values.Scan(text);
+            return scanned == text ? null : scanned;
         }
     }
 

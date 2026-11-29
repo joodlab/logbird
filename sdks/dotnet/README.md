@@ -372,6 +372,44 @@ After protecting identifiers, the precedence is `AddPaths`, change field
 matches, whole-party matches, `KeepPaths`, then key patterns. A path exemption
 for `actor.email` leaves a whole-party match on `actor` in force.
 
+### Scan values
+
+The default policy also scans surviving strings, including array entries and
+change values. It masks JWTs, Bearer and Basic credentials, PEM private keys, URL
+passwords, recognized API key formats and Luhn-valid payment cards. It preserves
+the surrounding text. For example, `connected as Bearer example-token` becomes
+`connected as Bearer [redacted]`, and `4111-1111-1111-1111` becomes
+`****1111`. The default key and path rules take precedence. `KeepPaths`
+only exempts the location from its own key match.
+
+Party identifiers, the event's `id` and `action`, and the four direct
+`context` correlation IDs (`operationId`, `parentEventId`, `requestId`
+and `traceId`) bypass value scanning.
+
+```csharp
+options.Redaction.BuiltInValueDetectors =
+    (ValueDetectors.Secrets & ~ValueDetectors.PaymentCard) | ValueDetectors.Email;
+options.Redaction.AddValuePattern(
+    new Regex("CUST-[0-9]{6}", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)),
+    "[customer]");
+```
+
+The default flags are `ValueDetectors.Secrets`. Use `& ~ValueDetectors.XXX` to
+disable an individual detector. Opt into `Email`, `Phone`, `Iban` or `Ipv4`
+with `|`, or enable all four with `ValueDetectors.Pii`. The masks retain
+the first character and top-level domain of emails, the last four digits
+of international phone numbers, the last four characters of checksum-valid
+IBANs, and the last octet of IPv4 addresses.
+
+Set `BuiltInValueDetectors = ValueDetectors.None` to run custom value patterns
+alone, or `ScanValues = false` to skip all value scanning. Set
+`Enabled = false` to disable redaction altogether. For standalone redaction,
+call `options.Redaction.CreateRedactor()?.Redact(eventJson)`.
+Custom patterns run after the built-ins in registration order. Each non-empty
+match receives a literal replacement, defaulting to `Redaction.Replacement`.
+Use trusted, linear-time patterns with a timeout. The scan skips strings above
+65,536 UTF-16 code units to bound capture-time work. Key and path rules still apply.
+
 Redaction follows the same rules as the TypeScript SDK's client redaction: both run one shared fixture of cases
 (`tests/Logbird.Tests/Fixtures/redaction-parity.json`). With the default pattern and names added with `AddKeys` (matched
 apart from `Redaction.Keys`, so that pattern's options and syntax never change them), both redact exactly the same keys. A `Regex` of your own

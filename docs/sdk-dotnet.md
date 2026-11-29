@@ -271,7 +271,8 @@ process, create the client once at startup instead and dispose it when the proce
 
 ## Configure redaction
 
-The client redacts common secret keys by default. It applies the policy after
+The client redacts common secret keys and recognizable secret substrings by
+default. It applies the policy after
 `BeforeSend`, then checks the size of the JSON it will send. This policy keeps
 the actor's name and email and the impersonator's name while masking guest
 data in metadata and changes.
@@ -298,6 +299,11 @@ matching change fields, whole-party matches, keep paths, and key patterns in
 that order. For example, `KeepPaths("actor.email")` preserves the email from
 an `email` key match, while a match on the entire `actor` still redacts it.
 To prevent a key pattern from matching the entire party, keep `actor` itself.
+
+Strings that survive these rules are scanned for secrets. Opt into personal
+data masking by adding flags such as `ValueDetectors.Email` to
+`options.Redaction.BuiltInValueDetectors`. Use `ScanValues = false` for
+key and path redaction alone. See the [.NET package redaction options](../sdks/dotnet/README.md#scan-values).
 
 Custom `Keys` and `ChangeFields` use each platform's native regex engine.
 For example, `^label$` matches a key ending in a line feed in .NET because

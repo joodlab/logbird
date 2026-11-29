@@ -355,6 +355,7 @@ only bounded action and event ID fields to `onDrop` with `mayBeStored: false`.
 
 Redaction is on by default. `DEFAULT_SECRET_KEYS` matches passwords, secrets,
 tokens, OTPs, API keys, authorization, cookies, credentials and private keys.
+The SDK also masks recognizable secret substrings inside string values.
 Pass `redaction: false` to disable client redaction. Use these options to set
 your policy.
 
@@ -366,6 +367,7 @@ your policy.
 | `replacement` | A string that replaces each matched value. The console recognises the default `[redacted]` in change values and displays “value redacted”. Custom replacement strings appear as recorded. |
 | `paths` | Exact locations to redact regardless of their key. |
 | `keepPaths` | Exact locations exempt from the key match at that node. Descendants still get checked. |
+| `values` | Set to `false` to skip value scanning. Use `builtins` to toggle detectors and `patterns` to add your own. |
 
 After protecting the identifier fields, the SDK applies these rules in order.
 
@@ -376,6 +378,7 @@ After protecting the identifier fields, the SDK applies these rules in order.
 4. A `keepPaths` match exempts the node from its own key match. For example,
    keeping `actor` prevents `/actor/` from triggering whole-party redaction.
 5. The `keys` and `addKeys` rules redact matching keys and indices.
+6. Value scanning masks substrings of surviving strings. A `keepPaths` exemption still allows this scan.
 
 Paths start at the event root. Each dot separates a case-sensitive segment.
 A segment of `*` matches exactly one object key or array index.
@@ -394,6 +397,51 @@ JSON object or array causes the event to be refused. Matching an entire `actor`,
 `impersonator`, `executor`, `tenant`, or target object redacts all its other
 fields while preserving its identifiers. Matching `targets` applies that rule
 to every target. Malformed scalar party values can be replaced in full.
+
+### Scan values
+
+With default settings, a note such as `request sent with Bearer example-token`
+becomes `request sent with Bearer [redacted]`. The same rules apply to array
+entries, change values and other event strings. Top-level `id` and `action`,
+party identifiers, and the direct correlation IDs in `context` (`operationId`,
+`parentEventId`, `requestId`, `traceId`) bypass the value scan.
+
+| Enabled by default | What is masked |
+| --- | --- |
+| `jwt` | Three non-empty base64url segments beginning with `eyJ`. |
+| `authorization` | The credential following `Bearer` or `Basic`. |
+| `privateKey` | A complete PEM private-key block, including its delimiters. |
+| `urlCredentials` | A password in `scheme://user:pass@host`, retaining the username. |
+| `apiKey` | Recognized Logbird, GitHub, npm, Stripe, OpenAI, Anthropic, Slack, AWS and Google key formats. |
+| `paymentCard` | Luhn-valid strings of 13–19 digits with optional spaces or hyphens, retaining the last four as `****1111`. |
+
+Enable the PII detectors individually. `email` retains the first character and
+top-level domain (`a***@***.com`). `phone` masks international numbers with
+a leading plus and 8–15 digits (`+****0958`). `iban` checks mod 97 and
+retains the last four characters (`****5432`). `ipv4` masks the first
+three octets (`***.***.***.9`).
+
+```ts
+const redaction = {
+  values: {
+    builtins: { paymentCard: false, email: true },
+    patterns: [{ pattern: /CUST-[0-9]{6}/, replacement: '[customer]' }],
+  },
+} satisfies RedactionOptions;
+```
+
+Unspecified detectors keep their defaults. Set `builtins: false` to run only
+custom value patterns, or `values: false` for key and path redaction alone.
+Custom patterns run after the built-ins in array order. The SDK replaces every
+non-empty match literally, regardless of the expression's `g` or `y` flags.
+Each pattern can use its own replacement and otherwise takes `replacement`
+from the redaction options. The built-ins use that same replacement except for
+the fixed masks that retain parts of cards or PII.
+
+The SDK skips value scanning for strings over 65,536 UTF-16 code units to bound
+capture-time work. Key and path rules still apply. Use trusted, linear-time
+custom expressions and allowlist data at the source for sensitive fields or
+formats outside the detectors.
 
 This configuration keeps staff names and email addresses, redacts default secrets
 throughout the event, and masks guest personal data in metadata and changes.

@@ -356,8 +356,12 @@ Logbird.RedactionOptions
 Logbird.RedactionOptions.AddedKeys.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Logbird.RedactionOptions.AddKeys(params string![]! names) -> Logbird.RedactionOptions!
 Logbird.RedactionOptions.AddPaths(params string![]! paths) -> Logbird.RedactionOptions!
+Logbird.RedactionOptions.AddValuePattern(System.Text.RegularExpressions.Regex! pattern, string? replacement = null) -> Logbird.RedactionOptions!
+Logbird.RedactionOptions.BuiltInValueDetectors.get -> Logbird.ValueDetectors
+Logbird.RedactionOptions.BuiltInValueDetectors.set -> void
 Logbird.RedactionOptions.ChangeFields.get -> System.Text.RegularExpressions.Regex?
 Logbird.RedactionOptions.ChangeFields.set -> void
+Logbird.RedactionOptions.CreateRedactor() -> Logbird.Redactor?
 Logbird.RedactionOptions.Enabled.get -> bool
 Logbird.RedactionOptions.Enabled.set -> void
 Logbird.RedactionOptions.KeepPaths(params string![]! paths) -> Logbird.RedactionOptions!
@@ -368,6 +372,8 @@ Logbird.RedactionOptions.Paths.get -> System.Collections.Generic.IReadOnlyList<s
 Logbird.RedactionOptions.RedactionOptions() -> void
 Logbird.RedactionOptions.Replacement.get -> string!
 Logbird.RedactionOptions.Replacement.set -> void
+Logbird.RedactionOptions.ScanValues.get -> bool
+Logbird.RedactionOptions.ScanValues.set -> void
 Logbird.Redactor
 Logbird.Redactor.Redact(System.Text.Json.Nodes.JsonObject! eventJson) -> System.Text.Json.Nodes.JsonObject!
 Logbird.Redactor.Redactor(System.Text.RegularExpressions.Regex? keys = null, System.Text.RegularExpressions.Regex? changeFields = null, string? replacement = null) -> void
@@ -435,6 +441,20 @@ Logbird.StoredEvent.Tenant.get -> Logbird.AuditTenant?
 Logbird.StoredEvent.Tenant.init -> void
 Logbird.StoredEvent.Timestamp.get -> System.DateTimeOffset
 Logbird.StoredEvent.Timestamp.init -> void
+Logbird.ValueDetectors
+Logbird.ValueDetectors.ApiKey = 16 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Authorization = 2 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Email = 64 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Iban = 256 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Ipv4 = 512 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Jwt = 1 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.None = 0 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.PaymentCard = 32 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Phone = 128 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Pii = Logbird.ValueDetectors.Email | Logbird.ValueDetectors.Phone | Logbird.ValueDetectors.Iban | Logbird.ValueDetectors.Ipv4 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.PrivateKey = 4 -> Logbird.ValueDetectors
+Logbird.ValueDetectors.Secrets = Logbird.ValueDetectors.Jwt | Logbird.ValueDetectors.Authorization | Logbird.ValueDetectors.PrivateKey | Logbird.ValueDetectors.UrlCredentials | Logbird.ValueDetectors.ApiKey | Logbird.ValueDetectors.PaymentCard -> Logbird.ValueDetectors
+Logbird.ValueDetectors.UrlCredentials = 8 -> Logbird.ValueDetectors
 Logbird.ViewerMask
 Logbird.ViewerMask.ActorEmail = 4 -> Logbird.ViewerMask
 Logbird.ViewerMask.Ip = 1 -> Logbird.ViewerMask

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Highlights
+
+- **TypeScript and .NET SDKs now mask recognizable secrets inside string values by default.** JWTs, authorization credentials, private keys, URL passwords, API keys and Luhn-valid payment card numbers can be masked even in free text such as event descriptions, metadata and recorded changes. Email, phone, IBAN and IPv4 value detectors are opt-in.
+
+### Self-hoster and SDK upgrade actions
+
+- Review payloads that intentionally store detector-shaped text. In TypeScript, set `redaction.values.builtins.<detector> = false`, or set `redaction.values = false` to use key and path rules alone. In .NET, clear the relevant `ValueDetectors` flag in `Redaction.BuiltInValueDetectors`, or set `Redaction.ScanValues = false`. Deploy the updated configuration with each SDK client. [TypeScript detector names](packages/sdk/README.md#scan-values) · [.NET configuration](sdks/dotnet/README.md#scan-values)
+- Value scanning runs before an SDK sends an event. Direct HTTP ingestion and existing stored events keep their current behavior. Strings above 65,536 UTF-16 code units bypass value scanning.
+
 ## 0.5.0
 
 ### Highlights
