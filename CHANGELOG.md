@@ -4,8 +4,14 @@
 
 - Ingest fills missing client details from the event's user agent. Self-hosters can also opt in to location
   enrichment with a local MaxMind City or Country database. The event drawer and read API show the stored
-  values, and the query language and facets can filter by them. Apply the ClickHouse migration before
-  starting the updated server.
+  values, and the query language and facets can filter by them. Run the Logbird migration step for PostgreSQL
+  and ClickHouse before starting the updated server and worker. Older rows keep empty enrichment columns with no backfill. The additive
+  ClickHouse columns can remain if you roll back. Webhook review holds persist until someone confirms or edits
+  the filter.
+- Core `client.*` and `geo.*` fields win over literal attribute names. Before this release, a term such
+  as `geo.country:FR` read the attribute. Use `attr.geo.country:FR` to keep that meaning. The upgrade holds
+  potentially affected webhook filters for review and opens affected saved views with explicit attribute
+  references and a notice.
 
 ## 0.5.0
 

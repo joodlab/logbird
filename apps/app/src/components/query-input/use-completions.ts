@@ -1,4 +1,4 @@
-import { isUnknownChangesKey, type QueryLang, type SavedView, type SuggestResponse } from '@logbird/contracts';
+import { type QueryLang, type SavedView, type SuggestResponse, unknownQueryFieldHint } from '@logbird/contracts';
 import { useDebouncedValue } from '@tanstack/react-pacer';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
@@ -150,7 +150,7 @@ function suggestField(context: QueryCompletion | SqlCompletion): string | null {
   const core = coreField(context.field);
   if (core) return core.suggest === 'none' ? null : core.key;
   // A changes.* key the server refuses has no values to offer (a literal attribute is reached as attr.changes.x).
-  if (isUnknownChangesKey(context.field)) return null;
+  if (unknownQueryFieldHint(context.field)) return null;
   return context.field; // bare attribute key (metadata.channel)
 }
 
@@ -594,7 +594,7 @@ function querySuggestions(input: CompletionInput): Suggestion[] {
   }
 
   // A refused changes.* key gets no value snippets: every one of them would answer 422 (the hint names the fields).
-  if (context.kind === 'value') return isUnknownChangesKey(context.field) ? fix : [...fix, ...queryValueItems(input, context)];
+  if (context.kind === 'value') return unknownQueryFieldHint(context.field) ? fix : [...fix, ...queryValueItems(input, context)];
   return fix;
 }
 

@@ -82,7 +82,7 @@ it('enriches fresh events, preserves sender fields and evidence, and filters sto
   expect(detail.payload).toEqual(desktop);
   expect(detail.event.context.client).toEqual({
     browser: { name: 'Chrome', version: '131.0.0.0' },
-    os: { name: 'Sender OS', version: '10.15.7' },
+    os: { name: 'Sender OS' },
     device: 'desktop',
   });
   const garbage = eventDetailSchema.parse(await (await get('/v1/events/garbage')).json());
@@ -160,7 +160,7 @@ it.skipIf(!process.env.LOGBIRD_TEST_CITY_MMDB)('looks up a public fixture IP, pr
     "SELECT event_id, geo_country, geo_region, geo_city FROM events WHERE project_id={p:String} AND startsWith(event_id, 'geo-') ORDER BY event_id",
     { p: f.project },
   );
-  expect(rows).toContainEqual({ event_id: 'geo-public', geo_country: 'GB', geo_region: 'England', geo_city: 'Sender City' });
+  expect(rows).toContainEqual({ event_id: 'geo-public', geo_country: '', geo_region: '', geo_city: 'Sender City' });
   expect(rows).toContainEqual({ event_id: 'geo-mapped', geo_country: 'GB', geo_region: 'England', geo_city: 'London' });
   expect(rows).toContainEqual({ event_id: 'geo-headers-only', geo_country: '', geo_region: '', geo_city: '' });
   for (let n = 0; n < 6; n++) expect(rows).toContainEqual({ event_id: `geo-other-${n}`, geo_country: '', geo_region: '', geo_city: '' });
@@ -168,5 +168,5 @@ it.skipIf(!process.env.LOGBIRD_TEST_CITY_MMDB)('looks up a public fixture IP, pr
   expect(result.data.map((event) => event.id)).toEqual(['geo-mapped']);
   expect(result.data[0]?.context.geo).toEqual({ country: 'GB', region: 'England', city: 'London' });
   const resultFacets = facetResponseSchema.parse(await (await facets('geo.country', reader.secret, 'geo.city')).json());
-  expect(resultFacets.values).toContainEqual(expect.objectContaining({ value: 'GB', count: 2 }));
+  expect(resultFacets.values).toContainEqual(expect.objectContaining({ value: 'GB', count: 1 }));
 });

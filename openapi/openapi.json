@@ -826,7 +826,7 @@
                                       "type": "array"
                                     },
                                     "mask": {
-                                      "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                                      "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                                       "example": [
                                         "ip",
                                         "user_agent"
@@ -2631,13 +2631,8 @@
                                     "type": "object"
                                   },
                                   "device": {
-                                    "enum": [
-                                      "desktop",
-                                      "mobile",
-                                      "tablet",
-                                      "bot",
-                                      "unknown"
-                                    ],
+                                    "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                    "maxLength": 64,
                                     "type": "string"
                                   },
                                   "os": {
@@ -3194,13 +3189,8 @@
                                   "type": "object"
                                 },
                                 "device": {
-                                  "enum": [
-                                    "desktop",
-                                    "mobile",
-                                    "tablet",
-                                    "bot",
-                                    "unknown"
-                                  ],
+                                  "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                  "maxLength": 64,
                                   "type": "string"
                                 },
                                 "os": {
@@ -3550,13 +3540,8 @@
                                     "type": "object"
                                   },
                                   "device": {
-                                    "enum": [
-                                      "desktop",
-                                      "mobile",
-                                      "tablet",
-                                      "bot",
-                                      "unknown"
-                                    ],
+                                    "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                    "maxLength": 64,
                                     "type": "string"
                                   },
                                   "os": {
@@ -4235,7 +4220,9 @@
                     "id",
                     "ip",
                     "client.browser",
+                    "client.browser.name",
                     "client.os",
+                    "client.os.name",
                     "client.device",
                     "geo.country",
                     "geo.region",
@@ -4311,7 +4298,9 @@
                     "id",
                     "ip",
                     "client.browser",
+                    "client.browser.name",
                     "client.os",
+                    "client.os.name",
                     "client.device",
                     "geo.country",
                     "geo.region",
@@ -5179,7 +5168,7 @@
                                     "type": "array"
                                   },
                                   "mask": {
-                                    "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                                    "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                                     "example": [
                                       "ip",
                                       "user_agent"
@@ -5451,7 +5440,7 @@
                         "type": "array"
                       },
                       "mask": {
-                        "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                        "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                         "example": [
                           "ip",
                           "user_agent"
@@ -5627,7 +5616,7 @@
                                   "type": "array"
                                 },
                                 "mask": {
-                                  "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                                  "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                                   "example": [
                                     "ip",
                                     "user_agent"
@@ -6142,7 +6131,7 @@
                                   "type": "array"
                                 },
                                 "mask": {
-                                  "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                                  "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                                   "example": [
                                     "ip",
                                     "user_agent"
@@ -6570,13 +6559,8 @@
                                 "type": "object"
                               },
                               "device": {
-                                "enum": [
-                                  "desktop",
-                                  "mobile",
-                                  "tablet",
-                                  "bot",
-                                  "unknown"
-                                ],
+                                "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                "maxLength": 64,
                                 "type": "string"
                               },
                               "os": {
@@ -7074,13 +7058,8 @@
                                 "type": "object"
                               },
                               "device": {
-                                "enum": [
-                                  "desktop",
-                                  "mobile",
-                                  "tablet",
-                                  "bot",
-                                  "unknown"
-                                ],
+                                "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                "maxLength": 64,
                                 "type": "string"
                               },
                               "os": {
@@ -7696,13 +7675,8 @@
                                     "type": "object"
                                   },
                                   "device": {
-                                    "enum": [
-                                      "desktop",
-                                      "mobile",
-                                      "tablet",
-                                      "bot",
-                                      "unknown"
-                                    ],
+                                    "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                    "maxLength": 64,
                                     "type": "string"
                                   },
                                   "os": {
@@ -8982,13 +8956,8 @@
                                           "type": "object"
                                         },
                                         "device": {
-                                          "enum": [
-                                            "desktop",
-                                            "mobile",
-                                            "tablet",
-                                            "bot",
-                                            "unknown"
-                                          ],
+                                          "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                          "maxLength": 64,
                                           "type": "string"
                                         },
                                         "os": {
@@ -10167,6 +10136,9 @@
                           "id": {
                             "type": "string"
                           },
+                          "legacyQuery": {
+                            "type": "string"
+                          },
                           "name": {
                             "type": "string"
                           },
@@ -10511,6 +10483,9 @@
                       ]
                     },
                     "id": {
+                      "type": "string"
+                    },
+                    "legacyQuery": {
                       "type": "string"
                     },
                     "name": {
@@ -10953,7 +10928,7 @@
                             "type": "string"
                           },
                           "filterWarning": {
-                            "description": "Discovery and delivery are paused. webhook_filter_review_required: confirm a filter stored before webhook delivery. webhook_filter_invalid: the stored filter cannot run, for example a regex that RE2 rejects. Include a valid filterQuery in an endpoint PATCH to resume from the saved cursor.",
+                            "description": "Discovery and delivery are paused. webhook_filter_review_required: confirm a filter stored under an earlier query language. webhook_filter_invalid: the stored filter cannot run, for example a regex that RE2 rejects. Include a valid filterQuery in an endpoint PATCH to resume from the saved cursor.",
                             "enum": [
                               "webhook_filter_review_required",
                               "webhook_filter_invalid"
@@ -10998,7 +10973,7 @@
                               {
                                 "properties": {
                                   "mask": {
-                                    "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                                    "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                                     "example": [
                                       "ip",
                                       "user_agent"
@@ -11268,7 +11243,7 @@
                         "additionalProperties": false,
                         "properties": {
                           "mask": {
-                            "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                            "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                             "example": [
                               "ip",
                               "user_agent"
@@ -11416,7 +11391,7 @@
                           "type": "string"
                         },
                         "filterWarning": {
-                          "description": "Discovery and delivery are paused. webhook_filter_review_required: confirm a filter stored before webhook delivery. webhook_filter_invalid: the stored filter cannot run, for example a regex that RE2 rejects. Include a valid filterQuery in an endpoint PATCH to resume from the saved cursor.",
+                          "description": "Discovery and delivery are paused. webhook_filter_review_required: confirm a filter stored under an earlier query language. webhook_filter_invalid: the stored filter cannot run, for example a regex that RE2 rejects. Include a valid filterQuery in an endpoint PATCH to resume from the saved cursor.",
                           "enum": [
                             "webhook_filter_review_required",
                             "webhook_filter_invalid"
@@ -11461,7 +11436,7 @@
                             {
                               "properties": {
                                 "mask": {
-                                  "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                                  "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                                   "example": [
                                     "ip",
                                     "user_agent"
@@ -12058,7 +12033,7 @@
                       "type": "string"
                     },
                     "filterWarning": {
-                      "description": "Discovery and delivery are paused. webhook_filter_review_required: confirm a filter stored before webhook delivery. webhook_filter_invalid: the stored filter cannot run, for example a regex that RE2 rejects. Include a valid filterQuery in an endpoint PATCH to resume from the saved cursor.",
+                      "description": "Discovery and delivery are paused. webhook_filter_review_required: confirm a filter stored under an earlier query language. webhook_filter_invalid: the stored filter cannot run, for example a regex that RE2 rejects. Include a valid filterQuery in an endpoint PATCH to resume from the saved cursor.",
                       "enum": [
                         "webhook_filter_review_required",
                         "webhook_filter_invalid"
@@ -12103,7 +12078,7 @@
                         {
                           "properties": {
                             "mask": {
-                              "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                              "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                               "example": [
                                 "ip",
                                 "user_agent"
@@ -12373,7 +12348,7 @@
                         "additionalProperties": false,
                         "properties": {
                           "mask": {
-                            "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                            "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                             "example": [
                               "ip",
                               "user_agent"
@@ -12516,7 +12491,7 @@
                       "type": "string"
                     },
                     "filterWarning": {
-                      "description": "Discovery and delivery are paused. webhook_filter_review_required: confirm a filter stored before webhook delivery. webhook_filter_invalid: the stored filter cannot run, for example a regex that RE2 rejects. Include a valid filterQuery in an endpoint PATCH to resume from the saved cursor.",
+                      "description": "Discovery and delivery are paused. webhook_filter_review_required: confirm a filter stored under an earlier query language. webhook_filter_invalid: the stored filter cannot run, for example a regex that RE2 rejects. Include a valid filterQuery in an endpoint PATCH to resume from the saved cursor.",
                       "enum": [
                         "webhook_filter_review_required",
                         "webhook_filter_invalid"
@@ -12561,7 +12536,7 @@
                         {
                           "properties": {
                             "mask": {
-                              "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                              "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                               "example": [
                                 "ip",
                                 "user_agent"
@@ -14494,13 +14469,8 @@
                                     "type": "object"
                                   },
                                   "device": {
-                                    "enum": [
-                                      "desktop",
-                                      "mobile",
-                                      "tablet",
-                                      "bot",
-                                      "unknown"
-                                    ],
+                                    "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                    "maxLength": 64,
                                     "type": "string"
                                   },
                                   "os": {
@@ -15850,13 +15820,8 @@
                                     "type": "object"
                                   },
                                   "device": {
-                                    "enum": [
-                                      "desktop",
-                                      "mobile",
-                                      "tablet",
-                                      "bot",
-                                      "unknown"
-                                    ],
+                                    "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                    "maxLength": 64,
                                     "type": "string"
                                   },
                                   "os": {
@@ -16761,13 +16726,8 @@
                                   "type": "object"
                                 },
                                 "device": {
-                                  "enum": [
-                                    "desktop",
-                                    "mobile",
-                                    "tablet",
-                                    "bot",
-                                    "unknown"
-                                  ],
+                                  "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                  "maxLength": 64,
                                   "type": "string"
                                 },
                                 "os": {
@@ -17117,13 +17077,8 @@
                                     "type": "object"
                                   },
                                   "device": {
-                                    "enum": [
-                                      "desktop",
-                                      "mobile",
-                                      "tablet",
-                                      "bot",
-                                      "unknown"
-                                    ],
+                                    "description": "Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.",
+                                    "maxLength": 64,
                                     "type": "string"
                                   },
                                   "os": {
@@ -17800,7 +17755,9 @@
                     "id",
                     "ip",
                     "client.browser",
+                    "client.browser.name",
                     "client.os",
+                    "client.os.name",
                     "client.device",
                     "geo.country",
                     "geo.region",
@@ -17876,7 +17833,9 @@
                     "id",
                     "ip",
                     "client.browser",
+                    "client.browser.name",
                     "client.os",
+                    "client.os.name",
                     "client.device",
                     "geo.country",
                     "geo.region",
@@ -18336,7 +18295,7 @@
                         "type": "array"
                       },
                       "mask": {
-                        "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                        "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                         "example": [
                           "ip",
                           "user_agent"
@@ -18433,7 +18392,7 @@
                           "type": "array"
                         },
                         "mask": {
-                          "description": "Field masks applied to every returned event. `ip` and `user_agent` empty `context.ip` and `context.userAgent`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` field and the `context.ip` attribute; for `user_agent` the `context.userAgent` attribute; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
+                          "description": "Field masks applied to every returned event. `ip` empties `context.ip` and removes `context.geo`. `user_agent` empties `context.userAgent` and removes `context.client`. `actor_email` shows `actor.email`, the impersonator email attribute `impersonator.email` and an actor or impersonator name that carries an address (contains `@` or a compatibility form of it, equals the email, or is 511 UTF-16 units or longer) as `masked:<24 hex>` pseudonyms, stable per project (impersonator pseudonyms are keyed by role, so they do not match the actor pseudonym of the same address), and removes attribute paths below `impersonator.email`. Every protected attribute path below covers the paths below it too, which are removed from events, and matches attribute keys in any ASCII letter case (`impersonator.Email`). A masked scope cannot filter or facet on what its masks hide (422 `invalid_query`, reason `not_allowed`): for `ip` the `ip` and `geo.*` fields and the `context.ip` and `context.geo` attributes; for `user_agent` the `client.*` fields and the `context.userAgent` and `context.client` attributes; for `actor_email` the `actor.email` field and attribute, the literal `actor.name` and `impersonator.name` attributes (removed from events too), and the `impersonator.email` attribute (as a facet, `field=attr.impersonator.email`). Other names stay readable: `actor.name` and `impersonator.name` filters read an address-carrying name as empty, and facets on `actor.name`, `actor`, `impersonator` and `impersonator.name` show an address-carrying name (as a value or label) as its pseudonym. Any mask drops the original payload. See docs/scoped-read-access.md#masks.",
                           "example": [
                             "ip",
                             "user_agent"

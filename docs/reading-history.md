@@ -446,7 +446,8 @@ attempt".
 - Missing job metadata defaults to empty `jobId` and zero `attempt`. Those values alone cannot establish what was sent.
 
 Under the `actor_email` mask (section 12), the actor's email and the impersonator's email read as stable pseudonyms,
-and `context.ip` and `context.userAgent` read as empty under the `ip` and `user_agent` masks. Here
+and `context.ip` and `context.userAgent` read as empty under the `ip` and `user_agent` masks. Those masks
+also remove `context.geo` and `context.client` respectively and refuse their filters and facets. Here
 `$LOGBIRD_MASKED_KEY` is a key scoped to `biz_atlas` with all three masks:
 
 ```sh
@@ -833,7 +834,8 @@ it. Everything above still applies, with these differences:
 
 A **masked scope** (`ip`, `user_agent`, `actor_email`) sees the same tenant, record and actions as its scope:
 
-- `ip` and `user_agent` empty `context.ip` and `context.userAgent`.
+- `ip` empties `context.ip`, removes `context.geo`, and refuses location filters and facets.
+- `user_agent` empties `context.userAgent`, removes `context.client`, and refuses client filters and facets.
 - `actor_email` shows the actor's email, the impersonator's email and any address-carrying actor or impersonator name
   as `masked:<24 hex>` pseudonyms, stable within the project. Masked attribute paths match keys in any ASCII letter
   case (`impersonator.Email` is masked like `impersonator.email`).

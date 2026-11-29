@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import {
   type ChangeValueKind,
   canonicalDecimal,
-  clientDeviceSchema,
   EVENT_LIMITS,
   EXACT_NUMBER_MAX_DEPTH,
   hasDeepRawNumbers,
@@ -63,7 +62,8 @@ function numericId(v: unknown, maxLength: number): string | null {
 }
 const value = (v: unknown): string => (typeof v === 'string' ? v : (JSON.stringify(v) ?? ''));
 
-const enrichmentText = (v: unknown, cap: number) => (typeof v === 'string' ? capText(wellFormed(v), cap) : undefined);
+// An unusable supplied value still reserves its unit; only a missing field can be filled.
+const enrichmentText = (v: unknown, cap: number) => (typeof v === 'string' ? capText(wellFormed(v), cap) : v === undefined ? undefined : '');
 
 function senderEnrichment(context: Record<string, unknown>) {
   if (context.client === undefined && context.geo === undefined) return;
@@ -76,8 +76,8 @@ function senderEnrichment(context: Record<string, unknown>) {
     client_browser_version: enrichmentText(browser.version, 64),
     client_os: enrichmentText(os.name, 128),
     client_os_version: enrichmentText(os.version, 64),
-    client_device: clientDeviceSchema.options.find((device) => device === client.device),
-    geo_country: typeof geo.country === 'string' && /^[A-Z]{2}$/.test(geo.country) ? geo.country : undefined,
+    client_device: enrichmentText(client.device, 64),
+    geo_country: geo.country === undefined ? undefined : typeof geo.country === 'string' && /^[A-Z]{2}$/.test(geo.country) ? geo.country : '',
     geo_region: enrichmentText(geo.region, 128),
     geo_city: enrichmentText(geo.city, 128),
   };

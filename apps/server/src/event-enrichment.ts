@@ -40,12 +40,17 @@ function parseClient(userAgent: string): ClientColumns {
   } catch {
     // A parser failure still yields a device classification and cannot reject the event.
   }
+  // These compatibility tokens also appear on newer systems, so the UA cannot establish an OS version.
+  const frozenVersion =
+    (os.name === 'macOS' && os.version === '10.15.7') ||
+    (os.name === 'Windows' && os.version === 'NT 10.0') ||
+    (os.name === 'Android' && os.version === '10' && /\bAndroid 10;\s*K[;)]/.test(userAgent));
   return {
     client_browser: bounded(browser.name, 128),
     client_browser_version: bounded(browser.version, 64),
     client_os: bounded(os.name, 128),
-    client_os_version: bounded(os.version, 64),
-    client_device: type === 'bot' || bot.test(userAgent) ? 'bot' : type === 'desktop' || type === 'mobile' || type === 'tablet' ? type : 'unknown',
+    client_os_version: frozenVersion ? undefined : bounded(os.version, 64),
+    client_device: bot.test(userAgent) ? 'bot' : (type ?? 'unknown'),
   };
 }
 
@@ -68,22 +73,21 @@ function clientFor(userAgent: string) {
 /** Enrich only stored columns. The original payload and immutable receipt identity remain as sent. */
 export function enrichEvent(row: EventRow) {
   // normalizeEvent bounds and repairs user_agent before the parser or cache ever sees it.
-  if (
-    row.user_agent &&
-    (row.client_browser === undefined ||
-      row.client_browser_version === undefined ||
-      row.client_os === undefined ||
-      row.client_os_version === undefined ||
-      row.client_device === undefined)
-  ) {
+  const missingBrowser = row.client_browser === undefined && row.client_browser_version === undefined;
+  const missingOs = row.client_os === undefined && row.client_os_version === undefined;
+  if (row.user_agent && (missingBrowser || missingOs || row.client_device === undefined)) {
     const client = clientFor(row.user_agent);
-    row.client_browser ??= client.client_browser;
-    row.client_browser_version ??= client.client_browser_version;
-    row.client_os ??= client.client_os;
-    row.client_os_version ??= client.client_os_version;
+    if (missingBrowser) {
+      row.client_browser = client.client_browser;
+      row.client_browser_version = client.client_browser_version;
+    }
+    if (missingOs) {
+      row.client_os = client.client_os;
+      row.client_os_version = client.client_os_version;
+    }
     row.client_device ??= client.client_device;
   }
-  if (!geoDb || !row.ip || (row.geo_country !== undefined && row.geo_region !== undefined && row.geo_city !== undefined)) return;
+  if (!geoDb || !row.ip || row.geo_country !== undefined || row.geo_region !== undefined || row.geo_city !== undefined) return;
   if (!isIP(row.ip)) return;
   try {
     // Process mapped IPv6 as IPv4 before rejecting private, loopback, and other special-use ranges.
@@ -91,9 +95,9 @@ export function enrichEvent(row: EventRow) {
     if (ip.range() !== 'unicast') return;
     const result = geoDb.get(ip.toString());
     const country = result?.country?.iso_code;
-    if (country && /^[A-Z]{2}$/.test(country)) row.geo_country ??= country;
-    row.geo_region ??= bounded(result?.subdivisions?.[0]?.names?.en, 128);
-    row.geo_city ??= bounded(result?.city?.names?.en, 128);
+    if (country && /^[A-Z]{2}$/.test(country)) row.geo_country = country;
+    row.geo_region = bounded(result?.subdivisions?.[0]?.names?.en, 128);
+    row.geo_city = bounded(result?.city?.names?.en, 128);
   } catch {
     // Malformed addresses and lookup failures leave the sender's values in place.
   }

@@ -20,7 +20,7 @@ Logbird searches one authorized project within a half-open UTC time range on the
 | Regex | action:/booking\.(created\|cancelled)/ | Whole-value anchored RE2; escape slash as \/; no lookaround/backreferences |
 | Value group | action:(booking.created OR booking.cancelled) | Scalar exact values compile to IN; negation excludes the group |
 | Prefix group | action:(booking.* OR hotel.*) | OR of prefix matches |
-| Attribute | metadata.channel:whatsapp | Unknown keys are attribute lookups; attr. and attributes. prefixes are aliases (except `changes.*`, below) |
+| Attribute | metadata.channel:whatsapp | Unknown keys are attribute lookups; attr. and attributes. prefixes are aliases (except reserved `changes.*`, `client.*` and `geo.*` keys) |
 
 Arrays (target, target.type, target.name, changes.field, changes.before, changes.after) match any element. Attribute comparisons convert strings with toFloat64OrNull, or parseDateTime64BestEffortOrNull for date bounds; invalid conversions do not match. String fields do not support ordered comparisons. Quote values containing whitespace or grammar punctuation; quoted strings accept backslash escapes.
 
@@ -135,11 +135,23 @@ These fields also work in webhook filters.
 
 ### Event client and location
 
-`client.browser:Chrome`, `client.os:"macOS"`, and `client.device:mobile` match the stored client names and
-device category. `geo.country:FR`, `geo.region:"Île-de-France"`, and `geo.city:Paris` match the stored
-location. All six fields work as facets, including as the grouping field `by`. Browser and OS versions
-appear in the returned context. Events stored before enrichment have empty columns. On scoped reads,
-the IP mask blocks location filters and facets, and the user-agent mask blocks client filters and facets.
+`client.browser:Chrome`, `client.os:macOS`, and `client.device:mobile` match the stored client names and
+device category. The browser and OS name fields also accept `client.browser.name` and `client.os.name`.
+Use the reported casing and quote names with spaces, for example `client.browser:"Microsoft Edge"`.
+Use `client.device:*` to find events with a device or `-client.device:bot` to omit bots. The vocabulary is
+open and includes desktop, mobile, tablet, tv, bot and unknown.
+
+`geo.country:FR`, `geo.region:"Île-de-France"`, and `geo.city:Paris` match the stored location.
+All six fields work in queries, webhook filters, SQL mode and facets, including as the grouping field `by`.
+Browser and OS versions in the returned context are as reported by the user agent, with known frozen OS
+versions omitted. Versions are reserved and cannot be filtered. Other unknown `client.*` and `geo.*`
+fields return 422 `unknown_field`.
+
+Core fields win over literal attribute names. Before this release, `geo.country:FR` read the attribute.
+Write `attr.geo.country:FR` to keep that meaning. The upgrade holds potentially affected webhook filters
+until an owner confirms or edits them. Saved views open with explicit `attr.` references and a notice.
+Older events have empty enrichment columns with no backfill. On scoped reads, the IP mask blocks location
+filters and facets, and the user-agent mask blocks client filters and facets.
 
 ## Field catalog
 
@@ -177,8 +189,8 @@ the IP mask blocks location filters and facets, and the user-agent mask blocks c
 | source |  | string | source | column |
 | id |  | string | event_id | none |
 | ip |  | string | ip | none |
-| client.browser |  | string | client_browser | column |
-| client.os |  | string | client_os | column |
+| client.browser | client.browser.name | string | client_browser | column |
+| client.os | client.os.name | string | client_os | column |
 | client.device |  | string | client_device | column |
 | geo.country |  | string | geo_country | column |
 | geo.region |  | string | geo_region | column |
@@ -205,7 +217,7 @@ match(action, '^booking\\.')
 outcome IN ('failure', 'denied')
 ```
 
-Allowed identifiers (case-sensitive): `event_id`, `timestamp`, `received_at`, `environment`, `action`, `category`, `outcome`, `severity`, `description`, `actor_type`, `actor_id`, `actor_name`, `actor_email`, `impersonator_id`, `impersonator_name`, `executor_type`, `executor_id`, `executor_name`, `job_id`, `job_attempt`, `tenant_id`, `tenant_name`, `source`, `target_types`, `target_ids`, `target_names`, `changes_fields`, `changes_before`, `changes_after`, `operation_id`, `parent_event_id`, `request_id`, `trace_id`, `ip`, `user_agent`, `attributes`, `conformance`, `schema_version`, `sdk`.
+Allowed identifiers (case-sensitive): `event_id`, `timestamp`, `received_at`, `environment`, `action`, `category`, `outcome`, `severity`, `description`, `actor_type`, `actor_id`, `actor_name`, `actor_email`, `impersonator_id`, `impersonator_name`, `executor_type`, `executor_id`, `executor_name`, `job_id`, `job_attempt`, `tenant_id`, `tenant_name`, `source`, `target_types`, `target_ids`, `target_names`, `changes_fields`, `changes_before`, `changes_after`, `operation_id`, `parent_event_id`, `request_id`, `trace_id`, `ip`, `user_agent`, `client_browser`, `client_os`, `client_device`, `geo_country`, `geo_region`, `geo_city`, `attributes`, `conformance`, `schema_version`, `sdk`.
 
 Allowed functions (case-sensitive AST names; SQL operators are rewritten by ClickHouse):
 
@@ -241,7 +253,7 @@ A free-form SQL console is out of scope for Logbird Cloud; it may come later as 
 
 ## Limits and errors
 
-Query language: 4096 UTF-8 bytes, 64 terms and 16 nesting levels. SQL: 4096 UTF-8 bytes and 64 AST expression levels, plus the ClickHouse parser limits. Invalid expressions return HTTP 422 with code invalid_query and details {lang, reason, start, end, hint}. Offsets are half-open UTF-16 code units; null means no specific source span. Reasons: syntax, unknown_field, not_allowed, type, too_complex, limit. In the query language, unknown_field means a `changes` key that is not `changes.field`, `changes.before` or `changes.after` (other unknown keys are attribute lookups). For example attempt:>abc reports type with [9,12) and hint "attempt is a number". Storage resource exhaustion reports limit with a hint to narrow the time range/filter. Infrastructure failures remain 503.
+Query language: 4096 UTF-8 bytes, 64 terms and 16 nesting levels. SQL: 4096 UTF-8 bytes and 64 AST expression levels, plus the ClickHouse parser limits. Invalid expressions return HTTP 422 with code invalid_query and details {lang, reason, start, end, hint}. Offsets are half-open UTF-16 code units; null means no specific source span. Reasons: syntax, unknown_field, not_allowed, type, too_complex, limit. In the query language, unknown_field means an unknown key in the reserved `changes`, `client.*` or `geo.*` namespaces (other unknown keys are attribute lookups). For example attempt:>abc reports type with [9,12) and hint "attempt is a number". Storage resource exhaustion reports limit with a hint to narrow the time range/filter. Infrastructure failures remain 503.
 
 ## Autocomplete
 

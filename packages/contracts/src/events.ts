@@ -110,7 +110,7 @@ export const changeInputSchema = z.object({
   after: z.unknown().optional(),
 });
 
-export const clientDeviceSchema = z.enum(['desktop', 'mobile', 'tablet', 'bot', 'unknown']);
+const clientDeviceSchema = z.string().max(64).describe('Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.');
 const clientSoftwareSchema = z.object({ name: z.string().max(128).optional(), version: z.string().max(64).optional() });
 const eventClientSchema = z.object({
   browser: clientSoftwareSchema.optional(),

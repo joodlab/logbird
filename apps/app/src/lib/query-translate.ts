@@ -7,7 +7,6 @@
  */
 import {
   decodeRecordPair,
-  isUnknownChangesKey,
   parseQueryExpression,
   QUERY_DIALECT_PREFIX,
   type QueryAtom,
@@ -16,6 +15,7 @@ import {
   type QuerySyntaxToken,
   readQueryValue,
   scanBareRecordValue,
+  unknownQueryFieldHint,
 } from '@logbird/contracts';
 import { attributeKey, coreField } from './query-catalog';
 import { type QueryToken, tokenize } from './query-language';
@@ -27,8 +27,8 @@ const QUOTED_VALUE = /^"(?:[^"\\]|\\[\s\S])*"$/;
 type Target = { ref: string; type: 'string' | 'number' | 'date' | 'array' } | { ref: string; type: 'attr'; key: string };
 
 function targetFor(field: string): Target | null {
-  // A changes.* key the server refuses (it can never match) has no SQL form either: the switch keeps the query.
-  if (isUnknownChangesKey(field)) return null;
+  // The mode switch keeps a query with a reserved key so the author can correct it.
+  if (unknownQueryFieldHint(field)) return null;
   const core = /^(attr|attributes)\./.test(field) ? undefined : coreField(field);
   if (core) return core.type === 'text' || core.type === 'record' || !core.column ? null : { ref: core.column, type: core.type };
   const key = sqlString(attributeKey(field));

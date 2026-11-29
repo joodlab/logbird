@@ -476,6 +476,7 @@ function KV({
   term,
   onFilter,
   copy = true,
+  wrap = false,
   title,
 }: {
   label: string;
@@ -484,6 +485,7 @@ function KV({
   term?: string;
   onFilter?: (t: string) => void;
   copy?: boolean;
+  wrap?: boolean;
   /** The exact value behind a rounded one, on hover (non-copy values only). */
   title?: string;
 }) {
@@ -496,7 +498,10 @@ function KV({
       <dd className="contents">
         <span className="min-w-0">
           {copy ? (
-            <CopyValue className={mono ? undefined : 'font-sans text-[13px]'} value={value} />
+            <CopyValue
+              className={cn(!mono && 'font-sans text-[13px]', wrap && 'text-start [&>span]:whitespace-normal [&>span]:[overflow-wrap:anywhere]')}
+              value={value}
+            />
           ) : (
             <span className={cn(mono ? 'break-all font-mono text-[12px]' : '[overflow-wrap:anywhere]')} title={title}>
               {value}
@@ -924,8 +929,8 @@ function EventDetailBody({
             <KV label="Trace" onFilter={onFilter} term={formatTerm('trace', ctx.traceId)} value={ctx.traceId} />
             <KV label="IP" value={ctx.ip} />
             <KV label="User agent" mono={false} value={ctx.userAgent} />
-            <KV label="Client" mono={false} value={client} />
-            <KV label="Location" mono={false} value={location} />
+            <KV label="Client" mono={false} value={client} wrap />
+            <KV label="Location" mono={false} value={location} wrap />
             {/* "1 m 1 s after", not "61002 ms after": the delay reads at a glance, and the exact milliseconds follow it in
                 plain text for keyboard, touch and screen-reader users alike. */}
             <KV copy={false} label="Received" mono={false} value={receivedLine(e)} />

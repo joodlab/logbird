@@ -9,6 +9,7 @@ const repairName = '20261122150000_webhook_rollout_utc';
 const originalCursorRepairName = '20261122160000_webhook_repair_original_cursor';
 const reconciliationName = '20261122190000_webhook_reconciliation';
 const filterReviewName = '20261122200000_webhook_filter_review';
+const enrichmentReviewName = '20261129100000_enrichment_query_review';
 const migration = async (name: string) =>
   (await readFile(new URL(`../../../packages/database/prisma/migrations/${name}/migration.sql`, import.meta.url), 'utf8'))
     .replace(/^\s*--.*$/gm, '')
@@ -39,6 +40,35 @@ it('holds every non-empty legacy filter without changing its cursor and defaults
         })),
       ),
     );
+  });
+});
+
+it('holds legacy enrichment webhook filters before discovery and marks saved queries for preservation', async () => {
+  const queries = await migration(enrichmentReviewName);
+  const affected = ['geo.city:London', String.raw`NOT (_exists_:"g\eo\.region" OR client.device:mobile)`, '-"CLIENT.OS.name":iOS'];
+  const unchanged = ['attr.geo.city:London', '_exists_:"attributes.client.device"', 'metadata.client.device:mobile', 'action:qa', ''];
+  const cursor = new Date('2026-11-01T12:00:00Z');
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`CREATE TEMP TABLE "WebhookEndpoint" (
+      id text PRIMARY KEY, "filterQuery" text NOT NULL, "cursorReceivedAt" timestamp(3) NOT NULL,
+      "updatedAt" timestamp(3) NOT NULL, "filterReviewRequired" boolean NOT NULL DEFAULT false,
+      "filterReviewReason" text, "filterReviewNoticeClaimedAt" timestamp(3)
+    ) ON COMMIT DROP`;
+    await tx.$executeRaw`CREATE TEMP TABLE "SavedView" (id text PRIMARY KEY, state jsonb NOT NULL) ON COMMIT DROP`;
+    for (const [i, q] of [...affected, ...unchanged].entries()) {
+      await tx.$executeRaw`INSERT INTO "WebhookEndpoint" VALUES (${String(i)}, ${q}, ${cursor}, ${cursor}, false, NULL, ${cursor})`;
+      await tx.$executeRaw`INSERT INTO "SavedView" VALUES (${String(i)}, ${JSON.stringify({ q })}::jsonb)`;
+    }
+    const sqlView = JSON.stringify({ lang: 'sql', q: "attributes['geo.city'] = 'London'" });
+    await tx.$executeRaw`INSERT INTO "SavedView" VALUES ('sql', ${sqlView}::jsonb)`;
+    for (const sql of queries) await tx.$executeRawUnsafe(sql);
+    const held = await tx.$queryRaw<{ filterQuery: string; cursorReceivedAt: Date; updatedAt: Date; filterReviewNoticeClaimedAt: Date | null }[]>`
+      SELECT "filterQuery", "cursorReceivedAt", "updatedAt", "filterReviewNoticeClaimedAt"
+      FROM "WebhookEndpoint" WHERE "filterReviewRequired" ORDER BY id`;
+    expect(held.map((row) => row.filterQuery)).toEqual(affected);
+    expect(held.every((row) => +row.cursorReceivedAt === +cursor && +row.updatedAt > +cursor && row.filterReviewNoticeClaimedAt === null)).toBe(true);
+    const views = await tx.$queryRaw<{ state: { q: string } }[]>`SELECT state FROM "SavedView" WHERE state ? 'legacyEnrichmentQuery' ORDER BY id`;
+    expect(views.map((row) => row.state.q)).toEqual(affected);
   });
 });
 

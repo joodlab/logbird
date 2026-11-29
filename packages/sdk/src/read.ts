@@ -56,7 +56,8 @@ export interface AuditEvent {
     client?: {
       browser?: { name?: string; version?: string };
       os?: { name?: string; version?: string };
-      device?: 'desktop' | 'mobile' | 'tablet' | 'bot' | 'unknown';
+      /** Open category. Known values include desktop, mobile, tablet, tv, bot and unknown. */
+      device?: string;
     };
     geo?: { country?: string; region?: string; city?: string };
   };

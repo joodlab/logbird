@@ -46,7 +46,7 @@ export interface AuditEvent {
                 name?: string;
                 version?: string;
             };
-            device?: 'desktop' | 'mobile' | 'tablet' | 'bot' | 'unknown';
+            device?: string;
         };
         geo?: {
             country?: string;
