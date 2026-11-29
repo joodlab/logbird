@@ -1,6 +1,6 @@
 {
   "name": "logbird-npm-consumer",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Checks the packed @logbird/sdk, @logbird/hono and @logbird/prisma tarballs in an outside application. See README.md.",
   "type": "module",

@@ -2,55 +2,40 @@
 
 ## Unreleased
 
+## 0.6.0
+
 ### Highlights
 
-- The TypeScript SDK adds request-scoped context (`audit.set()`), richer automatic request events in Hono (`durationMs`, event count, a safe error summary, and an optional `asParent` tree), `changesBetween()` for before/after diffs, and typed action catalogues (`defineActions` + `typedAudit`). See [Recipes](docs/integrating-a-backend.md#recipes).
-- **.NET audit enrichment.** ASP.NET Core request and job scopes can snapshot shared audit fields with `IAuditLog.Set`. Opt-in HTTP summaries record timing, status, action counts and safe error details. Logbird.AspNetCore can capture trusted edge geo. Logbird adds typed client and geo readback, record diffs via `AuditChanges.Between`, and action catalogues with development diagnostics.
-- **TypeScript and .NET SDKs now mask recognizable secrets inside string values by default.** They detect JWTs, Basic or Bearer credentials with authorization context or an unambiguous token, complete PEM private keys, URL passwords with or without a username, known API key formats, and Luhn-valid cards with a supported issuer prefix, length and boundary. Ordinary Basic and Bearer prose and attached order references are preserved. Email, phone, registered checksum-valid IBAN and IPv4 value detectors are opt-in.
-- Added `@logbird/prisma` for Prisma 6 and 7, with per-model field policies,
-  request-scoped audit context and commit-aware capture of top-level writes.
-  npm maintainers need to configure the new package's trusted publisher before
-  its first automated publication.
+- Logbird derives browser, OS and device from incoming user agents. Install a local GeoIP database to add location from an IP address, and search or facet on the stored client and location fields. (#431)
+- Capture richer audit trails with request and job context, request summaries, record diffs and action catalogues in the TypeScript and .NET SDKs. The new `@logbird/prisma` extension captures committed top-level writes on Prisma 6 and 7. (#433, #435, #440)
+- Both SDKs redact recognizable credentials and payment-card numbers inside strings before sending events. (#434)
 
-- Ingest fills missing client details from the event's user agent. Self-hosters can opt in to location
-  enrichment with a local MaxMind City or Country database. The drawer and read API show the stored values.
-  The query language, SQL mode and facets can filter by them.
+### Breaking changes
+
+- TypeScript mocks and custom `Audit` implementations must provide `set()`. Update exhaustive switches on the `LogbirdWarning` union for the new codes. (#433)
+- Query fields under `client.*` and `geo.*` are reserved. Use `attr.geo.country:FR`, for example, when you mean an attribute called `geo.country`. Update ad hoc queries and integrations that depended on the old meaning. The upgrade holds potentially affected webhook filters for review and opens affected saved views with explicit `attr.` references and a notice. (#431)
+- TypeScript and .NET now scan string values for secrets by default. Review payloads that intentionally contain values matching a detector and configure exemptions before upgrading clients. (#434)
 
 ### Self-hoster and SDK upgrade actions
 
-- Enable HTTP summaries and trusted edge location in `configureRequests`. Error messages and action catalogue checks are opt-in. The server's enrichment release supplies derived client information. [ASP.NET Core recipes](sdks/dotnet/src/Logbird.AspNetCore/README.md)
-- Review payloads that intentionally store detector-shaped text. In TypeScript, set `redaction.values.builtins.<detector> = false`, or set `redaction.values = false` to use key and path rules alone. In .NET, use `Redaction.DisableValueDetectors(detectors)` or set `Redaction.ScanValues = false`. `Redaction.EnableValueDetectors(detectors)` adds detectors to the current selection. Deploy the updated configuration with each SDK client. [TypeScript detector names](packages/sdk/README.md#scan-values) · [.NET configuration](sdks/dotnet/README.md#scan-values)
-- The .NET `new Redactor(keys, changeFields, replacement)` constructor runs the default secret value detectors. Use the `scanValues: false` overload to keep key and change-field redaction alone.
-- The API-key value detector recognizes `lb_ingest_`, `lb_read_`, `tm_ingest_`, `tm_read_`, `gho_`, `ghp_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`, `npm_`, `sk_live_`, `sk_test_`, `rk_live_`, `rk_test_`, `sk-` (including `sk-proj-` and `sk-ant-`), `xoxa-`, `xoxb-`, `xoxp-`, `xoxr-`, `xoxs-`, `xapp-`, `AKIA`, `ASIA`, and `AIza`. AWS coverage is for access key IDs. Unprefixed AWS secret access keys are not detected by value. Card scanning excludes 13-digit values, including 4-prefixed EAN-13 barcodes.
-- Value scanning runs before an SDK sends an event. Direct HTTP ingestion and existing stored events keep their current behavior. Strings above 65,536 UTF-16 code units bypass value scanning.
-- Use `keepPaths` in TypeScript or `KeepPaths` in .NET to exempt exact locations such as routing IDs or build versions from key matches and value scans. Explicit redaction paths and matching change fields still take precedence. Event, party and correlation identifiers are protected. Default change-field redaction checks both the full field name and each dot-separated segment.
-- Run the Logbird migration step for PostgreSQL and ClickHouse before starting the updated server and worker.
-  Older rows keep empty enrichment columns with no backfill. The additive ClickHouse columns can remain if you
-  roll back. Webhook review holds persist until someone confirms or edits the filter.
-- Core `client.*` and `geo.*` fields win over literal attribute names. Before this release, a term such
-  as `geo.country:FR` read the attribute. Use `attr.geo.country:FR` to keep that meaning. The upgrade holds
-  potentially affected webhook filters for review and opens affected saved views with explicit attribute
-  references and a notice.
+- Follow the [stopped-writer upgrade order](docs/self-hosting.md#upgrades-and-backups). When upgrading from a release older than 0.5.0, drain every old API replica before starting the new worker, including replicas outside Compose. External ClickHouse needs 26.9 or later with `apply_mutations_on_fly`. The migration job adds ClickHouse enrichment columns and applies the PostgreSQL filter-review migration before the API and worker start.
+- Review held webhook filters. Confirm the new core-field meaning or save an explicit attribute filter to resume at the existing cursor. The saved-view notice lets you review the rewritten query before making further changes. See [Enrichment fields](docs/query-language.md#event-client-and-location).
+- Client parsing is on by default for events that carry a user agent. For IP-based location, mount a local GeoIP2 or GeoLite2 City or Country MMDB read-only and set `GEOIP_DATABASE_PATH` for the server. Existing rows are left as stored. [GeoIP setup](docs/self-hosting.md#optional-ip-geolocation)
+- In TypeScript, set `redaction.values.builtins.<detector> = false` for an individual detector or `redaction.values = false` for key and path rules alone. In .NET, call `Redaction.DisableValueDetectors(detectors)` or set `Redaction.ScanValues = false`. The `Redactor(keys, changeFields, replacement)` constructor also scans values by default. Its `scanValues: false` overload restores key and change-field rules alone. Use `keepPaths` or `KeepPaths` for exact exemptions. Explicit redaction paths and change-field matches take precedence. [TypeScript redaction](packages/sdk/README.md#scan-values) · [.NET redaction](sdks/dotnet/README.md#scan-values)
+- In .NET, built-in request and job logs advertise `IAuditLog.SupportsScope`. Custom logs keep their existing behavior through the default no-op `Set`. A job's events still inherit the originating parent, but `job.Carrier()` forwards only a parent set in that job's scope or supplied explicitly. An explicit `Context.ParentEventId = null` clears the inherited parent. `AuditFill.Ip` also gates automatic geo and `AuditFill.UserAgent` gates automatic client information. Request summaries, error messages, action catalogue diagnostics and trusted edge geo are opt-in. [ASP.NET Core recipes](sdks/dotnet/src/Logbird.AspNetCore/README.md)
+- Use `changesBetween()` or `AuditChanges.Between()` to generate field diffs. TypeScript's `defineActions()` and `typedAudit()` provide compile-time action checks. Review the [Prisma capture policies](packages/integrations/prisma/README.md) before enabling the extension. Nodemailer 10 and Vitest 5 update Logbird's internal dependencies. (#426)
 
-### Changes
+### Recovery and rollback
 
-**SDK.** `audit.set({ actor, impersonator, tenant, metadata, context })` adds to every later event of a request or job; the event's own fields win, then `set()`, then resolvers, then client `defaults`. `changesBetween(before, after, options)` returns dot-path changes (deep for plain objects, `ignore`/`only` patterns, `maxDepth`, cycle-safe) capped at the server's 256, with a `changes_truncated` warning. `defineActions()` and `typedAudit()` refuse unknown actions, undeclared target types and missing `targets`/`changes` arrays at compile time, and in development warn through `onWarning` about missing or unexpected target types and empty changes. `set()` copies its values when called. A `context.geo` field the server would refuse is left out with a `geo_invalid` warning. The opt-in `geo: 'cloudflare' | 'vercel' | resolver` capture option fills `context.geo` from trusted edge headers; `EventInput['context']` now types `client` and `geo`. `LogbirdWarning` is now a union of codes, each with its `field`.
-
-**Hono.** `autoTrack` request events carry `metadata.durationMs`, `metadata.events` and, when the handler threw, `metadata.error` (`name`, `code`, `status`; the message only with `includeErrorMessage`). `autoTrack.asParent` nests the request's events under the request event (off by default). The Nuxt module's hooks accept `geo`.
+- Keep matched PostgreSQL and ClickHouse backups and the original revision, image digests and credentials. Block ingress, stop the new worker first and let pending retention deletes finish while the new API reconciles the receipts. Then stop app/server and redeploy the prior revision and role images against the preserved stores. The additive ClickHouse columns can remain. Follow the [retention rollback runbook](docs/self-hosting.md#background-retention-on-upgrade-and-rollback).
+- Record each affected webhook and its cursor before rollback. Existing review holds stay in PostgreSQL. Check their status before reopening ingress, and resolve them against the query semantics of the version you are running. Use the [matched fresh-storage restore](docs/self-hosting.md#native-backup-and-fresh-storage-restore) when restoring pre-upgrade state, and reconcile writes accepted after the backup before cutover.
 
 ### Known limits
 
-- Breaking type changes: the `Audit` interface now requires `set`, so a hand-written `Audit` implementation or mock must add it; `LogbirdWarning` is now a union of codes, so code that switches over every `code` needs cases for the new ones.
-- `autoTrack.asParent` does not make delivery atomic: under queue pressure an action can be delivered while its request event is dropped as `queue_full`.
-- `typedAudit` checks at compile time that `targets` and `changes` arrays are there and that target types are declared; that each declared type is present is checked at runtime in development only.
-- `autoTrack` is in the Hono adapter only; TanStack Start and Nuxt get `set()` and `geo`, and can build a request event with `captureRequest` from `@logbird/sdk/integration`.
-- `context.client` (browser, OS, device) is filled by the server from the enrichment release; the SDK only sends `context.userAgent`.
-
-### .NET behaviour changes
-
-- Built-in request and job logs advertise scope support through `IAuditLog.SupportsScope`. Existing custom logs can keep their current implementations. The default `Set` method has no effect.
-- Jobs still inherit the originating parent for their events. `job.Carrier()` only carries a parent set in the job's scope or supplied explicitly when creating the carrier. An event that explicitly sets `Context.ParentEventId = null` suppresses its inherited parent.
-- `AuditFill.Ip` also controls automatic geo, and `AuditFill.UserAgent` also controls automatic client information.
+- Value scanning covers recognizable formats and skips strings longer than 65,536 UTF-16 code units. Email, phone, IBAN and IPv4 value detectors are opt-in. Direct HTTP ingestion and previously stored events keep their existing behavior.
+- The server enriches new events only. Location is approximate, and IP lookup requires an operator-provided local database. Client versions can be read but cannot be filtered.
+- Hono's optional `autoTrack.asParent` can deliver a child without its request event under queue pressure. Hono has built-in TypeScript request summaries. TanStack Start and Nuxt can build them with `captureRequest` from `@logbird/sdk/integration`. Completeness of required target types is checked in development.
+- The Prisma extension covers configured top-level writes and commit outcomes it can observe. Review the integration's documented limitations before using it for coverage requirements.
 
 ## 0.5.0
 
