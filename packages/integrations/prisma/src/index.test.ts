@@ -86,6 +86,24 @@ it('records only returned scalar fields, honours exclusions and serializes Prism
   });
 });
 
+it('uses lowercase snake_case for default action names', async () => {
+  const { events, write } = fixture({
+    models: { Booking: { capture: 'summary' }, RoomNight: { capture: 'summary' } },
+  });
+  await write('create', { id: 'b1' });
+  await write('create', { id: 'rn1' }, { model: 'RoomNight' });
+  expect(events.map(({ action }) => action)).toEqual(['booking.created', 'room_night.created']);
+  expect(events[1]?.targets).toEqual([{ type: 'RoomNight', id: 'rn1' }]);
+});
+
+it('passes the original model, verb and operation to custom action naming', async () => {
+  const action = vi.fn().mockReturnValue('reservations.added');
+  const { events, write } = fixture({ action, models: { RoomNight: { capture: 'summary' } } });
+  await write('create', { id: 'rn1' }, { model: 'RoomNight' });
+  expect(action).toHaveBeenCalledExactlyOnceWith('RoomNight', 'created', 'create');
+  expect(events[0]?.action).toBe('reservations.added');
+});
+
 it('rejects field policies that explicitly exclude or mask any primary-key component', () => {
   const client = { track: vi.fn() };
   expect(() => logbirdPrisma({ client, models: { Booking: { capture: 'full', fields: { exclude: ['id'] } } } })).toThrow(/primary key.*id/i);

@@ -272,14 +272,16 @@ A re-run of an older version after a newer one has shipped publishes its own exa
 and release, moves its `X.Y` only if no newer X.Y.N is published, and never moves `latest`
 or the "Latest release" mark. No Coolify deployment runs automatically.
 
-`.github/workflows/docker.yml` builds all four targets on native amd64 and arm64
-runners when dispatched manually on the selected branch. It checks BullMQ's MessagePack serialization in both
+`.github/workflows/docker.yml` separately builds all four targets on native amd64
+and arm64 runners on PRs changing Dockerfiles, Compose, Docker context exclusions
+or the image workflows. It checks BullMQ's MessagePack serialization in both
 worker images and builds the marketing site image on amd64 (`apps/web/Dockerfile`,
 fictional build arguments).
 The site image is not a release artifact: tags publish only the four roles above,
 and the hosted instance builds the site from `docker-compose.site.yml` (see
 [Coolify](coolify.md#hosted-marketing-site-logbirdjoodlabcom-only)).
 It has read-only repository permissions, no registry login and never pushes.
+The owner explicitly authorized these PR builds and tag-driven publication.
 
 ## npm tarballs on the GitHub Release
 

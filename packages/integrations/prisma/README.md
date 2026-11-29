@@ -46,12 +46,15 @@ key or a `names-only` policy that selects a key. You can omit a key from a
 changes allowlist while still recording it in the target. Use `skip` for models
 whose row identities must stay out of the audit stream.
 
-Single writes produce an action such as `booking.updated` and a target such as
-`{ type: 'Booking', id: 'b1' }`. Set `action(model, verb, operation)` to supply
-your own action names. If `select` or `omit` hides the key, the extension uses
-an unambiguous key from `where` or `data` when available. Otherwise it emits
-an untargeted event with `metadata.target: 'unknown'`. The caller's selection
-and result are preserved.
+Default actions use the model name in lowercase snake_case followed by the verb.
+Creating a `Booking` emits `booking.created` and creating a `RoomNight` emits
+`room_night.created`. A target keeps the original model name, for example
+`{ type: 'Booking', id: 'b1' }`. Override the default with the
+`action(model, verb, operation)` option. It receives the original model name,
+the event verb and the Prisma operation. If `select` or `omit` hides the key,
+the extension uses an unambiguous key from `where` or `data` when available.
+Otherwise it emits an untargeted event with `metadata.target: 'unknown'`.
+The caller's selection and result are preserved.
 
 `createMany`, `updateMany`, `deleteMany`, `createManyAndReturn` and
 `updateManyAndReturn` produce one summary with `metadata.count` for a nonzero

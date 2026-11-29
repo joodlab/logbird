@@ -160,6 +160,14 @@ function report(options: LogbirdPrismaOptions, error: unknown): void {
   }
 }
 
+function defaultAction(model: string, verb: string): string {
+  const name = model
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase();
+  return `${name}.${verb}`;
+}
+
 function buildEvent(
   options: LogbirdPrismaOptions,
   policy: PrismaCapture,
@@ -182,7 +190,7 @@ function buildEvent(
     ...(operation === 'upsert' && before === undefined ? { upsertBranch: 'unknown' } : {}),
   };
   const event: EventInput = {
-    action: options.action?.(model, verb, operation) ?? `${model.toLowerCase()}.${verb}`,
+    action: options.action?.(model, verb, operation) ?? defaultAction(model, verb),
     occurredAt: new Date().toISOString(),
     outcome: 'success',
     metadata,
