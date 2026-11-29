@@ -332,7 +332,7 @@ it('isolates simultaneous request scopes and applies the system fallback outside
   const { events, write } = fixture({ systemActor: { id: 'clock', type: 'system' }, tenant: () => ({ id: 'hotel' }) });
   const audit = Object.assign(
     vi.fn(() => 'audit-id'),
-    { carrier: vi.fn(), pending: vi.fn() },
+    { carrier: vi.fn(), pending: vi.fn(), set: vi.fn() },
   ) satisfies Audit;
   const lazyWrite: PromiseLike<unknown> = {
     // biome-ignore lint/suspicious/noThenProperty: Prisma promises start work only when observed.
