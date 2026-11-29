@@ -2,11 +2,11 @@ BEGIN;
 
 -- A prior filter may use either namespace as an attribute. Strip escapes for the
 -- candidate check so quoted keys and _exists_ cannot bypass the hold. A dotted
--- prefix such as attr. already disambiguates the field. Ambiguous text matches
--- are deliberately held as well rather than risking a change in delivery.
+-- prefix such as attr. already disambiguates the field. The worker verifies
+-- candidates with the query parser before discovery or review email.
 UPDATE "WebhookEndpoint"
 SET "filterReviewRequired" = true,
-    "filterReviewReason" = NULL,
+    "filterReviewReason" = 'enrichment_query_candidate',
     "filterReviewNoticeClaimedAt" = NULL,
     "updatedAt" = GREATEST("updatedAt" + interval '1 millisecond', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
 WHERE NOT "filterReviewRequired"

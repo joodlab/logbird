@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { eventSchema } from './events';
 import { QUERY_FIELDS, queryLangSchema } from './query';
+import { MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES } from './query-syntax';
 export const API_KEY_SCOPES = { read: 'events:read', ingest: 'events:ingest' } as const;
 export const updateWorkspaceSchema = z
   .object({
@@ -32,7 +33,7 @@ export const DEFAULT_RANGE_MS = 86_400_000;
 export const rangeQuerySchema = z.object({
   from: z.string().optional(), // ISO; default to − 24h
   to: z.string().optional(), // ISO; default now
-  q: z.string().max(4096).optional().meta({ example: 'action:document.updated' }),
+  q: z.string().max(MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES).optional().meta({ example: 'action:document.updated' }),
   lang: queryLangSchema.optional(), // absent = 'query'
 });
 export type RangeQuery = z.infer<typeof rangeQuerySchema>;
@@ -138,9 +139,9 @@ const publicWindow = {
       'End of the time window, exclusive. Same format as `from`. Default: the server clock when the request is read. `from` must be before `to` (422 invalid_query otherwise).',
     example: '2026-12-01T00:00:00.000Z',
   }),
-  q: z.string().max(4096).optional().meta({
+  q: z.string().max(MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES).optional().meta({
     description:
-      'Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.',
+      'Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes excluding `attr.` prefixes on `client.*` and `geo.*` field names. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.',
     example: 'action:document.updated',
   }),
   lang: publicLang,

@@ -12,6 +12,11 @@ export class QueryError extends Error {
   }
 }
 export const RECORD_HINT = 'Use record:<type>:<id>, for example record:booking:bk_1042';
+export const QUERY_BYTES = 4096;
+export const QUERY_TERMS = 64;
+export const QUERY_ATTRIBUTE_PREFIX = 'attr.';
+export const MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES = QUERY_BYTES + QUERY_TERMS * QUERY_ATTRIBUTE_PREFIX.length;
+export const isEnrichmentQueryKey = (field: string) => /^(client|geo)\./i.test(field);
 export type ParsedQueryToken = { kind: string; value: string; start: number; end: number };
 export type QuerySyntaxToken = Omit<ParsedQueryToken, 'kind'> & {
   wildcard?: boolean;
@@ -21,7 +26,6 @@ export function failQuery(reason: QueryErrorDetails['reason'], start: number, en
   throw new QueryError(reason === 'syntax' ? `Invalid query syntax: ${hint}` : hint, { lang: 'query', reason, start, end, hint });
 }
 function queryLexer(q: string) {
-  if (new TextEncoder().encode(q).length > 4096) failQuery('too_complex', 0, q.length, 'Query exceeds 4096 bytes');
   let i = 0;
   return (record = false): QuerySyntaxToken | undefined => {
     while (i < q.length && /\s/.test(q[i]!)) i++;
@@ -111,7 +115,29 @@ export type QueryAtom = Span &
 /** Disjunction of conjunctions. Each atom after the first may have an explicit AND. */
 export type QueryExpression = { atom: QueryAtom; explicitAnd: boolean }[][];
 
+type QueryFieldAtom = Extract<QueryAtom, { kind: 'field' }>;
+
+export function* queryFieldAtoms(expression: QueryExpression): Generator<QueryFieldAtom> {
+  for (const terms of expression) {
+    for (const term of terms) {
+      let atom = term.atom;
+      while (atom.kind === 'not') atom = atom.operand;
+      if (atom.kind === 'group') yield* queryFieldAtoms(atom.expression);
+      if (atom.kind === 'field') yield atom;
+    }
+  }
+}
+
+/** Prefix a delimited field inside its delimiters, preserving its spelling and escapes. */
+export function queryFieldPrefixStart(q: string, atom: QueryFieldAtom): number {
+  const { start } = atom.value.kind === 'presence' ? atom.value.token : atom.key;
+  return q[start] === '"' || q[start] === '/' ? start + 1 : start;
+}
+
 export function parseQueryExpression(q: string, tokens?: ParsedQueryToken[]): QueryExpression {
+  const bytes = new TextEncoder().encode(q).length;
+  const tooLong = () => failQuery('too_complex', 0, q.length, `Query exceeds ${QUERY_BYTES} bytes`);
+  if (bytes > MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES || (bytes > QUERY_BYTES && !q.includes(QUERY_ATTRIBUTE_PREFIX))) tooLong();
   const nextToken = queryLexer(q);
   let buffered: QuerySyntaxToken | undefined;
   let end = 0;
@@ -240,5 +266,17 @@ export function parseQueryExpression(q: string, tokens?: ParsedQueryToken[]): Qu
 
   const expression = peek() ? disjunction(0) : [];
   if (peek()) error('Unexpected token');
+  if (bytes > QUERY_BYTES) {
+    // Migrated saved views can grow only by literal prefixes on enrichment attribute keys.
+    let originalBytes = bytes;
+    for (const atom of queryFieldAtoms(expression)) {
+      if (
+        q.startsWith(QUERY_ATTRIBUTE_PREFIX, queryFieldPrefixStart(q, atom)) &&
+        isEnrichmentQueryKey(atom.field.slice(QUERY_ATTRIBUTE_PREFIX.length))
+      )
+        originalBytes -= QUERY_ATTRIBUTE_PREFIX.length;
+    }
+    if (originalBytes > QUERY_BYTES) tooLong();
+  }
   return expression;
 }

@@ -7,6 +7,7 @@ import { clickhouse } from './clickhouse';
 import { loadGeoIp } from './event-enrichment';
 import { type ImmutableFixture, immutableFixture } from './immutable-fixture';
 import { generateApiKey } from './keys';
+import { serializeView } from './serialize';
 
 const chrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const safari =
@@ -110,6 +111,36 @@ it('keeps ingest available when the GeoIP database cannot be opened', async () =
   await post([{ ...base, id: 'geo-unavailable', context: { ip: fixtureIp } }], 1);
   const detail = eventDetailSchema.parse(await (await get('/v1/events/geo-unavailable')).json());
   expect(detail.event.context.geo).toBeUndefined();
+});
+
+it('searches a migrated saved view at the original 4096-byte limit', async () => {
+  const baseQuery = 'geo.city:London -attr.padding:""';
+  const q = `geo.city:London -attr.padding:"${'x'.repeat(4096 - baseQuery.length)}"`;
+  expect(Buffer.byteLength(q)).toBe(4096);
+  const { state } = serializeView({
+    id: 'qa-limited-view',
+    projectId: f.project,
+    name: 'QA limited view',
+    description: null,
+    createdById: null,
+    createdBy: null,
+    createdAt: new Date(),
+    state: { q, legacyEnrichmentQuery: true },
+  });
+  await post(
+    [
+      { ...base, id: 'legacy-attribute', geo: { city: 'London' } },
+      { ...base, id: 'enriched-column', context: { geo: { city: 'London' } } },
+    ],
+    2,
+  );
+  expect(state.q).toBe(`attr.${q}`);
+  const response = await search(state.q ?? '');
+  expect(response.status).toBe(200);
+  expect(searchResponseSchema.parse(await response.json()).data.map(({ id }) => id)).toEqual(['legacy-attribute']);
+  expect((await search(`${state.q} x`)).status).toBe(422);
+  const oversizedValue = await search(`action:"${'x'.repeat(4096)} attr.geo.city:London"`);
+  expect(oversizedValue.status).toBe(422);
 });
 
 it('masks client and location in output, predicates and both facet dimensions', async () => {

@@ -3,9 +3,10 @@ import {
   isEnrichmentQueryKey,
   parseQueryExpression,
   projectSchema,
-  type QueryAtom,
+  QUERY_ATTRIBUTE_PREFIX,
   QueryError,
-  quoteQueryValue,
+  queryFieldAtoms,
+  queryFieldPrefixStart,
   REQUEST_LIMITS,
   savedViewSchema,
 } from '@logbird/contracts';
@@ -51,28 +52,18 @@ export const serializeView = (view: SavedView & Creator) => {
     Buffer.byteLength(q) > REQUEST_LIMITS.queryBytes
   )
     return saved;
-  const original = q;
-  const fields: { start: number; end: number; text: string }[] = [];
-  function collect(atom: QueryAtom) {
-    if (atom.kind === 'group') {
-      for (const terms of atom.expression) for (const term of terms) collect(term.atom);
-    } else if (atom.kind === 'not') collect(atom.operand);
-    else if (atom.kind === 'field' && isEnrichmentQueryKey(atom.field)) {
-      const field = atom.value.kind === 'presence' ? atom.value.token : atom.key;
-      const raw = original.slice(field.start, field.end);
-      const key = `attr.${atom.field}`;
-      fields.push({ start: field.start, end: field.end, text: /^["/]/.test(raw) ? quoteQueryValue(key) : key });
-    }
-  }
+  const offsets: number[] = [];
   try {
-    for (const terms of parseQueryExpression(q)) for (const term of terms) collect(term.atom);
+    for (const atom of queryFieldAtoms(parseQueryExpression(q))) {
+      if (isEnrichmentQueryKey(atom.field)) offsets.push(queryFieldPrefixStart(q, atom));
+    }
   } catch (error) {
     if (error instanceof QueryError) return saved; // Previously unparseable views still report their original error.
     throw error;
   }
-  if (!fields.length) return saved;
+  if (!offsets.length) return saved;
   let rewritten = q;
-  for (const field of fields.reverse()) rewritten = rewritten.slice(0, field.start) + field.text + rewritten.slice(field.end);
+  for (const offset of offsets.reverse()) rewritten = rewritten.slice(0, offset) + QUERY_ATTRIBUTE_PREFIX + rewritten.slice(offset);
   return { ...saved, legacyQuery: q, state: { ...saved.state, q: rewritten } };
 };
 export const creatorSelect = { createdBy: { select: { id: true, name: true, email: true } } } as const;

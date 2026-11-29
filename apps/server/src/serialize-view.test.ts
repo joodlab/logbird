@@ -15,7 +15,10 @@ it('preserves a marked legacy view query and leaves new queries and literal text
   const legacy = serializeView({ ...row, state: { q, range: '7d', legacyEnrichmentQuery: true } });
   expect(legacy).toMatchObject({
     legacyQuery: q,
-    state: { q: '-attr.geo.city:London OR (_exists_:"attr.client.browser.name" action:"geo.city:London" attr.geo.city:London)', range: '7d' },
+    state: {
+      q: String.raw`-attr.geo.city:London OR (_exists_:"attr.cl\ient.browser.name" action:"geo.city:London" attr.geo.city:London)`,
+      range: '7d',
+    },
   });
   expect(serializeView({ ...row, state: { q } }).state.q).toBe(q);
   const literal = serializeView({ ...row, state: { q: 'description:"geo.city:"', legacyEnrichmentQuery: true } });

@@ -123,14 +123,17 @@ const readerClient = (scope: s.ReadScope | null) => (scope && queryClickhouse ? 
 const query = <T extends z.ZodType>(schema: T) =>
   validator('query', schema, (r, c) => {
     const text = c.req.query('q') ?? '';
-    if (Buffer.byteLength(text) > s.REQUEST_LIMITS.queryBytes)
-      throw new ch.QueryError('Query exceeds 4096 bytes', {
-        lang: c.req.query('lang') === 'sql' ? 'sql' : 'query',
-        reason: 'too_complex',
-        start: 0,
-        end: text.length,
-        hint: 'Shorten the query to 4096 UTF-8 bytes',
-      });
+    if (Buffer.byteLength(text) > s.REQUEST_LIMITS.queryBytes) {
+      if (c.req.query('lang') === 'sql')
+        throw new ch.QueryError('Query exceeds 4096 bytes', {
+          lang: 'sql',
+          reason: 'too_complex',
+          start: 0,
+          end: text.length,
+          hint: 'Shorten the query to 4096 UTF-8 bytes',
+        });
+      s.parseQueryExpression(text);
+    }
     if (!r.success) throw new ApiError(422, 'validation_error', 'Invalid query.', r.error);
   });
 const found = <T>(value: T | null) => {

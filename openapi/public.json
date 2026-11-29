@@ -54,12 +54,12 @@
             }
           },
           {
-            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
+            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes excluding `attr.` prefixes on `client.*` and `geo.*` field names. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
             "in": "query",
             "name": "q",
             "schema": {
               "example": "action:document.updated",
-              "maxLength": 4096,
+              "maxLength": 4416,
               "type": "string"
             }
           },
@@ -1879,12 +1879,12 @@
             }
           },
           {
-            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
+            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes excluding `attr.` prefixes on `client.*` and `geo.*` field names. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
             "in": "query",
             "name": "q",
             "schema": {
               "example": "action:document.updated",
-              "maxLength": 4096,
+              "maxLength": 4416,
               "type": "string"
             }
           },
@@ -2102,12 +2102,12 @@
             }
           },
           {
-            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
+            "description": "Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes excluding `attr.` prefixes on `client.*` and `geo.*` field names. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.",
             "in": "query",
             "name": "q",
             "schema": {
               "example": "action:document.updated",
-              "maxLength": 4096,
+              "maxLength": 4416,
               "type": "string"
             }
           },

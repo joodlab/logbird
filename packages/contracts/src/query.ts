@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isEnrichmentQueryKey, MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES } from './query-syntax';
 
 // Zod-free, so the query parser (query-syntax.ts) can be bundled into the SDK without zod.
 export { QUERY_DIALECT_PREFIX } from './query-dialect';
@@ -160,8 +161,6 @@ export const isUnknownChangesKey = (field: string) => {
 };
 export const CHANGES_FIELD_HINT =
   'Use changes.field, changes.before or changes.after (lower case). Changes are not attributes, so another changes.* key never matches; use attr.<key> for a literal attribute.';
-
-export const isEnrichmentQueryKey = (field: string) => /^(client|geo)\./i.test(field);
 
 export function unknownQueryFieldHint(field: string): string | undefined {
   if (isUnknownChangesKey(field)) return CHANGES_FIELD_HINT;
@@ -390,7 +389,7 @@ export const SQL_ALLOWED_FUNCTIONS = [
 export const suggestQuerySchema = z.object({
   /** A QUERY_FIELDS key/alias, or an attribute key (`attr.metadata.plan` / `metadata.plan`). */
   field: z.string().min(1).max(256),
-  q: z.string().max(4096).optional(),
+  q: z.string().max(MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES).optional(),
   lang: queryLangSchema.optional(),
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),

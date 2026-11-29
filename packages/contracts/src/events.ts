@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isRawJson, type RawJson } from './json';
+import { QUERY_BYTES, QUERY_TERMS } from './query-syntax';
 
 /**
  * Logbird accepts ANY JSON object as an event. Only `action` is required.
@@ -64,9 +65,9 @@ export const REQUEST_LIMITS = {
   facetValues: 100,
   facetGroups: 20,
   /** UTF-8 bytes of `q` (422 invalid_query above). */
-  queryBytes: 4096,
+  queryBytes: QUERY_BYTES,
   /** Terms in `q`, and nesting levels of parentheses (422 invalid_query above). */
-  queryTerms: 64,
+  queryTerms: QUERY_TERMS,
   queryDepth: 16,
   /** Body of a viewer-token request (413 payload_too_large above). */
   viewerTokenBodyBytes: 16 * 1024,
