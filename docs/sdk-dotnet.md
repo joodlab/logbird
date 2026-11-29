@@ -271,7 +271,8 @@ process, create the client once at startup instead and dispose it when the proce
 
 ## Configure redaction
 
-The client redacts common secret keys by default. It applies the policy after
+The client redacts common secret keys and recognizable secret substrings by
+default. It applies the policy after
 `BeforeSend`, then checks the size of the JSON it will send. This policy keeps
 the actor's name and email and the impersonator's name while masking guest
 data in metadata and changes.
@@ -285,7 +286,7 @@ options.Redaction
 
 `AddKeys` adds literal substrings, ignoring ASCII letter case. `AddPaths`
 forces redaction at existing locations. `KeepPaths` exempts the specified
-node from its own key match, and its descendants are still checked. Paths
+node from its own key match and value scans, and its descendants are still checked. Paths
 are case-sensitive and start at the event root. For example,
 `targets.*.name` addresses each target name. A whole `*` segment matches one
 key or array index. Escape a literal dot, star or backslash with a backslash,
@@ -294,10 +295,16 @@ recursive wildcard or value-matching syntax. Invalid paths throw when the
 client is constructed, with the option name and zero-based entry index.
 
 The client protects identifiers first. It then applies explicit paths,
-matching change fields, whole-party matches, keep paths, and key patterns in
+matching change fields, whole-party and whole-context matches, keep paths, and key and value patterns in
 that order. For example, `KeepPaths("actor.email")` preserves the email from
 an `email` key match, while a match on the entire `actor` still redacts it.
 To prevent a key pattern from matching the entire party, keep `actor` itself.
+
+The direct `context` correlation IDs are protected by every rule. Strings
+outside an exact exemption are scanned for secrets. Opt into personal
+data masking with `options.Redaction.EnableValueDetectors(ValueDetectors.Email)`.
+Use `ScanValues = false` for
+key and path redaction alone. See the [.NET package redaction options](../sdks/dotnet/README.md#scan-values).
 
 Custom `Keys` and `ChangeFields` use each platform's native regex engine.
 For example, `^label$` matches a key ending in a line feed in .NET because
