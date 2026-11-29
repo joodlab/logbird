@@ -20,8 +20,8 @@
     "clean": "git clean -xdf .cache .turbo dist node_modules"
   },
   "dependencies": {
-    "@clickhouse/client": "1.23.1",
-    "@hono/node-server": "^2.1.1",
+    "@clickhouse/client": "1.25.0",
+    "@hono/node-server": "^2.1.11",
     "@hono/standard-validator": "^0.4.1",
     "@logbird/auth": "workspace:*",
     "@logbird/clickhouse": "workspace:*",
@@ -29,13 +29,13 @@
     "@logbird/database": "workspace:*",
     "@logbird/sdk": "workspace:*",
     "@logbird/worker": "workspace:*",
-    "@scalar/hono-api-reference": "^0.12.0",
+    "@scalar/hono-api-reference": "^0.12.24",
     "@t3-oss/env-core": "^0.13.11",
     "bowser": "2.15.1",
-    "bullmq": "^6.2.0",
-    "hono": "^4.13.5",
+    "bullmq": "^6.7.8",
+    "hono": "^4.13.21",
     "hono-openapi": "1.3.1",
-    "ioredis": "^6.0.0",
+    "ioredis": "^6.1.0",
     "ipaddr.js": "2.5.0",
     "maxmind": "5.1.0",
     "zod": "^4.5.4"
@@ -44,8 +44,8 @@
     "@logbird/tsconfig": "workspace:*",
     "@types/node": "^22.20.1",
     "dotenv-cli": "^11.0.0",
-    "tsdown": "^0.22.14",
-    "tsx": "4.23.13",
+    "tsdown": "^0.23.7",
+    "tsx": "4.23.15",
     "typescript": "^7.0.2"
   }
 }
