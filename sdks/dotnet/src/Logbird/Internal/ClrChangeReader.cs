@@ -137,14 +137,52 @@ internal sealed class ClrChangeReader
         var scalarOnly = _scalarEntities.Contains(info.Type) || LazyEntity(info.Type);
         foreach (var property in info.Properties)
         {
-            if (property.Get is null || property.IsExtensionData || Infrastructure(property.PropertyType)
+            if (property.Get is null || Infrastructure(property.PropertyType)
                 || (scalarOnly && !IsEntityScalar(property)))
             {
                 continue;
             }
 
-            yield return (property.Name, () => PropertyValue(value, property));
+            if (property.IsExtensionData)
+            {
+                foreach (var entry in ExtensionEntries(value, property))
+                {
+                    yield return entry;
+                }
+            }
+            else
+            {
+                yield return (property.Name, () => PropertyValue(value, property));
+            }
         }
+    }
+
+#if NET8_0_OR_GREATER
+    [RequiresUnreferencedCode("The CLR diff uses runtime JSON metadata.")]
+    [RequiresDynamicCode("Runtime JSON metadata and converters can require dynamic code.")]
+#endif
+    private IEnumerable<(string, Func<object?>)> ExtensionEntries(object parent, JsonPropertyInfo property)
+    {
+        object? data;
+        try
+        {
+            data = PropertyValue(parent, property);
+        }
+        catch (Exception)
+        {
+            // The unreadable extension object has no known keys. Continue with the parent's other fields.
+            return [];
+        }
+
+        // Extension keys belong to the parent and keep their own names, including under path filtering.
+        return data switch
+        {
+            JsonObject node => node.Select(pair => (pair.Key, (Func<object?>)(() => pair.Value))),
+            JsonElement { ValueKind: JsonValueKind.Object } json => json.EnumerateObject().Select(entry => (entry.Name, (Func<object?>)(() => entry.Value))),
+            IDictionary dictionary => DictionaryEntries(dictionary),
+            IEnumerable dictionary => DictionaryEntries(dictionary),
+            _ => [],
+        };
     }
 
 #if NET8_0_OR_GREATER

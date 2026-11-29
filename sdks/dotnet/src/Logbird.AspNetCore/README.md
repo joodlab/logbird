@@ -122,11 +122,15 @@ exact JSON digits and can exceed JavaScript's safe integer range. Set `IncludeEr
 characters of the message.
 
 `AsParent` reserves a summary id and an operation id at request start. Other events use the summary id as the
-default parent. The summary is a root and is queued as the middleware leaves the handler. It uses the request start
-timestamp in parent mode and the finish timestamp otherwise. A streamed response body can reach the client before
-the middleware finishes. Tests that flush these events should wait for the server pipeline to finish. Under queue pressure, a child can
-reach Logbird while its summary is dropped. The `Skip` predicate runs before the handler in parent mode and
-after it otherwise.
+default parent. The summary is a root. It uses the request start timestamp in parent mode and the finish timestamp
+otherwise. Under queue pressure, a child can reach Logbird while its summary is dropped. The `Skip` predicate runs
+before the handler in parent mode and after it otherwise.
+
+Logbird queues the summary when the ASP.NET Core request pipeline returns to its middleware. The response body
+may already have reached the client by then. `FlushAsync()` covers the events already queued when it is called,
+so a flush triggered by receipt of the response body can finish before the summary is queued. The running client
+then sends the summary on its normal background delivery schedule. To include the summary in a specific flush,
+wait for the server pipeline to finish before calling `FlushAsync()`.
 
 Use `AuditGeoPreset.Cloudflare` for `CF-IPCountry`, or `Vercel` for the country, region and city headers. Configure
 this only at a trusted edge that strips or rewrites incoming values. Country is normalized to upper case. Edge

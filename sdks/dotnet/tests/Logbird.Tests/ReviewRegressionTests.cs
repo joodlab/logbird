@@ -116,6 +116,25 @@ namespace Logbird.Tests
             Assert.Equal("new", change.After!.GetValue<string>());
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Extension_data_entries_are_flattened_into_the_parent_JSON_object(bool jsonElements)
+        {
+            object Dto(string status) => jsonElements
+                ? new ElementExtensionData { Extra = new Dictionary<string, JsonElement> { ["status"] = JsonSerializer.SerializeToElement(status) } }
+                : new ObjectExtensionData { Extra = new Dictionary<string, object?> { ["status"] = status } };
+
+            var before = Dto("old");
+            var after = Dto("new");
+            Assert.Equal("""{"status":"old"}""", JsonSerializer.Serialize(before));
+            Assert.Equal("""{"status":"new"}""", JsonSerializer.Serialize(after));
+            var change = Assert.Single(AuditChanges.Between(before, after, new ChangesOptions { Only = ["status"] }));
+            Assert.Equal("status", change.Field);
+            Assert.Equal("old", change.Before!.GetValue<string>());
+            Assert.Equal("new", change.After!.GetValue<string>());
+        }
+
         [Fact]
         public void Ef_property_snapshots_and_lazy_entities_skip_infrastructure_and_navigation()
         {
@@ -154,6 +173,18 @@ namespace Logbird.Tests
         }
 
         private enum State { Off, On }
+
+        private sealed class ElementExtensionData
+        {
+            [JsonExtensionData]
+            public IDictionary<string, JsonElement>? Extra { get; init; }
+        }
+
+        private sealed class ObjectExtensionData
+        {
+            [JsonExtensionData]
+            public IDictionary<string, object?>? Extra { get; init; }
+        }
 
         private sealed record Model([property: JsonConverter(typeof(JsonStringEnumConverter<State>))] State State,
             [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Tag, IPAddress Ip, TimeSpan Grace, BigInteger Count);

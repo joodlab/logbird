@@ -28,6 +28,12 @@ public sealed class LogbirdRequestOptions
     public AuditScope? Defaults { get; set; }
 
     /// <summary>Opt in to a summary event for selected HTTP methods.</summary>
+    /// <remarks>
+    /// The summary is queued when the ASP.NET Core request pipeline returns to Logbird's middleware. The response
+    /// body may already have reached the client. <see cref="ILogbirdClient.FlushAsync"/> covers events already
+    /// queued when it is called, so a flush triggered by receipt of the body can finish before the summary is
+    /// queued. The running client then sends the summary on its regular background delivery schedule.
+    /// </remarks>
     public RequestAuditOptions? AutoTrack { get; set; }
 
     /// <summary>Read location headers from this trusted edge. Use only if the edge overwrites incoming headers.</summary>
