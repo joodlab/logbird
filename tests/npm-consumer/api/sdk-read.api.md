@@ -37,6 +37,22 @@ export interface AuditEvent {
         traceId: string;
         ip: string;
         userAgent: string;
+        client?: {
+            browser?: {
+                name?: string;
+                version?: string;
+            };
+            os?: {
+                name?: string;
+                version?: string;
+            };
+            device?: 'desktop' | 'mobile' | 'tablet' | 'bot' | 'unknown';
+        };
+        geo?: {
+            country?: string;
+            region?: string;
+            city?: string;
+        };
     };
     // (undocumented)
     description: string;

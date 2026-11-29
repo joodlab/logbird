@@ -46,7 +46,20 @@ export interface AuditEvent {
     /** Omitted when the original kind is unknown. */
     afterKind?: ChangeValueKind;
   }[];
-  context: { operationId: string; parentEventId: string; requestId: string; traceId: string; ip: string; userAgent: string };
+  context: {
+    operationId: string;
+    parentEventId: string;
+    requestId: string;
+    traceId: string;
+    ip: string;
+    userAgent: string;
+    client?: {
+      browser?: { name?: string; version?: string };
+      os?: { name?: string; version?: string };
+      device?: 'desktop' | 'mobile' | 'tablet' | 'bot' | 'unknown';
+    };
+    geo?: { country?: string; region?: string; city?: string };
+  };
   attributes: Record<string, string>;
   conformance: number;
   schemaVersion: string;
