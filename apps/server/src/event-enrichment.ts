@@ -7,7 +7,8 @@ import maxmind, { type CityResponse, type Reader } from 'maxmind';
 const UA_CACHE_LIMIT = 512;
 type ClientColumns = Pick<EventRow, 'client_browser' | 'client_browser_version' | 'client_os' | 'client_os_version' | 'client_device'>;
 const clients = new Map<string, ClientColumns>();
-const bot = /\b[a-z0-9]*bot\b|\b(?:crawler|spider|slurp|headlesschrome)\b/i;
+// Bowser handles known named bots. Only explicit tokens qualify in the fallback (handset names can end in "bot").
+const bot = /\b(?:bot|crawler|spider|slurp|headlesschrome)\b/i;
 let geoDb: Reader<CityResponse> | undefined;
 const bounded = (value: string | undefined, cap: number) => value?.slice(0, cap).replace(/[\uD800-\uDBFF]$/, '');
 

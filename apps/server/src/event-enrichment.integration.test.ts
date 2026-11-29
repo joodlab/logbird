@@ -11,6 +11,7 @@ import { generateApiKey } from './keys';
 const chrome = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const safari =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const cubot = 'Mozilla/5.0 (Linux; Android 10; CUBOT X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 const base = { action: 'qa.article.read', tenant: { id: 'qa-tenant' } };
 const fixtureIp = '81.2.69.142'; // London in MaxMind's public GeoIP2-City-Test.mmdb fixture.
 const range = { from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date(Date.now() + 120_000).toISOString() };
@@ -57,6 +58,7 @@ it('enriches fresh events, preserves sender fields and evidence, and filters sto
   const events = [
     desktop,
     { ...base, id: 'mobile', context: { userAgent: safari } },
+    { ...base, id: 'cubot', context: { userAgent: cubot } },
     { ...base, id: 'crawler', context: { userAgent: 'Googlebot/2.1 (+http://www.google.com/bot.html)' } },
     { ...base, id: 'garbage', context: { userAgent: 'x'.repeat(1500) } },
     { ...base, id: 'headers-only' },
@@ -70,6 +72,7 @@ it('enriches fresh events, preserves sender fields and evidence, and filters sto
   );
   expect(rows).toEqual([
     { event_id: 'crawler', client_browser: 'Googlebot', client_os: '', client_device: 'bot', geo_country: '' },
+    { event_id: 'cubot', client_browser: 'Chrome', client_os: 'Android', client_device: 'mobile', geo_country: '' },
     { event_id: 'desktop', client_browser: 'Chrome', client_os: 'Sender OS', client_device: 'desktop', geo_country: '' },
     { event_id: 'garbage', client_browser: '', client_os: '', client_device: 'unknown', geo_country: '' },
     { event_id: 'headers-only', client_browser: '', client_os: '', client_device: '', geo_country: '' },
@@ -85,10 +88,12 @@ it('enriches fresh events, preserves sender fields and evidence, and filters sto
   const garbage = eventDetailSchema.parse(await (await get('/v1/events/garbage')).json());
   expect(garbage.event.context.userAgent).toHaveLength(1024);
   expect(garbage.event.context.client).toEqual({ device: 'unknown' });
-  for (const q of ['client.browser:Safari', 'client.os:iOS', 'client.device:mobile']) {
+  for (const q of ['client.browser:Safari', 'client.os:iOS', 'client.device:mobile client.os:iOS']) {
     const results = searchResponseSchema.parse(await (await search(q)).json());
     expect(results.data.map((event) => event.id)).toEqual(['mobile']);
   }
+  const mobile = searchResponseSchema.parse(await (await search('client.device:mobile')).json());
+  expect(mobile.data.map((event) => event.id).sort()).toEqual(['cubot', 'mobile']);
   expect(facetResponseSchema.parse(await (await facets('client.device')).json()).values).toContainEqual(
     expect.objectContaining({ value: 'bot', count: 1 }),
   );
