@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type EventInput, IDENTIFIER_FIELDS, Logbird, redact } from './index';
+import { type EventInput, IDENTIFIER_FIELDS, Logbird, redact, type ValueRedactionOptions } from './index';
 import { createAudit, jobAudit } from './integration';
 
 const rawJSON = (JSON as { rawJSON?: (value: string) => object }).rawJSON;
@@ -271,6 +271,13 @@ type ParityCase = {
   paths?: string[];
   keepPaths?: string[];
   ignoreCase?: boolean;
+  valueParity?: boolean;
+  values?:
+    | false
+    | {
+        builtins?: ValueRedactionOptions['builtins'];
+        patterns?: { pattern: string; replacement?: string }[];
+      };
   input: EventInput;
   expected: unknown;
 };
@@ -301,7 +308,8 @@ function capture() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it.each(fixture.cases)('parity: $name', async ({ keys, changeFields, replacement, input, expected, addKeys, paths, keepPaths, ignoreCase }) => {
+it.each(fixture.cases)('parity: $name', async (parityCase) => {
+  const { keys, changeFields, replacement, input, expected, addKeys, paths, keepPaths, ignoreCase, values, valueParity } = parityCase;
   const flags = ignoreCase ? 'i' : '';
   const options = {
     addKeys,
@@ -310,9 +318,12 @@ it.each(fixture.cases)('parity: $name', async ({ keys, changeFields, replacement
     ...(keys === null ? {} : { keys: new RegExp(keys, flags) }),
     ...(changeFields === null ? {} : { changeFields: new RegExp(changeFields, flags) }),
     ...(replacement === null ? {} : { replacement }),
+    values: values && { ...values, patterns: values.patterns?.map((item) => ({ ...item, pattern: new RegExp(item.pattern) })) },
   };
   const original = structuredClone(input);
-  expect(redact(options)(input)).toStrictEqual(expected);
+  const redacted = redact(options)(input);
+  expect(redacted).toStrictEqual(expected);
+  if (valueParity) expect(JSON.stringify(redacted)).toBe(JSON.stringify(expected));
   const { events } = capture();
   // Use the exact fixture as the hook result so defaults, empty metadata/context and a generated timestamp
   // cannot affect the comparison.
@@ -320,7 +331,41 @@ it.each(fixture.cases)('parity: $name', async ({ keys, changeFields, replacement
   client.track(input);
   await client.shutdown();
   expect(events).toStrictEqual([expected]);
+  if (valueParity) expect(JSON.stringify(events[0])).toBe(JSON.stringify(expected));
   expect(input).toStrictEqual(original);
+});
+
+it('scans string values emitted by toJSON, boxed strings and raw JSON', () => {
+  const text = 'Bearer fictional-token';
+  const metadata = {
+    fromHook: { toJSON: () => text },
+    boxed: new Object(text),
+    ...(rawJSON && { raw: rawJSON(JSON.stringify(text)) }),
+  };
+  expect(redact()({ action: 'a', metadata } as unknown as EventInput).metadata).toEqual(
+    Object.fromEntries(Object.keys(metadata).map((key) => [key, 'Bearer [redacted]'])),
+  );
+});
+
+it('bounds the scan and handles long near matches without retrying each suffix', () => {
+  const value = 'Bearer fictional-token';
+  const atLimit = value.padEnd(65_536, 'x');
+  const overLimit = `${value} `.padEnd(65_537, 'x');
+  const adversarial = {
+    scheme: 'a'.repeat(65_536),
+    digits: '1 '.repeat(32_768),
+    jwt: `eyJ${'a'.repeat(32_000)}.${'b'.repeat(32_000)}.`,
+    pem: '-----BEGIN RSA PRIVATE KEY-----\n'.repeat(2000),
+  };
+  const scan = redact({ values: { builtins: { email: true, phone: true, iban: true, ipv4: true } } });
+  const result = scan({
+    action: 'a',
+    metadata: { atLimit, overLimit, password: overLimit },
+  });
+  expect(result.metadata).toEqual({ atLimit: 'Bearer [redacted]', overLimit, password: '[redacted]' });
+  for (const value of Object.values(adversarial)) {
+    expect(scan({ action: 'a', metadata: { value } }).metadata?.value).toBe(value);
+  }
 });
 
 it('runs the hook before default redaction and checks the final serialized size', async () => {

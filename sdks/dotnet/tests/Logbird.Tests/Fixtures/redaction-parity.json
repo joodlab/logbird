@@ -22,6 +22,391 @@
   ],
   "cases": [
     {
+      "name": "non-string values bypass the value detectors",
+      "valueParity": true,
+      "keys": "^never$",
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": { "tokenCount": 5, "amount": 4111111111111111 }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": { "tokenCount": 5, "amount": 4111111111111111 }
+      }
+    },
+    {
+      "name": "value scanning visits free text and changed values while keeping envelope and correlation IDs",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "lb_ingest_00000000000000000000000000000000",
+        "action": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+        "description": "saw eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln.",
+        "actor": {
+          "id": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+          "type": "lb_ingest_00000000000000000000000000000000",
+          "note": "key lb_ingest_00000000000000000000000000000000"
+        },
+        "targets": [
+          {
+            "id": "lb_ingest_00000000000000000000000000000000",
+            "type": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+            "note": "key lb_ingest_00000000000000000000000000000000"
+          }
+        ],
+        "context": {
+          "operationId": "lb_ingest_00000000000000000000000000000000",
+          "parentEventId": "lb_ingest_00000000000000000000000000000000",
+          "requestId": "lb_ingest_00000000000000000000000000000000",
+          "traceId": "lb_ingest_00000000000000000000000000000000",
+          "nested": {
+            "traceId": "lb_ingest_00000000000000000000000000000000"
+          },
+          "userAgent": "Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln"
+        },
+        "changes": [
+          {
+            "field": "notes",
+            "before": {
+              "text": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln"
+            },
+            "after": ["lb_ingest_00000000000000000000000000000000"]
+          },
+          {
+            "field": "password",
+            "before": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+            "after": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln"
+          }
+        ],
+        "metadata": {
+          "note": "header Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln; URL https://user:pw%40x@example.invalid:8080/path",
+          "nested": [
+            "Basic ZmljdGlvbjpwYXNz",
+            {
+              "pem": "before -----BEGIN OPENSSH PRIVATE KEY-----\r\nZmljdGlvbmFs\r\n-----END OPENSSH PRIVATE KEY----- after"
+            }
+          ],
+          "card": "charged 4111-1111-1111-1111.",
+          "compact": "4111111111111111"
+        }
+      },
+      "expected": {
+        "id": "lb_ingest_00000000000000000000000000000000",
+        "action": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+        "description": "saw [redacted].",
+        "actor": {
+          "id": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+          "type": "lb_ingest_00000000000000000000000000000000",
+          "note": "key [redacted]"
+        },
+        "targets": [
+          {
+            "id": "lb_ingest_00000000000000000000000000000000",
+            "type": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+            "note": "key [redacted]"
+          }
+        ],
+        "context": {
+          "operationId": "lb_ingest_00000000000000000000000000000000",
+          "parentEventId": "lb_ingest_00000000000000000000000000000000",
+          "requestId": "lb_ingest_00000000000000000000000000000000",
+          "traceId": "lb_ingest_00000000000000000000000000000000",
+          "nested": {
+            "traceId": "[redacted]"
+          },
+          "userAgent": "Bearer [redacted]"
+        },
+        "changes": [
+          {
+            "field": "notes",
+            "before": {
+              "text": "[redacted]"
+            },
+            "after": ["[redacted]"]
+          },
+          {
+            "field": "password",
+            "before": "[redacted]",
+            "after": "[redacted]"
+          }
+        ],
+        "metadata": {
+          "note": "header Bearer [redacted]; URL https://user:[redacted]@example.invalid:8080/path",
+          "nested": [
+            "Basic [redacted]",
+            {
+              "pem": "before [redacted] after"
+            }
+          ],
+          "card": "charged ****1111.",
+          "compact": "****1111"
+        }
+      }
+    },
+    {
+      "name": "all supported API key prefixes are masked in context",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "note": "(lb_ingest_00000000000000000000000000000000) (lb_read_00000000000000000000000000000000) (lb_read_000000000000000000000000000000000000000000000000) (tm_ingest_00000000000000000000000000000000) (ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) (gho_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) (ghs_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) (npm_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) (github_pat_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_A_) (sk_live_0000000000000000) (rk_live_0000000000000000) (sk_test_0000000000000000) (sk-aaaaaaaaaaaaaaaaaaaaaaaaaa) (sk-proj-aaaaaaaaaaaaaaaaaaaaaaaaaa) (sk-ant-api03-aaaaaaaaaaaaaaaaaaaaaaaaaa) (xoxa-0123456789-1234) (xoxb-0123456789-1234) (xoxp-0123456789-1234) (xoxr-0123456789-1234) (xoxs-0123456789-1234) (AKIA0000000000000000) (ASIA0000000000000000) (AIza00000000000000000000000000000000000)"
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "note": "([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted]) ([redacted])"
+        }
+      }
+    },
+    {
+      "name": "near matches and default PII remain, while the historic key rule still masks tokenCount",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "nonLuhn": "4111111111111112",
+          "tooLong": "41111111111111111111",
+          "uuid": "b9beb8e1-5523-4ccf-a431-309adb157886",
+          "gitSha": "5e884898da28047151d0e56f8dc6292773603d0d6",
+          "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB",
+          "almostJwt": "eyJonly.one",
+          "adjacentJwt": "prefix_eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+          "placeholder": "lb_read_docs",
+          "url": "https://example.invalid/a:b@c",
+          "numeric": 4111111111111111,
+          "pii": "ava@example.invalid | +44 20 7946 0958 | GB82 WEST 1234 5698 7654 32 | 203.0.113.9.",
+          "tokenCount": 5
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "nonLuhn": "4111111111111112",
+          "tooLong": "41111111111111111111",
+          "uuid": "b9beb8e1-5523-4ccf-a431-309adb157886",
+          "gitSha": "5e884898da28047151d0e56f8dc6292773603d0d6",
+          "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB",
+          "almostJwt": "eyJonly.one",
+          "adjacentJwt": "prefix_eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+          "placeholder": "lb_read_docs",
+          "url": "https://example.invalid/a:b@c",
+          "numeric": 4111111111111111,
+          "pii": "ava@example.invalid | +44 20 7946 0958 | GB82 WEST 1234 5698 7654 32 | 203.0.113.9.",
+          "tokenCount": "[redacted]"
+        }
+      }
+    },
+    {
+      "name": "opt-in PII masks only valid shapes",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "values": {
+        "builtins": {
+          "email": true,
+          "phone": true,
+          "iban": true,
+          "ipv4": true
+        }
+      },
+      "input": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "note": "ava@example.invalid | +44 20 7946 0958 | GB82 WEST 1234 5698 7654 32 | 203.0.113.9.",
+          "compact": "GB82WEST12345698765432",
+          "near": "GB83WEST12345698765432 | ++442079460958 | +0123456789 | +1234567890123456 | 256.0.113.9 | v1.2.3.4 | 1.2.3.4.5 | ava@localhost",
+          "card": "3782 822463 10005",
+          "api": "lb_ingest_00000000000000000000000000000000"
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "note": "a***@***.invalid | +****0958 | ****5432 | ***.***.***.9.",
+          "compact": "****5432",
+          "near": "GB83WEST12345698765432 | ++442079460958 | +0123456789 | +1234567890123456 | 256.0.113.9 | v1.2.3.4 | 1.2.3.4.5 | ava@localhost",
+          "card": "****0005",
+          "api": "[redacted]"
+        }
+      }
+    },
+    {
+      "name": "disabling one detector preserves it and keeps all other defaults",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "values": {
+        "builtins": {
+          "jwt": false
+        }
+      },
+      "input": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "n": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln | lb_ingest_00000000000000000000000000000000 | example"
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "n": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln | [redacted] | example"
+        }
+      }
+    },
+    {
+      "name": "disabling value scanning leaves key matching enabled",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "values": false,
+      "input": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "note": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+          "password": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+          "tokenCount": 5
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "note": "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+          "password": "[redacted]",
+          "tokenCount": "[redacted]"
+        }
+      }
+    },
+    {
+      "name": "custom-only scanning is global and literal and preserves full-value masks",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": "CUST-10",
+      "values": {
+        "builtins": false,
+        "patterns": [
+          {
+            "pattern": "CUST-[0-9]{2}",
+            "replacement": "$&-hidden"
+          },
+          {
+            "pattern": "(?=ref)",
+            "replacement": "should not insert"
+          }
+        ]
+      },
+      "input": {
+        "id": "e",
+        "action": "a",
+        "changes": [
+          {
+            "field": "password",
+            "after": "original"
+          }
+        ],
+        "metadata": {
+          "text": "ref CUST-20, CUST-22, eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+          "secret": "original"
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "a",
+        "changes": [
+          {
+            "field": "password",
+            "after": "CUST-10"
+          }
+        ],
+        "metadata": {
+          "text": "ref $&-hidden, $&-hidden, eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln",
+          "secret": "CUST-10"
+        }
+      }
+    },
+    {
+      "name": "keepPaths bypasses key matching and still scans the string",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "keepPaths": ["metadata.token"],
+      "input": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "token": "text eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln"
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "token": "text [redacted]"
+        }
+      }
+    },
+    {
+      "name": "custom patterns run in order after built-ins and inherit the global mask",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": "MASK",
+      "values": {
+        "patterns": [
+          {
+            "pattern": "CC-23"
+          },
+          {
+            "pattern": "and MASK",
+            "replacement": "and DONE"
+          }
+        ]
+      },
+      "input": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "note": "BearER eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln and CC-23",
+          "password": "any"
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "a",
+        "metadata": {
+          "note": "BearER MASK and DONE",
+          "password": "MASK"
+        }
+      }
+    },
+    {
       "name": "the default pattern redacts nested secrets, array entries and change values",
       "keys": null,
       "changeFields": null,
