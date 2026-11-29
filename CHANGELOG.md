@@ -4,12 +4,13 @@
 
 ### Highlights
 
-- **TypeScript and .NET SDKs now mask recognizable secrets inside string values by default.** JWTs, authorization credentials, private keys, URL passwords, API keys and Luhn-valid payment card numbers can be masked even in free text such as event descriptions, metadata and recorded changes. Email, phone, IBAN and IPv4 value detectors are opt-in.
+- **TypeScript and .NET SDKs now mask recognizable secrets inside string values by default.** They detect JWTs, Basic or Bearer credentials with authorization context or an unambiguous token, complete PEM private keys, URL passwords with or without a username, known API key formats, and Luhn-valid cards with a supported issuer prefix, length and boundary. Ordinary Basic and Bearer prose and attached order references are preserved. Email, phone, registered checksum-valid IBAN and IPv4 value detectors are opt-in.
 
 ### Self-hoster and SDK upgrade actions
 
 - Review payloads that intentionally store detector-shaped text. In TypeScript, set `redaction.values.builtins.<detector> = false`, or set `redaction.values = false` to use key and path rules alone. In .NET, clear the relevant `ValueDetectors` flag in `Redaction.BuiltInValueDetectors`, or set `Redaction.ScanValues = false`. Deploy the updated configuration with each SDK client. [TypeScript detector names](packages/sdk/README.md#scan-values) · [.NET configuration](sdks/dotnet/README.md#scan-values)
 - Value scanning runs before an SDK sends an event. Direct HTTP ingestion and existing stored events keep their current behavior. Strings above 65,536 UTF-16 code units bypass value scanning.
+- Use `keepPaths` in TypeScript or `KeepPaths` in .NET to exempt exact locations such as routing IDs or build versions from key matches and value scans. Explicit redaction paths and matching change fields still take precedence. Event, party and correlation identifiers are protected. Default change-field redaction checks both the full field name and each dot-separated segment.
 
 ## 0.5.0
 

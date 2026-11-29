@@ -34,11 +34,17 @@ const IDENTITY: Record<Level, readonly string[]> = {
   target: ['id', 'type'],
   changes: [],
   change: [],
-  context: [],
+  context: ['operationId', 'parentEventId', 'requestId', 'traceId'],
 };
 
-const PARTIES: Record<string, Level> = { actor: 'actor', impersonator: 'impersonator', executor: 'executor', tenant: 'tenant', targets: 'targets' };
-const CORRELATION_IDS = ['operationId', 'parentEventId', 'requestId', 'traceId'];
+const PROTECTED_OBJECTS: Record<string, Level> = {
+  actor: 'actor',
+  impersonator: 'impersonator',
+  executor: 'executor',
+  tenant: 'tenant',
+  targets: 'targets',
+  context: 'context',
+};
 
 /** Names of the built-in detectors for secret and personal data in string values. */
 export type ValueDetector =
@@ -57,7 +63,7 @@ export type ValueDetector =
 export interface ValueRedactionOptions {
   /** Toggle individual detectors, or pass false to run only your custom patterns. */
   builtins?: false | Readonly<Partial<Record<ValueDetector, boolean>>>;
-  /** Trusted regular expressions, applied to every non-empty match in order after the built-ins. Replacements are literal. */
+  /** Trusted patterns, applied to every non-empty match after the built-ins. Shorthand classes are ASCII and replacements are literal. */
   patterns?: readonly { pattern: RegExp; replacement?: string }[];
 }
 
@@ -66,11 +72,11 @@ export interface RedactionOptions {
   keys?: RegExp;
   /** Extra literal substrings, matched with ASCII case folding. */
   addKeys?: string[];
-  /** Matches change field names. Defaults to keys and addKeys. */
+  /** Matches full change field names. Defaults to keys and addKeys applied to the whole name and its dot-separated segments. */
   changeFields?: RegExp;
   /** Exact event paths to redact. A whole segment of '*' matches one key or index. */
   paths?: string[];
-  /** Exact event paths exempt from their own key match. */
+  /** Exact event paths exempt from their own key match and value scanning. */
   keepPaths?: string[];
   /** Defaults to '[redacted]'. */
   replacement?: string;
@@ -83,21 +89,37 @@ export interface RedactionOptions {
 const MAX_VALUE_LENGTH = 65_536;
 const PEM_MARKER = /-----(BEGIN|END) ((?:[A-Z0-9]+ ){0,4}PRIVATE KEY)-----/g;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: ASCII controls and spaces delimit URL userinfo.
-const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*:\/\/[^\x00-\x20:/@?#<>"']+:)[^\x00-\x20/@?#<>"']+@/g;
-const AUTHORIZATION =
-  /(?<![A-Za-z0-9_-])([Bb][Ee][Aa][Rr][Ee][Rr][ \t]+)[A-Za-z0-9_~+/-]+(?:\.[A-Za-z0-9_~+/-]+)*={0,2}|(?<![A-Za-z0-9_-])([Bb][Aa][Ss][Ii][Cc][ \t]+)(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{4}|[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)(?![A-Za-z0-9+/=])/g;
+const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*:\/\/[^\x00-\x20:/@?#<>"']*:)[^\x00-\x20/@?#<>"']+@/g;
+const AUTHORIZATION = /(?<![A-Za-z0-9_-])((?:proxy-)?authorization["']?[ \t]*[:=][ \t]*(?:["'][ \t]*)?)?(bearer|basic)[ \t]+/gi;
+const TOKEN68 = /([A-Za-z0-9._~+/-]+)=*/y;
+const TOKEN_MARKER = /[0-9._~+/-]/;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-])/g;
 const API_KEY =
   /(?<![A-Za-z0-9_-])(?:(?:lb|tm)_(?:read|ingest)_(?:[A-Za-z0-9]{48}|[A-Za-z0-9]{32})|gh[pos]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,}|npm_[A-Za-z0-9]{36}|(?:sk_live_|rk_live_|sk_test_)[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{35})(?![A-Za-z0-9_])/g;
-const CARD = /(?<![0-9+])(?<![0-9][ -])[0-9](?:[ -]?[0-9]){12,}/g;
-const HAS_DIGIT = /[0-9]/;
+const DIGIT_RUN = /[0-9]+/g;
 const API_KEY_MARKER = /[_-]|AKIA|ASIA|AIza/;
 const WORD_CHAR = /[A-Za-z0-9_]/;
+const CARD_PREFIX = /[\p{L}\p{N}+_/#-]$/u;
+const CARD_SUFFIX = /^[\p{L}\p{N}_]/u;
 const NON_DIGIT = /[^0-9]/g;
 const EMAIL =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.){1,8}([A-Za-z]{2,63})(?![A-Za-z0-9_-]|\.[A-Za-z0-9])/g;
 const PHONE = /(?<![A-Za-z0-9_+])\+[1-9](?:[ -]?[0-9]){7,}(?![0-9])/g;
 const IBAN = /(?<![A-Za-z0-9_])[A-Za-z]{2}[0-9]{2}(?:[A-Za-z0-9]{11,30}|(?: [A-Za-z0-9]{4}){2,7} [A-Za-z0-9]{1,4})(?![A-Za-z0-9_])/g;
+// SWIFT IBAN Registry, release 103 (September 2026), registered national lengths.
+const IBAN_LENGTHS = new Map(
+  (
+    'AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG22 BH22 BI27 BR29 BY28 CH21 CR22 CY28 CZ24 ' +
+    'DE22 DJ27 DK18 DO28 EE20 EG29 ES24 FI18 FK18 FO18 FR27 GB22 GE22 GI23 GL18 GR27 ' +
+    'GT28 HN28 HR21 HU28 IE22 IL23 IQ23 IS26 IT27 JO30 KW30 KZ20 LB28 LC32 LI21 LT20 ' +
+    'LU20 LV21 LY25 MC27 MD24 ME22 MK19 MN20 MR27 MT31 MU30 NI28 NL18 NO15 OM23 PK24 ' +
+    'PL28 PS29 PT25 QA29 RO24 RS22 RU33 SA24 SC31 SD18 SE24 SI19 SK24 SM27 SO23 ST25 ' +
+    'SV28 TL23 TN24 TR26 UA29 VA22 VG24 XK20 YE30'
+  )
+    .split(' ')
+    .map((country) => [country.slice(0, 2), Number(country.slice(2))]),
+);
 const OCTET = '(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])';
 const IPV4 = new RegExp(String.raw`(?<![A-Za-z0-9_.])(?:${OCTET}\.){3}(${OCTET})(?![A-Za-z0-9_]|\.[0-9])`, 'g');
 
@@ -120,23 +142,107 @@ function redactPrivateKeys(value: string, replacement: string): string {
   return end === 0 ? value : result + value.slice(end);
 }
 
-function redactCard(candidate: string, offset: number, value: string): string {
-  if (candidate.length > 2 * 19 - 1) return candidate;
-  if (WORD_CHAR.test(value[offset - 1] ?? '') || WORD_CHAR.test(value[offset + candidate.length] ?? '')) return candidate;
-  const digits = candidate.replace(NON_DIGIT, '');
-  if (digits.length > 19) return candidate;
+function isBasicCredential(token: string): boolean {
+  return token.length % 4 === 0 && BASE64.test(token) && atob(token).includes(':');
+}
+
+function redactAuthorization(value: string, replacement: string): string {
+  let copied = 0;
+  const parts: string[] = [];
+  // Find schemes without consuming a rejected candidate, which may itself begin a header.
+  for (const match of value.matchAll(AUTHORIZATION)) {
+    if (match.index < copied) continue;
+    const start = match.index + match[0].length;
+    TOKEN68.lastIndex = start;
+    const token = TOKEN68.exec(value);
+    if (!token) continue;
+    const [credential, unpadded = ''] = token;
+    const authorized =
+      match[1] || (match[2]?.toLowerCase() === 'basic' ? isBasicCredential(credential) : unpadded.length >= 20 && TOKEN_MARKER.test(unpadded));
+    if (!authorized) continue;
+    parts.push(value.slice(copied, start), replacement);
+    copied = start + credential.length;
+  }
+  return copied === 0 ? value : parts.join('') + value.slice(copied);
+}
+
+function cardIssuerLength(digits: string): boolean {
+  const firstTwo = Number(digits.slice(0, 2));
+  const firstFour = Number(digits.slice(0, 4));
+  const length = digits.length;
+  if (digits.startsWith('4')) return length === 13 || length === 16 || length === 19;
+  if ((firstTwo >= 51 && firstTwo <= 55) || (firstFour >= 2221 && firstFour <= 2720)) return length === 16;
+  if (firstTwo === 34 || firstTwo === 37) return length === 15;
+  const firstThree = Math.floor(firstFour / 10);
+  if (firstTwo === 36) return length >= 14;
+  if ((firstThree >= 300 && firstThree <= 305) || firstTwo === 38 || firstTwo === 39) return length === 14 || length >= 16;
+  if (firstFour === 6011 || (firstThree >= 644 && firstThree <= 649) || firstTwo === 65) return length >= 16;
+  return ((firstFour >= 3528 && firstFour <= 3589) || firstTwo === 62) && length >= 16;
+}
+
+function passesLuhn(digits: string): boolean {
   let sum = 0;
   for (let i = digits.length - 1; i >= 0; i--) {
     const digit = digits.charCodeAt(i) - 48;
     const doubled = (digits.length - i) % 2 === 0 ? digit * 2 : digit;
     sum += doubled > 9 ? doubled - 9 : doubled;
   }
-  return sum % 10 === 0 ? `****${digits.slice(-4)}` : candidate;
+  return sum % 10 === 0;
+}
+
+function isDigit(value: string, index: number): boolean {
+  const code = value.charCodeAt(index);
+  return code >= 48 && code <= 57;
+}
+
+function redactCards(value: string): string {
+  let copied = 0;
+  const parts: string[] = [];
+  // Start only at a digit run boundary. Each attempt visits at most 19 digits, and
+  // a space may end a candidate or join the next group. A hyphen only joins groups.
+  for (const match of value.matchAll(DIGIT_RUN)) {
+    const start = match.index;
+    const first = value.charCodeAt(start);
+    if (start < copied || match[0].length > 19 || first < 50 || first > 54 || CARD_PREFIX.test(value.slice(Math.max(0, start - 2), start))) continue;
+    let digits = '';
+    let end = start;
+    let cardEnd = start;
+    let lastFour = '';
+    for (let index = start; digits.length < 19; index = end) {
+      digits += value[index];
+      end = index + 1;
+      if (isDigit(value, end)) continue;
+      const next = value[end];
+      const anotherGroup = (next === ' ' || next === '-') && isDigit(value, end + 1);
+      if (
+        digits.length >= 13 &&
+        !(anotherGroup && next === '-') &&
+        !CARD_SUFFIX.test(value.slice(end, end + 2)) &&
+        cardIssuerLength(digits) &&
+        passesLuhn(digits)
+      ) {
+        cardEnd = end;
+        lastFour = digits.slice(-4);
+        if (digits.length === end - start) break;
+      }
+      if (!anotherGroup) break;
+      end += 1;
+    }
+    if (cardEnd === start) continue;
+    parts.push(value.slice(copied, start), `****${lastFour}`);
+    copied = cardEnd;
+  }
+  return copied === 0 ? value : parts.join('') + value.slice(copied);
 }
 
 function redactIban(candidate: string): string {
-  const compact = candidate.replaceAll(' ', '');
-  if (compact.length < 15 || compact.length > 34) return candidate;
+  const length = IBAN_LENGTHS.get(candidate.slice(0, 2).toUpperCase());
+  if (length === undefined) return candidate;
+  const grouped = candidate[4] === ' ';
+  const end = grouped ? length + Math.floor((length - 1) / 4) : length;
+  if (candidate.length !== end && !(grouped && candidate[end] === ' ')) return candidate;
+  const compact = candidate.slice(0, end).replaceAll(' ', '');
+  if (compact.length !== length) return candidate;
   let remainder = 0;
   const upper = compact.toUpperCase();
   // IBAN checksum order starts after the country and check digits, then wraps around.
@@ -144,10 +250,32 @@ function redactIban(candidate: string): string {
     const code = upper.charCodeAt((i + 4) % upper.length);
     remainder = (code < 65 ? remainder * 10 + code - 48 : remainder * 100 + code - 55) % 97;
   }
-  return remainder === 1 ? `****${compact.slice(-4)}` : candidate;
+  return remainder === 1 ? `****${compact.slice(-4)}${candidate.slice(end)}` : candidate;
 }
 
 type Scan = (value: string) => string;
+
+function customValuePattern(pattern: RegExp): RegExp {
+  const unicodeSets = pattern.flags.includes('v');
+  const last = pattern.unicode || unicodeSets ? '\\u{10FFFF}' : '\\uFFFF';
+  const ascii = {
+    d: ['0-9', `\\x00-\\x2F\\x3A-${last}`],
+    w: ['A-Za-z0-9_', `\\x00-\\x2F\\x3A-\\x40\\x5B-\\x5E\\x60\\x7B-${last}`],
+    s: ['\\x09-\\x0D\\x20', `\\x00-\\x08\\x0E-\\x1F\\x21-${last}`],
+  } as const;
+  let classDepth = 0;
+  const source = pattern.source.replace(/\\[\s\S]|\[|\]/g, (token) => {
+    if (token === '[' && (classDepth === 0 || unicodeSets)) classDepth += 1;
+    if (token === ']' && classDepth > 0) classDepth -= 1;
+    const shorthand = token[1]?.toLowerCase();
+    if (shorthand !== 'd' && shorthand !== 'w' && shorthand !== 's') return token;
+    const negated = token[1] !== shorthand;
+    const [chars, inverted] = ascii[shorthand];
+    if (classDepth > 0) return negated ? inverted : chars;
+    return negated ? `[^${chars}]` : `[${chars}]`;
+  });
+  return new RegExp(source, `${pattern.flags.replace(/[gy]/g, '')}g`);
+}
 
 function compileValueScanner(options: RedactionOptions['values'], replacement: string): Scan | undefined {
   if (options === false) return undefined;
@@ -158,10 +286,10 @@ function compileValueScanner(options: RedactionOptions['values'], replacement: s
       true,
       (value) => (value.includes('://') ? value.replace(URL_CREDENTIALS, (_, prefix: string) => `${prefix}${replacement}@`) : value),
     ],
-    ['authorization', true, (value) => value.replace(AUTHORIZATION, (_, bearer: string, basic: string) => (bearer ?? basic) + replacement)],
+    ['authorization', true, (value) => redactAuthorization(value, replacement)],
     ['jwt', true, (value) => (value.includes('eyJ') ? value.replace(JWT, () => replacement) : value)],
     ['apiKey', true, (value) => (API_KEY_MARKER.test(value) ? value.replace(API_KEY, () => replacement) : value)],
-    ['paymentCard', true, (value) => (HAS_DIGIT.test(value) ? value.replace(CARD, redactCard) : value)],
+    ['paymentCard', true, redactCards],
     ['email', false, (value) => value.replace(EMAIL, (email, tld: string) => `${email[0]}***@***.${tld}`)],
     [
       'phone',
@@ -179,7 +307,7 @@ function compileValueScanner(options: RedactionOptions['values'], replacement: s
   const builtins = options?.builtins;
   const scans = detectors.filter(([name, enabled]) => builtins !== false && (builtins?.[name] ?? enabled)).map(([, , scan]) => scan);
   for (const { pattern, replacement: literal = replacement } of options?.patterns ?? []) {
-    const global = new RegExp(pattern.source, `${pattern.flags.replace(/[gy]/g, '')}g`);
+    const global = customValuePattern(pattern);
     scans.push((value) => value.replace(global, (match) => (match.length ? literal : match)));
   }
   if (scans.length === 0) return undefined;
@@ -199,7 +327,10 @@ type Segment = string | typeof WILDCARD;
 type PathNode = { children: Map<Segment, PathNode>; redact?: true; keep?: true };
 const NO_PATHS: readonly PathNode[] = [];
 const TARGET_INDEX = /^(0|[1-9][0-9]*)$/;
-const IDENTIFIER_PATHS = [...IDENTITY.top, ...IDENTIFIER_FIELDS].map((field) => ({ field, parts: field.replace('[]', '.*').split('.') }));
+const IDENTIFIER_PATHS = [...IDENTITY.top, ...IDENTIFIER_FIELDS, ...IDENTITY.context.map((key) => `context.${key}`)].map((field) => ({
+  field,
+  parts: field.replace('[]', '.*').split('.'),
+}));
 const PATH_SEGMENT = /^(?:\*|(?:[^.*\\]|\\[.*\\])+)$/;
 const PATH_PART = /(?:\\.|[^.\\])+/gs;
 const PATH_ESCAPE = /\\([.*\\])/g;
@@ -268,13 +399,13 @@ function childPaths(nodes: readonly PathNode[], key: string): readonly PathNode[
  *
  * A key matches when the pattern matches any part of it (the default redacts `tokenCount` and `secretary` too); anchor
  * your own pattern (`/^name$/`) to match whole keys. A matching key keeps its name and its value becomes the replacement,
- * at any depth. Identity is never redacted: the top-level `id` and `action`, and {@link IDENTIFIER_FIELDS}. A pattern
+ * at any depth. The top-level `id` and `action`, direct context correlation IDs and {@link IDENTIFIER_FIELDS} are protected. A pattern
  * that matches a party's own key (`actor`, `impersonator`, `executor`, `tenant` or `targets`), or a target's index, redacts
  * every other field of that party and keeps its identifier fields; a party object is never replaced as a whole (one that
  * is not an object is replaced like any other value). A change's
  * values are replaced when its `field` is a string the change pattern matches. Strings that survive those rules are
- * scanned for secrets, except for the direct correlation IDs in `context`. Configure the scan with
- * {@link RedactionOptions.values}.
+ * scanned for secrets. Use {@link RedactionOptions.keepPaths} for exact value exemptions and
+ * {@link RedactionOptions.values} to configure detectors and patterns.
  *
  * The .NET SDK's `Redactor` follows the same rules, checked against one shared fixture: with the default pattern (and
  * names added like the .NET `AddKeys`), both redact exactly the same keys. A pattern of your own runs on each platform's
@@ -322,8 +453,10 @@ function compileRedactor(options: RedactionOptions, report?: (error: LogbirdErro
     const folded = asciiLower(key);
     return names.some((name) => folded.includes(name));
   };
+  const matchesChangeField = (field: string) =>
+    fields ? matches(fields, field) : matchesKey(field) || (field.includes('.') && field.split('.').some(matchesKey));
   if (report) {
-    for (const key of ['id', 'action', 'type', 'jobId', 'attempt']) {
+    for (const key of ['id', 'action', 'type', 'jobId', 'attempt', ...IDENTITY.context]) {
       if (matchesKey(key)) matchesIdentifier.add(key);
     }
     if (matchesIdentifier.size) report(new LogbirdError('redaction_identifier_rule', { count: matchesIdentifier.size }));
@@ -360,8 +493,8 @@ function compileRedactor(options: RedactionOptions, report?: (error: LogbirdErro
       if (value && typeof value === 'object') contexts.set(value, context);
       return value;
     };
-    const scanOrKeep = (value: unknown, context: Context) => {
-      if (scan) {
+    const scanOrKeep = (value: unknown, context: Context, kept: boolean) => {
+      if (scan && !kept) {
         if (typeof value === 'string') return scan(value);
         if (value && typeof value === 'object') {
           if (isRawJSON?.(value) && value.rawJSON.startsWith('"')) {
@@ -393,7 +526,7 @@ function compileRedactor(options: RedactionOptions, report?: (error: LogbirdErro
       else {
         // JSON.rawJSON can supply a primitive string without using a JS string or toJSON.
         const field: unknown = isRawJSON?.(own.value) ? JSON.parse(own.value.rawJSON) : own.value;
-        if (typeof field === 'string') changed = fields ? matches(fields, field) : matchesKey(field);
+        if (typeof field === 'string') changed = matchesChangeField(field);
         // JSON.stringify can invoke BigInt.prototype.toJSON even for primitive fields, including 0n.
         else if (typeof field === 'bigint') changed = true;
         else
@@ -414,37 +547,30 @@ function compileRedactor(options: RedactionOptions, report?: (error: LogbirdErro
         return value;
       }
       const paths = childPaths(holder.paths, key);
-      const matched =
-        whole ||
-        (changed && (key === 'before' || key === 'after')) ||
-        paths.some((path) => path.redact) ||
-        (!paths.some((path) => path.keep) && matchesKey(key));
+      const kept = paths.some((path) => path.keep);
+      const matched = whole || (changed && (key === 'before' || key === 'after')) || paths.some((path) => path.redact) || (!kept && matchesKey(key));
       const child = paths.length ? { ...nested, paths } : nested;
       if (Array.isArray(this)) {
         if (level === 'targets') {
           // Target entries are parties: never replaced as a whole, and their type and id are kept. A pattern matching
           // an entry's index (or the targets key) redacts the entry's other fields; a scalar entry is replaced.
           if (isObject(value)) return keep(value, { level: 'target', whole: matched, changed: false, paths });
-          return matched ? replacement : scanOrKeep(value, child);
+          return matched ? replacement : scanOrKeep(value, child, kept);
         }
         // Array entries are matched by their index ("0", "1", ...), as Object.entries gives them.
         if (matched) return replacement;
         // Change values are decided on the field as recorded; only an object entry with a string field is matched.
         if (level === 'changes' && isObject(value)) return changeEntry(value, paths);
-        return scanOrKeep(value, child);
+        return scanOrKeep(value, child, kept);
       }
-      const party = level === 'top' && Object.hasOwn(PARTIES, key) ? (PARTIES[key] ?? 'nested') : 'nested';
-      if (party !== 'nested' && (party === 'targets' ? Array.isArray(value) : isObject(value))) {
-        // A party is never replaced as a whole; a match redacts everything but its identity.
-        return keep(value, { level: party, whole: matched, changed: false, paths });
+      const protectedLevel = level === 'top' && Object.hasOwn(PROTECTED_OBJECTS, key) ? PROTECTED_OBJECTS[key] : undefined;
+      if (protectedLevel && (protectedLevel === 'targets' ? Array.isArray(value) : isObject(value))) {
+        // A whole-object match keeps structural identifiers and redacts the other fields.
+        return keep(value, { level: protectedLevel, whole: matched, changed: false, paths });
       }
       if (matched) return omitted(value) ? undefined : replacement;
-      if (level === 'top') {
-        if (key === 'changes' && Array.isArray(value)) return keep(value, { ...child, level: 'changes' });
-        if (key === 'context' && isObject(value)) return keep(value, { ...child, level: 'context' });
-      }
-      if (level === 'context' && CORRELATION_IDS.includes(key) && !isObject(value) && !Array.isArray(value)) return value;
-      return scanOrKeep(value, child);
+      if (level === 'top' && key === 'changes' && Array.isArray(value)) return keep(value, { ...child, level: 'changes' });
+      return scanOrKeep(value, child, kept);
     }
     try {
       const serialized = stringifyEvent(event, replacer);

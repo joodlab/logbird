@@ -363,22 +363,22 @@ your policy.
 | --- | --- |
 | `keys` | A regular expression that replaces the default pattern. It matches any part of a key at any depth unless you anchor it, as in `/^token$/`. The default also matches keys such as `tokenCount` and `secretary`. |
 | `addKeys` | Extra literal substrings checked separately from `keys`. ASCII letter case is ignored. Non-ASCII characters match exactly, and characters such as `.` are literal. |
-| `changeFields` | A regular expression for the `field` name of a change. This rule replaces its present `before` and `after` values and keeps the field name. Omit it to use `keys` and `addKeys` for matching change fields. |
+| `changeFields` | A regular expression for the whole `field` name of a change. A match replaces its present `before` and `after` values. Omit it to apply `keys` and `addKeys` to the whole name and each dot-separated segment, so `/^pin$/i` matches `account.pin`. |
 | `replacement` | A string that replaces each matched value. The console recognises the default `[redacted]` in change values and displays “value redacted”. Custom replacement strings appear as recorded. |
 | `paths` | Exact locations to redact regardless of their key. |
-| `keepPaths` | Exact locations exempt from the key match at that node. Descendants still get checked. |
+| `keepPaths` | Exact locations exempt from their own key match and all value scans. Descendants still get checked. |
 | `values` | Set to `false` to skip value scanning. Use `builtins` to toggle detectors and `patterns` to add your own. |
 
 After protecting the identifier fields, the SDK applies these rules in order.
 
 1. An explicit `paths` match forces redaction.
 2. A matching change field forces redaction of its present `before` and `after` values.
-3. A whole-party match redacts the party's non-identifier fields. For example,
+3. A match on a party or the top-level `context` redacts its non-identifier fields. For example,
    `keys: /actor/` redacts the staff email even with `keepPaths: ['actor.email']`.
-4. A `keepPaths` match exempts the node from its own key match. For example,
+4. A `keepPaths` match exempts the node from its own key match and its value scan. For example,
    keeping `actor` prevents `/actor/` from triggering whole-party redaction.
 5. The `keys` and `addKeys` rules redact matching keys and indices.
-6. Value scanning masks substrings of surviving strings. A `keepPaths` exemption still allows this scan.
+6. Value scanning masks substrings of surviving strings without a `keepPaths` match.
 
 Paths start at the event root. Each dot separates a case-sensitive segment.
 A segment of `*` matches exactly one object key or array index.
@@ -390,8 +390,9 @@ the key `guest.email`. Paths match existing JSON locations. They support
 one-segment wildcards only and do not match value contents or select changes
 by field name. Invalid paths throw during setup with code `redaction_options_invalid`.
 
-The SDK preserves top-level `id` and `action` and the party identifiers listed in
-`IDENTIFIER_FIELDS`. It reports rules that directly match identifiers once via
+The SDK preserves top-level `id` and `action`, the party identifiers listed in
+`IDENTIFIER_FIELDS`, and `context.operationId`, `context.parentEventId`,
+`context.requestId` and `context.traceId`. It reports rules that directly match identifiers once via
 `onError` when the client is constructed. An identifier that serializes to a
 JSON object or array causes the event to be refused. Matching an entire `actor`,
 `impersonator`, `executor`, `tenant`, or target object redacts all its other
@@ -400,24 +401,30 @@ to every target. Malformed scalar party values can be replaced in full.
 
 ### Scan values
 
-With default settings, a note such as `request sent with Bearer example-token`
-becomes `request sent with Bearer [redacted]`. The same rules apply to array
-entries, change values and other event strings. Top-level `id` and `action`,
-party identifiers, and the direct correlation IDs in `context` (`operationId`,
-`parentEventId`, `requestId`, `traceId`) bypass the value scan.
+With default settings, `Authorization: Bearer example-token` becomes
+`Authorization: Bearer [redacted]`. The same rules apply to array
+entries, change values and other event strings.
 
 | Enabled by default | What is masked |
 | --- | --- |
 | `jwt` | Three non-empty base64url segments beginning with `eyJ`. |
-| `authorization` | The credential following `Bearer` or `Basic`. |
+| `authorization` | In an `Authorization` or `Proxy-Authorization` header, assignment or quoted JSON pair, masks the entire Basic or Bearer token, including padding. Without that context, Basic must decode from Base64 to bytes containing a colon. Bearer must have at least 20 token68 characters before padding and include a digit or a token symbol (`-._~+/`). |
 | `privateKey` | A complete PEM private-key block, including its delimiters. |
-| `urlCredentials` | A password in `scheme://user:pass@host`, retaining the username. |
+| `urlCredentials` | A password in `scheme://user:pass@host` or `scheme://:pass@host`, retaining any username. |
 | `apiKey` | Recognized Logbird, GitHub, npm, Stripe, OpenAI, Anthropic, Slack, AWS and Google key formats. |
-| `paymentCard` | Luhn-valid strings of 13–19 digits with optional spaces or hyphens, retaining the last four as `****1111`. |
+| `paymentCard` | Luhn-valid candidates with a recognized issuer prefix and length, retaining the last four as `****1111`. Candidates may contain single spaces or hyphens. Prefixes attached to a letter, number, `-`, `_`, `/`, `#` or `+` are treated as part of the preceding identifier or expression. |
+
+Card ranges cover Visa (13, 16 or 19 digits), Mastercard (16), Amex (15),
+Discover, JCB and UnionPay (16–19), and Diners Club (14 or 16–19, with
+14–19 for prefix 36). The detector leaves Maestro-only ranges and unrelated
+Luhn-valid numbers intact. Standalone prose such as `Basic plan renewed` and
+`Bearer bond issued` is preserved. Separate numbers may appear beside a card.
+If a business identifier shares a supported card shape, use `keepPaths` at its exact location.
 
 Enable the PII detectors individually. `email` retains the first character and
 top-level domain (`a***@***.com`). `phone` masks international numbers with
-a leading plus and 8–15 digits (`+****0958`). `iban` checks mod 97 and
+a leading plus and 8–15 digits (`+****0958`). `iban` validates its country,
+registered length and mod-97 checksum and
 retains the last four characters (`****5432`). `ipv4` masks the first
 three octets (`***.***.***.9`).
 
@@ -436,7 +443,16 @@ Custom patterns run after the built-ins in array order. The SDK replaces every
 non-empty match literally, regardless of the expression's `g` or `y` flags.
 Each pattern can use its own replacement and otherwise takes `replacement`
 from the redaction options. The built-ins use that same replacement except for
-the fixed masks that retain parts of cards or PII.
+the fixed masks that retain parts of cards or PII. For example,
+`keepPaths: ['metadata.routingId', 'metadata.build']` preserves those
+locations while their opt-in detectors scan elsewhere.
+
+For portable custom expressions, use literals, character classes, ordinary
+groups, alternation and quantifiers. Value-pattern shorthands
+`\d`, `\w`, `\s` and their complements use ASCII classes in both SDKs.
+Use ASCII case-sensitive matching for portable word boundaries and anchors.
+Lookbehind, Unicode properties, named groups and engine-specific flags are
+outside the shared subset.
 
 The SDK skips value scanning for strings over 65,536 UTF-16 code units to bound
 capture-time work. Key and path rules still apply. Use trusted, linear-time

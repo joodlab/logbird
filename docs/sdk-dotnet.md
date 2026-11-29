@@ -286,7 +286,7 @@ options.Redaction
 
 `AddKeys` adds literal substrings, ignoring ASCII letter case. `AddPaths`
 forces redaction at existing locations. `KeepPaths` exempts the specified
-node from its own key match, and its descendants are still checked. Paths
+node from its own key match and value scans, and its descendants are still checked. Paths
 are case-sensitive and start at the event root. For example,
 `targets.*.name` addresses each target name. A whole `*` segment matches one
 key or array index. Escape a literal dot, star or backslash with a backslash,
@@ -295,12 +295,13 @@ recursive wildcard or value-matching syntax. Invalid paths throw when the
 client is constructed, with the option name and zero-based entry index.
 
 The client protects identifiers first. It then applies explicit paths,
-matching change fields, whole-party matches, keep paths, and key patterns in
+matching change fields, whole-party and whole-context matches, keep paths, and key and value patterns in
 that order. For example, `KeepPaths("actor.email")` preserves the email from
 an `email` key match, while a match on the entire `actor` still redacts it.
 To prevent a key pattern from matching the entire party, keep `actor` itself.
 
-Strings that survive these rules are scanned for secrets. Opt into personal
+The direct `context` correlation IDs are protected by every rule. Strings
+outside an exact exemption are scanned for secrets. Opt into personal
 data masking by adding flags such as `ValueDetectors.Email` to
 `options.Redaction.BuiltInValueDetectors`. Use `ScanValues = false` for
 key and path redaction alone. See the [.NET package redaction options](../sdks/dotnet/README.md#scan-values).

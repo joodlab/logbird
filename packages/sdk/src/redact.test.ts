@@ -286,7 +286,20 @@ type ParityCase = {
 // The same cases run in the .NET SDK (RedactionParityTests): both must produce exactly the expected event.
 const fixture = JSON.parse(
   readFileSync(new URL('../../../sdks/dotnet/tests/Logbird.Tests/Fixtures/redaction-parity.json', import.meta.url), 'utf8'),
-) as { cases: ParityCase[]; invalidIdentifiers: { name: string; path: string; input: EventInput }[] };
+) as {
+  cases: ParityCase[];
+  ordinaryAuditValues: NonNullable<EventInput['metadata']>;
+  invalidIdentifiers: { name: string; path: string; input: EventInput }[];
+};
+
+it('preserves the 372 ordinary audit strings with default scanning or exact PII exemptions', () => {
+  const input = { id: 'fixture', action: 'booking.updated', metadata: fixture.ordinaryAuditValues };
+  const baseline = JSON.stringify(redact({ values: false })(input));
+  expect(JSON.stringify(redact()(input))).toBe(baseline);
+  const pii = { email: true, phone: true, iban: true, ipv4: true };
+  const keepPaths = ['metadata.phoneId.*', 'metadata.version.*'];
+  expect(JSON.stringify(redact({ keepPaths, values: { builtins: pii } })(input))).toBe(baseline);
+});
 
 it.each(fixture.invalidIdentifiers)('shared invalid identifier: $name', ({ path, input }) => {
   const original = structuredClone(input);
@@ -341,24 +354,26 @@ it.each(fixture.cases)('parity: $name', async (parityCase) => {
 });
 
 it('scans string values emitted by toJSON, boxed strings and raw JSON', () => {
-  const text = 'Bearer fictional-token';
+  const text = 'Authorization: Bearer fictional-token';
   const metadata = {
     fromHook: { toJSON: () => text },
     boxed: new Object(text),
     ...(rawJSON && { raw: rawJSON(JSON.stringify(text)) }),
   };
   expect(redact()({ action: 'a', metadata } as unknown as EventInput).metadata).toEqual(
-    Object.fromEntries(Object.keys(metadata).map((key) => [key, 'Bearer [redacted]'])),
+    Object.fromEntries(Object.keys(metadata).map((key) => [key, 'Authorization: Bearer [redacted]'])),
   );
 });
 
 it('bounds the scan and handles long near matches without retrying each suffix', () => {
-  const value = 'Bearer fictional-token';
+  const value = 'Authorization: Bearer fictional-token';
   const atLimit = value.padEnd(65_536, 'x');
   const overLimit = `${value} `.padEnd(65_537, 'x');
   const adversarial = {
     scheme: 'a'.repeat(65_536),
     digits: '1 '.repeat(32_768),
+    cardWindows: '4 '.repeat(32_768),
+    authWhitespace: 'Authorization:'.padEnd(65_536, ' '),
     jwt: `eyJ${'a'.repeat(32_000)}.${'b'.repeat(32_000)}.`,
     pem: '-----BEGIN RSA PRIVATE KEY-----\n'.repeat(2000),
   };
@@ -367,7 +382,7 @@ it('bounds the scan and handles long near matches without retrying each suffix',
     action: 'a',
     metadata: { atLimit, overLimit, password: overLimit },
   });
-  expect(result.metadata).toEqual({ atLimit: 'Bearer [redacted]', overLimit, password: '[redacted]' });
+  expect(result.metadata).toEqual({ atLimit: 'Authorization: Bearer [redacted]', overLimit, password: '[redacted]' });
   for (const value of Object.values(adversarial)) {
     expect(scan({ action: 'a', metadata: { value } }).metadata?.value).toBe(value);
   }

@@ -348,7 +348,7 @@ options.Redaction
 ```
 
 `AddPaths` always masks the selected location, and `KeepPaths` exempts that
-node from its key match while leaving descendant checks active. Use
+node from its own key match and value scans while leaving descendant checks active. Use
 case-sensitive dot-separated segments from the event root. A whole `*`
 segment matches one object key or array index, as in `targets.*.name`.
 Escape a literal dot, star, or backslash with a backslash. Use a C# verbatim
@@ -358,7 +358,8 @@ the option and the zero-based entry index.
 
 **Identifier fields are never redacted** (`Redactor.IdentifierFields`): the actor's type and id, the impersonator's
 and tenant's id, the executor's type, id, job id and attempt, and each target's type and id, as well as the event's own
-`id` and `action`. They are structural: a redacted id would merge every identity into one and destroy the trail, and an
+`id` and `action`. The direct `context` correlation IDs `operationId`, `parentEventId`, `requestId` and `traceId`
+have the same protection, including when a rule matches their parent. They are structural: a redacted id would merge every identity into one and destroy the trail, and an
 executor's attempt must stay a number. If your pattern would match one of their names (for example `AddKeys("id")`),
 Logbird reports it once at startup through the logger and `OnError` and keeps running, redacting everything else. To
 pseudonymise an id, transform it before recording, for example with a keyed hash.
@@ -367,24 +368,27 @@ pseudonymise an id, transform it before recording, for example with a keyed hash
 `AddKeys("actor")`) redacts every other field of that party, such as its name and email, and keeps its identifier
 fields; so does a pattern matching a target's index (`^0$`). A party object is never replaced as a whole (a party
 that is not an object, such as a string `actor`, is replaced like any other value). A change's before and
-after values are replaced when its `field` is a string that `ChangeFields` matches.
+after values are replaced when `ChangeFields` matches the whole `field`. With
+the default `ChangeFields` setting, `Keys` and `AddKeys` check the whole name
+and each dot-separated segment, so `^pin$` matches `account.pin`.
 After protecting identifiers, the precedence is `AddPaths`, change field
-matches, whole-party matches, `KeepPaths`, then key patterns. A path exemption
+matches, whole-party or whole-context matches, `KeepPaths`, then key and value patterns. A path exemption
 for `actor.email` leaves a whole-party match on `actor` in force.
 
 ### Scan values
 
 The default policy also scans surviving strings, including array entries and
 change values. It masks JWTs, Bearer and Basic credentials, PEM private keys, URL
-passwords, recognized API key formats and Luhn-valid payment cards. It preserves
-the surrounding text. For example, `connected as Bearer example-token` becomes
-`connected as Bearer [redacted]`, and `4111-1111-1111-1111` becomes
-`****1111`. The default key and path rules take precedence. `KeepPaths`
-only exempts the location from its own key match.
-
-Party identifiers, the event's `id` and `action`, and the four direct
-`context` correlation IDs (`operationId`, `parentEventId`, `requestId`
-and `traceId`) bypass value scanning.
+passwords (including password-only URLs), recognized API key formats and
+Luhn-valid card numbers with a supported issuer prefix, length and boundary.
+For example, `Authorization: Bearer example-token` becomes
+`Authorization: Bearer [redacted]`, and `4111-1111-1111-1111` becomes
+`****1111`. Standalone Basic credentials must decode to bytes containing a colon.
+Standalone Bearer credentials must have at least 20 token68 characters before
+padding, with a digit or a token symbol. Ordinary Basic and Bearer prose,
+attached order references and Maestro-only ranges are preserved.
+See the shared detector rules for supported card lengths and boundaries.
+[TypeScript SDK detector reference](../../packages/sdk/README.md#scan-values)
 
 ```csharp
 options.Redaction.BuiltInValueDetectors =
@@ -398,8 +402,10 @@ The default flags are `ValueDetectors.Secrets`. Use `& ~ValueDetectors.XXX` to
 disable an individual detector. Opt into `Email`, `Phone`, `Iban` or `Ipv4`
 with `|`, or enable all four with `ValueDetectors.Pii`. The masks retain
 the first character and top-level domain of emails, the last four digits
-of international phone numbers, the last four characters of checksum-valid
-IBANs, and the last octet of IPv4 addresses.
+of international phone numbers, the last four characters of IBANs with a
+registered country and length and valid checksum, and the last octet of IPv4 addresses.
+For example, `KeepPaths("metadata.routingId", "metadata.build")` preserves
+both values while the phone and IP detectors scan other fields.
 
 Set `BuiltInValueDetectors = ValueDetectors.None` to run custom value patterns
 alone, or `ScanValues = false` to skip all value scanning. Set
@@ -407,6 +413,10 @@ alone, or `ScanValues = false` to skip all value scanning. Set
 call `options.Redaction.CreateRedactor()?.Redact(eventJson)`.
 Custom patterns run after the built-ins in registration order. Each non-empty
 match receives a literal replacement, defaulting to `Redaction.Replacement`.
+The `\d`, `\w` and `\s` shorthands and their complements use ASCII
+classes in both SDKs. Portable patterns use literals, character classes,
+ordinary groups, alternation and quantifiers. Lookbehind, Unicode properties,
+named groups and engine-specific flags are outside that subset.
 Use trusted, linear-time patterns with a timeout. The scan skips strings above
 65,536 UTF-16 code units to bound capture-time work. Key and path rules still apply.
 

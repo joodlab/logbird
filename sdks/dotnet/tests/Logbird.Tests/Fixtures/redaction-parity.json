@@ -1,5 +1,406 @@
 {
   "description": "Redaction parity for the TypeScript and .NET SDKs. Both use the same expected JSON. keys and changeFields are pattern sources (ignoreCase applies the native case-insensitive flag to both); null uses the default (changeFields defaults to keys plus addKeys). replacement null uses [redacted]. Cases with paths or keepPaths exercise the path options. expectedDotnet documents a native regex difference.",
+  "ordinaryAuditValues": {
+    "uuid": [
+      "6249e407-fa56-45d9-851a-db0d398812fa",
+      "357a65e9-9111-41ed-851a-6318993e37b2",
+      "32af42f0-4222-4739-8832-b5122725758c",
+      "fe37aea1-2968-468c-808d-ff3fd4f1859f",
+      "0b08e34c-0ffd-4af7-81f2-8554d6268675",
+      "d244fb16-8764-426d-800a-9947265f74aa",
+      "7c4fca67-acfe-4e7b-802a-a4c319a1eb8d",
+      "d8028f50-e5cd-4aa8-87d8-8c20fb5fb57b",
+      "257efaf9-bcd0-4545-8f32-ee43d11e36d8",
+      "9de8e894-d745-457b-8f7b-9dd86d534e8f",
+      "7232abe6-c359-43c3-84f3-7079968bf7f0",
+      "c0f10cd2-8847-4578-8d7d-bdfb64f6566e",
+      "d841f22a-091c-45a6-8357-43d62bbf888e",
+      "27bb7a0c-3829-48f5-8faf-7dd343122521",
+      "a20eb792-a3f7-4be5-8349-491c5835393e",
+      "11286e88-11f6-4ca2-83b9-da2db3a092d1",
+      "46671525-c556-4ff4-82d7-4551a8fd6ff6",
+      "c752eef5-19de-4fe7-8f47-4227a4fa419d",
+      "de5e70f4-aef4-49ec-8fbd-84b28ffbcf11",
+      "40b4a029-68a5-4b20-8b6c-a5e894d4cac6",
+      "fc918b50-878f-4b2f-8781-ce1372165cf5",
+      "7dff3f8c-f2b0-4faa-868c-376bacc36cd0",
+      "8de21d22-c9a8-4a6a-8587-e457cb3df554",
+      "b791c90c-7d23-43ed-8e6e-8431cbc0d4b3",
+      "475771ff-5454-41a5-851f-2656c44a4521",
+      "386feae6-401c-4d3d-8bee-863ba00f56ad",
+      "603293bb-7818-4300-8d82-f4ec678758e8",
+      "c173b1ee-5c45-4c17-82d5-20dc5ae1c715",
+      "e47ecfde-fe4c-433f-83dd-478c1612fed7",
+      "13e55e72-04ea-4ca4-8c7c-dab373bcbe42"
+    ],
+    "ulid": [
+      "01KAT6F3W52947TPNS5TVDS8JT",
+      "01KAT6F3W5NT59HH1DNT3RSYQJ",
+      "01KAT6F3W5JF2G22QS8JNJ75NC",
+      "01KAT6F3W5YQE198PC0DZZMH5Z",
+      "01KAT6F3W5B83CFXTQHJ5MP66N",
+      "01KAT6F3W5J4VP74JD0AS76ZMA",
+      "01KAT6F3W5WFA7CYEV0A43S1BD",
+      "01KAT6F3W5R2FG5DA87RC0VZNV",
+      "01KAT6F3W55YTSWG55ZJE3HYPR",
+      "01KAT6F3W5X88MQ55VZVXRDKEF",
+      "01KAT6F3W5JJB63S33MKGSPBQG",
+      "01KAT6F3W50HCJ87NRDXXV4PPE",
+      "01KAT6F3W5R1JA9WN63Q3PBZ8E",
+      "01KAT6F3W57VTCR98NFFXK3J51",
+      "01KAT6F3W52EQJ3QV5K99WRNSY",
+      "01KAT6F3W5H8E8HPW23STDK0JH",
+      "01KAT6F3W567N55PZM2Q5H8XFP",
+      "01KAT6F3W57JENSYF7F7274T1X",
+      "01KAT6F3W5YYGMEMSCZX4JFVFH",
+      "01KAT6F3W50M0985V0VC58MMA6",
+      "01KAT6F3W5WHBG7FVFQ1EKJPWN",
+      "01KAT6F3W5XZZCJGFAPCQBC3CG",
+      "01KAT6F3W5D2X298TA574QBXNM",
+      "01KAT6F3W5QH9CX3KDYE4HB0MK",
+      "01KAT6F3W57QHZMM155Z6P4A51",
+      "01KAT6F3W5RFA60WDXVE6V0FPD",
+      "01KAT6F3W50JKVRRK0X2MC77R8",
+      "01KAT6F3W51KHEW5WQJN0WT17N",
+      "01KAT6F3W54YFYYC3ZKX7CPJYQ",
+      "01KAT6F3W5K5YJ4AC4WWTKKWY2"
+    ],
+    "sha": [
+      "f1163e3bb8852a6df87daab3fbdd1d50c513be1e",
+      "3d86810b05c891b86634a0b30cf0487b29a935a2",
+      "663e24796cea2d4d0d0c9ebd57b4e2a37eb2cadc",
+      "428a9d2626887f1f6ee283e5c655fba5f2acc28c",
+      "b5f398563d677cfba7e1a2e13f46bb461189aec2",
+      "9e578dc8a79ccc309f7e48599e19d475b43f882b",
+      "94d33a0904d99171c8c3228bac32f84be79aec62",
+      "fd580d12d487086efecab7b1d4a5471f78e9cf93",
+      "654ac2e0e87f5994244cecff31267b9fa5479520",
+      "3120d77c7832b1ee50c6cea7861b1efbbb462376",
+      "6aded3fd521f84d702bcdbc2ee24cee717fd168b",
+      "09cf9e4d94447b1582633e0ecf675099e2fbf526",
+      "c6dfa22185deecaa3e5ffc48dcfba3d5d83cd0f1",
+      "820296b1b4eafa8a55096a781ee74b85b2fd387f",
+      "02a0d28e78ebd3993efd549afda657c9a8bc6da7",
+      "1c02d251a3a039b0f0b1cd4043684b08d6134dae",
+      "48ec2c29b101e9ed024de45353a556dd7cd0cdba",
+      "59265f1e1ef6223ec1eb3849363f038d184d8b4b",
+      "06001631148a630b44fe7974339f39875b6f2990",
+      "72212182bcd54d89a8c84b47f844dcec6d90dc37",
+      "0cf8edd4655bbec7bca3e48455038a6602b6dca8",
+      "2ea3047a226d825273684f2b21c76479c0b26708",
+      "1b7fc2bb8c4893f332c63b792d1b2d76516059fb",
+      "ec7f13c6f829d98cd36b6da7b0d3a1b01bb2d653",
+      "44f7998e563f6d9bf58bd5006421a0e193843cdb",
+      "c1073c96b4fd11a3d50c522f30c398ae519212d0",
+      "1e869cf29619c97d66fb9fa4ec48621d46e8e52f",
+      "925580b23fed409e2864fcb42d4737fddf971fa2",
+      "6eca24e6b597986042d2bae1b58703e7f2c8e31e",
+      "686965a0ac69ee2f563a16e3c09325f505557aa3"
+    ],
+    "hash": [
+      "6249e407fa5615d9a51adb0d398812fa4c03516533d9ed703292da27b52100e1",
+      "357a65e99111e1edf51a6318993e37b2ffb682ce57e45f9f4e388f411aee42ef",
+      "32af42f042229739c832b5122725758c2831aeddc0121a0b40714b99c7ed05da",
+      "fe37aea12968168ce08dff3fd4f1859f6ad74df9b7055cbee46f79bd22b5b197",
+      "0b08e34c0ffdbaf7d1f28554d6268675c903f4236481e9c01291eb2a1341c6af",
+      "d244fb168764326d200a9947265f74aa2417e36489bf490b10d1ccc157893a4d",
+      "7c4fca67acfece7ba02aa4c319a1eb8d9bebe058ad7396133f68eacceac36d5e",
+      "d8028f50e5cd6aa8e7d88c20fb5fb57bd586924324ef6119c2cc3f96e081dd94",
+      "257efaf9bcd02545ff32ee43d11e36d8384606f095ff0b3af30884c54f8f4f56",
+      "9de8e894d745457b7f7b9dd86d534e8ff112c5ba90dc97aa2324303a8b78af10",
+      "7232abe6c35983c3f4f37079968bf7f0b9aceeb2d123816221401c1beb7c5ff2",
+      "c0f10cd288475578ad7dbdfb64f6566e8ec52186fa115fe1d15809819531ce05",
+      "d841f22a091c75a6835743d62bbf888e955d202afc8c74d483c5a2045113d21e",
+      "27bb7a0c382908f52faf7dd343122521d502d7d7c1769cc5eb56b1bbfe5b273f",
+      "a20eb792a3f7fbe57349491c5835393e2dbdafbea191111a1bceec1afde6aec2",
+      "11286e8811f61ca223b9da2db3a092d1036c95605b0c1b24ab2abdbf8f193d3d",
+      "46671525c5569ff402d74551a8fd6ff6891cc2cb0c95a455f7994c60bd39a23b",
+      "c752eef519de8fe72f474227a4fa419d538c5de450f75b191573da7b08572409",
+      "de5e70f4aef499ec7fbd84b28ffbcf114424c7434a0713ee29f409c04e596f52",
+      "40b4a02968a5db209b6ca5e894d4cac60ac1ee6507f06e471d3fc73335575df6",
+      "fc918b50878fbb2f9781ce1372165cf573650229321a210c63c3374e8346d2c9",
+      "7dff3f8cf2b0cfaa368c376bacc36cd041e377e61cd953c961474615501774d5",
+      "8de21d22c9a89a6ae587e457cb3df5540b3a08dfd413b5e445e846b26c0eb04b",
+      "b791c90c7d2373edde6e8431cbc0d4b382d771c5706e6b3bbdc82954dce6a525",
+      "475771ff545421a5a51f2656c44a4521bda6df74d66f3d79744e455871fd5f81",
+      "386feae6401cad3d1bee863ba00f56ad31b2e65734e6438bda7250024d513c15",
+      "603293bb78183300fd82f4ec678758e8797af2ab3e9342d453071cbb9ad538db",
+      "c173b1ee5c457c1792d520dc5ae1c7155a0589e14e1248f59fe6f1eac5ae9b9b",
+      "e47ecfdefe4c433f53dd478c1612fed7550a3c637b020e48d6f58b81f03a45fe",
+      "13e55e7204ea0ca49c7cdab373bcbe4298fa8fb193a8649c319ac0fe66f400f8"
+    ],
+    "image": [
+      "data:image/png;base64,iVBORw0KGgoYknkB/pWFdmlGtsNOYgS+kwDUWUz2e1wMpLaJ7UhAOE=",
+      "data:image/png;base64,iVBORw0KGgoNXpl6ZER4e31GmMYmT43sv+2gs5X5F+fTjiPQRruQu8=",
+      "data:image/png;base64,iVBORw0KGgoMq9C8EIilznIMrUSJyV1jCgxrt3AEhoLQHFLmcftBdo=",
+      "data:image/png;base64,iVBORw0KGgo/jeuoSloFozgjf8/1PGFn2rXTfm3BVy+5G95vSK1sZc=",
+      "data:image/png;base64,iVBORw0KGgoCwjjTA/9uvfR8oVU1iaGdckD9CNkgenAEpHrKhNBxq8=",
+      "data:image/png;base64,iVBORw0KGgo0kT7FodkMm0gCplHJl90qiQX42SJv0kLENHMwVeJOk0=",
+      "data:image/png;base64,iVBORw0KGgofE/KZ6z+znugKqTDGaHrjZvr4Fitc5YTP2jqzOrDbV4=",
+      "data:image/png;base64,iVBORw0KGgo2AKPUOXNaqjn2Iwg+1+1e9WGkkMk72EZwsw/luCB3ZQ=",
+      "data:image/png;base64,iVBORw0KGgoJX76+bzQJUX/Mu5D0R422DhGBvCV/ws68wiExU+PT1Y=",
+      "data:image/png;base64,iVBORw0KGgonejolNdFRXt/e53YbVNOj/ESxbqQ3JeqIyQwOot4rxA=",
+      "data:image/png;base64,iVBORw0KGgocjKr5sNZg8P083B5lov38Lms7rLRI4FiIUAcG+t8X/I=",
+      "data:image/png;base64,iVBORw0KGgowPEM0ohHVXitfb37ZPZWbo7FIYb6EV/h0VgJgZUxzgU=",
+      "data:image/png;base64,iVBORw0KGgo2EHyKgkcdaaDV0PWK7+IjpVdICr8jHTUg8WiBFET0h4=",
+      "data:image/png;base64,iVBORw0KGgoJ7t6DDgpCPUvr33TQxIlIdUC19fBdpzF61axu/5bJz8=",
+      "data:image/png;base64,iVBORw0KGgoog63kqP3++VzSUkcWDU5Pi29r76hkREaG87sGv3mrsI=",
+      "data:image/png;base64,iVBORw0KGgoEShuiBH2HKIjudots6CS0QNslWBbDBskqyq9v48ZPT0=",
+      "data:image/png;base64,iVBORw0KGgoRmcVJcVWn/QC10VRqP1v9okcwssMlaRV95lMYL05ojs=",
+      "data:image/png;base64,iVBORw0KGgox1Lu9Rnej+cvR0InpPpBnVOMXeRQ91sZFXPaewhXJAk=",
+      "data:image/png;base64,iVBORw0KGgo3l5w9K70mex/vYSyj/vPEUQkx0NKBxPuKfQJwE5Zb1I=",
+      "data:image/png;base64,iVBORw0KGgoQLSgKWil2yCbbKXolNTKxgrB7mUH8G5HHT/HMzVXXfY=",
+      "data:image/png;base64,iVBORw0KGgo/JGLUIePuy+Xgc4TchZc9XNlAikyGiEMY8M3ToNG0sk=",
+      "data:image/png;base64,iVBORw0KGgoff8/jPKwz6o2jDdrrMNs0EHjd+Yc2VPJYUdGFVAXdNU=",
+      "data:image/png;base64,iVBORw0KGgojeIdIsmommrlh+RXyz31VAs6CN/UE7XkRehGsmwOsEs=",
+      "data:image/png;base64,iVBORw0KGgot5HJDH0jc+3eboQxy8DUs4LXccVwbms7vcgpVNzmpSU=",
+      "data:image/png;base64,iVBORw0KGgoR1dx/1RUIaWlHyZWxEpFIb2m33TWbz15dE5FWHH9X4E=",
+      "data:image/png;base64,iVBORw0KGgoOG/q5kAcrT0b7oY7oA9WrTGy5lc05kOL2nJQAk1RPBU=",
+      "data:image/png;base64,iVBORw0KGgoYDKTu3gYMwD9gvTsZ4dY6Hl68qs+k0LUUwccu5rVONs=",
+      "data:image/png;base64,iVBORw0KGgowXOx7lxFfBeS1SDcWuHHFVoFieFOEkj1n+bx6sWum5s=",
+      "data:image/png;base64,iVBORw0KGgo5H7P3v5MQz9T3UeMFhL+11UKPGN7Ag5I1vWLgfA6Rf4=",
+      "data:image/png;base64,iVBORw0KGgoE+VecgTqDKScfNqzc7y+Qpj6j7GTqGScMZrA/mb0APg="
+    ],
+    "order": [
+      "ORD-2026112900010000",
+      "ORD-2026112900010001",
+      "ORD-2026112900010002",
+      "ORD-2026112900010003",
+      "ORD-2026112900010004",
+      "ORD-2026112900010005",
+      "ORD-2026112900010006",
+      "ORD-2026112900010007",
+      "ORD-2026112900010008",
+      "ORD-2026112900010009",
+      "ORD-2026112900010010",
+      "ORD-2026112900010011",
+      "ORD-2026112900010012",
+      "ORD-2026112900010013",
+      "ORD-2026112900010014",
+      "ORD-2026112900010015",
+      "ORD-2026112900010016",
+      "ORD-2026112900010017",
+      "ORD-2026112900010018",
+      "ORD-2026112900010019",
+      "ORD-2026112900010020",
+      "ORD-2026112900010021",
+      "ORD-2026112900010022",
+      "ORD-2026112900010023",
+      "ORD-2026112900010024",
+      "ORD-2026112900010025",
+      "ORD-2026112900010026",
+      "ORD-2026112900010027",
+      "ORD-2026112900010028",
+      "ORD-2026112900010029"
+    ],
+    "barcode": [
+      "8901234500000",
+      "8901234500001",
+      "8901234500002",
+      "8901234500003",
+      "8901234500004",
+      "8901234500005",
+      "8901234500006",
+      "8901234500007",
+      "8901234500008",
+      "8901234500009",
+      "8901234500010",
+      "8901234500011",
+      "8901234500012",
+      "8901234500013",
+      "8901234500014",
+      "8901234500015",
+      "8901234500016",
+      "8901234500017",
+      "8901234500018",
+      "8901234500019",
+      "8901234500020",
+      "8901234500021",
+      "8901234500022",
+      "8901234500023",
+      "8901234500024",
+      "8901234500025",
+      "8901234500026",
+      "8901234500027",
+      "8901234500028",
+      "8901234500029"
+    ],
+    "phoneId": [
+      "+96650001000",
+      "+96650001001",
+      "+96650001002",
+      "+96650001003",
+      "+96650001004",
+      "+96650001005",
+      "+96650001006",
+      "+96650001007",
+      "+96650001008",
+      "+96650001009",
+      "+96650001010",
+      "+96650001011",
+      "+96650001012",
+      "+96650001013",
+      "+96650001014",
+      "+96650001015",
+      "+96650001016",
+      "+96650001017",
+      "+96650001018",
+      "+96650001019",
+      "+96650001020",
+      "+96650001021",
+      "+96650001022",
+      "+96650001023",
+      "+96650001024",
+      "+96650001025",
+      "+96650001026",
+      "+96650001027",
+      "+96650001028",
+      "+96650001029"
+    ],
+    "date": [
+      "2026-11-01T12:30:01.000Z",
+      "2026-11-02T12:30:01.000Z",
+      "2026-11-03T12:30:01.000Z",
+      "2026-11-04T12:30:01.000Z",
+      "2026-11-05T12:30:01.000Z",
+      "2026-11-06T12:30:01.000Z",
+      "2026-11-07T12:30:01.000Z",
+      "2026-11-08T12:30:01.000Z",
+      "2026-11-09T12:30:01.000Z",
+      "2026-11-10T12:30:01.000Z",
+      "2026-11-11T12:30:01.000Z",
+      "2026-11-12T12:30:01.000Z",
+      "2026-11-13T12:30:01.000Z",
+      "2026-11-14T12:30:01.000Z",
+      "2026-11-15T12:30:01.000Z",
+      "2026-11-16T12:30:01.000Z",
+      "2026-11-17T12:30:01.000Z",
+      "2026-11-18T12:30:01.000Z",
+      "2026-11-19T12:30:01.000Z",
+      "2026-11-20T12:30:01.000Z",
+      "2026-11-21T12:30:01.000Z",
+      "2026-11-22T12:30:01.000Z",
+      "2026-11-23T12:30:01.000Z",
+      "2026-11-24T12:30:01.000Z",
+      "2026-11-25T12:30:01.000Z",
+      "2026-11-26T12:30:01.000Z",
+      "2026-11-27T12:30:01.000Z",
+      "2026-11-28T12:30:01.000Z",
+      "2026-11-29T12:30:01.000Z",
+      "2026-11-30T12:30:01.000Z"
+    ],
+    "ibanLike": [
+      "ZZ17BATCH00001000",
+      "ZZ17BATCH00001001",
+      "ZZ17BATCH00001002",
+      "ZZ17BATCH00001003",
+      "ZZ17BATCH00001004",
+      "ZZ17BATCH00001005",
+      "ZZ17BATCH00001006",
+      "ZZ17BATCH00001007",
+      "ZZ17BATCH00001008",
+      "ZZ17BATCH00001009",
+      "ZZ17BATCH00001010",
+      "ZZ17BATCH00001011",
+      "ZZ17BATCH00001012",
+      "ZZ17BATCH00001013",
+      "ZZ17BATCH00001014",
+      "ZZ17BATCH00001015",
+      "ZZ17BATCH00001016",
+      "ZZ17BATCH00001017",
+      "ZZ17BATCH00001018",
+      "ZZ17BATCH00001019",
+      "ZZ17BATCH00001020",
+      "ZZ17BATCH00001021",
+      "ZZ17BATCH00001022",
+      "ZZ17BATCH00001023",
+      "ZZ17BATCH00001024",
+      "ZZ17BATCH00001025",
+      "ZZ17BATCH00001026",
+      "ZZ17BATCH00001027",
+      "ZZ17BATCH00001028",
+      "ZZ17BATCH00001029"
+    ],
+    "version": [
+      "2.4.17.1",
+      "2.4.17.2",
+      "2.4.17.3",
+      "2.4.17.4",
+      "2.4.17.5",
+      "2.4.17.6",
+      "2.4.17.7",
+      "2.4.17.8",
+      "2.4.17.9",
+      "2.4.17.10",
+      "2.4.17.11",
+      "2.4.17.12",
+      "2.4.17.13",
+      "2.4.17.14",
+      "2.4.17.15",
+      "2.4.17.16",
+      "2.4.17.17",
+      "2.4.17.18",
+      "2.4.17.19",
+      "2.4.17.20",
+      "2.4.17.21",
+      "2.4.17.22",
+      "2.4.17.23",
+      "2.4.17.24",
+      "2.4.17.25",
+      "2.4.17.26",
+      "2.4.17.27",
+      "2.4.17.28",
+      "2.4.17.29",
+      "2.4.17.30"
+    ],
+    "semver": [
+      "v2.4.0-rc.3",
+      "v2.4.1-rc.3",
+      "v2.4.2-rc.3",
+      "v2.4.3-rc.3",
+      "v2.4.4-rc.3",
+      "v2.4.5-rc.3",
+      "v2.4.6-rc.3",
+      "v2.4.7-rc.3",
+      "v2.4.8-rc.3",
+      "v2.4.9-rc.3",
+      "v2.4.10-rc.3",
+      "v2.4.11-rc.3",
+      "v2.4.12-rc.3",
+      "v2.4.13-rc.3",
+      "v2.4.14-rc.3",
+      "v2.4.15-rc.3",
+      "v2.4.16-rc.3",
+      "v2.4.17-rc.3",
+      "v2.4.18-rc.3",
+      "v2.4.19-rc.3",
+      "v2.4.20-rc.3",
+      "v2.4.21-rc.3",
+      "v2.4.22-rc.3",
+      "v2.4.23-rc.3",
+      "v2.4.24-rc.3",
+      "v2.4.25-rc.3",
+      "v2.4.26-rc.3",
+      "v2.4.27-rc.3",
+      "v2.4.28-rc.3",
+      "v2.4.29-rc.3"
+    ],
+    "prose": [
+      "Basic plan renewed",
+      "Basic tier selected",
+      "Basic mode enabled",
+      "Basic user created",
+      "Basic role granted",
+      "Basic settings saved",
+      "Standard plan renewed",
+      "Bearer shares transferred",
+      "Bearer bond issued",
+      "Upgrade to Basic Support",
+      "Basic plan: seats increased",
+      "Basic authentication enabled"
+    ],
+    "tokenCount": 17
+  },
   "invalidIdentifiers": [
     {
       "name": "an object-valued actor identifier",
@@ -21,6 +422,673 @@
     }
   ],
   "cases": [
+    {
+      "name": "cards use the supported issuer ranges and lengths",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "valid": [
+            "4000000000006",
+            "4000000000000000006",
+            "5100000000000008",
+            "2221000000000009",
+            "2720000000000005",
+            "340000000000009",
+            "60110000000000001",
+            "644000000000000005",
+            "6500000000000000003",
+            "3528000000000007",
+            "3589000000000000009",
+            "30000000000004",
+            "360000000000004",
+            "39000000000000008",
+            "620000000000000005"
+          ],
+          "invalid": [
+            "40000000000002",
+            "5000000000000009",
+            "2220000000000000",
+            "2721000000000004",
+            "3400000000000000",
+            "601100000000001",
+            "6430000000000007",
+            "3527000000000008",
+            "3590000000000000",
+            "3600000000004",
+            "620000000000000"
+          ]
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "valid": [
+            "****0006",
+            "****0006",
+            "****0008",
+            "****0009",
+            "****0005",
+            "****0009",
+            "****0001",
+            "****0005",
+            "****0003",
+            "****0007",
+            "****0009",
+            "****0004",
+            "****0004",
+            "****0008",
+            "****0005"
+          ],
+          "invalid": [
+            "40000000000002",
+            "5000000000000009",
+            "2220000000000000",
+            "2721000000000004",
+            "3400000000000000",
+            "601100000000001",
+            "6430000000000007",
+            "3527000000000008",
+            "3590000000000000",
+            "3600000000004",
+            "620000000000000"
+          ]
+        }
+      }
+    },
+    {
+      "name": "authorization preserves the nine ordinary prose regressions and requires a real standalone credential",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "prose": [
+            "Basic plan renewed",
+            "Basic tier selected",
+            "Basic mode enabled",
+            "Basic user created",
+            "Basic role granted",
+            "Basic settings saved",
+            "Basic plan: seats increased",
+            "Bearer shares transferred",
+            "Bearer bond issued"
+          ],
+          "note": [
+            "Authorization: Basic short",
+            "authorization=Bearer short",
+            "\"authorization\": \"Bearer short\"",
+            "pRoXy-aUtHoRiZaTiOn: bEaReR short",
+            "Basic Zm9vOmJhcg==",
+            "Basic Zm9vYmFy",
+            "Bearer abcdefghijklmnopqrs1",
+            "Bearer abcdefghijklmnopqrst",
+            "Basic Authorization: Bearer short",
+            "Basic Basic Zm9vOmJhcg=="
+          ]
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "prose": [
+            "Basic plan renewed",
+            "Basic tier selected",
+            "Basic mode enabled",
+            "Basic user created",
+            "Basic role granted",
+            "Basic settings saved",
+            "Basic plan: seats increased",
+            "Bearer shares transferred",
+            "Bearer bond issued"
+          ],
+          "note": [
+            "Authorization: Basic [redacted]",
+            "authorization=Bearer [redacted]",
+            "\"authorization\": \"Bearer [redacted]\"",
+            "pRoXy-aUtHoRiZaTiOn: bEaReR [redacted]",
+            "Basic [redacted]",
+            "Basic Zm9vYmFy",
+            "Bearer [redacted]",
+            "Bearer abcdefghijklmnopqrst",
+            "Basic Authorization: Bearer [redacted]",
+            "Basic Basic [redacted]"
+          ]
+        }
+      }
+    },
+    {
+      "name": "authorization consumes every token68 character and all padding",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "Authorization: Bearer .ab..cd-._~+/====; done",
+            "authorization=Bearer /prefix.part..suffix===, done",
+            "Bearer .abcdefghijklmnopqrs1====!"
+          ]
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "Authorization: Bearer [redacted]; done",
+            "authorization=Bearer [redacted], done",
+            "Bearer [redacted]!"
+          ]
+        }
+      }
+    },
+    {
+      "name": "URL userinfo masks a password with an empty username",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": "connected redis://:fictional-pass@example.invalid:6379/1 and https://guest:word@example.invalid"
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": "connected redis://:[redacted]@example.invalid:6379/1 and https://guest:[redacted]@example.invalid"
+        }
+      }
+    },
+    {
+      "name": "cards preserve order references, barcodes, and attached identifiers",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "refs": [
+            "ORD-2026112900010009",
+            "ORD-2026112900010017",
+            "ORD-2026112900010025",
+            "8901234500008",
+            "8901234500016",
+            "8901234500024",
+            "SKU_4111111111111111",
+            "#4111111111111111",
+            "/4111111111111111",
+            "ح4111111111111111"
+          ]
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "refs": [
+            "ORD-2026112900010009",
+            "ORD-2026112900010017",
+            "ORD-2026112900010025",
+            "8901234500008",
+            "8901234500016",
+            "8901234500024",
+            "SKU_4111111111111111",
+            "#4111111111111111",
+            "/4111111111111111",
+            "ح4111111111111111"
+          ]
+        }
+      }
+    },
+    {
+      "name": "cards respect numeric windows separated by space, comma and newline",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "count 27 4111111111111111",
+            "4111111111111111 123456",
+            "27 4111 1111 1111 1111 23",
+            "27,4111111111111111,23",
+            "27\n4111111111111111\n23",
+            "4111111111111111 378282246310005"
+          ]
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "count 27 ****1111",
+            "****1111 123456",
+            "27 ****1111 23",
+            "27,****1111,23",
+            "27\n****1111\n23",
+            "****1111 ****0005"
+          ]
+        }
+      }
+    },
+    {
+      "name": "correlation and party identifiers survive the broad id key rule and value patterns",
+      "valueParity": true,
+      "keys": "id",
+      "changeFields": null,
+      "replacement": null,
+      "ignoreCase": true,
+      "values": {
+        "patterns": [
+          {
+            "pattern": "protect-[0-9]{3}"
+          }
+        ]
+      },
+      "input": {
+        "id": "protect-004",
+        "action": "protect-005",
+        "actor": {
+          "id": "protect-006",
+          "type": "protect-007"
+        },
+        "targets": [
+          {
+            "type": "protect-008",
+            "id": "protect-009"
+          }
+        ],
+        "context": {
+          "operationId": "protect-000",
+          "parentEventId": "protect-001",
+          "requestId": "protect-002",
+          "traceId": "protect-003",
+          "accountId": "keep private",
+          "nested": {
+            "traceId": "protect-010"
+          }
+        }
+      },
+      "expected": {
+        "id": "protect-004",
+        "action": "protect-005",
+        "actor": {
+          "id": "protect-006",
+          "type": "protect-007"
+        },
+        "targets": [
+          {
+            "type": "protect-008",
+            "id": "protect-009"
+          }
+        ],
+        "context": {
+          "operationId": "protect-000",
+          "parentEventId": "protect-001",
+          "requestId": "protect-002",
+          "traceId": "protect-003",
+          "accountId": "[redacted]",
+          "nested": {
+            "traceId": "[redacted]"
+          }
+        }
+      }
+    },
+    {
+      "name": "correlation IDs survive wildcard child redaction",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "paths": ["context.*"],
+      "values": {
+        "patterns": [
+          {
+            "pattern": "protect-[0-9]{3}"
+          }
+        ]
+      },
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "context": {
+          "operationId": "protect-000",
+          "parentEventId": "protect-001",
+          "requestId": "protect-002",
+          "traceId": "protect-003",
+          "note": "fictional"
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "context": {
+          "operationId": "protect-000",
+          "parentEventId": "protect-001",
+          "requestId": "protect-002",
+          "traceId": "protect-003",
+          "note": "[redacted]"
+        }
+      }
+    },
+    {
+      "name": "correlation IDs survive a match on the context parent",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "paths": ["context"],
+      "values": {
+        "patterns": [
+          {
+            "pattern": "protect-[0-9]{3}"
+          }
+        ]
+      },
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "context": {
+          "operationId": "protect-000",
+          "parentEventId": "protect-001",
+          "requestId": "protect-002",
+          "traceId": "protect-003",
+          "note": {
+            "flag": "fictional"
+          }
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "context": {
+          "operationId": "protect-000",
+          "parentEventId": "protect-001",
+          "requestId": "protect-002",
+          "traceId": "protect-003",
+          "note": "[redacted]"
+        }
+      }
+    },
+    {
+      "name": "keepPaths exempts exact values from PII and custom scans but still scans descendants",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "keepPaths": [
+        "metadata.routingId",
+        "metadata.build",
+        "metadata.kept",
+        "metadata.force",
+        "metadata.marker"
+      ],
+      "paths": ["metadata.force"],
+      "values": {
+        "patterns": [
+          {
+            "pattern": "protect-[0-9]{3}"
+          }
+        ],
+        "builtins": {
+          "phone": true,
+          "ipv4": true
+        }
+      },
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "routingId": "+96650001000",
+          "build": "2.4.17.1",
+          "normalPhone": "+442079460958",
+          "normalIp": "203.0.113.9",
+          "kept": {
+            "note": "protect-123"
+          },
+          "force": "protect-123",
+          "marker": "protect-123"
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "routingId": "+96650001000",
+          "build": "2.4.17.1",
+          "normalPhone": "+****0958",
+          "normalIp": "***.***.***.9",
+          "kept": {
+            "note": "[redacted]"
+          },
+          "force": "[redacted]",
+          "marker": "protect-123"
+        }
+      }
+    },
+    {
+      "name": "IBAN requires a registered country and length before checksum",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "values": {
+        "builtins": {
+          "iban": true
+        }
+      },
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "ZZ17BATCH00001008",
+            "GB82 WEST 1234 5698 7654 32",
+            "gb82west12345698765432",
+            "GB66BATCH00001008",
+            "AT61 1904 3002 3457 3201 next"
+          ]
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "ZZ17BATCH00001008",
+            "****5432",
+            "****5432",
+            "GB66BATCH00001008",
+            "****3201 next"
+          ]
+        }
+      }
+    },
+    {
+      "name": "custom value shorthand classes use portable ASCII digits, words and whitespace",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "values": {
+        "builtins": false,
+        "patterns": [
+          {
+            "pattern": "ORD-\\d+"
+          },
+          {
+            "pattern": "ID:[\\w]+"
+          },
+          {
+            "pattern": "flag\\s+yes"
+          }
+        ]
+      },
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "ORD-١٢٣ and ORD-123",
+            "ID:é ID:abc",
+            "flag yes flag yes",
+            "symbol \\\\s"
+          ]
+        }
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "metadata": {
+          "note": [
+            "ORD-١٢٣ and [redacted]",
+            "ID:é [redacted]",
+            "flag yes [redacted]",
+            "symbol \\\\s"
+          ]
+        }
+      }
+    },
+    {
+      "name": "generated change paths check each segment against configured key rules",
+      "valueParity": true,
+      "keys": "^pin$",
+      "changeFields": null,
+      "replacement": null,
+      "ignoreCase": true,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "changes": [
+          {
+            "field": "account.pin",
+            "before": "old",
+            "after": "new"
+          },
+          {
+            "field": "account.pinned",
+            "before": "old",
+            "after": "new"
+          }
+        ]
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "changes": [
+          {
+            "field": "account.pin",
+            "before": "[redacted]",
+            "after": "[redacted]"
+          },
+          {
+            "field": "account.pinned",
+            "before": "old",
+            "after": "new"
+          }
+        ]
+      }
+    },
+    {
+      "name": "generated change paths check each segment against default secret key rules",
+      "valueParity": true,
+      "keys": null,
+      "changeFields": null,
+      "replacement": null,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "changes": [
+          {
+            "field": "user.passwordHash",
+            "before": "fictional",
+            "after": "updated"
+          },
+          {
+            "field": "user.role",
+            "after": "operator"
+          }
+        ]
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "changes": [
+          {
+            "field": "user.passwordHash",
+            "before": "[redacted]",
+            "after": "[redacted]"
+          },
+          {
+            "field": "user.role",
+            "after": "operator"
+          }
+        ]
+      }
+    },
+    {
+      "name": "explicit change-field patterns keep their full-path semantics",
+      "valueParity": true,
+      "keys": "^pin$",
+      "changeFields": "^pin$",
+      "replacement": null,
+      "ignoreCase": true,
+      "input": {
+        "id": "e",
+        "action": "fixture",
+        "changes": [
+          {
+            "field": "account.pin",
+            "before": "old",
+            "after": "new"
+          },
+          {
+            "field": "account.pinned",
+            "before": "old",
+            "after": "new"
+          }
+        ]
+      },
+      "expected": {
+        "id": "e",
+        "action": "fixture",
+        "changes": [
+          {
+            "field": "account.pin",
+            "before": "old",
+            "after": "new"
+          },
+          {
+            "field": "account.pinned",
+            "before": "old",
+            "after": "new"
+          }
+        ]
+      }
+    },
     {
       "name": "non-string values bypass the value detectors",
       "valueParity": true,
@@ -376,7 +1444,7 @@
       }
     },
     {
-      "name": "keepPaths bypasses key matching and still scans the string",
+      "name": "keepPaths bypasses key matching and value scanning at the exact string",
       "valueParity": true,
       "keys": null,
       "changeFields": null,
@@ -393,7 +1461,7 @@
         "id": "e",
         "action": "a",
         "metadata": {
-          "token": "text [redacted]"
+          "token": "text eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaWN0aW9uYWwifQ.c2ln"
         }
       }
     },

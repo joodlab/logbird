@@ -136,14 +136,25 @@ public class RedactionParityTests
         .Select(c => new object[] { (string)c!["name"]! });
 
     [Fact]
+    public void Preserves_all_372_ordinary_audit_strings_with_default_scanning_or_exact_PII_exemptions()
+    {
+        var input = new JsonObject { ["id"] = "fixture", ["action"] = "booking.updated", ["metadata"] = Fixture()["ordinaryAuditValues"]!.DeepClone() };
+        var baseline = new RedactionOptions { ScanValues = false }.CreateRedactor()!.Redact(input).ToJsonString();
+        Assert.Equal(baseline, new Redactor().Redact(input).ToJsonString());
+        var options = new RedactionOptions { BuiltInValueDetectors = ValueDetectors.Secrets | ValueDetectors.Pii }
+            .KeepPaths("metadata.phoneId.*", "metadata.version.*");
+        Assert.Equal(baseline, options.CreateRedactor()!.Redact(input).ToJsonString());
+    }
+
+    [Fact]
     public void Bounds_string_scanning_and_completes_long_near_misses()
     {
         var redactor = new RedactionOptions { BuiltInValueDetectors = ValueDetectors.Secrets | ValueDetectors.Pii }.CreateRedactor()!;
-        const string secret = "Bearer fictional-token";
+        const string secret = "Authorization: Bearer fictional-token";
         var atLimit = secret.PadRight(65_536, 'x');
         var overLimit = (secret + " ").PadRight(65_537, 'x');
         var result = redactor.Redact(new JsonObject { ["atLimit"] = atLimit, ["overLimit"] = overLimit, ["password"] = overLimit });
-        Assert.Equal("Bearer [redacted]", (string?)result["atLimit"]);
+        Assert.Equal("Authorization: Bearer [redacted]", (string?)result["atLimit"]);
         Assert.Equal(overLimit, (string?)result["overLimit"]);
         Assert.Equal("[redacted]", (string?)result["password"]);
 
@@ -151,6 +162,8 @@ public class RedactionParityTests
         {
             new string('a', 65_536),
             string.Concat(Enumerable.Repeat("1 ", 32_768)),
+            string.Concat(Enumerable.Repeat("4 ", 32_768)),
+            "Authorization:".PadRight(65_536, ' '),
             "eyJ" + new string('a', 32_000) + "." + new string('b', 32_000) + ".",
             string.Concat(Enumerable.Repeat("-----BEGIN RSA PRIVATE KEY-----\n", 2_000)),
         };
@@ -171,10 +184,10 @@ public class RedactionParityTests
             IngestKey = "fictional",
             Redaction = new RedactionOptions().AddValuePattern(new Regex("CASE-[0-9]{3}")),
         }, transport);
-        client.Track(new AuditEvent("fictional") { Metadata = new JsonObject { ["note"] = "Bearer fictional-token, ref CASE-123" } });
+        client.Track(new AuditEvent("fictional") { Metadata = new JsonObject { ["note"] = "Authorization: Bearer fictional-token, ref CASE-123" } });
         Assert.True(await client.FlushAsync());
         var sent = JsonNode.Parse(Assert.Single(Assert.Single(server.Requests).RawEvents))!;
-        Assert.Equal("Bearer [redacted], ref [redacted]", (string?)sent["metadata"]!["note"]);
+        Assert.Equal("Authorization: Bearer [redacted], ref [redacted]", (string?)sent["metadata"]!["note"]);
     }
 
     [Theory]
