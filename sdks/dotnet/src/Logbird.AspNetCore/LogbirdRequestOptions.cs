@@ -24,6 +24,18 @@ public sealed class LogbirdRequestOptions
     /// </summary>
     public AuditFill Fill { get; set; } = AuditFill.All;
 
+    /// <summary>Fallback parties, metadata and context for requests and jobs, copied when the audit service initializes.</summary>
+    public AuditScope? Defaults { get; set; }
+
+    /// <summary>Opt in to a summary event for selected HTTP methods.</summary>
+    public RequestAuditOptions? AutoTrack { get; set; }
+
+    /// <summary>Read location headers from this trusted edge. Use only if the edge overwrites incoming headers.</summary>
+    public AuditGeoPreset Geo { get; set; }
+
+    /// <summary>Resolves location for a request. A null result falls back to the edge and defaults.</summary>
+    public Func<HttpContext, AuditGeo?>? ResolveGeo { get; set; }
+
     /// <summary>
     /// Claim types tried, in order, for the actor id. Defaults to <c>sub</c> and <see cref="ClaimTypes.NameIdentifier"/>.
     /// The default resolvers read only the request's authenticated primary identity (<c>HttpContext.User.Identity</c>).
@@ -78,4 +90,35 @@ public sealed class LogbirdRequestOptions
     /// someone else's operation in the audit trail.
     /// </remarks>
     public bool UseOperationHeader { get; set; }
+}
+
+/// <summary>Trusted edge headers used to populate <c>context.geo</c>.</summary>
+public enum AuditGeoPreset
+{
+    /// <summary>Ignore edge geo headers.</summary>
+    None,
+
+    /// <summary>Read the Cloudflare country header (<c>CF-IPCountry</c>).</summary>
+    Cloudflare,
+
+    /// <summary>Read the Vercel country, region and city headers.</summary>
+    Vercel,
+}
+
+/// <summary>Controls the automatic HTTP request event.</summary>
+public sealed class RequestAuditOptions
+{
+    private static readonly IReadOnlyCollection<string> DefaultMethods = Array.AsReadOnly(new[] { "POST", "PUT", "PATCH", "DELETE" });
+
+    /// <summary>Methods compared ordinally. Defaults to POST, PUT, PATCH and DELETE.</summary>
+    public IReadOnlyCollection<string> Methods { get; set; } = DefaultMethods;
+
+    /// <summary>Returns true to skip a request. Runs before the handler in parent mode and after it otherwise.</summary>
+    public Func<HttpContext, bool>? Skip { get; set; }
+
+    /// <summary>Reserve the request event's id at the start and use it as the default parent for the request's events.</summary>
+    public bool AsParent { get; set; }
+
+    /// <summary>Include up to 256 characters of the exception message. Off by default.</summary>
+    public bool IncludeErrorMessage { get; set; }
 }

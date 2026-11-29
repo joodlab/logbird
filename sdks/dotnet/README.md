@@ -139,6 +139,57 @@ A worker doing work a user requested keeps the user as the `Actor` and sets itse
 `OperationId` (and the request event's id as `ParentEventId`) into background jobs so Logbird can group the request
 with everything it caused.
 
+## Compare record versions
+
+```csharp
+client.Track(new AuditEvent("invoice.updated")
+{
+    Targets = { new AuditTarget("invoice", invoiceId) },
+    Changes = Changes.Between(previous, saved, new ChangesOptions
+    {
+        Ignore = ["updatedAt", "**.internalNote"],
+        Only = ["status", "billingAddress", "lines"],
+        ArraysByIndex = true,
+    }),
+});
+```
+
+Fields use dot paths like `billingAddress.city`. By default arrays are compared whole and objects are compared field
+by field to depth 5. Filters also apply inside values recorded whole. CLR property names are camel-cased unless
+specified with `JsonPropertyName`. Type-level JSON converters supply the representation for value objects.
+Dates become UTC ISO text with millisecond precision. Decimal values retain their precision. A missing side is
+distinct from JSON null. Literal dots in dictionary keys appear as dots in paths.
+
+Cycles, deeply nested values and unreadable properties use `[Circular]`, `[Truncated]` and `[Unreadable]` markers.
+Use the JSON overloads in trimmed or Native AOT apps, for example after serializing with a source-generated
+`JsonTypeInfo`. Keep the returned list when assigning it to `AuditEvent.Changes` to receive a `changes_truncated`
+warning through `OnError` when the comparison exceeds its limit, which defaults to 256.
+
+## Define application actions
+
+```csharp
+const string InvoiceUpdated = "invoice.updated";
+var catalogue = AuditActions.Define(new AuditActionDefinition(InvoiceUpdated)
+{
+    Targets = ["invoice"],
+    OptionalTargets = ["customer"],
+    Changes = true,
+});
+
+builder.Services.AddLogbird(builder.Configuration.GetSection("Logbird"), o =>
+{
+    if (builder.Environment.IsDevelopment())
+        o.Actions = catalogue;
+});
+```
+
+Use the constants in definitions and recording calls. C# checks constant references. Read `Definitions` to generate
+documentation. When a catalogue is configured, unknown actions, missing or unexpected target types, and missing
+changes report `LogbirdEventWarning` through `OnError`. These checks leave delivery intact.
+
+The read client's `StoredEvent.Context` exposes optional `Client` (browser, OS and device) and `Geo` (country,
+region and city) returned by the server. [ASP.NET Core recipes](https://github.com/joodlab/logbird/tree/master/sdks/dotnet/src/Logbird.AspNetCore)
+
 ## Failures, drops and shutdown
 
 ```csharp

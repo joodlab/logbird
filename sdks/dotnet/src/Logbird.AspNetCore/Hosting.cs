@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
@@ -67,18 +68,29 @@ internal sealed class HostedLogbirdClient(LogbirdClient client) : ILogbirdClient
 }
 
 /// <summary>Captures the request's audit context once per request.</summary>
-internal sealed class LogbirdMiddleware(RequestDelegate next, LogbirdRequestOptions options, AuditSink sink)
+internal sealed class LogbirdMiddleware(RequestDelegate next, LogbirdRequestOptions options, AuditSink sink, IHttpContextAccessor accessor)
 {
     public Task InvokeAsync(HttpContext context)
     {
         try
         {
             // Get-or-create: a re-executed pipeline (an exception handler) keeps the request's first operation id.
-            RequestContext.GetOrCapture(context, options, sink);
+            var feature = RequestContext.GetOrCapture(context, options, sink);
+            if (options.AutoTrack is { } autoTrack && !feature.SummaryStarted
+                && autoTrack.Methods.Contains(context.Request.Method, StringComparer.Ordinal))
+            {
+                feature.SummaryStarted = true;
+                var action = "http." + context.Request.Method.ToLowerInvariant();
+                var summary = new RequestSummary(context, feature, new RequestAuditLog(sink, accessor, options), sink, action, autoTrack);
+                if (summary.Start())
+                {
+                    return summary.RunAsync(next);
+                }
+            }
         }
-        catch
+        catch (Exception)
         {
-            // Audit context is best effort; the request must go on. Capture reports its own problems.
+            sink.Warn("capture_failed", "Logbird could not prepare an HTTP request summary.");
         }
 
         return next(context);

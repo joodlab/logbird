@@ -73,6 +73,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
     private readonly string? _environment;
     private readonly string? _source;
     private readonly Func<AuditEvent, AuditEvent?>? _beforeSend;
+    private readonly AuditActions? _actions;
     private readonly Redactor? _redactor;
     private readonly int _batchSize;
     private readonly TimeSpan _flushInterval;
@@ -139,6 +140,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
         _environment = options.Environment;
         _source = options.Source;
         _beforeSend = options.BeforeSend;
+        _actions = options.Actions;
         _redactor = options.Redaction.CreateRedactor();
         _batchSize = options.BatchSize;
         _flushInterval = options.FlushInterval;
@@ -295,7 +297,8 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
 
             // The size limit applies to what is sent: after BeforeSend and redaction. The writer stops as soon as the output
             // passes the limit, so an oversized value costs no more than the limit itself.
-            var node = EventJson.ToJsonObject(source, id, occurredAt, environment, defaultSource, fullEnvelope);
+            var node = EventJson.ToJsonObject(source, id, occurredAt, environment, defaultSource, fullEnvelope,
+                source.ContextOrNull?.Geo is null ? null : field => Warn(id, action, "geo_invalid", "Logbird omitted invalid context.geo." + field + "."));
             _redactor?.RedactInPlace(node);
             json = JsJson.ToUtf8(node, MaxEventBytes);
             if (json is null || json.Length > MaxEventBytes)
@@ -319,6 +322,24 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
 
             if (added is not null)
             {
+                if (source.OmittedChanges > 0)
+                {
+                    Warn(eventId, eventAction, "changes_truncated", "Logbird omitted "
+                        + source.OmittedChanges.ToString(System.Globalization.CultureInfo.InvariantCulture) + " changes from the comparison.");
+                }
+
+                if (_actions is not null && !source.IsRequestSummary)
+                {
+                    try
+                    {
+                        _actions.Inspect(source, this, eventId, eventAction);
+                    }
+                    catch (Exception)
+                    {
+                        // Advisory checks cannot change the disposition of an event already queued.
+                    }
+                }
+
                 if (identifierWarnings.Count > 0)
                 {
                     // Field names, limits and fixed text only: the message never carries event data. One notification per
@@ -379,6 +400,14 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
         if (!InsideLogbird.Value)
         {
             Report(new LogbirdDeliveryException(message));
+        }
+    }
+
+    internal void ReportCaptureWarning(string action, string reason, string message)
+    {
+        if (!InsideLogbird.Value)
+        {
+            Warn(string.Empty, action, reason, message);
         }
     }
 
@@ -991,7 +1020,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
             : reason.Contains("id") ? "id"
             : "other";
 
-    private void Warn(string id, string action, string reason, string message)
+    internal void Warn(string id, string action, string reason, string message)
     {
         Count(ref _warnings, ref LogbirdMetrics.WarningsTotal);
         Report(new LogbirdEventWarning(id, action, reason, message));

@@ -48,6 +48,8 @@ client.track({
     traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
     ip: '203.0.113.9',
     userAgent: 'Fictional/1.0',
+    client: { browser: { name: 'Firefox', version: '129' }, os: { name: 'Linux' }, device: 'desktop' },
+    geo: { country: 'SA', region: '01', city: 'Riyadh' },
   },
   metadata: { plan: 'pro', seats: 3, ratio: 1.5, nested: { ok: true, none: null } },
   schemaVersion: '1',
@@ -92,6 +94,14 @@ client.track({
     eps: Number.MIN_VALUE,
   },
 });
+client.track({
+  id: '0193f2b6-6c00-7abc-8def-0123456789b1',
+  action: 'http.post',
+  occurredAt: '2026-11-22T08:00:04.000Z',
+  outcome: 'failure',
+  context: { operationId: 'op_1' },
+  metadata: { path: '/invoices/inv_1', status: 409, durationMs: 34, events: 2, error: { name: 'InvoiceException', code: 'invoice.conflict' } },
+});
 await client.shutdown();
 
 // What a BeforeSend hook returns is sent as it is (only a missing id is repaired): a replacement event built by the
@@ -122,7 +132,7 @@ globalThis.fetch = realFetch;
 const events: unknown[] = bodies.flatMap((body) => JSON.parse(body).events);
 // Re-serializing each parsed event keeps key order and escapes, matching what the SDK sent.
 const lines = events.map((event) => JSON.stringify(event));
-if (events.length !== 6 || !lines.every((line) => bodies.some((body) => body.includes(line))))
+if (events.length !== 7 || !lines.every((line) => bodies.some((body) => body.includes(line))))
   throw new Error('Unexpected TypeScript SDK body shape');
 const event = `${lines.join('\n')}\n`;
 if (process.argv.includes('--check')) {

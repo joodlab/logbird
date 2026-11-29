@@ -29,21 +29,58 @@ Logbird.AspNetCore.AuditFill.Ip = 32 -> Logbird.AspNetCore.AuditFill
 Logbird.AspNetCore.AuditFill.None = 0 -> Logbird.AspNetCore.AuditFill
 Logbird.AspNetCore.AuditFill.Tenant = 2 -> Logbird.AspNetCore.AuditFill
 Logbird.AspNetCore.AuditFill.UserAgent = 64 -> Logbird.AspNetCore.AuditFill
+Logbird.AspNetCore.AuditGeoPreset
+Logbird.AspNetCore.AuditGeoPreset.Cloudflare = 1 -> Logbird.AspNetCore.AuditGeoPreset
+Logbird.AspNetCore.AuditGeoPreset.None = 0 -> Logbird.AspNetCore.AuditGeoPreset
+Logbird.AspNetCore.AuditGeoPreset.Vercel = 2 -> Logbird.AspNetCore.AuditGeoPreset
+Logbird.AspNetCore.AuditScope
+Logbird.AspNetCore.AuditScope.Actor.get -> Logbird.AuditActor?
+Logbird.AspNetCore.AuditScope.Actor.init -> void
+Logbird.AspNetCore.AuditScope.AuditScope() -> void
+Logbird.AspNetCore.AuditScope.Context.get -> Logbird.AspNetCore.AuditScopeContext?
+Logbird.AspNetCore.AuditScope.Context.init -> void
+Logbird.AspNetCore.AuditScope.Impersonator.get -> Logbird.AuditImpersonator?
+Logbird.AspNetCore.AuditScope.Impersonator.init -> void
+Logbird.AspNetCore.AuditScope.Metadata.get -> System.Text.Json.Nodes.JsonObject?
+Logbird.AspNetCore.AuditScope.Metadata.init -> void
+Logbird.AspNetCore.AuditScope.Tenant.get -> Logbird.AuditTenant?
+Logbird.AspNetCore.AuditScope.Tenant.init -> void
+Logbird.AspNetCore.AuditScopeContext
+Logbird.AspNetCore.AuditScopeContext.AuditScopeContext() -> void
+Logbird.AspNetCore.AuditScopeContext.Client.get -> Logbird.AuditClient?
+Logbird.AspNetCore.AuditScopeContext.Client.init -> void
+Logbird.AspNetCore.AuditScopeContext.Geo.get -> Logbird.AuditGeo?
+Logbird.AspNetCore.AuditScopeContext.Geo.init -> void
+Logbird.AspNetCore.AuditScopeContext.Ip.get -> string?
+Logbird.AspNetCore.AuditScopeContext.Ip.init -> void
+Logbird.AspNetCore.AuditScopeContext.ParentEventId.get -> string?
+Logbird.AspNetCore.AuditScopeContext.ParentEventId.init -> void
+Logbird.AspNetCore.AuditScopeContext.UserAgent.get -> string?
+Logbird.AspNetCore.AuditScopeContext.UserAgent.init -> void
 Logbird.AspNetCore.IAuditLog
 Logbird.AspNetCore.IAuditLog.Carrier(string? parentEventId = null) -> Logbird.AspNetCore.AuditCarrier!
 Logbird.AspNetCore.IAuditLog.Record(Logbird.AuditEvent! auditEvent, Logbird.AspNetCore.AuditFill? fill = null) -> string!
 Logbird.AspNetCore.IAuditLog.Record(string! action, System.Action<Logbird.AuditEvent!>? configure = null, Logbird.AspNetCore.AuditFill? fill = null) -> string!
+Logbird.AspNetCore.IAuditLog.Set(Logbird.AspNetCore.AuditScope! values) -> void
 Logbird.AspNetCore.IAuditLogFactory
 Logbird.AspNetCore.IAuditLogFactory.ForJob(Logbird.AspNetCore.AuditCarrier? carrier, string? jobId = null, int? attempt = null, string? worker = null) -> Logbird.AspNetCore.IAuditLog!
 Logbird.AspNetCore.LogbirdRequestOptions
 Logbird.AspNetCore.LogbirdRequestOptions.ActorEmailClaimTypes.get -> System.Collections.Generic.IList<string!>!
 Logbird.AspNetCore.LogbirdRequestOptions.ActorIdClaimTypes.get -> System.Collections.Generic.IList<string!>!
 Logbird.AspNetCore.LogbirdRequestOptions.ActorNameClaimTypes.get -> System.Collections.Generic.IList<string!>!
+Logbird.AspNetCore.LogbirdRequestOptions.AutoTrack.get -> Logbird.AspNetCore.RequestAuditOptions?
+Logbird.AspNetCore.LogbirdRequestOptions.AutoTrack.set -> void
+Logbird.AspNetCore.LogbirdRequestOptions.Defaults.get -> Logbird.AspNetCore.AuditScope?
+Logbird.AspNetCore.LogbirdRequestOptions.Defaults.set -> void
 Logbird.AspNetCore.LogbirdRequestOptions.Fill.get -> Logbird.AspNetCore.AuditFill
 Logbird.AspNetCore.LogbirdRequestOptions.Fill.set -> void
+Logbird.AspNetCore.LogbirdRequestOptions.Geo.get -> Logbird.AspNetCore.AuditGeoPreset
+Logbird.AspNetCore.LogbirdRequestOptions.Geo.set -> void
 Logbird.AspNetCore.LogbirdRequestOptions.LogbirdRequestOptions() -> void
 Logbird.AspNetCore.LogbirdRequestOptions.ResolveActor.get -> System.Func<Microsoft.AspNetCore.Http.HttpContext!, Logbird.AuditActor?>?
 Logbird.AspNetCore.LogbirdRequestOptions.ResolveActor.set -> void
+Logbird.AspNetCore.LogbirdRequestOptions.ResolveGeo.get -> System.Func<Microsoft.AspNetCore.Http.HttpContext!, Logbird.AuditGeo?>?
+Logbird.AspNetCore.LogbirdRequestOptions.ResolveGeo.set -> void
 Logbird.AspNetCore.LogbirdRequestOptions.ResolveImpersonator.get -> System.Func<Microsoft.AspNetCore.Http.HttpContext!, Logbird.AuditImpersonator?>?
 Logbird.AspNetCore.LogbirdRequestOptions.ResolveImpersonator.set -> void
 Logbird.AspNetCore.LogbirdRequestOptions.ResolveTenant.get -> System.Func<Microsoft.AspNetCore.Http.HttpContext!, Logbird.AuditTenant?>?
@@ -55,6 +92,16 @@ Logbird.AspNetCore.LogbirdRequestOptions.UseOperationHeader.get -> bool
 Logbird.AspNetCore.LogbirdRequestOptions.UseOperationHeader.set -> void
 Logbird.AspNetCore.LogbirdRequestOptions.UseRequestIdHeader.get -> bool
 Logbird.AspNetCore.LogbirdRequestOptions.UseRequestIdHeader.set -> void
+Logbird.AspNetCore.RequestAuditOptions
+Logbird.AspNetCore.RequestAuditOptions.AsParent.get -> bool
+Logbird.AspNetCore.RequestAuditOptions.AsParent.set -> void
+Logbird.AspNetCore.RequestAuditOptions.IncludeErrorMessage.get -> bool
+Logbird.AspNetCore.RequestAuditOptions.IncludeErrorMessage.set -> void
+Logbird.AspNetCore.RequestAuditOptions.Methods.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Logbird.AspNetCore.RequestAuditOptions.Methods.set -> void
+Logbird.AspNetCore.RequestAuditOptions.RequestAuditOptions() -> void
+Logbird.AspNetCore.RequestAuditOptions.Skip.get -> System.Func<Microsoft.AspNetCore.Http.HttpContext!, bool>?
+Logbird.AspNetCore.RequestAuditOptions.Skip.set -> void
 Microsoft.Extensions.DependencyInjection.LogbirdApplicationBuilderExtensions
 Microsoft.Extensions.DependencyInjection.LogbirdServiceCollectionExtensions
 const Microsoft.Extensions.DependencyInjection.LogbirdServiceCollectionExtensions.LogbirdHttpClientName = "Logbird" -> string!

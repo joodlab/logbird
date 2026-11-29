@@ -5,11 +5,21 @@ Logbird.AspNetCore.LogbirdRequestOptions
   ActorEmailClaimTypes = mutable List []
   ActorIdClaimTypes = mutable List ["sub", "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"]
   ActorNameClaimTypes = mutable List ["name", "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"]
+  AutoTrack = null
+  Defaults = null
   Fill = AuditFill.All
+  Geo = AuditGeoPreset.None
   ResolveActor = null
+  ResolveGeo = null
   ResolveImpersonator = null
   ResolveTenant = null
   ServiceName = null
   TenantIdClaimTypes = mutable List ["tenant_id"]
   UseOperationHeader = false
   UseRequestIdHeader = false
+
+Logbird.AspNetCore.RequestAuditOptions
+  AsParent = false
+  IncludeErrorMessage = false
+  Methods = read-only ReadOnlyCollection ["POST", "PUT", "PATCH", "DELETE"]
+  Skip = null

@@ -94,6 +94,12 @@ public sealed class LogbirdOptions
     public Action<Exception>? OnError { get; set; }
 
     /// <summary>
+    /// Opt in to action catalogue checks, typically in development. Warnings go to <see cref="OnError"/>
+    /// as <see cref="LogbirdEventWarning"/>. The catalogue does not affect delivery.
+    /// </summary>
+    public AuditActions? Actions { get; set; }
+
+    /// <summary>
     /// Called once for every event the SDK stops trying to deliver: queue overflow, a server rejection, a permanent HTTP
     /// error, an oversized or invalid event, an unacknowledged event, or shutdown. Such an event may still have been
     /// stored if a request carrying it lost its answer: see <see cref="DroppedEvent.MayBeStored"/>, and resend it with the
