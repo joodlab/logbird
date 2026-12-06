@@ -27,7 +27,7 @@ WORKDIR /workspace
 ENV NODE_ENV=production
 RUN apt-get update && apt-get install -y --no-install-recommends openssl tini && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/local/lib/node_modules/pnpm /usr/local/lib/node_modules/pnpm
-RUN ln -s /usr/local/lib/node_modules/pnpm/bin/pnpm.cjs /usr/local/bin/pnpm
+RUN test -x /usr/local/lib/node_modules/pnpm/pnpm && ln -s /usr/local/lib/node_modules/pnpm/pnpm /usr/local/bin/pnpm
 COPY --from=build --chown=node:node /workspace/node_modules ./node_modules
 COPY --from=build --chown=node:node /workspace/packages ./packages
 COPY --from=build --chown=node:node /workspace/apps ./apps

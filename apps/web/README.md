@@ -12,7 +12,7 @@ its snapshot diff with any wording change. How to update the snapshots, and what
 
 ## Commands
 
-Use Node 22.18+ and pnpm 10.30.3. The development server uses port **4620**.
+Use Node 22.18+ and pnpm 12.26.0. The development server uses port **4620**.
 Keep machine-specific resource limits and coordination rules in gitignored `AGENTS.local.md`.
 
 ```sh

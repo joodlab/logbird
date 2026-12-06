@@ -127,7 +127,7 @@ jobs:
   # The install recipe the docs give for a release (tests/npm-release-install/README.md), from a stand-in for the
   # Release download URL, for @logbird/sdk alone and with @logbird/hono: pnpm 10 and npm 10 (Node 22's own), npm 12
   # (which refuses URL dependencies by default) and pnpm 12 (which refuses a URL sub-dependency). Every version here is
-  # pinned: pnpm from a packageManager field (the root package.json, or tests/npm-release-install/pnpm12/package.json).
+  # pinned: pnpm from the packageManager fields in tests/npm-release-install/pnpm10 and pnpm12.
   release-install:
     name: Release install recipe (${{ matrix.label }})
     needs: pack
@@ -143,7 +143,7 @@ jobs:
             node: '22.18.0'
             managers: 'pnpm npm'
             npm: ''
-            pnpm_manifest: package.json
+            pnpm_manifest: tests/npm-release-install/pnpm10/package.json
           - label: npm 12
             node: '24.22.3'
             managers: npm
