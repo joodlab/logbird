@@ -1,0 +1,6 @@
+{
+  "name": "logbird-release-install-pnpm10",
+  "version": "0.6.0",
+  "private": true,
+  "packageManager": "pnpm@10.30.3"
+}

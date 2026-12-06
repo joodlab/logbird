@@ -26,7 +26,7 @@ the next release is a minor bump.
    .NET packages). Run `pnpm release:version`; passing a tag additionally checks it:
    `pnpm release:version v0.1.0`. Update the Compose default and .env.example version
    when selecting a new recommended self-host release.
-3. Use Node 22.18+ and pnpm 10.30.3. Prepare isolated fictional service fixtures,
+3. Use Node 22.18+ and pnpm 12.26.0. Prepare isolated fictional service fixtures,
    current additive migrations and the restricted ClickHouse query account, then run:
 
    ```sh
@@ -273,8 +273,7 @@ and release, moves its `X.Y` only if no newer X.Y.N is published, and never move
 or the "Latest release" mark. No Coolify deployment runs automatically.
 
 `.github/workflows/docker.yml` separately builds all four targets on native amd64
-and arm64 runners on PRs changing Dockerfiles, Compose, Docker context exclusions
-or the image workflows. It checks BullMQ's MessagePack serialization in both
+and arm64 runners when triggered manually. It checks BullMQ's MessagePack serialization in both
 worker images and builds the marketing site image on amd64 (`apps/web/Dockerfile`,
 fictional build arguments).
 The site image is not a release artifact: tags publish only the four roles above,
@@ -349,7 +348,7 @@ would attach. npm also validates all six tarballs with an offline publish dry ru
 
 **What gates a release.** On a tag, the npm workflow runs with `release: true`, and only
 checks whose inputs the repository pins can fail it: exact Node versions (20.20.2,
-22.18.0, 22.23.5, 24.22.3), the pnpm version in the root `package.json`, pnpm 12.6.0
+22.18.0, 22.23.5, 24.22.3), pnpm 10.30.3, pnpm 12.26.0
 (`tests/npm-release-install/pnpm12/package.json`), npm 12.1.0, the
 workspace and consumer lockfiles, the hono floor read from `@logbird/hono`'s peer range,
 the hono `tests/npm-consumer/package-lock.json` locks, and the exact registry packages of

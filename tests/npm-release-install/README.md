@@ -43,5 +43,5 @@ node tests/npm-release-install/run.mjs --packages=.tmp/npm --shape=sdk --manager
 
 It uses the network for the application's registry packages, never for the Logbird packages. CI
 (`.github/workflows/npm-tarballs.yml`) runs it with pnpm 10.30.3 and npm 10 on Node 22.18.0, with npm 12.1.0 on Node
-24.22.3, and with pnpm 12.6.0 on Node 24.22.3 (pinned by `pnpm12/package.json`), on pull requests, master pushes and
+24.22.3, and with pnpm 12.26.0 on Node 24.22.3 (pinned by `pnpm12/package.json`), on pull requests, master pushes and
 release tags.
