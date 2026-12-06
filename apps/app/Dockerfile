@@ -1,11 +1,11 @@
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS prune
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS prune
 ARG NODE_OPTIONS
 WORKDIR /source
 RUN npm install --global pnpm@12.26.0 turbo@2.10.12
 COPY . .
 RUN turbo prune @logbird/app --docker
 
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS build
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS build
 ARG NODE_OPTIONS
 ARG BUILD_CONCURRENCY=1
 ARG DOWNLOAD_CONCURRENCY=4
@@ -18,7 +18,7 @@ ENV DATABASE_URL=postgresql://build:build@localhost:5432/logbird
 # Console has no database client generation step.
 RUN pnpm --workspace-concurrency="$BUILD_CONCURRENCY" --filter @logbird/app... build
 
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS runtime
+FROM node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS runtime
 WORKDIR /workspace
 ENV NODE_ENV=production
 LABEL org.opencontainers.image.source="https://github.com/joodlab/logbird"       org.opencontainers.image.licenses="MIT"       org.opencontainers.image.title="Logbird"
