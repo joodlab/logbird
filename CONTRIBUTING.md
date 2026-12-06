@@ -1,6 +1,6 @@
 # Contributing to Logbird
 
-Use Node 22.18+ and pnpm 10.30.3 (`packageManager` is authoritative). You also need Git and Docker with Compose for local dependencies. Read [SPEC](docs/SPEC.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities through the [security policy](SECURITY.md).
+Use Node 22.18+ and pnpm 12.26.0 (`packageManager` is authoritative). You also need Git and Docker with Compose for local dependencies. Read [SPEC](docs/SPEC.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities through the [security policy](SECURITY.md).
 
 ## Development from zero
 
@@ -8,7 +8,7 @@ Use Node 22.18+ and pnpm 10.30.3 (`packageManager` is authoritative). You also n
 git clone https://github.com/joodlab/logbird.git
 cd logbird
 corepack enable
-corepack prepare pnpm@10.30.3 --activate
+corepack prepare pnpm@12.26.0 --activate
 sh scripts/selfhost-init.sh
 ```
 

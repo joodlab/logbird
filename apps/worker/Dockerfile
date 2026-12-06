@@ -1,7 +1,7 @@
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS prune
 ARG NODE_OPTIONS
 WORKDIR /source
-RUN npm install --global pnpm@10.30.3 turbo@2.10.12
+RUN npm install --global pnpm@12.26.0 turbo@2.10.12
 COPY . .
 RUN turbo prune @logbird/worker --docker
 
@@ -10,7 +10,7 @@ ARG NODE_OPTIONS
 ARG BUILD_CONCURRENCY=1
 ARG DOWNLOAD_CONCURRENCY=4
 WORKDIR /workspace
-RUN npm install --global pnpm@10.30.3 && apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+RUN npm install --global pnpm@12.26.0 && apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 COPY --from=prune /source/out/json/ .
 RUN pnpm install --frozen-lockfile --child-concurrency="$BUILD_CONCURRENCY" --network-concurrency="$DOWNLOAD_CONCURRENCY"
 COPY --from=prune /source/out/full/ .

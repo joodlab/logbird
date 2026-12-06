@@ -12,9 +12,3 @@ allowBuilds:
   prisma: true
 
 nodeLinker: hoisted
-
-onlyBuiltDependencies:
-  - '@prisma/engines'
-  - prisma
-  - '@prisma/client'
-  - esbuild
