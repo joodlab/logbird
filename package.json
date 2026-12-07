@@ -40,25 +40,25 @@
     "release:notes:dry": "node scripts/release-notes.mjs --dry"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.13",
-    "@babel/traverse": "7.29.13",
-    "@biomejs/biome": "2.5.11",
+    "@babel/parser": "8.1.5",
+    "@babel/traverse": "8.1.5",
+    "@biomejs/biome": "2.6.10",
     "@logbird/clickhouse": "workspace:*",
     "@logbird/contracts": "workspace:*",
     "@logbird/database": "workspace:*",
     "@logbird/sdk": "workspace:*",
     "@logbird/seed": "workspace:*",
     "@logbird/tsconfig": "workspace:*",
-    "@types/node": "^22.20.1",
-    "changelogithub": "13.16.1",
+    "@types/node": "^22.20.7",
+    "changelogithub": "15.0.5",
     "tsx": "4.23.15",
     "turbo": "^2.11.13",
     "typescript": "^7.0.2",
-    "ultracite": "7.10.7",
-    "vitest": "^5.1.1",
+    "ultracite": "8.3.2",
+    "vitest": "^5.1.2",
     "pg": "8.23.1",
     "@types/pg": "^8.23.1",
-    "ioredis": "^6.1.0"
+    "ioredis": "^6.1.1"
   },
   "version": "0.6.0"
 }

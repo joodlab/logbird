@@ -8,7 +8,7 @@
   "dependencies": {
     "@logbird/nuxt": "workspace:*",
     "@logbird/sdk": "workspace:*",
-    "nuxt": "4.1.3"
+    "nuxt": "4.7.1"
   },
   "devDependencies": {
     "tsx": "4.23.15"
