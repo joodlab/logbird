@@ -30,11 +30,11 @@
   "dependencies": {},
   "devDependencies": {
     "@logbird/tsconfig": "workspace:*",
-    "@types/node": "^22.20.1",
+    "@types/node": "^22.20.7",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.1",
+    "vitest": "^5.1.2",
     "@logbird/contracts": "workspace:*",
-    "tsdown": "0.23.7"
+    "tsdown": "0.23.8"
   },
   "files": [
     "dist"
