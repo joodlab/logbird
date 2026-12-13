@@ -188,6 +188,8 @@ const scriptOf = (step) => {
 };
 const looksLikeFile = (path) => /\.[A-Za-z0-9]+$/.test(path.split('/').at(-1));
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Match a complete path or command fragment. A path under previous/ or with a .bak suffix is a different file.
+const mentionsOperand = (script, text) => new RegExp(`(?:^|[\\s"'=(;|&])(?:\\./)?${escapeRegExp(text)}(?=$|[\\s"');|&])`).test(script);
 /** Whether a download's `pattern` (or its `name`, or neither: every artifact) selects an upload's name. */
 const selects = (download, name) =>
   download.pattern !== undefined
@@ -282,7 +284,7 @@ export function artifactHandoffs(workflows) {
   // An upload another job receives must name a path an earlier step of its job wrote or named.
   for (const upload of new Set(downloads.flatMap((download) => download.received))) {
     const earlier = upload.job.steps.slice(0, upload.index).map((step) => template(scriptOf(step)));
-    if (!earlier.some((script) => script.includes(upload.path))) {
+    if (!earlier.some((script) => mentionsOperand(script, upload.path))) {
       violations.push(`${upload.where}: uploads '${upload.path}' as '${upload.name}', but no earlier step of the job writes or names it`);
     }
   }
@@ -317,7 +319,7 @@ export function artifactReadViolations({ downloads }, reads) {
     covered.add(supplier);
     if (read.external) continue;
     const text = template(read.text ?? read.path);
-    if (!supplier.job.steps.slice(supplier.index + 1).some((step) => template(scriptOf(step)).includes(text))) {
+    if (!supplier.job.steps.slice(supplier.index + 1).some((step) => mentionsOperand(template(scriptOf(step)), text))) {
       violations.push(`${where}, but no run step after its download contains '${text}'`);
     }
   }

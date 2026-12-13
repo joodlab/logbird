@@ -102,7 +102,8 @@ export async function ingest(projectId: string, body: unknown, client?: { sdk: s
             warnings.push({
               index,
               code: 'reserved_source',
-              reason: 'Sources beginning with "logbird-" are reserved. This event does not count toward setup progress.',
+              reason:
+                'Sources beginning with "logbird-" are reserved and excluded from integration setup. Only "logbird-sample" is excluded from the first-event step.',
             });
           }
         },

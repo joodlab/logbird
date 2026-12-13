@@ -446,6 +446,30 @@ const MISSPELLINGS = [
     /job aliases: step \d+: downloads name 'image-<role>', which no job it needs uploads/u,
   ],
   [
+    'the written receipt with an extra suffix (images)',
+    'release.yml',
+    ['> "image-${{ matrix.role }}.txt"', '> "image-${{ matrix.role }}.txt.bak"'],
+    /uploads 'image-<role>\.txt' as 'image-<role>', but no earlier step/u,
+  ],
+  [
+    'a receipt read with an extra suffix (release)',
+    'release.yml',
+    ['cat "receipts/image-$role.txt"', 'cat "receipts/image-$role.txt.bak"'],
+    /reads receipts\/image-<role>\.txt, but no run step/u,
+  ],
+  [
+    'a receipt read with a variable suffix (release)',
+    'release.yml',
+    ['cat "receipts/image-$role.txt"', 'cat "receipts/image-$role.txt$suffix"'],
+    /reads receipts\/image-<role>\.txt, but no run step/u,
+  ],
+  [
+    'a receipt read from a different directory (aliases)',
+    'release.yml',
+    ['cat "image-${{ matrix.role }}.txt"', 'cat "previous/image-${{ matrix.role }}.txt"'],
+    /job aliases: reads image-<role>\.txt, but no run step/u,
+  ],
+  [
     'the receipts path (release)',
     'release.yml',
     ['path: receipts', 'path: receipt'],

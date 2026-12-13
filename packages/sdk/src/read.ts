@@ -88,7 +88,7 @@ export interface EventDetail {
   payload: unknown;
   /** The nearest ancestors through `context.parentEventId`, furthest first (at most 100). */
   parents: AuditEvent[];
-  /** How many events (in the reader's scope) name this one as their parent. */
+  /** How many events in scope name this one as their parent, including a self-link. */
   childCount: number;
   /** Earliest and latest direct children in scope, excluding self-links. Null for no children, absent on older servers. */
   childFirstAt?: string | null;

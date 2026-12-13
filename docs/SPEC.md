@@ -90,7 +90,8 @@ Omitted values use receive time.
 
 Public ingest warns with `outside_retention` when the resolved event time precedes the project's retention cutoff at
 acceptance. On retry the stored event time is compared with the current cutoff. A source beginning with `logbird-`
-gets `reserved_source` because it does not count toward setup. Both warnings leave the event intact and are returned
+gets `reserved_source` because it does not count toward integration setup. Only `logbird-sample` is excluded
+from the first-event step. Both warnings leave the event intact and are returned
 only for settled events, including settled siblings in a partial response. Internal test and sample events are exempt.
 
 ```jsonc
@@ -554,7 +555,12 @@ Full guide: [scoped read access](scoped-read-access.md); token format and secret
   scope or expiry (409 `key_restricted`).
 - **Enforcement:** `scopePredicate` (`packages/clickhouse/src/scope.ts`) is ANDed outside the compiled `q` in
   `where()`, so search, totals, facets and export pages share it; detail tests it on the canonical stored row, stops
-  the parent chain at the first out-of-scope parent and scopes child/operation counts. Event detail also returns `childFirstAt` and `childLastAt` from the same scoped aggregation. These exclude self-links and are null without direct children. The drawer searches from the first child through one millisecond past the last (exclusive). The target matches type and id
+  the parent chain at the first out-of-scope parent and scopes child/operation counts. Event detail also returns
+  `childFirstAt` and `childLastAt` from the same scoped aggregation. These exclude self-links and are null without
+  other children. The drawer excludes the event itself and searches through the last child millisecond inclusive.
+  `childCount` includes a self-link. To list all counted events in that case, include the event's own timestamp
+  in the bounds, using it for both endpoints if the bounds are null, then add 1 ms for the exclusive end.
+  The target matches type and id
   on the same array position. Scoped reads never use rollups. Search cursors carry a project+scope fingerprint and are
   refused (422 `validation_error`) under any other scope, including unscoped. A scope names **stored** ids (checked on
   columns, never the payload); scope ids must be in stored form (≤ 250 code units, no surrounding whitespace, no

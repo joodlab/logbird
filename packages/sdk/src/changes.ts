@@ -77,6 +77,11 @@ function jsonValue(raw: unknown, key: string): unknown {
   if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
     const toJSON = (value as { toJSON?: unknown }).toJSON;
     if (typeof toJSON === 'function') value = toJSON.call(value, key);
+    // JSON unboxes primitive wrappers after toJSON, before traversing object properties.
+    if (value instanceof Number) value = Number(value);
+    else if (value instanceof String) value = String(value);
+    else if (value instanceof Boolean) value = Boolean.prototype.valueOf.call(value);
+    else if (value instanceof BigInt) value = BigInt.prototype.valueOf.call(value);
   }
   if (typeof value === 'bigint') return value.toString();
   if (value === undefined || typeof value === 'function' || typeof value === 'symbol') return undefined;

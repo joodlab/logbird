@@ -25,7 +25,7 @@ it('warns on public ingest and retries without rewriting or rejecting an expired
       rejected: [],
       warnings: [
         { index: 1, code: 'outside_retention', reason: expect.stringContaining('7-day') },
-        { index: 1, code: 'reserved_source', reason: expect.stringContaining('setup progress') },
+        { index: 1, code: 'reserved_source', reason: expect.stringContaining('integration setup') },
       ],
     });
   }

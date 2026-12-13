@@ -271,6 +271,19 @@ it('applies ignore and only past the copy depth, without reading left-out proper
   expect(changesBetween({ deep: chain(5000, { leaf: 1 }) }, { deep: chain(5000, { leaf: 2 }) })).toHaveLength(1);
 });
 
+it('compares boxed primitives by their JSON values even past the copy depth', () => {
+  for (const [a, b] of [
+    [1, 2],
+    [true, false],
+    ['a', 'b'],
+  ]) {
+    const before = { deep: chain(80, { v: Object(a) }) };
+    expect(changesBetween(before, { deep: chain(80, { v: Object(b) }) })).toHaveLength(1);
+    expect(changesBetween(before, { deep: chain(80, { v: a }) })).toEqual([]);
+    expect(changesBetween(before, { deep: chain(80, { v: Object(b) }) }, { ignore: ['**.v'] })).toEqual([]);
+  }
+});
+
 it('carries wildcard matches across deep paths and resets them for siblings', () => {
   const before = { a: chain(8000, { updatedAt: 1 }), b: { updatedAt: 1 } };
   const after = { a: chain(8000, { updatedAt: 2 }), b: { updatedAt: 2 } };
