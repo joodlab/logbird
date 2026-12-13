@@ -1,7 +1,14 @@
 import { Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 import { normalizeEvent, projectMaintenance } from '@logbird/clickhouse';
-import { type IngestWarning, ingestPendingDetailsSchema, ingestResponseSchema, parseJsonExact, REQUEST_LIMITS } from '@logbird/contracts';
+import {
+  type IngestWarning,
+  ingestPendingDetailsSchema,
+  ingestResponseSchema,
+  isLogbirdGeneratedSource,
+  parseJsonExact,
+  REQUEST_LIMITS,
+} from '@logbird/contracts';
 import { databaseClock, prisma, RETENTION_LEASE_MS, recoverAbandonedRetention, withProjectLock } from '@logbird/database';
 import { logIngestRecoveryFailure, recoverProjectIngest } from '@logbird/worker/ingest-recovery';
 import { enqueueProjectRetention } from '@logbird/worker/queue';
@@ -39,7 +46,7 @@ export async function readIngestBody(request: Request): Promise<unknown> {
     source.destroy();
   }
 }
-export async function ingest(projectId: string, body: unknown, sdk = '', supportsSubsetRetry = false) {
+export async function ingest(projectId: string, body: unknown, client?: { sdk: string; supportsSubsetRetry: boolean }) {
   const events = Array.isArray(body) ? body : body && typeof body === 'object' && 'events' in body ? (body as { events: unknown }).events : [body];
   if (!Array.isArray(events) || !events.length) throw new ApiError(422, 'validation_error', 'events must be a nonempty array.');
   // Request limits stay whole-request. An event over 256 KB is rejected on its own by normalizeEvent
@@ -50,7 +57,7 @@ export async function ingest(projectId: string, body: unknown, sdk = '', support
     rejected: { index: number; reason: string; code: string }[] = [],
     warnings: IngestWarning[] = [];
   for (const [index, event] of events.entries()) {
-    const normalized = normalizeEvent(event, { projectId, receivedAt: new Date(), sdk });
+    const normalized = normalizeEvent(event, { projectId, receivedAt: new Date(), sdk: client?.sdk ?? '' });
     if (normalized.ok) {
       // Internal audit callers can pass Dates/toJSON values; identity is always the parsed wire payload.
       candidates.push({ index, input: normalized.payloadInput ?? parseJsonExact(normalized.row.payload), row: normalized.row });
@@ -63,21 +70,44 @@ export async function ingest(projectId: string, body: unknown, sdk = '', support
     }
   }
   const store = async (tx: import('@logbird/database').Prisma.TransactionClient, exclusiveReplay = false) => {
-    const project = projectId.startsWith('ws:') ? null : await tx.project.findUnique({ where: { id: projectId }, select: { organizationId: true } });
+    const project = projectId.startsWith('ws:')
+      ? null
+      : await tx.project.findUnique({ where: { id: projectId }, select: { organizationId: true, retentionDays: true } });
     if (!projectId.startsWith('ws:') && !project) throw new ApiError(404, 'not_found', 'Project not found.');
     await requireRetentionReady(tx, projectId);
     const result = await insertImmutableEvents(
       projectId,
       organizationIdForStream(projectId, project?.organizationId),
       candidates,
-      supportsSubsetRetry,
-      (index, reason) => {
-        // Only the occurredAt warning (no code) can change at acceptance; cuts do not depend on the clock.
-        const warning = warnings.findIndex((item) => item.index === index && !('code' in item));
-        if (warning >= 0) warnings.splice(warning, 1);
-        if (reason) warnings.push({ index, reason });
+      client?.supportsSubsetRetry,
+      {
+        exclusiveReplay,
+        onWarningChange(index, reason) {
+          // Only the occurredAt warning (no code) can change at acceptance; cuts do not depend on the clock.
+          const warning = warnings.findIndex((item) => item.index === index && !('code' in item));
+          if (warning >= 0) warnings.splice(warning, 1);
+          if (reason) warnings.push({ index, reason });
+        },
+        onMatch({ index, row }, eventAt) {
+          if (!client || !project) return;
+          // A retry keeps the original receipt's event time, even when its current receive time differs.
+          if (eventAt.getTime() < Date.parse(row.received_at) - project.retentionDays * 86_400_000) {
+            warnings.push({
+              index,
+              code: 'outside_retention',
+              reason: `This event is older than the project's ${project.retentionDays}-day retention window and is eligible for deletion on the next retention run.`,
+            });
+          }
+          if (isLogbirdGeneratedSource(row.source)) {
+            warnings.push({
+              index,
+              code: 'reserved_source',
+              reason:
+                'Sources beginning with "logbird-" are reserved and excluded from integration setup. Only "logbird-sample" is excluded from the first-event step.',
+            });
+          }
+        },
       },
-      exclusiveReplay,
     );
     ids.push(...result.ids);
     rejected.push(...result.rejected);
@@ -172,7 +202,7 @@ export async function requireProjectReadable(projectId: string) {
 }
 
 /**
- * A cut warning says what the stored event holds, so it is only for an event that was stored: never for a rejected
+ * Coded warnings describe stored events. Omit them for a rejected
  * index (a conflicting id keeps the event stored before it) or one still unsettled in a 503. Other warnings are
  * returned as they always were.
  */

@@ -275,7 +275,7 @@ export const api = {
   entities: {
     list: (
       projectId: string,
-      query: { kind: EntityKind; q?: string; type?: string; sort?: EntitySort; limit?: number; cursor?: string },
+      query: { kind: EntityKind; q?: string; id?: string; type?: string; sort?: EntitySort; limit?: number; cursor?: string },
       signal?: AbortSignal,
     ) => request(entityListResponseSchema, 'GET', pathFor(routes.entities.list.path, { projectId }), { query: { ...query }, signal }),
     profile: (projectId: string, kind: EntityKind, entityId: string, query: EntityProfileQuery, signal?: AbortSignal) =>

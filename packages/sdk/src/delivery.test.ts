@@ -327,6 +327,62 @@ it('mints fresh direct-track ids when a hook removes a supplied id', async () =>
   expect(ids).not.toContain('upstream');
 });
 
+it('preserves only own enumerable input ids and still checks the serialized size before id repair', async () => {
+  const ids: string[] = [];
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    for (const item of JSON.parse(String(init.body)).events) ids.push(item.id);
+    return accepted(...ids);
+  });
+  const sdk = client();
+  const inherited = Object.assign(Object.create({ id: 'inherited' }), { action: 'test.audit' });
+  const hidden = Object.defineProperty({ action: 'test.audit' }, 'id', { value: 'hidden' });
+  sdk.track(inherited, { preserveId: true });
+  sdk.track(hidden, { preserveId: true });
+  sdk.track({ ...event('original'), toJSON: () => event('x'.repeat(256 * 1024)) }, { preserveId: true });
+  await sdk.shutdown();
+  expect(new Set(ids).size).toBe(2);
+  expect(ids).not.toContain('inherited');
+  expect(ids).not.toContain('hidden');
+  expect(sdk.droppedByReason).toEqual({ too_large: 1 });
+});
+
+it('drains an enabled client after its pending actor resolves during shutdown', async () => {
+  let finish!: (actor: { id: string }) => void;
+  const sdk = client();
+  const audit = await createAudit(
+    {
+      client: sdk,
+      actor: () =>
+        new Promise<{ id: string }>((resolve) => {
+          finish = resolve;
+        }),
+    },
+    {},
+    new Request('http://host'),
+  );
+  const id = audit('pending');
+  const send = vi.fn(async () => accepted(id));
+  vi.stubGlobal('fetch', send);
+  const closing = sdk.shutdown();
+  finish({ id: 'late' });
+  await closing;
+  expect(send).toHaveBeenCalledOnce();
+  expect(sdk.droppedByReason).toEqual({});
+});
+
+it('counts the unfinished capture once if beforeSend shuts down the client', async () => {
+  const sdk = client({
+    beforeSend: (value) => {
+      void sdk.shutdown();
+      return value;
+    },
+  });
+  sdk.track(event('unfinished'));
+  await sdk.shutdown();
+  expect(sdk.droppedByReason).toEqual({ shutdown: 1 });
+  expect(sdk.queueSize).toBe(0);
+});
+
 it('validates the same hook id value it uses for post-redaction repair', async () => {
   const calls = vi.fn();
   vi.stubGlobal(
@@ -531,6 +587,21 @@ it('refuses a beforeSend promise and observes its rejection', async () => {
   expect(sdk.droppedByReason.before_send_failed).toBe(1);
 });
 
+it('observes a reused pending beforeSend promise once while counting every refusal', async () => {
+  let reject!: (error: Error) => void;
+  const pending = new Promise<never>((_resolve, fail) => {
+    reject = fail;
+  });
+  const then = vi.spyOn(pending, 'then');
+  const sdk = client({ beforeSend: () => pending as unknown as EventInput });
+  sdk.track(event('first'));
+  sdk.track(event('second'));
+  reject(new Error('fixture'));
+  await sdk.shutdown();
+  expect(then).toHaveBeenCalledOnce();
+  expect(sdk.droppedByReason).toEqual({ before_send_failed: 2 });
+});
+
 it('uses one shutdown budget for an active request and the queued tail', async () => {
   vi.useFakeTimers();
   const fetcher = vi.fn(() => new Promise<Response>(() => undefined));
@@ -631,6 +702,8 @@ it('passes server ingest warnings to onWarning once, for the attempt that settle
             { index: 0, reason: 'occurredAt stored at receive time' },
             { index: 0, reason: 'from a later server', code: 'future_code' },
             { index: 7, reason: 'out of range', code: 'targets_truncated' },
+            { index: 0, reason: 'reserved source', code: 'reserved_source' },
+            { index: 0, reason: 'outside retention', code: 'outside_retention' },
             { index: 0, code: 'targets_truncated' },
           ],
         },
@@ -646,6 +719,7 @@ it('passes server ingest warnings to onWarning once, for the attempt that settle
   expect(onWarning.mock.calls.map(([warning]) => warning)).toEqual([
     {
       code: 'ingest_warning',
+      index: 0,
       field: 'targets',
       eventId: 'cut',
       ingestCode: 'targets_truncated',
@@ -656,6 +730,7 @@ it('passes server ingest warnings to onWarning once, for the attempt that settle
     },
     {
       code: 'ingest_warning',
+      index: 0,
       field: 'changes',
       eventId: 'late',
       ingestCode: 'change_fields_truncated',
@@ -663,8 +738,10 @@ it('passes server ingest warnings to onWarning once, for the attempt that settle
       limit: 128,
       reason: 'field names were cut',
     },
-    { code: 'ingest_warning', field: 'event', eventId: 'late', reason: 'occurredAt stored at receive time' },
-    { code: 'ingest_warning', field: 'event', eventId: 'late', ingestCode: 'future_code', reason: 'from a later server' },
+    { code: 'ingest_warning', index: 0, field: 'event', eventId: 'late', reason: 'occurredAt stored at receive time' },
+    { code: 'ingest_warning', index: 0, field: 'event', eventId: 'late', ingestCode: 'future_code', reason: 'from a later server' },
+    { code: 'ingest_warning', index: 0, field: 'event', eventId: 'late', ingestCode: 'reserved_source', reason: 'reserved source' },
+    { code: 'ingest_warning', index: 0, field: 'event', eventId: 'late', ingestCode: 'outside_retention', reason: 'outside retention' },
   ]);
 });
 

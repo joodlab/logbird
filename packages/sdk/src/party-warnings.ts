@@ -60,6 +60,8 @@ export type LogbirdWarning =
  */
 export interface LogbirdIngestWarning {
   code: 'ingest_warning';
+  /** Zero-based position in the request that settled this event, which can be a retry of a subset. */
+  index: number;
   field: 'targets' | 'changes' | 'event';
   /** The id of the stored event. */
   eventId: string;
@@ -83,15 +85,19 @@ function needsWarning(value: unknown, limit: number): boolean {
   return trimmed !== value || trimmed.length > limit || /[\uD800-\uDFFF]/u.test(value);
 }
 
+/** Match the server's indexed target prefix. The rest gets one count warning. */
+export const INDEXED_TARGETS = 64;
+
 export function* partyWarnings(event: EventInput): Generator<LogbirdWarning> {
   const parties = ['actor', 'impersonator', 'executor', 'tenant'] as const;
   for (const party of parties) {
     if (needsWarning(event[party]?.id, 256)) yield { code: 'party_id_normalization', field: `${party}.id` };
   }
   if (!Array.isArray(event.targets)) return;
-  for (const [index, target] of event.targets.entries()) {
+  for (let index = 0; index < Math.min(event.targets.length, INDEXED_TARGETS); index++) {
+    const target = event.targets[index];
     if (needsWarning(target?.id, 256)) yield { code: 'party_id_normalization', field: `targets[${index}].id` };
     if (needsWarning(target?.type, 64)) yield { code: 'party_id_normalization', field: `targets[${index}].type` };
   }
-  if (event.targets.length > 64) yield { code: 'party_id_normalization', field: 'targets' };
+  if (event.targets.length > INDEXED_TARGETS) yield { code: 'party_id_normalization', field: 'targets' };
 }

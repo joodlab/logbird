@@ -371,6 +371,8 @@ export const entityListQuerySchema = z.object({
    * match only ids and names that start with them.
    */
   q: z.string().max(1024).optional(),
+  /** Only the entity with exactly this id (a record's is `type:id`, so `:7` for an empty type): at most one row. */
+  id: z.string().max(1024).optional(),
   type: z.string().optional(),
   /** events: most active first (then most recently seen); lastSeen: most recent first; name: A→Z. */
   sort: entitySortSchema.default('events'),
@@ -413,6 +415,7 @@ export const projectSchema = z.object({
   description: z.string().nullable(),
   retentionDays: z.number().int(),
   createdAt: z.string(),
+  updatedAt: z.iso.datetime().optional(), // Older replicas can still answer during a rolling upgrade.
   lastEventAt: z.string().nullable(),
   eventsLast24h: z.number().int(),
 });

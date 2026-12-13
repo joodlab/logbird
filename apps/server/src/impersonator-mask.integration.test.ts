@@ -206,6 +206,8 @@ it("a masked reader cannot get the impersonator's address out of any read, expor
         action: 'article.viewed',
         tenant,
         actor: { type: 'user', id: 'u_rita', name: 'Rita Actor', email: 'rita@example.invalid' },
+        // A name-only support agent must reach both webhook bodies without acquiring a synthetic id (#409).
+        impersonator: { name: 'Solo@example.invalid' },
       },
       // Names just below and at the 511-unit cap rule, with an astral character (two UTF-16 units, one code point), so
       // SQL (facet labels) and TypeScript (events) must count UTF-16 units alike.
@@ -334,7 +336,7 @@ it("a masked reader cannot get the impersonator's address out of any read, expor
       ritaActor: maskedEmail(projectId, 'rita@example.invalid', key),
     };
     expect(p.rita).not.toBe(p.ritaActor);
-    // The masked label of each impersonator id, in facets ('' for events without an impersonator).
+    // The empty bucket identifies no particular person, even when the event carries a name.
     const LABEL: Record<string, string> = {
       sup_rita: p.rita,
       sup_omar: 'Omar Support',
@@ -351,7 +353,7 @@ it("a masked reader cannot get the impersonator's address out of any read, expor
       sup_case2: 'Case Support',
       sup_case3: 'Case Support',
       sup_shadow: imp('nadia.shadow@example.invalid'),
-      '': '',
+      '': 'No support agent ID',
     };
     // Expected two-level facets, computed from the fixture: value -> { count, groups: { group -> count } }.
     const DIMENSION: Record<string, (e: (typeof events)[number]) => string> = {
@@ -407,7 +409,7 @@ it("a masked reader cannot get the impersonator's address out of any read, expor
       // Paths below the email are dropped whole under the mask (their keys are producer text).
       'qa-imp-6': { name: 'Omar Support', attributes: {} },
       'qa-imp-7': { name: p.long, attributes: {} },
-      'qa-imp-8': { name: undefined as unknown as string, attributes: {} },
+      'qa-imp-8': { name: p.solo, attributes: {} },
       'qa-imp-9': { name: NAME_510, attributes: {} },
       'qa-imp-10': { name: p.n511, attributes: {} },
       'qa-imp-11': { name: p.moved, attributes: { 'impersonator.email': p.moved } },
@@ -691,6 +693,7 @@ it("a masked reader cannot get the impersonator's address out of any read, expor
       expect(body).not.toMatch(ADDRESS);
       const e = JSON.parse(body) as Event;
       expect(impersonatorOf(e), `webhook ${e.id}`).toEqual(EXPECTED[e.id]);
+      if (e.id === 'qa-imp-8') expect(e.impersonator).toEqual({ id: '', name: p.solo });
     }
     expect(
       bodies(hooks.plain)
@@ -702,6 +705,7 @@ it("a masked reader cannot get the impersonator's address out of any read, expor
     for (const body of bodies(hooks.plain)) {
       const e = JSON.parse(body) as Event;
       expect(impersonatorOf(e), `plain webhook ${e.id}`).toEqual(stored.get(e.id));
+      if (e.id === 'qa-imp-8') expect(e.impersonator).toEqual({ id: '', name: 'Solo@example.invalid' });
     }
     expect(bodies(hooks.plain).join('\n')).toMatch(ADDRESS);
     // The stale filter: the sender's recheck cannot compile it under the mask, so nothing is sent (a retryable lookup

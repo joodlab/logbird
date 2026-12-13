@@ -221,6 +221,7 @@ export class Logbird {
   private lastSequence = 0;
   private flushWaiters = new Map<number, FlushWaiter>();
   private readonly preparing = new Set<PreparingEvent>();
+  private readonly observedHookPromises = new WeakSet<object>();
   private readonly options: LogbirdOptions;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private operationTimer: ReturnType<typeof setTimeout> | undefined;
@@ -414,7 +415,10 @@ export class Logbird {
         }
         if (typeof result.then === 'function') {
           // beforeSend prepares the event synchronously. Observe an accidental async return without queuing it.
-          void Promise.resolve(result).catch(() => undefined);
+          if (!this.observedHookPromises.has(result)) {
+            this.observedHookPromises.add(result);
+            void Promise.resolve(result).catch(() => undefined);
+          }
           this.refuse(identity, 'before_send_failed', new LogbirdError('before_send_failed'));
           return;
         }
@@ -598,6 +602,12 @@ export class Logbird {
           let ok: boolean;
           try {
             const code = response.status;
+            // Browsers hide the status of a manual redirect. A plain status zero still means transport failure.
+            if (code === 0 && isRedirect(response, code)) {
+              redirected = true;
+              cancellation = cancelBody(response);
+              return answer();
+            }
             if (!Number.isInteger(code) || code < 100 || code > 599) {
               cancellation = cancelBody(response);
               return answer();
@@ -692,7 +702,7 @@ export class Logbird {
       this.stop.signal.throwIfAborted();
       const retry = !redirected && (success || status === 0 || status === 429 || status >= 500);
       if (!retry) {
-        for (const entry of batch.splice(0)) this.dropQueued(entry, 'http_error', { status });
+        for (const entry of batch.splice(0)) this.dropQueued(entry, 'http_error', status ? { status } : undefined);
         this.report(new LogbirdError(redirected ? 'ingest_redirect' : 'ingest_http_error', { status }));
         this.completeFlushes();
         return;
@@ -827,6 +837,11 @@ export class Logbird {
     return this.stopping;
   }
   private async finishShutdown() {
+    if (this.options.enabled === false) {
+      for (const capture of this.preparing) capture.finish();
+      this.preparing.clear();
+      return;
+    }
     this.shutdownDeadline = monotonicNow() + this.shutdownTimeout;
     const abort = () => this.abortShutdown();
     if (this.shutdownTimeout === 0) abort();
@@ -839,7 +854,7 @@ export class Logbird {
     } catch (error) {
       this.stop.abort(error);
       for (const capture of this.preparing) {
-        if (this.options.enabled !== false) this.refuse(capture.identity, 'shutdown');
+        this.refuse(capture.identity, 'shutdown');
         capture.finish();
       }
       this.preparing.clear();

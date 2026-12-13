@@ -16,6 +16,7 @@ export function RecordHistoryFilters({
   query,
   rows,
   onChange,
+  focusFallback,
 }: {
   projectId: string;
   baseQuery: string;
@@ -23,6 +24,8 @@ export function RecordHistoryFilters({
   query: string;
   rows: readonly AuditEvent[];
   onChange: (query: string) => void;
+  /** Where focus goes when the last chip is removed and the bar unmounts with it, leaving nothing here to focus. */
+  focusFallback?: () => HTMLElement | null | undefined;
 }) {
   const facets = useQuery({ ...facetQuery(projectId, 'tenant', ALL_RANGE, baseQuery, 100), refetchInterval: live ? 15_000 : false });
   const data = current(facets);
@@ -30,7 +33,7 @@ export function RecordHistoryFilters({
   const tenants = useMemo(() => historyTenants(data?.values ?? [], rows, selectedTenant), [data, rows, selectedTenant]);
   const fields = [...new Set(historyFilterTerms(query, 'changes.field').map((term) => term.value ?? ''))];
   // A chip removed with the keyboard unmounts with focus on it: move focus to the chip now in its place, the one
-  // before it, or a tenant choice, never to <body> (#407).
+  // before it, or a tenant choice; when the bar unmounts with its last chip, to `focusFallback`. Never to <body> (#407).
   const container = useRef<HTMLDivElement>(null);
   const refocus = useRef<{ index: number; count: number } | null>(null);
   useEffect(() => {
@@ -38,13 +41,14 @@ export function RecordHistoryFilters({
     // Only once the chip is gone: renders before the new query arrives still show it.
     if (!pending || fields.length >= pending.count) return;
     refocus.current = null;
+    // The reader moved focus elsewhere while the query updated: leave it there.
+    if (document.activeElement && document.activeElement !== document.body) return;
     const root = container.current;
-    if (!root) return;
-    const chips = root.querySelectorAll<HTMLElement>('[data-field-chip]');
     const target =
-      chips[Math.min(pending.index, chips.length - 1)] ??
-      root.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-      root.querySelector<HTMLElement>('button');
+      root?.querySelectorAll<HTMLElement>('[data-field-chip]')[Math.min(pending.index, fields.length - 1)] ??
+      root?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+      root?.querySelector<HTMLElement>('button') ??
+      focusFallback?.();
     target?.focus();
   });
   // While a tenant is chosen it is always offered, so the filter can be cleared here even when the other tenants are

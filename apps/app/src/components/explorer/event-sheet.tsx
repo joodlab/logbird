@@ -39,7 +39,7 @@ import { SupportAgentLink } from '@/components/impersonation';
 import { NotRecorded } from '@/components/not-recorded';
 import { Timestamp } from '@/components/timestamp';
 import { ApiRequestError } from '@/lib/api/errors';
-import { eventQuery, oldestStoredQuery, operationQuery } from '@/lib/api/queries';
+import { eventQuery, operationQuery } from '@/lib/api/queries';
 import { CHANGE_VALUE_WRAP, changeFieldLabel } from '@/lib/change-values';
 import { targetEntityId, typeIcon } from '@/lib/entities';
 import {
@@ -56,7 +56,7 @@ import {
 import { formatDuration, formatNumber, formatTimeMs } from '@/lib/format';
 import { ingestCuts } from '@/lib/ingest-cuts';
 import { andQuery, formatTerm } from '@/lib/query-language';
-import { admittedRange } from '@/lib/range';
+import { childRange } from '@/lib/range';
 import { eventCurl } from '@/lib/snippets';
 import { useConsoleZone } from '@/lib/time-zone';
 import { ChangeValue } from './change-value';
@@ -258,6 +258,7 @@ const CHILD_LOOKUP_MAX_OPERATION = 1000;
 const causationIndent = (depth: number) => Math.min(depth, 6) * 14;
 
 interface Children {
+  range: string;
   /** How many events this event caused: the stored count, or more when a fresher operation already shows more. */
   total: number;
   /** The two reads disagree and are being rechecked: show neither the count nor the rows until they settle. */
@@ -318,6 +319,7 @@ function useChildren(
   const accepted = lookup && op.isSuccess && !refresh && !settling;
   return {
     disputed: Boolean(refresh) || settling,
+    range: childRange(exceeds ? undefined : detail, children),
     total: accepted ? Math.max(counted, children.length) : counted,
     shown: accepted ? children.slice(0, CHILD_PREVIEW) : [],
     loading: lookup && (op.isPending || Boolean(refresh) || settling),
@@ -327,8 +329,6 @@ function useChildren(
 function ChildEvents({ caused: c, event: e, projectId, indent }: { caused: Children; event: AuditEvent; projectId: string; indent: number }) {
   const { total, shown, loading } = c;
   const needsLink = !loading && total > shown.length;
-  // Only needed for the "View all" search, once the preview has settled: how far back the project still holds rows.
-  const oldest = useQuery({ ...oldestStoredQuery(projectId), enabled: needsLink });
   return (
     <>
       {loading ? (
@@ -363,11 +363,8 @@ function ChildEvents({ caused: c, event: e, projectId, indent }: { caused: Child
           <Link
             className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
             params={{ projectId }}
-            // Every child, whatever its operation or timestamp: an exact parent search over every timestamp ingest
-            // admits, reaching further back when the project still stores older rows. A self-parented event is left
-            // out of its own search. The oldest-row lookup only widens the window; the link never waits on it.
             search={{
-              range: admittedRange(Date.now(), oldest.data),
+              range: c.range,
               q: andQuery(formatTerm('parent', e.id), e.context.parentEventId === e.id ? formatTerm('id', e.id, true) : ''),
             }}
             to="/p/$projectId/events"

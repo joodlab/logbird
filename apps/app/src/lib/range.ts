@@ -191,14 +191,16 @@ export function historyRange(firstSeenIso: string, now = Date.now(), lastSeenIso
   return `${days}d`;
 }
 
-/**
- * Every timestamp ingest can admit, as of now: from 3650 days before arrival to a day after it (packages/clickhouse
- * timestamp admission), with a day of slack on each side for clocks and the time since arrival. Used where a search
- * must find every stored match, such as all children of an event.
- */
-export function admittedRange(now = Date.now(), oldestStoredIso?: string | null): string {
-  const admitted = now - 3651 * UNIT_MS.d;
-  // A purge that has not run yet can leave older rows: reach back to the oldest one the project still holds.
-  const oldest = oldestStoredIso ? Date.parse(oldestStoredIso) - UNIT_MS.d : Number.NaN;
-  return absoluteRange(Number.isNaN(oldest) ? admitted : Math.min(admitted, oldest), now + 2 * UNIT_MS.d);
+/** A search excludes its end instant. Include every child at the final millisecond, even for a single child. */
+export function childRange(
+  detail?: { childFirstAt?: string | null; childLastAt?: string | null },
+  children: readonly { timestamp: string }[] = [],
+): string {
+  // An older server or a stale count cannot safely narrow the search.
+  if (!detail?.childFirstAt || !detail.childLastAt) return ALL_RANGE;
+  const from = Date.parse(detail.childFirstAt);
+  const last = Date.parse(detail.childLastAt);
+  // An operation can refresh before the detail even when its child count did not change.
+  if (children.some(({ timestamp }) => Date.parse(timestamp) < from || Date.parse(timestamp) > last)) return ALL_RANGE;
+  return absoluteRange(from, last + 1);
 }

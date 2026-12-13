@@ -1,4 +1,4 @@
-import { Logbird } from '@logbird/sdk';
+import { type EventInput, Logbird } from '@logbird/sdk';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { expect, it, vi } from 'vitest';
@@ -86,9 +86,22 @@ it('sends the id returned by audit for a blank input even if beforeSend changes 
   }
 });
 
+// Enabled clients drain pending auto-tracking on shutdown. Inspect each prepared event before transport.
+function inspectCaptures() {
+  const events: EventInput[] = [];
+  const client = new Logbird({
+    endpoint: 'http://unused',
+    apiKey: 'fake',
+    beforeSend(event) {
+      events.push(event);
+      return null;
+    },
+  });
+  return { client, events };
+}
+
 it('isolates concurrent requests, merges causation and auto-tracks mutations', async () => {
-  const client = new Logbird({ enabled: false });
-  const track = vi.spyOn(client, 'track').mockImplementation(() => undefined);
+  const { client, events } = inspectCaptures();
   const app = new Hono<{ Variables: AuditVariables }>();
   const capture = logbird({
     client,
@@ -105,9 +118,9 @@ it('isolates concurrent requests, merges causation and auto-tracks mutations', a
   });
   await Promise.all(['alice', 'bob'].map((user) => app.request('/', { method: 'POST', headers: { user, 'x-logbird-operation': user } })));
   await capture.shutdown();
-  expect(track).toHaveBeenCalledTimes(4);
-  for (const [event] of track.mock.calls) expect(event.context?.operationId).toBe(event.actor?.id);
-  expect(track.mock.calls[0]?.[0].context?.parentEventId).toBe('parent');
+  expect(events).toHaveLength(4);
+  for (const event of events) expect(event.context?.operationId).toBe(event.actor?.id);
+  expect(events.filter((event) => event.action === 'record.updated').map((event) => event.context?.parentEventId)).toEqual(['parent', 'parent']);
 });
 it('preserves host success when resolver and diagnostic hook throw', async () => {
   const client = new Logbird({ endpoint: 'http://unused', apiKey: 'fake' });
@@ -153,8 +166,7 @@ it('registers edge flush without blocking the response', async () => {
 });
 
 it('sees per-route guard identity and host request ids in explicit and automatic events', async () => {
-  const client = new Logbird({ enabled: false });
-  const track = vi.spyOn(client, 'track');
+  const { client, events } = inspectCaptures();
   const app = new Hono<{ Variables: AuditVariables & { user: string; requestId: string } }>();
   const capture = logbird({
     client,
@@ -177,8 +189,8 @@ it('sees per-route guard identity and host request ids in explicit and automatic
   );
   await app.request('/', { method: 'POST' });
   await capture.shutdown();
-  expect(track).toHaveBeenCalledTimes(2);
-  for (const [event] of track.mock.calls) expect(event).toMatchObject({ actor: { id: 'guard-user' }, context: { requestId: 'host-request' } });
+  expect(events).toHaveLength(2);
+  for (const event of events) expect(event).toMatchObject({ actor: { id: 'guard-user' }, context: { requestId: 'host-request' } });
 });
 
 it('edge waitUntil waits for async identity before flushing', async () => {
@@ -457,4 +469,73 @@ it('final 2 a handler that returns no response is recorded as a failure without 
   const request = track.mock.calls.map(([event]) => event).find((event) => event.action === 'http.post');
   expect(request?.outcome).toBe('failure');
   expect(request?.metadata).toEqual({ path: '/', durationMs: expect.any(Number), events: 0 });
+});
+
+// --- #399 option getters and the edge execution context ---
+
+const throwingGetter = (target: object, key: string) =>
+  Object.defineProperty(target, key, {
+    enumerable: true,
+    get() {
+      throw new Error('fixture-option-getter');
+    },
+  });
+const executionContext = (waitUntil: (promise: Promise<unknown>) => void) => ({
+  waitUntil,
+  passThroughOnException() {
+    /* unused by these fixtures */
+  },
+  props: {},
+});
+
+it('a throwing onError getter never fails the request while another option failure is reported', async () => {
+  const client = new Logbird({ enabled: false });
+  const options = { client } as Parameters<typeof logbird>[0];
+  throwingGetter(options, 'autoTrack');
+  throwingGetter(options, 'onError');
+  const capture = logbird(options);
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.post('/', (c) => c.text(c.var.audit('fixture.audit')));
+  const response = await app.request('/', { method: 'POST' });
+  expect(response.status).toBe(200);
+  await capture.shutdown();
+});
+
+it('a waitUntil that throws still answers the request, reports it and keeps delivering', async () => {
+  const client = new Logbird({ enabled: false });
+  const flush = vi.spyOn(client, 'flush');
+  const onError = vi.fn();
+  const capture = logbird({ client, onError });
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.post('/', (c) => c.text(c.var.audit('fixture.audit')));
+  const response = await app.fetch(
+    new Request('http://host/', { method: 'POST' }),
+    {},
+    executionContext(() => {
+      throw new Error('fixture-wait-until');
+    }),
+  );
+  expect(response.status).toBe(200);
+  await vi.waitFor(() => expect(flush).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+  expect(JSON.stringify(onError.mock.calls)).not.toContain('fixture-wait-until');
+  await capture.shutdown();
+});
+
+it('the promise handed to waitUntil settles when flush fails and the onError getter throws', async () => {
+  const client = new Logbird({ enabled: false });
+  vi.spyOn(client, 'flush').mockRejectedValue(new Error('fixture-flush'));
+  const options = { client } as Parameters<typeof logbird>[0];
+  throwingGetter(options, 'onError');
+  const capture = logbird(options);
+  const app = new Hono<{ Variables: AuditVariables }>();
+  app.use(capture);
+  app.post('/', (c) => c.text(c.var.audit('fixture.audit')));
+  const waitUntil = vi.fn();
+  const response = await app.fetch(new Request('http://host/', { method: 'POST' }), {}, executionContext(waitUntil));
+  expect(response.status).toBe(200);
+  await expect(waitUntil.mock.calls[0]?.[0]).resolves.toBeUndefined();
+  await capture.shutdown();
 });

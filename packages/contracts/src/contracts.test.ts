@@ -5,6 +5,7 @@ import {
   contextInputSchema,
   createApiKeySchema,
   createSavedViewSchema,
+  entityListQuerySchema,
   facetQuerySchema,
   liveQuerySchema,
   rollApiKeySchema,
@@ -15,6 +16,12 @@ import {
 
 it('keeps the device vocabulary open', () => {
   expect(contextInputSchema.parse({ client: { device: 'future-device' } }).client?.device).toBe('future-device');
+});
+
+it('lists a directory by an exact id, an empty-type record included (#285)', () => {
+  expect(entityListQuerySchema.parse({ kind: 'target', id: ':7', limit: '1' })).toMatchObject({ id: ':7', limit: 1 });
+  expect(entityListQuerySchema.parse({ kind: 'target' })).not.toHaveProperty('id');
+  expect(entityListQuerySchema.safeParse({ kind: 'target', id: 'x'.repeat(1025) }).success).toBe(false);
 });
 
 it('describes enrichment masks in the public viewer token schema', () => {

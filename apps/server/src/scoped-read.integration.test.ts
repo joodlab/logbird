@@ -314,8 +314,11 @@ it('scoped read keys and viewer tokens cannot escape their scope (real services)
     expect((await (await v1(read.secret, '/events/qa-t1-child')).json()).parents.map((e: { id: string }) => e.id)).toEqual(['qa-t2-x']);
     const op = await (await v1(t1.secret, '/events/qa-t1-a1')).json();
     expect({ children: op.childCount, size: op.operationSize }).toEqual({ children: 0, size: 2 });
+    expect(op).toMatchObject({ childFirstAt: null, childLastAt: null });
     const opAll = await (await v1(read.secret, '/events/qa-t1-a1')).json();
     expect({ children: opAll.childCount, size: opAll.operationSize }).toEqual({ children: 1, size: 3 });
+    expect(opAll.childFirstAt).toEqual(expect.any(String));
+    expect(opAll.childLastAt).toBe(opAll.childFirstAt);
     expect((await (await v1(site.secret, '/events/qa-t1-a1')).json()).operationSize).toBe(1);
 
     // Facets (#140): scoped, any field including array-valued attributes, with a second level.

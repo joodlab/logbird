@@ -99,7 +99,8 @@ const count = (value: unknown) => (Number.isSafeInteger(value) && (value as numb
 function ingestWarnings(value: unknown, wireIds: readonly string[], delivered: ReadonlySet<number>) {
   const result: LogbirdIngestWarning[] = [];
   if (!Array.isArray(value)) return result;
-  for (const entry of value.slice(0, wireIds.length * 4)) {
+  // One normalization warning, three index cuts and two project policy warnings per event.
+  for (const entry of value.slice(0, wireIds.length * 6)) {
     const { index, reason, code, sent, indexed, limit, cut } = object(entry);
     if (typeof index !== 'number' || !delivered.has(index) || typeof reason !== 'string') continue;
     const eventId = wireIds[index];
@@ -111,7 +112,7 @@ function ingestWarnings(value: unknown, wireIds: readonly string[], delivered: R
         : ingestCode === 'changes_truncated' || ingestCode === 'change_fields_truncated'
           ? 'changes'
           : 'event';
-    const warning: LogbirdIngestWarning = { code: 'ingest_warning', field, eventId, reason: reason.slice(0, 256) };
+    const warning: LogbirdIngestWarning = { code: 'ingest_warning', field, eventId, index, reason: reason.slice(0, 256) };
     if (ingestCode) warning.ingestCode = ingestCode;
     for (const [key, number] of [
       ['sent', count(sent)],

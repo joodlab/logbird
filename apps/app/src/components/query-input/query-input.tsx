@@ -1,8 +1,9 @@
 import {
   type ParsedQueryToken,
   parseQueryExpression,
+  QUERY_BYTES,
   QueryError,
-  type QueryExpression,
+  queryFieldAtoms,
   type QueryLang,
   quoteQueryValue,
   SQL_MAX_QUERY_BYTES,
@@ -100,18 +101,9 @@ export function editorQuery(value: string, lang: QueryLang): string {
   } else {
     const tokens: ParsedQueryToken[] = [];
     try {
-      function collectRegexKeys(expression: QueryExpression) {
-        for (const branch of expression) {
-          for (const { atom } of branch) {
-            let node = atom;
-            while (node.kind === 'not') node = node.operand;
-            if (node.kind === 'group') collectRegexKeys(node.expression);
-            else if (node.kind === 'field' && node.key.kind === 'regex' && node.key.value.includes('\r'))
-              regexKeys.set(node.key.start, quoteQueryValue(node.key.value));
-          }
-        }
+      for (const { key } of queryFieldAtoms(parseQueryExpression(value, tokens))) {
+        if (key.kind === 'regex' && key.value.includes('\r')) regexKeys.set(key.start, quoteQueryValue(key.value));
       }
-      collectRegexKeys(parseQueryExpression(value, tokens));
     } catch (error) {
       if (!(error instanceof QueryError)) throw error;
     }
@@ -129,7 +121,19 @@ export function editorQuery(value: string, lang: QueryLang): string {
       value.slice(literal.start, literal.end).replace(/\\([\s\S])|\r/g, (raw, escaped) => (raw === '\r' || escaped === '\r' ? '\\r' : raw));
     start = literal.end;
   }
-  return text + value.slice(start).replace(/\r\n?/g, '\n');
+  text += value.slice(start).replace(/\r\n?/g, '\n');
+  const bytes = new TextEncoder().encode(text).byteLength;
+  if (lang === 'sql') return bytes > SQL_MAX_QUERY_BYTES ? value : text;
+  if (bytes > QUERY_BYTES) {
+    // Migrated enrichment keys have a prefix allowance. Let the parser decide whether the escaped draft still fits.
+    try {
+      parseQueryExpression(text);
+    } catch (error) {
+      if (!(error instanceof QueryError)) throw error;
+      return value;
+    }
+  }
+  return text;
 }
 
 /**
@@ -159,7 +163,7 @@ export function QueryInput({
   className,
   ref,
 }: QueryInputProps) {
-  const editorValue = editorQuery(value, lang);
+  const editorValue = useMemo(() => editorQuery(value, lang), [value, lang]);
   const [draft, setDraft] = useState(editorValue);
   const [caret, setCaret] = useState(0);
   const [open, setOpen] = useState(false);
@@ -408,6 +412,7 @@ export function QueryInput({
   };
 
   const showProblem = Boolean(problem) && draft === editorValue;
+  const keptCarriageReturns = draft === editorValue && editorValue.includes('\r');
   const error = showProblem && draft === value ? { start: problem?.details?.start ?? null, end: problem?.details?.end ?? null } : null;
 
   return (
@@ -477,7 +482,7 @@ export function QueryInput({
             aria-activedescendant={showList ? `${listId}-${activeIndex}` : undefined}
             aria-autocomplete="list"
             aria-controls={listId}
-            aria-describedby={`${listId}-keys`}
+            aria-describedby={keptCarriageReturns ? `${listId}-keys ${listId}-cr` : `${listId}-keys`}
             aria-expanded={showList}
             aria-invalid={showProblem || undefined}
             aria-label={lang === 'sql' ? 'SQL WHERE expression' : 'Query'}
@@ -533,6 +538,11 @@ export function QueryInput({
           <Kbd className="me-1 hidden md:inline-flex">/</Kbd>
         </div>
       </div>
+      {keptCarriageReturns ? (
+        <output className="mt-1.5 block text-muted-foreground text-xs" id={`${listId}-cr`}>
+          Escaping carriage returns would exceed the byte limit. Enter runs the original query. Editing or copying may change its line endings.
+        </output>
+      ) : null}
       {offerShown && offer ? (
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs" data-testid="query-conversion">
           <span>

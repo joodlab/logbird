@@ -183,13 +183,19 @@ export const ingestRejectionCodeSchema = z.enum([
   'unverified_after_parse_failure',
 ]);
 /**
- * Stable codes of the cut warnings. `targets_truncated` and `changes_truncated` carry `sent` (how many the event had),
+ * Stable codes of ingest warnings. `targets_truncated` and `changes_truncated` carry `sent` (how many the event had),
  * `indexed` (how many are searchable) and `limit`; `change_fields_truncated` carries `cut` (field names shortened) and
  * `limit` (code units kept). Warnings without a code (an adjusted occurredAt, a numeric id) carry only `reason`.
  */
-export const INGEST_WARNING_CODES = ['targets_truncated', 'changes_truncated', 'change_fields_truncated'] as const;
+export const INGEST_WARNING_CODES = [
+  'targets_truncated',
+  'changes_truncated',
+  'change_fields_truncated',
+  'outside_retention',
+  'reserved_source',
+] as const;
 const warningIndex = z.number().int().nonnegative().meta({ description: 'Position of the event in the request.' });
-const warningReason = z.string().meta({ description: 'What was adjusted, in words. Never contains event data.' });
+const warningReason = z.string().meta({ description: 'What was adjusted or which project policy applies. Never contains event data.' });
 const count = z.number().int().nonnegative();
 /** A cut of targets or changes: how many the event had, how many are indexed, and the limit. */
 const listCutWarningSchema = z.strictObject({
@@ -208,9 +214,14 @@ const fieldCutWarningSchema = z.strictObject({
   cut: z.number().int().positive().meta({ description: 'How many change field names were shortened.' }),
   limit: count.meta({ description: 'The UTF-16 code units of a field name that are indexed.' }),
 });
+const projectWarningSchema = z.strictObject({
+  index: warningIndex,
+  reason: warningReason,
+  code: z.enum(['outside_retention', 'reserved_source']),
+});
 /** Any other adjustment (an unusable occurredAt stored at receive time, a numeric id): words only. */
 const plainWarningSchema = z.strictObject({ index: warningIndex, reason: warningReason });
-export const ingestWarningSchema = z.union([listCutWarningSchema, fieldCutWarningSchema, plainWarningSchema]);
+export const ingestWarningSchema = z.union([listCutWarningSchema, fieldCutWarningSchema, projectWarningSchema, plainWarningSchema]);
 export type IngestWarning = z.infer<typeof ingestWarningSchema>;
 export const ingestResponseSchema = z.object({
   accepted: z.number().int(),
@@ -295,6 +306,16 @@ export const eventDetailSchema = z.object({
   payload: z.unknown(), // stored original JSON: same values and exact number digits; formatting not preserved
   parents: z.array(eventSchema), // causation chain root -> direct parent
   childCount: z.number().int(),
+  childFirstAt: z.iso
+    .datetime({ precision: 3 })
+    .nullable()
+    .optional()
+    .meta({ description: 'Earliest direct child timestamp in scope, excluding self-links. Null without children.' }),
+  childLastAt: z.iso
+    .datetime({ precision: 3 })
+    .nullable()
+    .optional()
+    .meta({ description: 'Latest direct child timestamp in scope, excluding self-links. Null without children.' }),
   operationSize: z.number().int(), // events sharing context.operationId
 });
 export type EventDetail = z.infer<typeof eventDetailSchema>;

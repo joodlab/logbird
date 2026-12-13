@@ -1,23 +1,29 @@
 import { expect, it } from 'vitest';
 import { projectCrumbName } from './top-bar';
 
-const at = (name: string, t: number) => ({ name, at: t });
+const beforeRename = { name: 'Alpha', updatedAt: '2026-11-23T12:00:00.000Z' };
+const afterRename = { name: 'Beta', updatedAt: '2026-11-23T12:00:00.001Z' };
 
-it('shows a rename read through the detail while the list still has the old name', () => {
-  expect(projectCrumbName(at('Alpha', 100), at('Beta', 200))).toBe('Beta');
+it('keeps the renamed list entry when a pre-rename detail arrives late', () => {
+  expect(projectCrumbName(afterRename, beforeRename)).toBe('Beta');
 });
 
-it('keeps the newer list name when a later list refresh fails (a failed refresh keeps its last successful read)', () => {
-  // Detail read Alpha at 100; another tab renamed it; the list read Beta at 200; its next refresh failed and kept 200.
-  expect(projectCrumbName(at('Beta', 200), at('Alpha', 100))).toBe('Beta');
+it('shows a newer detail when a failed list refresh leaves the old name cached', () => {
+  expect(projectCrumbName(beforeRename, afterRename)).toBe('Beta');
 });
 
-it('never brings back an old list name over a newer detail after the list failed to refresh', () => {
-  expect(projectCrumbName(at('Old name', 100), at('New name', 300))).toBe('New name');
+it('prefers the list when both timestamps match', () => {
+  expect(projectCrumbName(afterRename, { ...afterRename, name: 'Alpha' })).toBe('Beta');
+});
+
+it('accepts older servers and prefers a versioned name during a rolling upgrade', () => {
+  expect(projectCrumbName({ name: 'Alpha' }, afterRename)).toBe('Beta');
+  expect(projectCrumbName(afterRename, { name: 'Alpha' })).toBe('Beta');
+  expect(projectCrumbName({ name: 'List' }, { name: 'Detail' })).toBe('List');
 });
 
 it('names the project from the detail while the list lacks it, and from the list alone otherwise', () => {
-  expect(projectCrumbName(undefined, at('Created in another tab', 100))).toBe('Created in another tab');
-  expect(projectCrumbName(at('Only in the list', 100), undefined)).toBe('Only in the list');
+  expect(projectCrumbName(undefined, afterRename)).toBe('Beta');
+  expect(projectCrumbName(beforeRename, undefined)).toBe('Alpha');
   expect(projectCrumbName(undefined, undefined)).toBeUndefined();
 });

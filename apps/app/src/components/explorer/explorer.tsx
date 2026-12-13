@@ -581,6 +581,8 @@ function ProjectExplorer({
       {recordHistory && baseQuery ? (
         <RecordHistoryFilters
           baseQuery={baseQuery}
+          // The last field chip went with its bar: back to the reader's row in the widened history, or the results.
+          focusFallback={() => eventsTable.current?.cursorElement() ?? results.current}
           live={liveActive}
           onChange={(q) => onChange({ q, ev: undefined })}
           projectId={projectId}

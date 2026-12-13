@@ -100,7 +100,8 @@ it.runIf(process.env.CLICKHOUSE_URL)(
       const detail = eventDetailSchema.parse(await getEvent(ch, p, 'child'));
       expect(detail.parents.map((e) => e.id)).toEqual(['root']);
       expect(detail.operationSize).toBe(2);
-      expect((await getEvent(ch, p, 'root'))?.childCount).toBe(1);
+      expect(detail).toMatchObject({ childCount: 0, childFirstAt: null, childLastAt: null });
+      expect(await getEvent(ch, p, 'root')).toMatchObject({ childCount: 1, childFirstAt: input.occurredAt, childLastAt: input.occurredAt });
       expect(await getEvent(ch, p, 'missing')).toBeNull();
       for (const e of await liveEvents(ch, p, { since: from, limit: 20 })) eventSchema.parse(e);
       expect(histogramResponseSchema.parse(await histogram(ch, p, { from, to })).buckets.reduce((n, b) => n + b.total, 0)).toBe(2);
@@ -314,15 +315,21 @@ it.runIf(process.env.CLICKHOUSE_URL)(
       expect(await ids('tenant', 'bi')).toEqual(expect.arrayContaining(['biz_2']));
       expect(await ids('tenant', 'Ma', 1)).toEqual(['biz_7']);
       expect(await ids('actor', 'rs')).toEqual([]);
-      // A renamed entity keeps its whole history: 99 events as "North", then one as "Marsa Main", in separate inserts
+      // A renamed entity keeps its whole history: 99 events as "Marsa North", then one as "Marsa Main", in separate inserts
       // (separate rollup parts). Wherever it is found, its count, first sighting and paging stay whole.
-      await insertEvents(ch, event(99, { actor: { id: 'act_renamed', name: 'North' } }));
+      await insertEvents(ch, event(99, { actor: { id: 'act_renamed', name: 'Marsa North' } }));
       await insertEvents(ch, event(1, { actor: { id: 'act_renamed', name: 'Marsa Main' } }));
       await insertEvents(ch, event(10, { actor: { id: 'act_annex', name: 'Marsa Annex' } }));
+      // Both names share a prefix so its result is stable even while rollup parts merge. A match on just one
+      // part must also return the entire count, whichever name the rollup currently shows.
+      for (const q of ['North', 'Main']) {
+        const renamed = (await listEntities(ch, p, { kind: 'actor', q, limit: 25 })).data.find((e) => e.id === 'act_renamed');
+        if (renamed) expect(renamed.events, q).toBe(100);
+      }
       for (const q of ['Ma', 'Marsa', 'act_renamed']) {
         const found = entityListResponseSchema.parse(await listEntities(ch, p, { kind: 'actor', q, limit: 25 })).data;
         const renamed = found.find((e) => e.id === 'act_renamed');
-        if (renamed) expect(renamed.events, q).toBe(100);
+        expect(renamed?.events, q).toBe(100);
         // Paging one at a time returns the same entities as one page: nothing skipped, nothing repeated.
         const paged: string[] = [];
         let next: string | undefined;
@@ -358,6 +365,62 @@ it.runIf(process.env.CLICKHOUSE_URL)(
       expect(new Set(seen).size).toBe(seen.length);
       const searched = await listEntities(ch, p, { kind: 'tenant', q: 'biz', limit: 1 });
       await expect(listEntities(ch, p, { kind: 'tenant', limit: 1, cursor: searched.nextCursor ?? '' })).rejects.toThrow('Invalid cursor');
+    } finally {
+      await purgeProject(ch, p);
+      await ch.close();
+    }
+  },
+  60_000,
+);
+
+it.runIf(process.env.CLICKHOUSE_URL)(
+  'an exact id lists one entity whatever its type: an empty-type record that busier records crowd out of a search (#285)',
+  async () => {
+    const ch = createClickHouseClient();
+    const p = `test-entity-exact-id-${randomUUID()}`;
+    const now = Date.now();
+    let n = 0;
+    const event = (count: number, e: { actor?: { id: string }; targets?: { type?: string; id: string }[] }) =>
+      Array.from({ length: count }, () => {
+        n += 1;
+        const occurredAt = new Date(now - n * 1000).toISOString();
+        const r = normalizeEvent(
+          { id: `e${n}`, action: 'x', occurredAt, actor: { id: 'u', type: 'user' }, ...e },
+          { projectId: p, receivedAt: new Date(now) },
+        );
+        if (!r.ok) throw new Error(r.reason);
+        return r.row;
+      });
+    try {
+      // The record `:7` (no type, id `7`), in two inserts (two rollup parts), and 21 busier records of other types
+      // whose bare id is `:7`: each is as exact a match for `:7` as the record itself.
+      const first = event(1, { targets: [{ id: '7' }] });
+      await insertEvents(ch, first);
+      const second = event(1, { targets: [{ id: '7' }] });
+      await insertEvents(ch, [
+        ...second,
+        ...Array.from({ length: 21 }, (_, i) => event(3, { targets: [{ type: `t${i}`, id: ':7' }] })).flat(),
+        ...event(1, { actor: { id: ':7' } }),
+      ]);
+      const list = async (q: Parameters<typeof listEntities>[2]) => entityListResponseSchema.parse(await listEntities(ch, p, q));
+
+      const searched = await list({ kind: 'target', q: ':7', limit: 20 });
+      expect(searched.data).toHaveLength(20);
+      expect(searched.data.map((e) => e.id)).not.toContain(':7');
+
+      const exact = await list({ kind: 'target', id: ':7', limit: 1 });
+      expect(exact).toEqual({
+        data: [{ kind: 'target', id: ':7', type: '', name: '', firstSeen: second[0]?.timestamp, lastSeen: first[0]?.timestamp, events: 2 }],
+        nextCursor: null,
+      });
+      // The id is the whole stored key within its kind: never a prefix, a bare id or another kind's entity.
+      expect((await list({ kind: 'target', id: 't0::7', limit: 5 })).data.map((e) => [e.id, e.type, e.events])).toEqual([['t0::7', 't0', 3]]);
+      expect((await list({ kind: 'actor', id: ':7', limit: 5 })).data.map((e) => [e.kind, e.events])).toEqual([['actor', 1]]);
+      for (const id of ['7', ':', ':70', '']) expect((await list({ kind: 'target', id, limit: 5 })).data, id).toEqual([]);
+      // It narrows the other filters and never widens them.
+      expect((await list({ kind: 'target', id: ':7', q: ':7', limit: 5 })).data.map((e) => e.id)).toEqual([':7']);
+      expect((await list({ kind: 'target', id: ':7', type: 't0', limit: 5 })).data).toEqual([]);
+      expect((await list({ kind: 'target', id: 't0::7', q: 'nothing-like-it', limit: 5 })).data).toEqual([]);
     } finally {
       await purgeProject(ch, p);
       await ch.close();

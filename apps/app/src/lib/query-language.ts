@@ -343,8 +343,8 @@ function scanPlainMember(input: string, i: number, limit: number, record = false
     j = i;
     while (j < limit && !/[\s():[\]{}<>]/.test(input[j] ?? '')) j += 1;
   }
-  // A record member never joins; a regex member never does either.
-  if (!record && input[i] !== '/') j = joinColons(input, j, limit);
+  // Even an unfinished group can have a regex with a joined suffix (`/book/:tail`).
+  if (!record) j = joinColons(input, j, limit);
   // Always at least one character, so a stray `[` or `<` can never stall the caller's loop.
   return Math.max(i + 1, j);
 }
@@ -530,9 +530,9 @@ export type ScopedQuery =
  */
 export function scopedQuery(base: string, user: string): ScopedQuery {
   const locked = base.trim();
-  if (!user.trim()) return { q: locked, offset: 0, problem: null };
-  // No locked filter: the reader's query alone, exactly as before (the server reports its own syntax errors).
+  // Without a locked filter, preserve the submitted text, including whitespace-only searches.
   if (!locked) return { q: user, offset: 0, problem: null };
+  if (!user.trim()) return { q: locked, offset: 0, problem: null };
   try {
     parseQueryExpression(user);
   } catch (error) {

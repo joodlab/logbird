@@ -178,7 +178,7 @@ it('6f bounds deep input without RangeError and says truncated, never circular, 
   expect(() => changesBetween(chain(20_000, 1), chain(20_000, 2))).not.toThrow();
   const changed = changesBetween({ deep: chain(80, 1) }, { deep: chain(80, 2) });
   expect(changed).toHaveLength(1);
-  expect(JSON.stringify(changed)).toContain('[Truncated]');
+  expect(JSON.stringify(changed)).toContain('[Truncated before]');
   expect(JSON.stringify(changed)).not.toContain('[Circular]');
   // Identical deep content is not a change.
   expect(changesBetween({ deep: chain(80, 1) }, { deep: chain(80, 1) })).toEqual([]);
@@ -219,4 +219,115 @@ it('compares root keys across object and array records, and keeps nested object 
   expect(changesBetween(['same'], { '0': 'same' })).toEqual([]);
   expect(changesBetween(['a', 'b'], { '0': 'a' })).toEqual([{ field: '1', before: 'b' }]);
   expect(changesBetween({ list: { '0': 'x' } }, { list: ['x'] })).toEqual([{ field: 'list', before: { '0': 'x' }, after: ['x'] }]);
+});
+
+// --- #437 follow-ups ---
+
+it('compares array slots and collections as they appear in JSON', () => {
+  expect(changesBetween({ a: [undefined] }, { a: [null] })).toEqual([]);
+  expect(changesBetween({ a: [undefined] }, { a: [] })).toEqual([{ field: 'a', before: [null], after: [] }]);
+  expect(changesBetween({ a: new Map([['k', 1]]), b: new Set([1]) }, { a: {}, b: {} })).toEqual([]);
+});
+
+const chain = (depth: number, leaf: Record<string, unknown>) => {
+  let node: Record<string, unknown> = leaf;
+  for (let i = 0; i < depth; i++) node = { next: node };
+  return node;
+};
+
+it('distinguishes changes past the copy depth without sending a fingerprint (#437)', () => {
+  const [change] = changesBetween({ deep: chain(80, { leaf: 1 }) }, { deep: chain(80, { leaf: 2 }) });
+  const before = JSON.stringify(change?.before);
+  const after = JSON.stringify(change?.after);
+  expect(before).toContain('[Truncated before]');
+  expect(after).toContain('[Truncated after]');
+  expect(before).not.toBe(after);
+  // A change readable above the copy depth keeps the plain marker.
+  const shallow = changesBetween({ deep: chain(80, { leaf: 1 }), n: 1 }, { deep: chain(80, { leaf: 1 }), n: 2 }, { maxDepth: 1 });
+  expect(shallow).toEqual([{ field: 'n', before: 1, after: 2 }]);
+  const mixed = changesBetween({ a: { n: 1, deep: chain(80, { leaf: 1 }) } }, { a: { n: 2, deep: chain(80, { leaf: 1 }) } }, { maxDepth: 1 });
+  expect(JSON.stringify(mixed)).toContain('"[Truncated]"');
+  expect(JSON.stringify(mixed)).not.toContain('[Truncated before]');
+});
+
+it('applies ignore and only past the copy depth, without reading left-out properties (#437)', () => {
+  const read = vi.fn(() => 'secret');
+  const leaf = (value: number, etag: string) => Object.defineProperty({ value, etag }, 'secret', { get: read, enumerable: true });
+  expect(changesBetween({ deep: chain(80, leaf(1, 'a')) }, { deep: chain(80, leaf(1, 'b')) }, { ignore: ['**.etag', '**.secret'] })).toEqual([]);
+  expect(read).not.toHaveBeenCalled();
+  expect(
+    changesBetween({ deep: chain(80, { value: 1, etag: 'a' }) }, { deep: chain(80, { value: 1, etag: 'b' }) }, { only: ['deep.**.value'] }),
+  ).toEqual([]);
+  expect(changesBetween({ deep: chain(80, leaf(1, 'a')) }, { deep: chain(80, leaf(2, 'a')) }, { ignore: ['**.etag', '**.secret'] })).toHaveLength(1);
+  // Deep cycles and the client's depth guard: identical content compares equal, and nothing throws.
+  const loop = (): Record<string, unknown> => {
+    const node: Record<string, unknown> = { v: 1 };
+    node.self = node;
+    return node;
+  };
+  expect(changesBetween({ deep: chain(80, loop()) }, { deep: chain(80, loop()) })).toEqual([]);
+  expect(changesBetween({ deep: chain(80, loop()) }, { deep: chain(80, { v: 1, self: '[Circular]' }) })).toHaveLength(1);
+  expect(changesBetween({ deep: chain(5000, { leaf: 1 }) }, { deep: chain(5000, { leaf: 1 }) })).toEqual([]);
+  expect(changesBetween({ deep: chain(5000, { leaf: 1 }) }, { deep: chain(5000, { leaf: 2 }) })).toHaveLength(1);
+});
+
+it('compares boxed primitives by their JSON values even past the copy depth', () => {
+  for (const [a, b] of [
+    [1, 2],
+    [true, false],
+    ['a', 'b'],
+  ]) {
+    const before = { deep: chain(80, { v: Object(a) }) };
+    expect(changesBetween(before, { deep: chain(80, { v: Object(b) }) })).toHaveLength(1);
+    expect(changesBetween(before, { deep: chain(80, { v: a }) })).toEqual([]);
+    expect(changesBetween(before, { deep: chain(80, { v: Object(b) }) }, { ignore: ['**.v'] })).toEqual([]);
+  }
+});
+
+it('carries wildcard matches across deep paths and resets them for siblings', () => {
+  const before = { a: chain(8000, { updatedAt: 1 }), b: { updatedAt: 1 } };
+  const after = { a: chain(8000, { updatedAt: 2 }), b: { updatedAt: 2 } };
+  expect(changesBetween(before, after, { ignore: ['a.**.*At'] })).toEqual([{ field: 'b.updatedAt', before: 1, after: 2 }]);
+  expect(changesBetween(before, after, { only: ['**.**.b.*At'] })).toEqual([{ field: 'b.updatedAt', before: 1, after: 2 }]);
+});
+
+it('compares two unreadable values as equal, shallow and deep (#437)', () => {
+  const throwing = () =>
+    Object.defineProperty({ ok: 1 }, 'bad', {
+      get() {
+        throw new Error('fixture');
+      },
+      enumerable: true,
+    });
+  expect(changesBetween(throwing(), throwing())).toEqual([]);
+  expect(changesBetween({ deep: chain(80, throwing()) }, { deep: chain(80, throwing()) })).toEqual([]);
+  expect(changesBetween({ deep: chain(80, throwing()) }, { deep: chain(80, { ok: 1, bad: '[Unreadable]' }) })).toHaveLength(1);
+  const toJSONThrows = {
+    toJSON: () => {
+      throw new Error('fixture');
+    },
+  };
+  expect(changesBetween({ v: toJSONThrows }, { v: toJSONThrows })).toEqual([]);
+  expect(changesBetween({ v: 1 }, { v: toJSONThrows })).toEqual([{ field: 'v', before: 1, after: '[Unreadable]' }]);
+});
+
+it('keeps own __proto__ keys as fields, never the prototype (#437)', () => {
+  const parse = (json: string) => JSON.parse(json) as object;
+  expect(changesBetween(parse('{"__proto__":{"a":1}}'), parse('{"__proto__":{"a":2}}'))).toEqual([{ field: '__proto__.a', before: 1, after: 2 }]);
+  expect(changesBetween({}, parse('{"__proto__":1}'))).toEqual([{ field: '__proto__', after: 1 }]);
+  const removed = changesBetween(parse('{"__proto__":{}}'), {});
+  expect(removed.map((change) => change.field)).toEqual(['__proto__']);
+  expect(JSON.stringify(removed)).toBe('[{"field":"__proto__","before":{}}]');
+  const whole = changesBetween({ list: parse('{"__proto__":{"a":1}}') }, { list: [] });
+  expect(JSON.stringify(whole[0]?.before)).toBe('{"__proto__":{"a":1}}');
+  expect(Object.getPrototypeOf(whole[0]?.before)).toBe(Object.prototype);
+});
+
+it('passes toJSON the key JSON.stringify passes: the property name, an index, and "" for the record (#437)', () => {
+  const keys: string[] = [];
+  const spy = () => ({ toJSON: (key: string) => (keys.push(key), key) });
+  const record = Object.assign(spy(), {});
+  changesBetween(record, { a: spy(), list: [spy()] });
+  changesBetween({}, { a: spy(), list: [spy()] }, { arrays: 'index' });
+  expect(keys).toEqual(['', 'a', '0', 'a', '0']);
 });

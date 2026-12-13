@@ -8,7 +8,8 @@ tarballs, never the workspace sources, and check them the way a user would.
     checked too), under TypeScript 6.0 and 7.0, with `nodenext` and `bundler` resolution;
   - runs `src/main.ts` on Node against an in-process stand-in for the Logbird server: capture through the client and the
     Hono middleware, `createAudit`, a read with `trailQuery`, webhook signing and verification, client-level redaction,
-    and redaction's identity rule.
+    and redaction's identity rule. It repeats the delivery and acknowledgement checks with a separate copy of
+    the packed SDK for the application and the Hono adapter.
   - runs `src/prisma.ts` to check the packed Prisma extension hook and request scope.
 - **`tests/npm-consumer-adapters`** covers `@logbird/vue`, `@logbird/nuxt` and `@logbird/tanstack-start`, not
   published yet. It type-checks `src/adapters.ts` under TypeScript 6.0 and 7.0 (`skipLibCheck: true`, since the

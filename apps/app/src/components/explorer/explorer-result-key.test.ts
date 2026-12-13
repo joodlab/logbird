@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { eventsInfiniteQuery, histogramQuery } from '@/lib/api/queries';
+import { scopedQuery } from '@/lib/query-language';
+import { Route } from '@/routes/_authed/_workspace/p.$projectId.events';
 import { explorerResultKey } from './explorer';
+
+it.each([
+  { q: '  ', lang: 'query' },
+  { q: '  action:booked ', lang: 'query' },
+  { q: "  action = 'booked' ", lang: 'sql' },
+] as const)('prefetches the exact unscoped Explorer query and histogram for "$q"', ({ q, lang }) => {
+  const deps = Route.options.loaderDeps?.({ search: { q, lang, range: '24h' } });
+  const effective = scopedQuery('', q).q;
+  expect(effective).toBe(q);
+  if (!deps || effective === null) throw new Error('Missing Events query');
+  expect(eventsInfiniteQuery('p1', '24h', deps.q, deps.lang).queryKey).toEqual(eventsInfiniteQuery('p1', '24h', effective, lang).queryKey);
+  expect(histogramQuery('p1', '24h', deps.q, deps.lang).queryKey).toEqual(histogramQuery('p1', '24h', effective, lang).queryKey);
+});
 
 describe('explorerResultKey', () => {
   it('changes between two entity profiles even when the typed query stays empty', () => {

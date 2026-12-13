@@ -1,3 +1,4 @@
+import type { Project } from '@logbird/contracts';
 import { TimeRangePicker } from '@logbird/ui/components/time-range-picker';
 import { Button } from '@logbird/ui/components/ui/button';
 import { Kbd } from '@logbird/ui/components/ui/kbd';
@@ -16,19 +17,13 @@ import { absoluteRange, RANGE_PRESETS, rangeLabel, rangeShortLabel, resolveRange
 import { useConsoleZone } from '@/lib/time-zone';
 import { useRange } from '@/lib/use-range';
 
-/**
- * The project crumb's name, from the project list entry and the cached project detail, each with the time it was last
- * read successfully (`dataUpdatedAt`): the later read wins, so a rename shows and a failed list refresh (which keeps
- * its last successful data and time) never brings back an older name. Without a server-side version on projects this
- * is arrival order, so one narrow race remains: a detail read that started before a rename but answered after the
- * list's newer read (tracked in the follow-up issue).
- */
-export function projectCrumbName(
-  listed: { name: string; at: number } | undefined,
-  detail: { name: string; at: number } | undefined,
-): string | undefined {
-  if (listed && (!detail || listed.at >= detail.at)) return listed.name;
-  return detail?.name ?? listed?.name;
+type CrumbProject = Pick<Project, 'name' | 'updatedAt'>;
+
+// A read started before a rename can arrive last. Compare the stored update times and prefer the list on ties.
+export function projectCrumbName(listed: CrumbProject | undefined, detail: CrumbProject | undefined): string | undefined {
+  if (!listed) return detail?.name;
+  if (detail?.updatedAt && (!listed.updatedAt || Date.parse(detail.updatedAt) > Date.parse(listed.updatedAt))) return detail.name;
+  return listed.name;
 }
 
 const phoneQuery = '(width < 40rem)';
@@ -44,18 +39,11 @@ export function TopBar({ onOpenPalette, projectMissing = false }: { onOpenPalett
   const pickerZone = useMemo(() => ({ offsetMs: zoneOffsetMs, label: zone }), [zone]);
   const matches = useMatches();
   const params = useParams({ strict: false }) as { projectId?: string };
-  // The project's name comes from the workspace's project list (the sidebar reads it too), never a fetch by id, so a
-  // stale link sends no request answering 404. A project the route found missing gets no crumb, sections or range.
   const projects = useQuery(projectsQuery());
   const listed = projects.data?.find((p) => p.id === params.projectId);
-  // While the list is unreadable, loading or lacks the project, the detail the route loader already read names the crumb
-  // (#339). `enabled: false` subscribes to that cached detail (a rename updates it) without ever fetching it, so a stale
-  // id still sends nothing. Whichever was read successfully last names the project (see projectCrumbName).
+  // Subscribe to the route loader's cached detail without issuing a request for a stale project link.
   const detail = useQuery({ ...projectQuery(params.projectId ?? ''), enabled: false });
-  const name = projectCrumbName(
-    listed ? { name: listed.name, at: projects.dataUpdatedAt } : undefined,
-    detail.data ? { name: detail.data.name, at: detail.dataUpdatedAt } : undefined,
-  );
+  const name = projectCrumbName(listed, detail.data);
   const projectId = projectMissing ? undefined : params.projectId;
   const dynamicCrumb = useCrumb();
   const { range, setRange, wholeHistory } = useRange();

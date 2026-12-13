@@ -333,20 +333,25 @@ it('search, detail, export and cursor pages agree for newly immutable writes', a
 
 it('HTTP identity preserves lossy input differences and recursively reordered keys', async () => {
   const pairs = [
-    [{ actor: { id: 42 } }, { actor: { id: 43 } }, false],
-    [{ description: `${'x'.repeat(4096)}a` }, { description: `${'x'.repeat(4096)}b` }, false],
-    [{ changes: [{ field: 'config', after: { a: 1, b: 2 } }] }, { changes: [{ field: 'config', after: { b: 2, a: 1 } }] }, true],
-    [{ metadata: { items: [{ a: 1, b: 2 }] } }, { metadata: { items: [{ b: 2, a: 1 }] } }, true],
+    ['actor', { actor: { id: 42 } }, { actor: { id: 43 } }],
+    ['description', { description: `${'x'.repeat(4096)}a` }, { description: `${'x'.repeat(4096)}b` }],
+    ['changes', { changes: [{ field: 'config', after: { a: 1, b: 2 } }] }, { changes: [{ field: 'config', after: { b: 2, a: 1 } }] }],
+    ['metadata', { metadata: { items: [{ a: 1, b: 2 }] } }, { metadata: { items: [{ b: 2, a: 1 }] } }],
   ] as const;
-  for (const [i, [a, b, equal]] of pairs.entries()) {
-    const event = { id: `lossy-${i}`, action: 'lossy.original' };
-    expect((await f.post({ ...event, ...a })).status).toBe(202);
-    const response = await f.post({ ...event, ...b });
-    expect(response.status).toBe(202);
-    expect(await response.json()).toMatchObject(
-      equal ? { accepted: 1, rejected: [] } : { accepted: 0, rejected: [{ reason: expect.stringMatching(/^duplicate_id_conflict:/) }] },
-    );
-  }
+  // Commit all four originals in one INSERT before retrying against stored history.
+  const first = await f.post(pairs.map(([id, input]) => ({ id, action: 'lossy.original', ...input })));
+  expect(first.status, await first.clone().text()).toBe(202);
+  expect(await first.json()).toMatchObject({ accepted: 4, ids: ['actor', 'description', 'changes', 'metadata'], rejected: [] });
+  const retry = await f.post(pairs.map(([id, , input]) => ({ id, action: 'lossy.original', ...input })));
+  expect(retry.status, await retry.clone().text()).toBe(202);
+  expect(await retry.json()).toMatchObject({
+    accepted: 2,
+    ids: ['changes', 'metadata'],
+    rejected: [
+      { index: 0, code: 'duplicate_id_conflict', reason: expect.stringMatching(/^duplicate_id_conflict:/) },
+      { index: 1, code: 'duplicate_id_conflict', reason: expect.stringMatching(/^duplicate_id_conflict:/) },
+    ],
+  });
   expect(await f.count()).toBe(4);
 });
 
@@ -522,18 +527,16 @@ it.each([
   );
   try {
     const response = await f.post(original);
-    if (site === 'classify') {
-      // A programming error before any outcome surfaces as a server error, not a retryable 503 a client would repeat;
-      // the claim the failed release left behind stays held for recovery.
-      expect(response.status).toBe(500);
-      expect(await prisma.ingestReceipt.count({ where: { projectId: f.project, eventId: original.id, confirmedAt: null } })).toBe(1);
-    } else {
-      // Nothing to insert: the row is already settled (terminally rejected), so the settled response stands and the
-      // held claim is left for recovery after its lease.
-      expect(response.status).toBe(202);
-      expect(await response.json()).toMatchObject({ accepted: 0, rejected: [{ index: 0, code: 'stored_event_unreadable' }] });
-      expect(await prisma.ingestReceipt.count({ where: { projectId: f.project, eventId: original.id, confirmedAt: null } })).toBe(1);
-    }
+    const body = await response.text();
+    const diagnostic = `HTTP ${response.status} (claim calls: ${claim.mock.calls.length}, release calls: ${release.mock.calls.length}): ${body}`;
+    if (response.status === 503 && !release.mock.calls.length)
+      expect.fail(`Request failed before releaseClaims. Check project lock and database budgets. ${diagnostic}`);
+    expect(response.status, diagnostic).toBe(site === 'classify' ? 500 : 202);
+    expect(JSON.parse(body)).toMatchObject(
+      site === 'classify' ? { error: { code: 'internal_error' } } : { accepted: 0, rejected: [{ index: 0, code: 'stored_event_unreadable' }] },
+    );
+    // In both cases the failed release leaves the claim held for recovery.
+    expect(await prisma.ingestReceipt.count({ where: { projectId: f.project, eventId: original.id, confirmedAt: null } })).toBe(1);
     expect(release).toHaveBeenCalledWith({ where: { projectId: f.project, eventId: { in: [original.id] }, confirmedAt: null } });
     expect(await f.count()).toBe(0);
   } finally {

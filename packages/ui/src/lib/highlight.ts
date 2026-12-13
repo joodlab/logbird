@@ -89,7 +89,8 @@ const RULES: Record<Exclude<CodeLanguage, 'text'>, [RegExp, TokenType | ((m: str
   csharp: [
     [/^\/\/[^\n]*/, 'comment'],
     [/^\/\*[\s\S]*?\*\//, 'comment'],
-    [/^@?"(?:[^"\\]|\\.)*"/, 'string'],
+    [/^@"(?:[^"]|"")*"/, 'string'],
+    [/^"(?:[^"\\]|\\.)*"/, 'string'],
     [/^\d+(?:\.\d+)?/, 'number'],
     [/^[A-Za-z_][\w]*/, (m) => (CSHARP_KEYWORDS.has(m) ? 'keyword' : 'plain')],
     [/^[{}()[\];,.:=<>+\-*/!?&|]/, 'punct'],

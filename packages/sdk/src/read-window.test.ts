@@ -82,6 +82,8 @@ describe('readAuditEvent', () => {
       payload: { action: 'invoice.updated' },
       parents: [event('e1')],
       childCount: 2,
+      childFirstAt: FROM,
+      childLastAt: TO,
       operationSize: 3,
     };
     const fetch = vi.fn(async (url: URL | RequestInfo) => (String(url).endsWith('/v1/events/e%202') ? json(detail) : json({ error: {} }, 404)));
@@ -468,6 +470,8 @@ describe('round three: shapes and ownership', () => {
       { event: event('e1'), payload: null, parents: [null], childCount: 0, operationSize: 0 },
       { event: event('e1'), payload: null, parents: [], childCount: 1.5, operationSize: 0 },
       { event: event('e1'), payload: null, parents: [], childCount: 0, operationSize: -1 },
+      { event: event('e1'), payload: null, parents: [], childCount: 1, operationSize: 0, childFirstAt: FROM },
+      { event: event('e1'), payload: null, parents: [], childCount: 2, operationSize: 0, childFirstAt: TO, childLastAt: FROM },
     ]) {
       const fetch = vi.fn(async () => json(body));
       const options = { endpoint: 'https://logbird.test', readKey: 'k', fetch: fetch as unknown as typeof globalThis.fetch };

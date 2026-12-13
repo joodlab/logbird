@@ -168,6 +168,11 @@ try {
   pass('Logbird acknowledgement: a refused event dropped and reported, the rest of the batch kept');
 
   // 2. The Hono middleware fills the request context; an inbound x-request-id is ignored by default (#321).
+  const outerSdk = process.argv[2];
+  if (outerSdk) {
+    expect((await import(outerSdk)).Logbird !== Logbird, 'the app and Hono load separate copies of the packed SDK');
+    pass('independent SDK instances in the app and adapter');
+  }
   const app = new Hono<{ Variables: AuditVariables }>();
   const capture = logbird({ client, actor: () => ({ type: 'user', id: 'u2' }), tenant: () => ({ id: 't2' }) });
   app.use(capture);
@@ -213,6 +218,8 @@ try {
     second?.context.requestId !== viaHono?.context.requestId && second?.context.operationId !== viaHono?.context.operationId,
     'distinct ids for each request',
   );
+  expect(received.filter((e) => e.action === 'invoice.sent').length === 2, 'each Hono request delivered exactly once');
+  expect(!drops.length && !errors.length, 'both Hono events acknowledged without drops or errors');
   pass('Hono middleware: recorded in a request, context filled, inbound x-request-id ignored by default');
 
   // 3. createAudit directly, with the request id header turned on.

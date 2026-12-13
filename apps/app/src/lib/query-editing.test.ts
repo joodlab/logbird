@@ -67,6 +67,25 @@ describe('completion inside a quoted group member (item 13)', () => {
 });
 
 describe('a slash-delimited field name with a literal CR (item 14)', () => {
+  it('escapes up to the UTF-8 limit and keeps the original when the escape would exceed it', () => {
+    const q = '/a\rb/:' + 'é'.repeat(2045);
+    expect(compileQuery(q).params).toMatchObject({ q0: 'a\rb' });
+    expect(editorQuery(q, 'query')).toBe(q);
+    const shorter = q.slice(0, -1) + 'x';
+    const edited = editorQuery(shorter, 'query');
+    expect(edited).not.toContain('\r');
+    expect(new TextEncoder().encode(edited).length).toBe(4096);
+    expect(compileQuery(edited)).toEqual(compileQuery(shorter));
+  });
+
+  it('keeps the extra allowance for migrated enrichment keys when escaping', () => {
+    const q = 'attr.client.name:"\r' + 'x'.repeat(4076) + '"';
+    const edited = editorQuery(q, 'query');
+    expect(edited).not.toContain('\r');
+    expect(new TextEncoder().encode(edited).length).toBe(4097);
+    expect(compileQuery(edited)).toEqual(compileQuery(q));
+  });
+
   it('becomes the same field quoted, never a renamed one', () => {
     const q = '/a\rb/:x';
     const edited = editorQuery(q, 'query');
@@ -98,6 +117,17 @@ describe('a quoted key is kept as written by every reader (item 12)', () => {
 });
 
 describe('#283 round 1: every reader agrees with the server', () => {
+  it('offers no value completion inside the colon suffix of a regex group member', () => {
+    const q = 'action:(/book/:tail OR go)';
+    expect(translateQueryToSql(q)).toContain('^(?:book:tail)$');
+    for (const draft of [q, q.slice(0, -1), 'action:(/book/:"two words":tail OR go)']) {
+      for (let caret = draft.indexOf('/:') + 1; caret <= draft.indexOf(' OR'); caret++) {
+        expect(queryCompletionAt(draft, caret)).toEqual({ kind: 'regex', field: 'action' });
+      }
+      expect(queryCompletionAt(draft, draft.indexOf('go') + 1)).toMatchObject({ kind: 'value', prefix: 'g', inGroup: true });
+    }
+  });
+
   it('never rewrites a field literally named _exists_ into a question about another field', () => {
     expect(lintQuery('"_exists_":_exists_', () => true)).toEqual([]);
     expect(lintQuery('_exists_:_exists_', () => true)).toEqual([]);

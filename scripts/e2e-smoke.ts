@@ -2,19 +2,20 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
-import { createClickHouseClient } from '@logbird/clickhouse';
+import { createClickHouseClient, INGEST_CLAIM_LEASE_MS, purgeProject } from '@logbird/clickhouse';
 import * as s from '@logbird/contracts';
-import { prisma } from '@logbird/database';
+import { closeProjectLocks, prisma, withProjectLock } from '@logbird/database';
 import { Logbird } from '@logbird/sdk';
 import { client, endpoint, login } from './http';
 
 const ch = createClickHouseClient();
 const email = `smoke-${randomUUID()}@example.test`;
-const cookie = await login(email),
-  api = client(cookie);
 let organizationId: string | undefined;
 const invitedEmail = `invite-${randomUUID()}@example.test`;
+const failures: unknown[] = [];
 try {
+  const cookie = await login(email);
+  const api = client(cookie);
   const org = await (await api('/api/auth/organization/create', 'POST', { name: 'Smoke fixture', slug: `smoke-${randomUUID()}` })).json();
   organizationId = (org as { id: string }).id;
   await api('/api/auth/organization/set-active', 'POST', { organizationId });
@@ -190,21 +191,43 @@ try {
     const activity = s.searchResponseSchema.parse(await (await api('/api/workspace/activity?limit=100')).json());
     const seen = new Set(activity.data.map((event) => event.action));
     const missing = expectedActions.filter((action) => !seen.has(action));
-    if (!missing.length) break;
-    assert.ok(Date.now() < activityDeadline, 'Missing workspace actions: ' + missing.join(', '));
+    const pending = await prisma.auditOutbox.count({ where: { stream: `ws:${organizationId}`, deliveredAt: null, confirmedAt: { not: null } } });
+    if (!missing.length && !pending) break;
+    assert.ok(Date.now() < activityDeadline, `Missing workspace actions: ${missing.join(', ')}. Undelivered: ${pending}`);
     await delay(500);
   }
-  console.log(
-    'PASS OTP, org, SDK/off-standard/gzip/limits, query/detail/operation, all data schemas, exports, stats, retention counts/derived rebuild, activity, full purge',
-  );
-} finally {
-  if (organizationId) {
-    for (const project of await prisma.project.findMany({ where: { organizationId } }))
-      await (await import('@logbird/clickhouse')).purgeProject(ch, project.id);
-    await (await import('@logbird/clickhouse')).purgeProject(ch, `ws:${organizationId}`);
-    await prisma.organization.delete({ where: { id: organizationId } });
-  }
-  await prisma.user.deleteMany({ where: { email: { in: [email, invitedEmail] } } });
-  await ch.close();
-  await prisma.$disconnect();
+} catch (error) {
+  failures.push(error);
 }
+
+// Keep the original failure and attempt independent cleanup even if the workspace lock times out.
+if (organizationId) {
+  const id = organizationId;
+  try {
+    for (const project of await prisma.project.findMany({ where: { organizationId: id } })) await purgeProject(ch, project.id);
+    // Fixture teardown can also run after a failed assertion, with a delivery still in flight (#105).
+    await withProjectLock(
+      `ws:${id}`,
+      async () => {
+        await prisma.organization.delete({ where: { id } });
+        await purgeProject(ch, `ws:${id}`);
+      },
+      { waitMs: INGEST_CLAIM_LEASE_MS + 5000 },
+    );
+  } catch (error) {
+    failures.push(error);
+  }
+}
+try {
+  await prisma.user.deleteMany({ where: { email: { in: [email, invitedEmail] } } });
+} catch (error) {
+  failures.push(error);
+}
+for (const result of await Promise.allSettled([ch.close(), prisma.$disconnect(), closeProjectLocks()])) {
+  if (result.status === 'rejected') failures.push(result.reason);
+}
+if (failures.length === 1) throw failures[0];
+if (failures.length) throw new AggregateError(failures, 'Smoke test and fixture cleanup failures');
+console.log(
+  'PASS OTP, org, SDK/off-standard/gzip/limits, query/detail/operation, all data schemas, exports, stats, retention counts/derived rebuild, activity, full purge',
+);
