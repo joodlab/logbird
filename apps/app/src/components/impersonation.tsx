@@ -92,7 +92,8 @@ export function SupportMarker({
         {content}
       </TypePill>
     );
-  if (linked && projectId) {
+  // A support agent recorded by name alone (#409) has no page: show the marker without a link.
+  if (linked && projectId && event.impersonator.id) {
     return (
       // The name starts with the visible "via support: X" (WCAG 2.5.3), then says as whom and where the link goes.
       <SupportAgentLink

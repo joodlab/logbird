@@ -47,7 +47,7 @@ export function ColumnPicker({ columns, onChange }: { columns: string[]; onChang
           {EVENT_COLUMNS.map((c) => (
             <DropdownMenuCheckboxItem
               checked={columns.includes(c.id)}
-              closeOnClick={false}
+              closeOnSelect={false}
               disabled={c.required}
               key={c.id}
               onCheckedChange={(checked) =>

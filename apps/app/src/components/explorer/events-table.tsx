@@ -1,5 +1,5 @@
-// biome-ignore-all lint/a11y/useSemanticElements: rows are virtualized, absolutely positioned divs; ARIA grid roles keep them accessible
-// biome-ignore-all lint/a11y/useFocusableInteractive: a row-focus grid: the body rows carry the roving tabindex; the header row, column headers and cells are not tab stops
+// rows are virtualized, absolutely positioned divs; ARIA grid roles keep them accessible
+// a row-focus grid: the body rows carry the roving tabindex; the header row, column headers and cells are not tab stops
 
 import type { AuditEvent } from '@logbird/contracts';
 import { OutcomeDot } from '@logbird/ui/components/badges';
@@ -31,7 +31,7 @@ import { placeholderKeys } from '@/lib/placeholders';
 import { useConsoleZone } from '@/lib/time-zone';
 import { ChangeSummary, changeSummaryLabel } from './change-summary';
 import { EVENT_COLUMNS } from './columns';
-import { anchorShift, eventRowLabel, isReplaced, nextRowIndex, prependedCount, resolveCursor, sentenceNamesActor } from './row-navigation';
+import { anchorShift, eventRowLabel, insertedAbove, isReplaced, nextRowIndex, resolveCursor, sentenceNamesActor } from './row-navigation';
 
 const features = tableFeatures({ columnVisibilityFeature });
 const helper = createColumnHelper<typeof features, AuditEvent>();
@@ -169,7 +169,7 @@ export function EventsTable({
   // "Dec 31, 2025, 23:59:59" is wider than this year's "Nov 22, 10:17:20": widen the time column only when a row needs it.
   // Whether a row needs its year depends on the console zone and on the current year there.
   const thisYear = localDayKey(Date.now()).slice(0, 4);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: zone and thisYear are what timestampNeedsYear reads.
+  // zone and thisYear are what timestampNeedsYear reads.
   const withYear = useMemo(() => rows.some((e) => timestampNeedsYear(e.timestamp)), [rows, zone, thisYear]);
   const width = (id: string) => (id === 'time' && withYear ? TIME_WIDTH_WITH_YEAR : WIDTH.get(id));
   const template = visible.map((c) => (width(c.id) === 'flex' ? 'minmax(200px,1fr)' : `${width(c.id)}px`)).join(' ');
@@ -184,9 +184,7 @@ export function EventsTable({
   const controlled = cursorId !== undefined;
   const cursorKey = controlled ? cursorId : ownCursor;
   const onCursorChangeRef = useRef(onCursorChange);
-  onCursorChangeRef.current = onCursorChange;
   const cursorKeyRef = useRef(cursorKey);
-  cursorKeyRef.current = cursorKey;
   const setCursor = useCallback(
     (id: string | null) => {
       if (id === cursorKeyRef.current) return;
@@ -217,9 +215,17 @@ export function EventsTable({
   const fallback = resolved.fallback && !reset;
   const tabStop = reset ? 0 : resolved.index;
   const rowsRef = useRef(rows);
-  rowsRef.current = rows;
   const tabStopRef = useRef(tabStop);
-  tabStopRef.current = tabStop;
+  const focusFallbackRef = useRef(focusFallback);
+  // The committed render's values, for handlers and effects. Written on commit, before any effect below reads them: a
+  // render React discards never leaks into them.
+  useLayoutEffect(() => {
+    onCursorChangeRef.current = onCursorChange;
+    cursorKeyRef.current = cursorKey;
+    rowsRef.current = rows;
+    tabStopRef.current = tabStop;
+    focusFallbackRef.current = focusFallback;
+  });
   useLayoutEffect(() => {
     if (tabStop >= 0 && !fallback) lastCursorIndex.current = tabStop;
   }, [tabStop, fallback]);
@@ -251,7 +257,8 @@ export function EventsTable({
 
   const virtualizer = useVirtualizer({
     // Measured history rows use the virtualizer's key anchor to keep a scrolled view stable on live prepends.
-    anchorTo: showChanges && !replaced && (scrollRef.current?.scrollTop ?? 0) > 0 ? 'end' : 'start',
+    // A focused row keeps its place too, even at the top: new rows never push it out of view (#407).
+    anchorTo: showChanges && !replaced && ((scrollRef.current?.scrollTop ?? 0) > 0 || focusInside.current) ? 'end' : 'start',
     count,
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) => rowHeight + (showChanges ? Math.min(rows[index]?.changes.length ?? 0, 2) * 18 : 0),
@@ -280,7 +287,7 @@ export function EventsTable({
     if (hasMore && !fetchingMore && endIndex >= tableRows.length - 15) loadMore?.();
   }, [hasMore, fetchingMore, startIndex, endIndex, tabStop, tableRows.length, loadMore]);
 
-  // Live tail prepends rows: how many arrived in the last commit (0 for anything else).
+  // Live tail inserts rows: how many arrived above the cursor's row in the last commit (0 for anything else).
   const lastPrepended = useRef(0);
   // Scroll the cursor row into view when the cursor moves to another event. When its event moves to another index for any
   // reason but a live-tail prepend (a reordering refetch; a new result set that still holds it; a capped live tail that
@@ -313,18 +320,21 @@ export function EventsTable({
   // elsewhere it goes to the top even when the cursor's event survives. Without the cursor's event, a focused grid moves
   // focus to the first row (the old focused row is gone).
   useLayoutEffect(() => {
-    const added = replaced ? 0 : prependedCount(firstId.current, rows);
     const before = previousRows.current;
-    lastPrepended.current = added;
+    // Rows placed by occurrence time can land anywhere above the cursor, not only above the first row (#201).
+    const cursorIndex = cursorKey ? rows.findIndex((r) => r.id === cursorKey) : -1;
+    lastPrepended.current = replaced || cursorIndex < 0 ? 0 : insertedAbove(before, rows, cursorIndex);
     firstId.current = rows[0]?.id;
     previousRows.current = rows;
     if (rows.length > 0) committedKey.current = resultKey;
     const el = scrollRef.current;
     if (!el) return;
-    if (!showChanges && added > 0 && (el.scrollTop > 0 || focusInside.current)) {
+    if (!showChanges && !replaced && rows !== before && (el.scrollTop > 0 || focusInside.current)) {
       const focused = focusInside.current && cursorKey ? before.findIndex((r) => r.id === cursorKey) : -1;
       const anchor = focused >= 0 ? focused : Math.floor(el.scrollTop / rowHeight);
-      el.scrollTop += anchorShift(before, rows, anchor, added) * rowHeight;
+      // Only for new rows above it: a refetch that merely reorders or removes rows is followed by the cursor instead.
+      const shift = anchorShift(before, rows, anchor, 0);
+      if (shift !== 0 && insertedAbove(before, rows, anchor + shift) > 0) el.scrollTop += shift * rowHeight;
     }
     if (!replaced) return;
     if (!reset && focusInside.current) {
@@ -359,8 +369,6 @@ export function EventsTable({
     },
     [setCursor, virtualizer, rowElement],
   );
-  const focusFallbackRef = useRef(focusFallback);
-  focusFallbackRef.current = focusFallback;
   useLayoutEffect(() => {
     const pending = pendingFocus.current;
     if (pending) {

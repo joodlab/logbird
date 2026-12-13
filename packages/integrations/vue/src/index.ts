@@ -11,7 +11,7 @@ import {
 
 export { SERVER_DEFAULT_RANGE } from '@logbird/sdk/read';
 
-import { defineComponent, type MaybeRefOrGetter, onScopeDispose, type PropType, shallowRef, toValue, watch } from 'vue';
+import { computed, defineComponent, type MaybeRefOrGetter, onScopeDispose, type PropType, type ShallowRef, shallowRef, toValue, watch } from 'vue';
 export type AuditFetcher = (query: Partial<SearchQuery>, signal?: AbortSignal) => Promise<SearchResponse>;
 /**
  * A string or number that changes whenever the fetcher's scope would: the signed-in user **and** the active tenant or
@@ -52,18 +52,28 @@ type Read = { key: string; query: SearchSnapshot; fetcher: AuditFetcher };
 type State = Read | { error: Error };
 
 function createTrail(source: () => RawRequest) {
-  const data = shallowRef<SearchResponse['data']>([]);
+  // Keep both public refs writable, but publish a page in one update even to synchronous watchers.
+  const shown = shallowRef<Pick<SearchResponse, 'data' | 'nextCursor'>>({ data: [], nextCursor: null });
+  const data: ShallowRef<SearchResponse['data'], SearchResponse['data']> = computed({
+    get: () => shown.value.data,
+    set: (data) => {
+      shown.value = { ...shown.value, data };
+    },
+  });
+  const nextCursor: ShallowRef<string | null, string | null> = computed({
+    get: () => shown.value.nextCursor,
+    set: (nextCursor) => {
+      shown.value = { ...shown.value, nextCursor };
+    },
+  });
   const loading = shallowRef(false);
   const error = shallowRef<Error>();
-  const nextCursor = shallowRef<string | null>(null);
   let generation = 0;
   let disposed = false;
   let controller: AbortController | undefined;
   /** The newest state a change queued for the next tick's read. */
   let pending: State | undefined;
   let scheduled = false;
-  /** Bumped by every change: a callback that a nested change overtook (say, from an abort listener) stands down. */
-  let selection = 0;
   /** What the shown rows and cursor belong to; a different trail, session or fetcher never continues them. */
   let owner: { key: string; fetcher: AuditFetcher } | undefined;
   const snapshot = (): State => {
@@ -80,26 +90,23 @@ function createTrail(source: () => RawRequest) {
     }
   };
   const clear = () => {
-    // Ownership goes first: setting the refs below can run a synchronous consumer that changes the options again, and
-    // its change must not look like the trail already on screen.
+    // A synchronous consumer can switch trails as soon as the empty page is published.
     owner = undefined;
-    data.value = [];
-    nextCursor.value = null;
+    shown.value = { data: [], nextCursor: null };
   };
   const owns = (state: State) => !('error' in state) && owner !== undefined && owner.key === state.key && owner.fetcher === state.fetcher;
   /** Nothing in flight may publish any more, and nothing on screen belongs to the current trail. */
   const invalidate = () => {
-    generation++;
+    const current = ++generation;
     const previous = controller;
     controller = undefined;
     clear();
     previous?.abort();
+    return current;
   };
-  async function run(state: State, append: boolean) {
-    if (disposed) return;
+  async function run(state: State, append: boolean, current: number) {
     // Any explicit or queued run reads the current snapshot, so it supersedes older queued work.
     pending = undefined;
-    const current = ++generation;
     const previous = controller;
     const mine = new AbortController();
     controller = mine;
@@ -107,15 +114,17 @@ function createTrail(source: () => RawRequest) {
     // An abort listener may have started a newer run (or disposed the scope) synchronously: that wins.
     if (current !== generation || disposed) return;
     error.value = undefined;
+    if (current !== generation) return;
     if ('error' in state) {
       // An incomplete trail (a tenant id not loaded yet) or failing options: an error, never a wider read (#263).
       clear();
-      error.value = state.error;
-      loading.value = false;
+      if (current === generation) error.value = state.error;
+      if (current === generation) loading.value = false;
       return;
     }
     const cursor = append && owns(state) ? nextCursor.value : null;
     if (!cursor) clear();
+    if (current !== generation) return;
     owner = { key: state.key, fetcher: state.fetcher };
     const query = cursor ? Object.freeze({ ...state.query, cursor }) : state.query;
     loading.value = true;
@@ -128,11 +137,8 @@ function createTrail(source: () => RawRequest) {
       if (current !== generation) return;
       const unique = new Map((cursor ? data.value : []).map((event) => [event.id, event]));
       for (const event of page.data) unique.set(event.id, event);
-      // The cursor first, the rows last: a synchronous consumer of either may switch trails, and nothing of this trail
-      // is written after that.
-      nextCursor.value = page.nextCursor;
-      if (current !== generation) return;
-      data.value = [...unique.values()];
+      const next = { data: [...unique.values()], nextCursor: page.nextCursor };
+      if (current === generation) shown.value = next;
     } catch (cause) {
       if (current === generation) {
         // A failed or refused read leaves nothing of this trail on screen. Clearing can run a synchronous consumer
@@ -149,43 +155,33 @@ function createTrail(source: () => RawRequest) {
    * watcher): a snapshot that a change overtook while it was being read stands down, and the newer queued run proceeds.
    */
   const explicitState = (): State | undefined => {
-    const revision = selection;
+    const revision = generation;
     const state = snapshot();
-    return revision === selection ? state : undefined;
+    return revision === generation ? state : undefined;
   };
-  /**
-   * Resolvers of the explicit calls still waiting. Each removes itself when it settles (nothing accumulates over a long
-   * mount), and disposal settles the rest, even when a fetcher ignores its abort signal and never settles.
-   */
-  const waiters = new Set<() => void>();
-  /** The newest read, so an overtaken explicit call can resolve when the read that won finishes. */
-  let latest: Promise<void> = Promise.resolve();
+  // Overlapping calls share one promise. Only the winning generation (or disposal) settles it,
+  // independently of any superseded transport that ignores cancellation.
+  let completion = Promise.resolve();
+  let finish: (() => void) | undefined;
+  const settle = () => {
+    finish?.();
+    finish = undefined;
+  };
   const start = (state: State, append: boolean): Promise<void> => {
-    const before = generation;
-    const read = run(state, append);
-    // A read started re-entrantly inside this one (say, from the fetcher) is newer: it stays the latest.
-    if (generation === before + 1) latest = read;
-    return follow(read);
-  };
-  /** Resolves when this read, or the read that superseded it, has finished. */
-  const follow = (read: Promise<void>): Promise<void> =>
-    new Promise<void>((resolve) => {
-      if (disposed) return resolve();
-      const done = () => {
-        waiters.delete(done);
-        resolve();
-      };
-      waiters.add(done);
-      const step = (current: Promise<void>) => {
-        current.then(() => {
-          if (disposed || latest === current) done();
-          else step(latest);
-        }, done);
-      };
-      step(read);
+    if (disposed) return Promise.resolve();
+    if (!finish) {
+      completion = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    }
+    const current = ++generation;
+    void run(state, append, current).finally(() => {
+      if (current === generation) settle();
     });
-  // The queued run is scheduled before this continuation, so `latest` is already the winning read when it runs.
-  const afterQueued = () => Promise.resolve().then(() => follow(latest));
+    return completion;
+  };
+  // A change while reading the options queued its run before this continuation.
+  const afterQueued = () => Promise.resolve().then(() => completion);
   const refresh = () => {
     if (disposed) return Promise.resolve();
     const state = explicitState();
@@ -200,6 +196,12 @@ function createTrail(source: () => RawRequest) {
     if (owns(state) && (!nextCursor.value || loading.value)) return Promise.resolve();
     return start(state, true);
   };
+  onScopeDispose(() => {
+    disposed = true;
+    settle();
+    generation++;
+    controller?.abort();
+  });
   // The watcher reads only what the snapshot reads (no deep traversal of the caller's options). It runs synchronously
   // on every change: a changed trail, session or fetcher invalidates at once (rows, cursor and the read in flight go
   // before any other code can see them), and the new read is batched to one request per tick.
@@ -213,16 +215,15 @@ function createTrail(source: () => RawRequest) {
         return;
       }
       if (disposed || owns(state)) return;
-      const mine = ++selection;
-      invalidate();
+      const mine = invalidate();
       // invalidate() aborts the read in flight, and an abort listener may have changed the options again: the newer
       // callback has already queued its own state, so this older one must not overwrite it.
-      if (mine !== selection || disposed) return;
+      if (mine !== generation || disposed) return;
       pending = state;
       // Setting loading can run a synchronous consumer that changes the options again: its callback queues its own
       // state, so this one stands down.
       loading.value = !('error' in state);
-      if (mine !== selection || disposed || scheduled) return;
+      if (mine !== generation || disposed || scheduled) return;
       scheduled = true;
       queueMicrotask(() => {
         scheduled = false;
@@ -232,12 +233,6 @@ function createTrail(source: () => RawRequest) {
     },
     { immediate: true, flush: 'sync' },
   );
-  onScopeDispose(() => {
-    disposed = true;
-    for (const done of [...waiters]) done();
-    generation++;
-    controller?.abort();
-  });
   return { data, loading, error, nextCursor, refresh, loadMore };
 }
 

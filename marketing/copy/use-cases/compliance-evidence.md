@@ -1,13 +1,13 @@
 ---
 path: /use-cases/compliance-evidence
-module: apps/web/src/content/use-cases/compliance-evidence.ts
+module: apps/www/src/content/use-cases/compliance-evidence.ts
 ---
 
-Page text renders from `apps/web/src/content/use-cases/compliance-evidence.ts`; edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/use-cases/compliance-evidence.ts`; edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Compliance evidence: brief
 
-**The words live in the module.** The page renders `apps/web/src/content/use-cases/compliance-evidence.ts` through the
+**The words live in the module.** The page renders `apps/www/src/content/use-cases/compliance-evidence.ts` through the
 shared use-case layout (`components/marketing/use-case.tsx`, shape in `content/use-cases/types.ts`). This file holds the
 page's job and the proof behind every claim.
 
@@ -28,7 +28,7 @@ The landing page's evidence section links here.
 - **Units:** the change limit names its unit and source, "up to 256 changes per event".
 - **Retention:** lowering retention "starts right away", not "immediate". `docs/SPEC.md` §1 says "immediately purges" and §4 says the worker "runs immediately after retention decreases"; the removal itself takes time on a large table.
 - **One source for two limits:** the retention-shortening limit and the "what a match shows" sentence live in
-  `apps/web/src/content/evidence-limits.ts`; this page and the landing evidence table both render them, and a test checks it.
+  `apps/www/src/content/evidence-limits.ts`; this page and the landing evidence table both render them, and a test checks it.
 - **Gated:** the read API export (`/v1/export`) belongs to the scoped-read work and stays off this page until that gate opens. The steps use the console.
 
 ## Proof

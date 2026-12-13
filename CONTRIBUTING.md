@@ -1,6 +1,6 @@
 # Contributing to Logbird
 
-Use Node 22.18+ and pnpm 12.26.0 (`packageManager` is authoritative). You also need Git and Docker with Compose for local dependencies. Read [SPEC](docs/SPEC.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities through the [security policy](SECURITY.md).
+Use Node 22.22.3+ (22.x), 24.15+ (24.x) or 26+ and pnpm 12.29.0 (`packageManager` is authoritative). You also need Git and Docker with Compose for local dependencies. Read [SPEC](docs/SPEC.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities through the [security policy](SECURITY.md).
 
 ## Development from zero
 
@@ -8,7 +8,7 @@ Use Node 22.18+ and pnpm 12.26.0 (`packageManager` is authoritative). You also n
 git clone https://github.com/joodlab/logbird.git
 cd logbird
 corepack enable
-corepack prepare pnpm@12.26.0 --activate
+corepack prepare pnpm@12.29.0 --activate
 sh scripts/selfhost-init.sh
 ```
 
@@ -40,10 +40,12 @@ Maintainers with existing services can use those instead of Compose. Use an isol
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm dev:server`, `pnpm dev:app` | Run only the API or console and dependencies |
+| `pnpm dev:server`, `pnpm dev:app`, `pnpm dev:www` | Run the API, console or marketing site and its dependencies |
 | `pnpm demo --until now` | Load the fictional Acme / StayDesk and Ledger demo; replaces events in those demo projects |
 | `pnpm typecheck` | Check TypeScript across the monorepo |
-| `pnpm check` / `pnpm fix` | Check / apply Biome and Ultracite formatting |
+| `pnpm check` / `pnpm fix` | Run Ultracite with Oxlint and Oxfmt, or apply available fixes |
+| `pnpm knip --dependencies` / `pnpm knip` | Check dependency declarations or review all unused files and exports |
+| `pnpm doctor --project apps/app,packages/ui,apps/www --scope full --no-telemetry` | Review React Doctor findings across the two frontends and shared controls |
 | `pnpm test` | Unit and service integration tests |
 | `pnpm build` | Build all packages and applications |
 | `pnpm openapi:export` / `pnpm openapi:check` | Regenerate `openapi/` from the running code / fail if the committed files differ |
@@ -56,7 +58,7 @@ Before handoff, run `pnpm install`, `pnpm typecheck`, `pnpm check`, `pnpm test` 
 ## CI and service-dependent tests
 
 The required `Quality` job uses Node 22 and the pinned pnpm version to install with
-`--frozen-lockfile`, typecheck, run Biome, run `pnpm test:unit`, and run `pnpm openapi:check`. That last step exports
+`--frozen-lockfile`, typecheck, run Ultracite, run `pnpm test:unit`, and run `pnpm openapi:check`. That last step exports
 the API in-process with placeholder settings (no services) and fails if the committed `openapi/` files differ. When it
 fails, run `pnpm openapi:export` and commit the result. PR titles must
 follow Conventional Commits; Gitleaks scans Git history on PRs and pushes.
@@ -99,8 +101,8 @@ with it set is a finding, not noise.
 
 ## Page snapshots (marketing site)
 
-`apps/web/src/content/page-snapshots.test.ts` renders every page of the marketing site in each repository × Cloud
-state and compares it with committed text snapshots in `apps/web/src/content/__snapshots__/pages/<state>/`. One walk over
+`apps/www/src/content/page-snapshots.test.ts` renders every page of the marketing site in each repository × Cloud
+state and compares it with committed text snapshots in `apps/www/src/content/__snapshots__/pages/<state>/`. One walk over
 each page's `<body>` lists its headings, visible text (one block per line, with screen-reader-only, `aria-hidden`,
 hidden and `noscript` text marked, image alt text and `<pre>` lines), links (text and href) and form controls (name,
 type, value, placeholder, label, state and text), in document order.
@@ -119,7 +121,7 @@ not snapshotted (the shell's full markup is compared, not snapshotted).
 To update them after an intended change, run from the repository root:
 
 ```sh
-pnpm --filter @logbird/web exec vitest run src/content/page-snapshots.test.ts --update
+pnpm --filter @logbird/www exec vitest run src/content/page-snapshots.test.ts --update
 ```
 
 Put `--update` after the path (`-u` before it takes the path as its value). Then read `git diff` of the `.txt` files:

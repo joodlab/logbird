@@ -20,7 +20,7 @@ type Cause = { actor: Actor | null; agent: Impersonator | null };
  * different agents) are different causes, so an impersonated step never credits the customer alone. Later records of
  * the same cause win, as in `distinctParties`.
  */
-export function distinctCauses(events: readonly Pick<AuditEvent, 'actor' | 'impersonator'>[]): Cause[] {
+function distinctCauses(events: readonly Pick<AuditEvent, 'actor' | 'impersonator'>[]): Cause[] {
   const byKey = new Map<string, Cause>();
   for (const e of events) {
     const agent = e.impersonator?.id ? e.impersonator : null;
@@ -29,6 +29,40 @@ export function distinctCauses(events: readonly Pick<AuditEvent, 'actor' | 'impe
     byKey.set(JSON.stringify([actor ? partyKey(actor) : '', agent?.id ?? '']), { actor: actor ?? null, agent });
   }
   return [...byKey.values()];
+}
+
+/** The shortest start or end of `id` that no id in `others` shares, at least `min` characters, marked with "…". */
+export function distinguishingId(id: string, others: readonly string[], min = 6): string {
+  const rest = others.filter((o) => o !== id);
+  if (id.length <= min + 4 || rest.length === 0) return id;
+  for (let n = min; n < id.length; n++) {
+    const head = id.slice(0, n);
+    if (!rest.some((o) => o.startsWith(head))) return `${head}…`;
+    const tail = id.slice(-n);
+    if (!rest.some((o) => o.endsWith(tail))) return `…${tail}`;
+  }
+  return id;
+}
+
+/**
+ * For steps whose executors share a name with another executor of the same operation (#407): the part of each id that
+ * tells them apart, by id. Executors with a unique name (or no name, labelled by their id) need none.
+ */
+export function executorIdHints(executors: readonly (AuditEvent['executor'] | null | undefined)[]): Map<string, string> {
+  const idsByName = new Map<string, Set<string>>();
+  for (const x of executors) {
+    if (!x?.name || !x.id) continue;
+    const ids = idsByName.get(x.name) ?? new Set<string>();
+    ids.add(x.id);
+    idsByName.set(x.name, ids);
+  }
+  const hints = new Map<string, string>();
+  for (const ids of idsByName.values()) {
+    if (ids.size < 2) continue;
+    const all = [...ids];
+    for (const id of all) hints.set(id, distinguishingId(id, all));
+  }
+  return hints;
 }
 
 function ActorValue({ actor, projectId }: { actor: Actor; projectId: string }) {

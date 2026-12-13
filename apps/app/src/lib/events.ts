@@ -120,7 +120,7 @@ const ROLE_LABEL: Record<string, string> = { owner: 'Owner', admin: 'Admin', mem
 const MAX_INLINE_VALUE = 40;
 
 /** "Hotel Sunrise" → "Hotel Sunrise’s", "Saffron Suites" → "Saffron Suites’". */
-export function possessive(name: string): string {
+function possessive(name: string): string {
   return /s$/i.test(name) ? `${name}’` : `${name}’s`;
 }
 

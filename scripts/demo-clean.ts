@@ -64,7 +64,9 @@ try {
 
   // ClickHouse rows that no Postgres project or workspace owns any more.
   const known = new Set([...orgs.flatMap((o) => o.projects.map((p) => p.id)), ...orgs.map((o) => `ws:${o.id}`)]);
-  const stored = await (await ch.query({ query: 'SELECT project_id, count() n FROM events GROUP BY project_id', format: 'JSONEachRow' })).json<{
+  const stored = await (
+    await ch.query({ query: 'SELECT project_id, count() n FROM events GROUP BY project_id', format: 'JSONEachRow' })
+  ).json<{
     project_id: string;
     n: string;
   }>();

@@ -12,6 +12,13 @@ public sealed class AuditActionDefinition
     /// <param name="action">The action name.</param>
     public AuditActionDefinition(string action) => Action = Guard.NotNull(action, nameof(action));
 
+    /// <summary>Declares an action with at least one required target type.</summary>
+    public AuditActionDefinition(string action, string requiredTarget, params string[] additionalRequiredTargets)
+        : this(action)
+    {
+        Targets = Array.AsReadOnly<string>([Guard.NotNull(requiredTarget, nameof(requiredTarget)), .. additionalRequiredTargets]);
+    }
+
     /// <summary>The action name.</summary>
     public string Action { get; }
 
@@ -31,11 +38,11 @@ public sealed class AuditActionDefinition
 /// <summary>An immutable catalogue of the actions an application records.</summary>
 public sealed class AuditActions
 {
-    private readonly Dictionary<string, AuditActionDefinition> _definitions;
+    private readonly Dictionary<string, (AuditActionDefinition Definition, HashSet<string>? Allowed)> _definitions;
 
     private AuditActions(AuditActionDefinition[] definitions)
     {
-        _definitions = new Dictionary<string, AuditActionDefinition>(StringComparer.Ordinal);
+        _definitions = new(StringComparer.Ordinal);
         foreach (var entry in definitions)
         {
             if (entry.Targets is { Count: 0 })
@@ -43,16 +50,19 @@ public sealed class AuditActions
                 throw new ArgumentException("Required targets must contain at least one type when supplied.", nameof(definitions));
             }
 
-            _definitions.Add(entry.Action, new AuditActionDefinition(entry.Action)
+            var copy = new AuditActionDefinition(entry.Action)
             {
                 Targets = entry.Targets is null ? null : Array.AsReadOnly(entry.Targets.ToArray()),
                 OptionalTargets = entry.OptionalTargets is null ? null : Array.AsReadOnly(entry.OptionalTargets.ToArray()),
                 Changes = entry.Changes,
                 Description = entry.Description,
-            });
+            };
+            var allowed = copy.Targets is null && copy.OptionalTargets is null ? null
+                : new HashSet<string>((copy.Targets ?? []).Concat(copy.OptionalTargets ?? []), StringComparer.Ordinal);
+            _definitions.Add(entry.Action, (copy, allowed));
         }
 
-        Definitions = Array.AsReadOnly(_definitions.Values.OrderBy(entry => entry.Action, StringComparer.Ordinal).ToArray());
+        Definitions = Array.AsReadOnly(_definitions.Values.Select(entry => entry.Definition).OrderBy(entry => entry.Action, StringComparer.Ordinal).ToArray());
     }
 
     /// <summary>Creates an owned copy of the catalogue and its target lists.</summary>
@@ -64,13 +74,14 @@ public sealed class AuditActions
 
     internal void Inspect(AuditEvent auditEvent, LogbirdClient client, string id, string action)
     {
-        if (!_definitions.TryGetValue(action, out var definition))
+        if (!_definitions.TryGetValue(action, out var entry))
         {
             client.Warn(id, action, "action_unknown", "Logbird recorded an action outside its catalogue.");
             return;
         }
 
-        if (definition.Targets is not null || definition.OptionalTargets is not null)
+        var (definition, allowed) = entry;
+        if (allowed is not null)
         {
             var present = new HashSet<string>(StringComparer.Ordinal);
             if (auditEvent.EmitTargets)
@@ -89,8 +100,7 @@ public sealed class AuditActions
                 client.Warn(id, action, "action_targets_missing", "Logbird recorded an action without all its declared target types.");
             }
 
-            if (present.Any(type => definition.Targets?.Contains(type, StringComparer.Ordinal) != true
-                && definition.OptionalTargets?.Contains(type, StringComparer.Ordinal) != true))
+            if (!present.IsSubsetOf(allowed))
             {
                 client.Warn(id, action, "action_targets_unexpected", "Logbird recorded an action with an undeclared target type.");
             }

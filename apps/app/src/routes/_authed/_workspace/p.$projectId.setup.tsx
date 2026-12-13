@@ -2,19 +2,19 @@ import type { ProjectSetup, SetupStep, SetupStepId } from '@logbird/contracts';
 import { CodeBlock, CodeTabs } from '@logbird/ui/components/code-block';
 import { ErrorState } from '@logbird/ui/components/states';
 import { Button } from '@logbird/ui/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@logbird/ui/components/ui/collapsible';
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { cn } from '@logbird/ui/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
-import { ArrowRightIcon, ArrowUpRightIcon, CheckIcon, ChevronDownIcon, EyeIcon, EyeOffIcon, Loader2Icon, PartyPopperIcon } from 'lucide-react';
+import { ArrowRightIcon, ArrowUpRightIcon, CheckIcon, EyeIcon, EyeOffIcon, Loader2Icon, PartyPopperIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { EnvelopeSemantics, EventIdsAndRetries, QueryCheatsheet, ShortcutList } from '@/components/docs/reference';
 import { InviteForm } from '@/components/members/invite-form';
 import { ApiKeyStep, useSessionKey } from '@/components/setup/api-key-step';
 import { EnvelopePanel } from '@/components/setup/envelope-panel';
 import { FirstEventPanel } from '@/components/setup/first-event-panel';
-import { onlyConsoleTest, ProgressBar, STATUS_LABEL, StepStatusIcon, stepAnchor, stepCopy } from '@/components/setup/steps';
+import { StepSection } from '@/components/setup/step-section';
+import { onlyConsoleTest, ProgressBar, StepStatusIcon, stepAnchor, stepCopy } from '@/components/setup/steps';
 import { useDismissSetup, useReviewRetention } from '@/components/setup/use-setup';
 import { Timestamp } from '@/components/timestamp';
 import { projectSetupQuery } from '@/lib/api/queries';
@@ -25,10 +25,10 @@ import { OPERATION_EXAMPLE, readCurlSnippet, readFetchSnippet } from '@/lib/snip
 
 export const Route = createFileRoute('/_authed/_workspace/p/$projectId/setup')({
   staticData: { crumb: 'Setup' },
-  head: () => ({ meta: [{ title: 'Setup · Logbird' }] }),
   loader: ({ context, params }) => {
     context.queryClient.prefetchQuery(projectSetupQuery(params.projectId));
   },
+  head: () => ({ meta: [{ title: 'Setup · Logbird' }] }),
   component: SetupPage,
 });
 
@@ -71,31 +71,40 @@ function SetupPage() {
   );
 }
 
-function SetupHeader({ projectId, setup }: { projectId: string; setup?: ProjectSetup }) {
+const ChecklistVisibility = ({ projectId, hidden }: { projectId: string; hidden: boolean }) => {
   const dismiss = useDismissSetup(projectId);
   const manage = useCan()('setup.manage');
+  if (!manage) {
+    return null;
+  }
+  return (
+    <Button loading={dismiss.isPending} onClick={() => dismiss.mutate(!hidden)} size="sm" variant={hidden ? 'outline' : 'ghost'}>
+      {hidden ? <EyeIcon /> : <EyeOffIcon />}
+      {hidden ? 'Show checklist on overview' : 'Hide from overview'}
+    </Button>
+  );
+};
+
+function SetupHeader({ projectId, setup }: { projectId: string; setup?: ProjectSetup }) {
+  const progressLabel = setup?.completedAt ? 'checks passing' : 'steps done';
   const requiredDone = setup?.steps.filter((s) => s.required && s.status === 'done').length ?? 0;
   const requiredTotal = setup?.steps.filter((s) => s.required).length ?? 0;
   return (
     <header className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <h1 className="font-semibold text-2xl tracking-tight">Setup</h1>
-        <p className="max-w-2xl text-muted-foreground">
-          Everything a production integration needs, checked live against what your project actually receives. Logbird accepts any JSON object with an{' '}
-          <span className="font-mono text-foreground">action</span> — start small, then grow into the recommended envelope.
+        <p className="max-w-2xl text-muted-foreground text-sm">
+          Send a JSON object with an <span className="font-mono text-foreground">action</span> to get started. These checks update as your project
+          receives events.
         </p>
       </div>
       {setup ? (
         <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs" data-testid="setup-progress">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               {setup.complete ? <PartyPopperIcon className="size-4 text-brand" /> : null}
-              <span className="font-medium text-sm tabular-nums">
-                {setup.complete
-                  ? 'All set — every step is done'
-                  : setup.completedAt
-                    ? `${setup.progress.done} of ${setup.progress.total} checks passing`
-                    : `${setup.progress.done} of ${setup.progress.total} steps done`}
+              <span aria-live="polite" className="font-medium text-sm tabular-nums">
+                {setup.complete ? 'All set — every step is done' : `${setup.progress.done} of ${setup.progress.total} ${progressLabel}`}
               </span>
               <span className="text-muted-foreground text-xs tabular-nums">
                 · required {requiredDone}/{requiredTotal}
@@ -106,17 +115,7 @@ function SetupHeader({ projectId, setup }: { projectId: string; setup?: ProjectS
                 </span>
               ) : null}
             </div>
-            {setup.complete || setup.completedAt || !manage ? null : setup.dismissedAt ? (
-              <Button disabled={dismiss.isPending} onClick={() => dismiss.mutate(false)} size="sm" variant="outline">
-                {dismiss.isPending ? <Loader2Icon className="animate-spin" /> : <EyeIcon />}
-                Show checklist on overview
-              </Button>
-            ) : (
-              <Button disabled={dismiss.isPending} onClick={() => dismiss.mutate(true)} size="sm" variant="ghost">
-                {dismiss.isPending ? <Loader2Icon className="animate-spin" /> : <EyeOffIcon />}
-                Hide from overview
-              </Button>
-            )}
+            {setup.complete || setup.completedAt ? null : <ChecklistVisibility hidden={Boolean(setup.dismissedAt)} projectId={projectId} />}
           </div>
           <ProgressBar done={setup.progress.done} total={setup.progress.total} />
           {setup.nextStep ? (
@@ -155,65 +154,15 @@ function StepGroup({
           {done}/{steps.length}
         </span>
       </div>
-      {steps.map((step) => (
-        <StepSection hash={hash} key={step.id} projectId={projectId} setup={setup} step={step} />
-      ))}
+      {steps.map((step) => {
+        const linked = hash === stepAnchor(step.id);
+        return (
+          <StepSection copy={stepCopy(step.id, setup, step.status)} key={`${projectId}-${step.id}-${linked}`} linked={linked} step={step}>
+            <StepBody id={step.id} projectId={projectId} setup={setup} />
+          </StepSection>
+        );
+      })}
     </section>
-  );
-}
-
-function StepSection({ step, setup, projectId, hash }: { step: SetupStep; setup: ProjectSetup; projectId: string; hash: string }) {
-  const copy = stepCopy(step.id, setup, step.status);
-  const anchor = stepAnchor(step.id);
-  // Done steps start folded so the page reads as "what is left"; a deep link always opens its step.
-  const defaultOpen = step.status !== 'done' || hash === anchor;
-  return (
-    <Collapsible
-      className={cn(
-        'scroll-mt-20 rounded-xl border bg-card shadow-xs',
-        step.status === 'attention' && 'border-outcome-denied/30',
-        hash === anchor && 'ring-2 ring-brand/30',
-      )}
-      data-status={step.status}
-      data-testid={`step-${step.id}`}
-      defaultOpen={defaultOpen}
-      id={anchor}
-      key={`${anchor}-${hash === anchor}`}
-    >
-      <CollapsibleTrigger className="group flex w-full items-start gap-3 p-4 text-start sm:p-5">
-        <StepStatusIcon className="mt-0.5" status={step.status} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="font-semibold text-[15px]">{copy.title}</span>
-            <span
-              className={cn(
-                'text-xs',
-                step.status === 'done'
-                  ? 'text-outcome-success-foreground'
-                  : step.status === 'attention'
-                    ? 'text-outcome-denied-foreground'
-                    : 'text-muted-foreground',
-              )}
-            >
-              {STATUS_LABEL[step.status]}
-              {step.status === 'done' && step.completedAt ? (
-                <>
-                  {' '}
-                  · <Timestamp format="date" iso={step.completedAt} />
-                </>
-              ) : null}
-            </span>
-          </span>
-          <span className="text-muted-foreground text-sm">{copy.detail}</span>
-        </div>
-        <ChevronDownIcon className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]:rotate-180" />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="flex flex-col gap-4 border-t px-4 py-4 sm:px-5">
-          <StepBody id={step.id} projectId={projectId} setup={setup} />
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
   );
 }
 
@@ -258,7 +207,6 @@ function RecentEvents({ projectId, setup }: { projectId: string; setup: ProjectS
       </p>
       <Button
         className="self-start"
-        nativeButton={false}
         render={<Link params={{ projectId }} search={{ live: true, range: '1h' }} to="/p/$projectId/events" />}
         size="sm"
         variant="outline"
@@ -291,7 +239,6 @@ function OperationStep({ projectId, setup }: { projectId: string; setup: Project
       <div className="flex flex-wrap gap-2">
         {example ? (
           <Button
-            nativeButton={false}
             render={<Link params={{ projectId, operationId: example }} to="/p/$projectId/operations/$operationId" />}
             size="sm"
             variant="outline"
@@ -301,7 +248,6 @@ function OperationStep({ projectId, setup }: { projectId: string; setup: Project
           </Button>
         ) : null}
         <Button
-          nativeButton={false}
           render={<Link params={{ projectId }} search={{ q: 'operation:*', range: '7d' }} to="/p/$projectId/events" />}
           size="sm"
           variant="ghost"
@@ -335,9 +281,8 @@ function RetentionStep({ projectId, setup }: { projectId: string; setup: Project
           )}
         </p>
       </div>
-      <div className="flex shrink-0 gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button
-          nativeButton={false}
           render={<Link params={{ projectId }} to="/p/$projectId/settings/retention" />}
           size="sm"
           variant={reviewed || !manage ? 'outline' : 'ghost'}

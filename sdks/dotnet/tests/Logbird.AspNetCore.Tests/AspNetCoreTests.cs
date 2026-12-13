@@ -888,6 +888,32 @@ public partial class AspNetCoreTests
             _ => throw new InvalidOperationException("fictional bad request options")));
     }
 
+    [Theory]
+    [InlineData("01", "-extra", true)]
+    [InlineData("00", "", true)]
+    [InlineData("00", "-extra", false)]
+    [InlineData("01", "extra", false)]
+    [InlineData("ff", "-extra", false)]
+    [InlineData("AB", "-extra", false)]
+    public async Task Traceparent_fallback_reads_extensions_only_on_higher_versions(string version, string suffix, bool valid)
+    {
+        const string Trace = "4bf92f3577b34da6a3ce929d0e0e4736";
+        await using var app = await App.StartAsync(a => a.MapPost("/", (IAuditLog audit) => Results.Text(audit.Record("request.sent"))),
+            pipeline: a => a.Use(async (_, next) =>
+            {
+                var prior = Activity.Current;
+                Activity.Current = null;
+                try { await next(); }
+                finally { Activity.Current = prior; }
+            }));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/");
+        request.Headers.Add("traceparent", $"{version}-{Trace}-00f067aa0ba902b7-01{suffix}");
+        using var response = await app.Http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        var context = Assert.Single(await app.FlushedEventsAsync()).GetProperty("context");
+        Assert.Equal(valid ? Trace : null, context.TryGetProperty("traceId", out var id) ? id.GetString() : null);
+    }
+
     [Fact]
     public async Task B3_a_traceparent_with_the_forbidden_version_is_not_used()
     {
@@ -929,12 +955,27 @@ public partial class AspNetCoreTests
             }
         });
 
-        // The host's 300 ms budget ends shutdown; a regression would wait out the 20-second ShutdownTimeout.
-        await Deadline.Within(TimeSpan.FromSeconds(10), async () =>
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Assert.IsType<HostedLogbirdClient>(client).Core.BeforeAbandonReport = () =>
         {
-            await app.Host.StopAsync();
-            await app.Host.DisposeAsync();
-        });
+            entered.SetResult();
+            return release.Task;
+        };
+        try
+        {
+            // Both host calls must finish while the background abandonment task is still blocked.
+            await Deadline.Within(TimeSpan.FromSeconds(10), async () =>
+            {
+                await app.Host.StopAsync();
+                await app.Host.DisposeAsync();
+                await entered.Task;
+            });
+        }
+        finally
+        {
+            release.SetResult();
+        }
 
         await Deadline.Within(TimeSpan.FromSeconds(30), async () =>
         {

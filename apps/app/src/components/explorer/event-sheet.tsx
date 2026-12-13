@@ -216,7 +216,6 @@ function TargetList({ targets, projectId, onFilter }: { targets: AuditEvent['tar
           {projectId ? (
             <Button
               aria-label={`Follow ${t.name || t.id}`}
-              nativeButton={false}
               render={
                 <Link
                   params={{ projectId, entityId: targetEntityId(t.type, t.id) }}
@@ -306,7 +305,7 @@ function useChildren(
   useEffect(() => {
     if (consistent) tried.current.clear();
   }, [consistent]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the event id is the trigger, not a value read inside.
+  // the event id is the trigger, not a value read inside.
   useEffect(() => {
     tried.current.clear();
   }, [e.id]);
@@ -337,7 +336,7 @@ function ChildEvents({ caused: c, event: e, projectId, indent }: { caused: Child
           <span className="sr-only">Loading the events this event caused</span>
           <span aria-hidden className="flex flex-col gap-1.5">
             {Array.from({ length: Math.min(total, CHILD_PREVIEW) }, (_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length skeleton rows.
+              // fixed-length skeleton rows.
               <Skeleton className="h-4 w-3/4" key={i} />
             ))}
           </span>
@@ -416,22 +415,24 @@ function ClampedTitle({ text }: { text: string }) {
   const [overflows, setOverflows] = useState(false);
   // Overflow is measured only while clamped: expanded, the title never overflows, and dropping the toggle then would
   // take keyboard focus with it when "Show less" is pressed.
-  const openRef = useRef(open);
-  openRef.current = open;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measure again when the text changes
+  // measure again when the text changes
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (open || !el) return;
+    let watching = true;
     const measure = () => {
-      if (!openRef.current) setOverflows(el.scrollHeight > el.clientHeight + 1);
+      if (watching) setOverflows(el.scrollHeight > el.clientHeight + 1);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     // A web font arriving can rewrap the text without resizing the clamped box.
     document.fonts?.ready.then(measure).catch(() => undefined);
-    return () => observer.disconnect();
-  }, [text]);
+    return () => {
+      watching = false;
+      observer.disconnect();
+    };
+  }, [text, open]);
   return (
     <div className="flex flex-col items-start gap-1">
       {/* Expanded, a very long title (up to 4,096 characters) scrolls inside its own region, so the toggle and the event's
@@ -623,13 +624,11 @@ function EventDetailBody({
   const link = useCopy();
   const curl = useCopy();
   const router = useRouter();
-  // Built by the router so the search params round-trip exactly (an id like "123" stays a string).
-  const shareUrl =
-    typeof window === 'undefined' || !projectId
-      ? ''
-      : `${window.location.origin}${
-          router.buildLocation({ to: '/p/$projectId/events', params: { projectId }, search: { q: formatTerm('id', e.id), ev: e.id } }).href
-        }`;
+  // Built by the router so the search params round-trip exactly (an id like "123" stays a string). The origin is read
+  // when the link is copied, so the server and the browser render the same thing.
+  const sharePath = projectId
+    ? router.buildLocation({ to: '/p/$projectId/events', params: { projectId }, search: { q: formatTerm('id', e.id), ev: e.id } }).href
+    : '';
   const attributes = Object.entries(e.attributes).sort(([a], [b]) => a.localeCompare(b));
   const ctx = e.context;
   const client = [
@@ -675,8 +674,8 @@ function EventDetailBody({
           </span>
         </SheetDescription>
         <div className="flex flex-wrap items-center gap-2">
-          {shareUrl ? (
-            <Button onClick={() => link.copy(shareUrl)} size="xs" variant="outline">
+          {sharePath ? (
+            <Button onClick={() => link.copy(`${window.location.origin}${sharePath}`)} size="xs" variant="outline">
               <LinkIcon />
               <StableText reserve={['Copy link', 'Link copied']}>{link.copied ? 'Link copied' : 'Copy link'}</StableText>
             </Button>
@@ -687,7 +686,6 @@ function EventDetailBody({
           </Button>
           {ctx.operationId && projectId ? (
             <Button
-              nativeButton={false}
               render={
                 <Link params={{ projectId, operationId: ctx.operationId }} search={{ focus: e.id }} to="/p/$projectId/operations/$operationId" />
               }
@@ -770,7 +768,13 @@ function EventDetailBody({
             {e.impersonator ? (
               <PartyCard hint="at the keyboard" icon={<VenetianMaskIcon className="size-3 text-support" />} label="Support" tone="support">
                 <div className="flex min-w-0 flex-col gap-1">
-                  {projectId ? (
+                  {/* Sent with a name and no id (#409): there is no agent page to link to, so name them only. */}
+                  {!e.impersonator.id ? (
+                    <>
+                      <PartyWithoutId party={e.impersonator} />
+                      <span className="text-muted-foreground text-xs">No support agent ID recorded</span>
+                    </>
+                  ) : projectId ? (
                     <SupportAgentLink
                       agentId={e.impersonator.id}
                       className="min-w-0 rounded-sm outline-none hover:underline hover:decoration-muted-foreground/40 hover:underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -781,8 +785,8 @@ function EventDetailBody({
                   ) : (
                     <span className="truncate text-sm">{e.impersonator.name || e.impersonator.id}</span>
                   )}
-                  <span className="truncate font-mono text-muted-foreground text-xs">{e.impersonator.id}</span>
-                  {projectId ? (
+                  {e.impersonator.id ? <span className="truncate font-mono text-muted-foreground text-xs">{e.impersonator.id}</span> : null}
+                  {projectId && e.impersonator.id ? (
                     <SupportAgentLink
                       agentId={e.impersonator.id}
                       className="inline-flex items-center gap-1 self-start whitespace-nowrap text-muted-foreground text-xs underline-offset-2 hover:text-foreground hover:underline"
@@ -845,7 +849,7 @@ function EventDetailBody({
                 </thead>
                 <tbody className="divide-y">
                   {e.changes.map((c, index) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: the event's change list is positional and can repeat field names
+                    // the event's change list is positional and can repeat field names
                     <tr key={`${index}:${c.field}`}>
                       <td className="px-3 py-2 align-top font-mono text-[12px] [overflow-wrap:anywhere]">{changeFieldLabel(c.field)}</td>
                       <td className="px-3 py-2 align-top">
@@ -953,7 +957,7 @@ function EventDetailBody({
           {/* min-h-6: the copy button arrives with the detail; the row is already its height, so nothing below moves. */}
           <div className="flex min-h-6 items-center justify-between">
             <CollapsibleTrigger className="group/raw flex items-center gap-1.5 font-medium text-[11px] text-muted-foreground uppercase tracking-wider outline-none hover:text-foreground">
-              <ChevronDownIcon className="-rotate-90 size-3.5 transition-transform group-data-[panel-open]/raw:rotate-0" />
+              <ChevronDownIcon className="-rotate-90 size-3.5 transition-transform group-data-[open]/raw:rotate-0" />
               Raw payload
             </CollapsibleTrigger>
             {detail ? <CopyButton label="Copy JSON" value={JSON.stringify(detail.payload, null, 2)} /> : null}

@@ -19,7 +19,7 @@ export const siteFiles = ['/robots.txt', '/sitemap.xml', '/llms.txt', '/site.web
 export const sitePrefixes = ['/site-assets/', '/site-api/', '/media/', '/og/'] as const;
 export const siteMethods = ['GET', 'HEAD'] as const;
 export const siteApiMethods = [...siteMethods, 'POST'] as const;
-export const sessionCookieNames = ['logbird.session_token', '__Secure-logbird.session_token'] as const;
+const sessionCookieNames = ['logbird.session_token', '__Secure-logbird.session_token'] as const;
 /** Explicit dev routes bypass Nitro's asset-extension heuristic. */
 export const siteRoutePatterns = [
   ...siteSegments.flatMap((segment) => [segment, `${segment}/**`]),

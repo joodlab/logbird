@@ -216,6 +216,7 @@ export class LogbirdError extends Error {
     readonly code: LogbirdErrorCode;
     // (undocumented)
     readonly count?: number;
+    readonly serverCode?: LogbirdServerCode;
     // (undocumented)
     readonly status?: number;
 }
@@ -228,7 +229,24 @@ export interface LogbirdErrorDetails {
     // (undocumented)
     count?: number;
     // (undocumented)
+    serverCode?: LogbirdServerCode;
+    // (undocumented)
     status?: number;
+}
+
+// @public
+export interface LogbirdIngestWarning {
+    // (undocumented)
+    code: 'ingest_warning';
+    cut?: number;
+    eventId: string;
+    // (undocumented)
+    field: 'targets' | 'changes' | 'event';
+    indexed?: number;
+    ingestCode?: string;
+    limit?: number;
+    reason: string;
+    sent?: number;
 }
 
 // @public (undocumented)
@@ -264,6 +282,9 @@ export interface LogbirdOptions {
 }
 
 // @public
+export type LogbirdServerCode = 'ingest_pending' | 'ingest_unavailable';
+
+// @public
 export type LogbirdWarning = {
     code: 'party_id_normalization';
     field: 'actor.id' | 'impersonator.id' | 'executor.id' | 'tenant.id' | 'targets' | `targets[${number}].id` | `targets[${number}].type`;
@@ -294,7 +315,7 @@ export type LogbirdWarning = {
     code: 'action_changes_missing';
     field: 'changes';
     action: string;
-};
+} | LogbirdIngestWarning;
 
 // @public
 export const MAX_WEBHOOK_SIGNATURES = 10;

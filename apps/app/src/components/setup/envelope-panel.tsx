@@ -8,7 +8,7 @@ import { pluralize } from '@/lib/format';
 import { ENVELOPE_CORE, ENVELOPE_EXAMPLE } from '@/lib/snippets';
 
 /** What to send for each recommended envelope part — the "what to fix" hint next to its coverage. */
-export const ENVELOPE_HINTS: Record<EnvelopeField, { shape: string; hint: string }> = {
+const ENVELOPE_HINTS: Record<EnvelopeField, { shape: string; hint: string }> = {
   actor: { shape: 'actor: { type, id, name }', hint: 'Who caused the change. Scheduled runs use type "system".' },
   tenant: { shape: 'tenant: { id, name }', hint: 'The customer account the change belongs to — powers the Tenants pages.' },
   executor: { shape: 'executor: { type, id }', hint: 'Who performed it: the API, a worker, a job (add jobId and attempt).' },
@@ -136,7 +136,7 @@ function EnvelopeSnippet() {
       <CodeBlock code={ENVELOPE_CORE} language="json" />
       <Collapsible>
         <CollapsibleTrigger className="group inline-flex items-center gap-1 text-muted-foreground text-xs hover:text-foreground">
-          <ChevronDownIcon className="size-3.5 transition-transform group-data-[panel-open]:rotate-180" />
+          <ChevronDownIcon className="size-3.5 transition-transform group-data-[open]:rotate-180" />
           Full reference (impersonator, changes, metadata…)
         </CollapsibleTrigger>
         <CollapsibleContent className="pt-2">

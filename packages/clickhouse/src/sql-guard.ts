@@ -114,10 +114,14 @@ const baselines = new WeakMap<ClickHouseClient, Promise<string>>();
 function extract(tree: Node): Node {
   const select = tree.children[0]?.children[0];
   const args = select?.children[2]?.children[0];
+  // Clients using default_format omit FORMAT from the AST. Older clients append
+  // FORMAT TabSeparatedRaw. The full wrapper still has to match this client's baseline.
+  const format = tree.children[1];
+  const validRoot =
+    tree.children.length === 1 || (tree.children.length === 2 && format?.text === 'Identifier TabSeparatedRaw' && !format.children.length);
   if (
     tree.text !== 'SelectWithUnionQuery' ||
-    tree.children.length !== 2 ||
-    tree.children[1]?.text !== 'Identifier TabSeparatedRaw' ||
+    !validRoot ||
     tree.children[0]?.text !== 'ExpressionList' ||
     tree.children[0].children.length !== 1 ||
     select?.text !== 'SelectQuery' ||

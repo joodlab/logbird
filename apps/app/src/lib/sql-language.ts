@@ -4,21 +4,11 @@
  * The server validates the expression with EXPLAIN AST; the console only tokenizes it to highlight
  * allowed vs unknown identifiers/functions, drive autocomplete and append predicates from facets.
  */
+import { SQL_MAX_QUERY_BYTES } from '@logbird/contracts';
 import { isAllowedFunction, isSqlColumn } from './query-catalog';
 import type { Segment } from './query-language';
 
-export type SqlTokenKind =
-  | 'space'
-  | 'string'
-  | 'number'
-  | 'ident'
-  | 'quotedIdent'
-  | 'function'
-  | 'keyword'
-  | 'operator'
-  | 'punct'
-  | 'comment'
-  | 'other';
+type SqlTokenKind = 'space' | 'string' | 'number' | 'ident' | 'quotedIdent' | 'function' | 'keyword' | 'operator' | 'punct' | 'comment' | 'other';
 
 export interface SqlToken {
   kind: SqlTokenKind;
@@ -264,7 +254,7 @@ const utf8Text = new TextDecoder('utf-8', { ignoreBOM: true });
 export function unquoteSql(raw: string): string {
   const bytes: number[] = [];
   const text = (s: string) => bytes.push(...utf8.encode(s));
-  for (let i = 0; i < raw.length; ) {
+  for (let i = 0; i < raw.length;) {
     const ch = raw[i] as string;
     if (ch === "'" && raw[i + 1] === "'") {
       text("'");
@@ -527,6 +517,12 @@ export function appendSqlPredicate(q: string, predicate: string): string {
   if (!q.trim()) return predicate;
   if (hasSqlPredicate(q, predicate)) return q.trim();
   return joinConjuncts([...sqlConjuncts(q), predicate]);
+}
+
+/** Check the finished WHERE expression, including grouping and the existing filter. */
+export function appendSqlFilter(q: string, predicate: string): string | null {
+  const next = appendSqlPredicate(q, predicate);
+  return new TextEncoder().encode(next).byteLength <= SQL_MAX_QUERY_BYTES ? next : null;
 }
 
 /** Remove conjuncts matching `test`. */

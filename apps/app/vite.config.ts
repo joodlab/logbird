@@ -42,22 +42,6 @@ export default defineConfig(({ command }) => {
         '@tanstack/react-virtual',
         '@tanstack/react-form',
         '@tanstack/react-pacer',
-        '@base-ui/react/button',
-        '@base-ui/react/collapsible',
-        '@base-ui/react/dialog',
-        '@base-ui/react/alert-dialog',
-        '@base-ui/react/input',
-        '@base-ui/react/menu',
-        '@base-ui/react/merge-props',
-        '@base-ui/react/popover',
-        '@base-ui/react/scroll-area',
-        '@base-ui/react/separator',
-        '@base-ui/react/switch',
-        '@base-ui/react/tabs',
-        '@base-ui/react/toggle',
-        '@base-ui/react/toggle-group',
-        '@base-ui/react/tooltip',
-        '@base-ui/react/use-render',
         'class-variance-authority',
         'clsx',
         'tailwind-merge',
@@ -78,8 +62,6 @@ export default defineConfig(({ command }) => {
         routeRules: {
           '/**': {
             headers: {
-              'Content-Security-Policy':
-                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
               'X-Content-Type-Options': 'nosniff',
               'Referrer-Policy': 'strict-origin-when-cross-origin',
             },

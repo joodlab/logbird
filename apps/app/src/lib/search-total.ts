@@ -2,7 +2,7 @@ import { formatNumber } from './format';
 
 type TotalPage = { total: number; totalExact?: boolean };
 /** The capped count's sentinel: 10,001 means "more than 10,000". */
-export const TOTAL_CAP = 10_001;
+const TOTAL_CAP = 10_001;
 
 /**
  * Best known total, reconciled with what is on screen. Only the newest page counts (each page resolves its own

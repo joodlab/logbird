@@ -26,7 +26,7 @@ the next release is a minor bump.
    .NET packages). Run `pnpm release:version`; passing a tag additionally checks it:
    `pnpm release:version v0.1.0`. Update the Compose default and .env.example version
    when selecting a new recommended self-host release.
-3. Use Node 22.18+ and pnpm 12.26.0. Prepare isolated fictional service fixtures,
+3. Use Node 22.22.3+ (22.x), 24.15+ (24.x) or 26+ and pnpm 12.29.0. Prepare isolated fictional service fixtures,
    current additive migrations and the restricted ClickHouse query account, then run:
 
    ```sh
@@ -72,7 +72,7 @@ the next release is a minor bump.
    ```
 
    After the GitHub Release exists, refresh the site's fallback list with
-   `pnpm --filter @logbird/web releases:sync` in a follow-up PR, and redeploy the
+   `pnpm --filter @logbird/www releases:sync` in a follow-up PR, and redeploy the
    hosted site without cache ([Coolify](coolify.md#hosted-marketing-site-logbirdjoodlabcom-only)).
    Do not move/reuse a published version tag. Release automation is publication,
    not a production deployment or authorization to bypass acceptance.
@@ -274,7 +274,7 @@ or the "Latest release" mark. No Coolify deployment runs automatically.
 
 `.github/workflows/docker.yml` separately builds all four targets on native amd64
 and arm64 runners when triggered manually. It checks BullMQ's MessagePack serialization in both
-worker images and builds the marketing site image on amd64 (`apps/web/Dockerfile`,
+worker images and builds the marketing site image on amd64 (`apps/www/Dockerfile`,
 fictional build arguments).
 The site image is not a release artifact: tags publish only the four roles above,
 and the hosted instance builds the site from `docker-compose.site.yml` (see

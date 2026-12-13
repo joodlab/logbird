@@ -90,7 +90,6 @@ export function SetupChecklistCard({ projectId, projectName }: { projectId: stri
             {nextCopy && next ? (
               <Button
                 className="hidden sm:inline-flex"
-                nativeButton={false}
                 render={<Link hash={stepAnchor(next.id)} params={{ projectId }} to="/p/$projectId/setup" />}
                 size="sm"
               >
@@ -126,12 +125,7 @@ export function SetupChecklistCard({ projectId, projectName }: { projectId: stri
         </div>
         <ProgressBar done={data.progress.done} total={data.progress.total} />
         {nextCopy && next ? (
-          <Button
-            className="sm:hidden"
-            nativeButton={false}
-            render={<Link hash={stepAnchor(next.id)} params={{ projectId }} to="/p/$projectId/setup" />}
-            size="sm"
-          >
+          <Button className="sm:hidden" render={<Link hash={stepAnchor(next.id)} params={{ projectId }} to="/p/$projectId/setup" />} size="sm">
             {nextCopy.action}
             <ArrowRightIcon />
           </Button>

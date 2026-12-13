@@ -86,7 +86,7 @@ export function CommandPalette({ open, onOpenChange, projectId }: { open: boolea
   // Each selection, keystroke, close or project change bumps the token: a lookup that lands after the palette closed or
   // moved on does nothing.
   const selection = useRef(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: bump on every change of either, whatever the value
+  // bump on every change of either, whatever the value
   useEffect(() => {
     selection.current += 1;
   }, [open, projectId]);

@@ -9,11 +9,11 @@ export { iterateAuditTrail, readAuditEvent, readAuditTrail, SERVER_DEFAULT_RANGE
 // TanStack's internal packages. The `{}` is TanStack's own "no extra register" type argument, written in place so the
 // published declarations name no private alias.
 /** The request middleware: it puts `context.audit` on every request it runs for. */
-// biome-ignore lint/complexity/noBannedTypes: TanStack's register type argument is `{}`.
+// TanStack's register type argument is `{}`.
 export type LogbirdRequestMiddleware = RequestMiddlewareAfterServer<{}, undefined, { audit: Audit }>;
 /** The function middleware: it runs the request middleware and passes `context.audit` on to server functions. */
 export type LogbirdFunctionMiddleware = FunctionMiddlewareAfterServer<
-  // biome-ignore lint/complexity/noBannedTypes: TanStack's register type argument is `{}`.
+  // TanStack's register type argument is `{}`.
   {},
   readonly [LogbirdRequestMiddleware],
   undefined,

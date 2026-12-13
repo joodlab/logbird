@@ -30,7 +30,6 @@ export function recordTargetPredicate(type: string, id: string, index?: number) 
   };
 }
 
-export type Term = { field: string; value: string; negate: boolean; start: number; end: number };
 export type CompileOptions = {
   /**
    * Webhook filters only. `now` in relative times is each event's `received_at` instead of one clock, so a filter selects

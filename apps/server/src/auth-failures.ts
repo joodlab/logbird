@@ -5,7 +5,7 @@ export { authEmailHash } from '@logbird/database';
 const WINDOW_MS = 300_000,
   HOUR_MS = 3_600_000;
 export const AUTH_AUDIT_GLOBAL_LIMIT = 600;
-export const AUTH_AUDIT_WORKSPACE_LIMIT = 60;
+const AUTH_AUDIT_WORKSPACE_LIMIT = 60;
 const reasons: Record<string, string> = {
   invalid_otp: 'wrong code',
   expired_otp: 'expired code',

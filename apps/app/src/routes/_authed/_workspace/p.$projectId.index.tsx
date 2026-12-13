@@ -31,13 +31,13 @@ import { useConsoleZone } from '@/lib/time-zone';
 import { useRange } from '@/lib/use-range';
 
 export const Route = createFileRoute('/_authed/_workspace/p/$projectId/')({
-  head: () => ({ meta: [{ title: 'Overview · Logbird' }] }),
   staticData: { crumb: 'Overview', range: true },
   loaderDeps: ({ search }) => ({ range: search.range }),
   loader: ({ context, params, deps }) => {
     const range = deps.range && isValidRange(deps.range) ? deps.range : DEFAULT_RANGE;
     context.queryClient.prefetchQuery(overviewQuery(params.projectId, range));
   },
+  head: () => ({ meta: [{ title: 'Overview · Logbird' }] }),
   component: OverviewPage,
 });
 
@@ -86,7 +86,6 @@ function OverviewPage() {
           </p>
         </div>
         <Button
-          nativeButton={false}
           render={<Link params={{ projectId }} search={(prev) => ({ range: prev.range })} to="/p/$projectId/events" />}
           size="sm"
           variant="outline"
@@ -108,7 +107,7 @@ function OverviewPage() {
           icon={RadioIcon}
           title={neverSetUp ? 'No events yet' : 'No events stored'}
         >
-          <Button nativeButton={false} render={<Link hash="first-event" params={{ projectId }} to="/p/$projectId/setup" />} size="sm">
+          <Button render={<Link hash="first-event" params={{ projectId }} to="/p/$projectId/setup" />} size="sm">
             {can('testEvent.send') && neverSetUp ? 'Send your first event' : 'View setup instructions'}
             <ArrowRightIcon />
           </Button>
@@ -220,12 +219,7 @@ function OverviewPage() {
                       </div>
                       <Sparkline height={56} values={series} />
                     </div>
-                    <Button
-                      nativeButton={false}
-                      render={<Link params={{ projectId }} search={{ live: true }} to="/p/$projectId/events" />}
-                      size="sm"
-                      variant="outline"
-                    >
+                    <Button render={<Link params={{ projectId }} search={{ live: true }} to="/p/$projectId/events" />} size="sm" variant="outline">
                       Open live tail
                     </Button>
                   </>
@@ -305,7 +299,6 @@ function OverviewPage() {
           <Panel
             actions={
               <Button
-                nativeButton={false}
                 render={
                   <Link params={{ projectId }} search={(prev) => ({ range: prev.range, q: RECENT_PROBLEMS_QUERY })} to="/p/$projectId/events" />
                 }

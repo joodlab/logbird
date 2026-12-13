@@ -32,7 +32,7 @@ import { useInvalidateSetup, useSampleData, useTestEvent } from './use-setup';
 export const FIRST_EVENT_POLL_MS = 2500;
 
 /** curl / TypeScript SDK / C# (.NET) / fetch, pre-filled with this origin and the session's ingest key. */
-export function SendEventSnippets({ projectId }: { projectId: string }) {
+function SendEventSnippets({ projectId }: { projectId: string }) {
   const key = useSessionKey(projectId, 'ingest');
   return (
     <div className="flex flex-col gap-2">
@@ -102,7 +102,7 @@ function Listening({ projectId, setup }: { projectId: string; setup: ProjectSetu
     >
       <div className="flex items-start gap-3">
         <span className="relative mt-1 flex size-3 shrink-0">
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand/50" />
+          <span className="absolute inline-flex size-full motion-safe:animate-ping rounded-full bg-brand/50" />
           <span className="relative inline-flex size-3 rounded-full bg-brand" />
         </span>
         <div className="flex flex-col gap-0.5">
@@ -113,7 +113,7 @@ function Listening({ projectId, setup }: { projectId: string; setup: ProjectSetu
           </p>
         </div>
       </div>
-      <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+      <div className="flex flex-col items-start gap-1 sm:max-w-64 sm:items-end sm:text-end">
         <AdminOnly allowed={canSend}>
           <Button disabled={test.isPending || !canSend} onClick={() => test.mutate()} size="sm" variant="outline">
             {test.isPending ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
@@ -158,7 +158,7 @@ function ReceivedEvent({
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="font-medium text-sm">{firstEventCopy(event.source, celebrate, backendSeen).cardTitle}</p>
-          <p className="text-muted-foreground text-xs">
+          <p className="wrap-anywhere text-muted-foreground text-xs">
             <Timestamp format="full" iso={event.receivedAt} /> · via {event.sdk || 'HTTP'}
           </p>
         </div>
@@ -190,12 +190,7 @@ function ReceivedEvent({
           <PanelRightOpenIcon />
           Event details
         </Button>
-        <Button
-          nativeButton={false}
-          render={<Link params={{ projectId }} search={{ ev: event.id, range: '30d' }} to="/p/$projectId/events" />}
-          size="sm"
-          variant="ghost"
-        >
+        <Button render={<Link params={{ projectId }} search={{ ev: event.id, range: '30d' }} to="/p/$projectId/events" />} size="sm" variant="ghost">
           <Rows3Icon />
           Open in explorer
           <ArrowRightIcon />
@@ -206,7 +201,7 @@ function ReceivedEvent({
   );
 }
 
-export function SampleDataControl({ projectId, setup }: { projectId: string; setup: ProjectSetup }) {
+function SampleDataControl({ projectId, setup }: { projectId: string; setup: ProjectSetup }) {
   const { load, remove } = useSampleData(projectId);
   const confirmRemove = useConfirmRemoveSampleData(setup.ingest.sampleEvents);
   const manage = useCan()('sampleData.manage');
@@ -243,7 +238,6 @@ export function SampleDataControl({ projectId, setup }: { projectId: string; set
         {loaded ? (
           <>
             <Button
-              nativeButton={false}
               render={<Link params={{ projectId }} search={{ q: formatTerm('source', SAMPLE_DATA_SOURCE), range: '7d' }} to="/p/$projectId/events" />}
               size="sm"
               variant="outline"

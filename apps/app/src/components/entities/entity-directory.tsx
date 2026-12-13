@@ -93,7 +93,7 @@ export function EntityDirectory({ projectId, section, q, type, sort = 'events', 
   const [draft, setDraft] = useState(q);
   const [debounced] = useDebouncedValue(draft, { wait: 250 });
   useEffect(() => setDraft(q), [q]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: push the debounced search into the URL only when it changes
+  // push the debounced search into the URL only when it changes
   useEffect(() => {
     if (debounced !== q) onSearch({ q: debounced || undefined });
   }, [debounced]);

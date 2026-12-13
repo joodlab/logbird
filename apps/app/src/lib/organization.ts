@@ -40,7 +40,7 @@ export interface FullOrganization {
 }
 
 /** Active workspace with members and invitations (better-auth organization plugin). */
-export const organizationQuery = (organizationId: string | null | undefined) =>
+const organizationQuery = (organizationId: string | null | undefined) =>
   queryOptions({
     queryKey: [...keys.organization, organizationId ?? 'none'] as const,
     queryFn: async () => (await authCall(authClient.organization.getFullOrganization())) as unknown as FullOrganization,
@@ -52,7 +52,7 @@ export const organizationQuery = (organizationId: string | null | undefined) =>
 export const invitationUrl = (invitationId: string) =>
   `${typeof window === 'undefined' ? '' : window.location.origin}/accept-invitation/${invitationId}`;
 
-export const isPendingInvitation = (i: OrgInvitation, now = Date.now()) => i.status === 'pending' && new Date(i.expiresAt).getTime() > now;
+const isPendingInvitation = (i: OrgInvitation, now = Date.now()) => i.status === 'pending' && new Date(i.expiresAt).getTime() > now;
 
 /** Whether a stored role (better-auth keeps several comma-separated, e.g. "owner,admin") includes `role`. */
 export const hasRole = (stored: string | null | undefined, role: Role) => (stored ?? '').split(',').some((r) => r.trim() === role);

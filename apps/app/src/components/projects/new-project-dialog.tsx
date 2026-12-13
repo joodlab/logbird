@@ -6,15 +6,14 @@ import { Textarea } from '@logbird/ui/components/ui/textarea';
 import { useForm } from '@tanstack/react-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type RefObject, useId, useRef } from 'react';
+import { type RefObject, useRef } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { PendingHint } from '@/components/pending-hint';
-import { RetentionPicker } from '@/components/retention-picker';
+import { ProjectRetentionField } from '@/components/retention-picker';
 import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
 import { keys } from '@/lib/api/queries';
-import { formatRetention } from '@/lib/format';
 import { fieldErrorMessage } from '@/lib/forms';
 import { ingestSecretId, stashSecret } from '@/lib/one-time-secrets';
 
@@ -40,7 +39,6 @@ export function NewProjectDialog({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const nameInput = useRef<HTMLInputElement>(null);
-  const retentionLabel = useId();
   const create = useMutation({
     mutationFn: (value: { name: string; description: string; retentionDays: number }) =>
       api.projects.create({ name: value.name.trim(), description: value.description.trim() || undefined, retentionDays: value.retentionDays }),
@@ -83,7 +81,7 @@ export function NewProjectDialog({
         >
           <DialogHeader>
             <DialogTitle>New project</DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="wrap-anywhere">
               One project per product or environment family{workspaceName ? ` in ${workspaceName}` : ''}. It gets its own ingest key, retention and
               saved views.
             </DialogDescription>
@@ -95,6 +93,7 @@ export function NewProjectDialog({
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="new-project-name">Name</Label>
                   <Input
+                    aria-describedby={message ? 'new-project-name-error' : undefined}
                     aria-invalid={Boolean(message) || undefined}
                     id="new-project-name"
                     onChange={(e) => field.handleChange(e.target.value)}
@@ -102,7 +101,11 @@ export function NewProjectDialog({
                     ref={nameInput}
                     value={field.state.value}
                   />
-                  {message ? <p className="text-destructive text-xs">{message}</p> : null}
+                  {message ? (
+                    <p className="text-destructive text-xs" id="new-project-name-error" role="alert">
+                      {message}
+                    </p>
+                  ) : null}
                 </div>
               );
             }}
@@ -124,19 +127,7 @@ export function NewProjectDialog({
               </div>
             )}
           </form.Field>
-          <form.Field name="retentionDays">
-            {(field) => (
-              <div className="flex flex-col gap-2">
-                <div className="flex flex-col gap-0.5">
-                  <Label id={retentionLabel}>Retention</Label>
-                  <p className="text-muted-foreground text-xs">
-                    Events older than {formatRetention(field.state.value)} are permanently deleted. You can change this later in Settings.
-                  </p>
-                </div>
-                <RetentionPicker aria-labelledby={retentionLabel} onChange={field.handleChange} value={field.state.value} />
-              </div>
-            )}
-          </form.Field>
+          <form.Field name="retentionDays">{(field) => <ProjectRetentionField onChange={field.handleChange} value={field.state.value} />}</form.Field>
           {create.isError ? (
             <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-destructive text-sm" role="alert">
               {errorMessage(create.error)}

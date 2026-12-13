@@ -386,9 +386,9 @@ it('change values and the impersonator name are query fields; unknown changes.* 
       expect(await facet({ field: 'impersonator.id' })).toEqual(await facet({ field: 'impersonator' }));
       expect(await facet({ field: 'action', by: 'impersonator.id' })).toEqual(await facet({ field: 'action', by: 'impersonator' }));
     }
-    // A name-only impersonator: impersonator.name finds the event, whose projection shows no impersonator (id required).
+    // Name search and the event projection agree even when there is no stable id to link (#409).
     expect(await ids(plain.secret, 'impersonator.name:"Nameless Support"')).toEqual(['n1']);
-    expect((await get(plain.secret, '/events/n1')).body.event.impersonator).toBeNull();
+    expect((await get(plain.secret, '/events/n1')).body.event.impersonator).toMatchObject({ id: '', name: 'Nameless Support' });
 
     // Under the actor_email mask: change values filter as usual; an address-carrying impersonator name reads as empty
     // in filters and shows as the address's pseudonym in facets, while an ordinary name still filters.

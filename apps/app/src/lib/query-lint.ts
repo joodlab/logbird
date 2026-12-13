@@ -218,7 +218,7 @@ export function autoFixes(fixes: QueryFix[]): QueryFix[] {
 }
 
 /** Whether the server accepts `q` exactly as written. */
-export function serverAccepts(q: string): boolean {
+function serverAccepts(q: string): boolean {
   try {
     parseQueryExpression(q);
     return true;

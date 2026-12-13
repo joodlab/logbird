@@ -200,7 +200,7 @@ function Invitation({
             {signInAsInvited.isPending ? <Loader2Icon className="animate-spin" /> : <LogOutIcon />}
             Sign out and switch account
           </Button>
-          <Button nativeButton={false} render={<Link to="/" />} variant="ghost">
+          <Button render={<Link to="/" />} variant="ghost">
             Back to my workspace
           </Button>
         </div>
@@ -270,12 +270,12 @@ function Invitation({
 
 function ClosedInvitation({ invitation, signedIn }: { invitation: InvitationPreview; signedIn: boolean }) {
   const go = signedIn ? (
-    <Button nativeButton={false} render={<Link to="/" />}>
+    <Button render={<Link to="/" />}>
       Open Logbird
       <ArrowRightIcon />
     </Button>
   ) : (
-    <Button nativeButton={false} render={<Link search={{ email: invitation.email }} to="/login" />}>
+    <Button render={<Link search={{ email: invitation.email }} to="/login" />}>
       Sign in
       <ArrowRightIcon />
     </Button>

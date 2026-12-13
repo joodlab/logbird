@@ -43,6 +43,8 @@ Logbird.AspNetCore.AuditScope.Impersonator.get -> Logbird.AuditImpersonator?
 Logbird.AspNetCore.AuditScope.Impersonator.init -> void
 Logbird.AspNetCore.AuditScope.Metadata.get -> System.Text.Json.Nodes.JsonObject?
 Logbird.AspNetCore.AuditScope.Metadata.init -> void
+Logbird.AspNetCore.AuditScope.RemoveMetadataKey.get -> string?
+Logbird.AspNetCore.AuditScope.RemoveMetadataKey.init -> void
 Logbird.AspNetCore.AuditScope.Tenant.get -> Logbird.AuditTenant?
 Logbird.AspNetCore.AuditScope.Tenant.init -> void
 Logbird.AspNetCore.AuditScopeContext
@@ -103,6 +105,8 @@ Logbird.AspNetCore.RequestAuditOptions.Methods.set -> void
 Logbird.AspNetCore.RequestAuditOptions.RequestAuditOptions() -> void
 Logbird.AspNetCore.RequestAuditOptions.Skip.get -> System.Func<Microsoft.AspNetCore.Http.HttpContext!, bool>?
 Logbird.AspNetCore.RequestAuditOptions.Skip.set -> void
+Logbird.AspNetCore.RequestAuditOptions.UseRouteTemplate.get -> bool
+Logbird.AspNetCore.RequestAuditOptions.UseRouteTemplate.set -> void
 Microsoft.Extensions.DependencyInjection.LogbirdApplicationBuilderExtensions
 Microsoft.Extensions.DependencyInjection.LogbirdServiceCollectionExtensions
 const Microsoft.Extensions.DependencyInjection.LogbirdServiceCollectionExtensions.LogbirdHttpClientName = "Logbird" -> string!

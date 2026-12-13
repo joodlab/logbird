@@ -50,6 +50,11 @@ it('real services: every console mutation by role, ADMIN-1 regressions, confirma
     const membership = await prisma.member.create({
       data: { id: randomUUID(), organizationId: organization.id, userId: actor.id, role: 'owner', createdAt: new Date() },
     });
+    // Keep a separate owner while the actor rotates through the non-owner roles.
+    const owner = await login();
+    await prisma.member.create({
+      data: { id: randomUUID(), organizationId: organization.id, userId: owner.id, role: 'owner', createdAt: new Date() },
+    });
     await request(actor.cookie, '/api/auth/organization/set-active', 'POST', { organizationId: organization.id });
     const outsiderOrg = await prisma.organization.create({
       data: { id: randomUUID(), name: 'Other workspace', slug: randomUUID(), createdAt: new Date() },

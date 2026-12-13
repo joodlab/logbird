@@ -23,7 +23,7 @@ export function OutcomeAreaChart({ data, height = 240, onSelectOutcome, classNam
   const present = SERIES.filter((k) => rows.some((r) => r[k] > 0));
   const interval = data?.interval ?? 60;
   const zone = useConsoleZone();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the formatters read the console zone; recompute when it changes.
+  // the formatters read the console zone; recompute when it changes.
   const axis = useMemo(() => timeTicks(rows, interval), [rows, interval, zone]);
 
   return (

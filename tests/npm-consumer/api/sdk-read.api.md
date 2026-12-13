@@ -134,6 +134,8 @@ export class LogbirdError extends Error {
     readonly code: LogbirdErrorCode;
     // (undocumented)
     readonly count?: number;
+    // Warning: (ae-forgotten-export) The symbol "LogbirdServerCode" needs to be exported by the entry point read.d.mts
+    readonly serverCode?: LogbirdServerCode;
     // (undocumented)
     readonly status?: number;
 }
@@ -145,6 +147,8 @@ export type LogbirdErrorCode = 'options_invalid' | 'credentials_required' | 'cli
 export interface LogbirdErrorDetails {
     // (undocumented)
     count?: number;
+    // (undocumented)
+    serverCode?: LogbirdServerCode;
     // (undocumented)
     status?: number;
 }

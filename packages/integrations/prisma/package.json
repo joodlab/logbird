@@ -46,9 +46,10 @@
   "devDependencies": {
     "@logbird/tsconfig": "workspace:*",
     "@prisma/client": "7.10.1",
-    "@types/node": "22.20.1",
-    "tsdown": "0.23.7",
+    "@types/node": "22.20.8",
+    "tsdown": "0.23.10",
     "typescript": "7.0.2",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2",
+    "@prisma/adapter-pg": "7.10.1"
   }
 }

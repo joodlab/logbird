@@ -300,7 +300,7 @@ export function importsOf(text, path, moduleType = 'commonjs') {
   // `__require`). Repeated until nothing new is found, since one binding can be given another.
   // The makers depend on nothing found here, so they are collected once.
   bindMakers();
-  for (let size = -1; size !== requires.size; ) {
+  for (let size = -1; size !== requires.size;) {
     size = requires.size;
     walk(ast.program, (node) => {
       const [target, value] =
@@ -325,15 +325,13 @@ export function importsOf(text, path, moduleType = 'commonjs') {
       case 'ImportDeclaration':
       case 'ExportNamedDeclaration':
       case 'ExportAllDeclaration':
+      case 'TSImportType':
       case 'ImportExpression':
         add(node.source);
         break;
       case 'CallExpression':
       case 'OptionalCallExpression':
         if (loads(node.callee)) add(node.arguments[0]);
-        break;
-      case 'TSImportType':
-        add(node.argument);
         break;
       case 'TSExternalModuleReference':
         add(node.expression);
@@ -445,7 +443,7 @@ function main(folder, expected) {
     // Imports in the shipped code and declarations. A `.js` file is a module or a script by the `type` of the nearest
     // package.json above it in the tarball, as Node decides.
     const moduleTypeOf = (path) => {
-      for (let dir = path; dir.includes('/'); ) {
+      for (let dir = path; dir.includes('/');) {
         dir = dir.slice(0, dir.lastIndexOf('/'));
         const nested = files.get(`${dir}/package.json`);
         if (nested) return JSON.parse(nested.toString('utf8')).type ?? 'commonjs';

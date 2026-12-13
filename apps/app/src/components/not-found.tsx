@@ -15,7 +15,7 @@ export function NotFound({ title = 'Nothing here', description, action }: { titl
         title={title}
       >
         {action ?? (
-          <Button nativeButton={false} render={<Link to="/" />} size="sm" variant="outline">
+          <Button render={<Link to="/" />} size="sm" variant="outline">
             Back to Logbird
           </Button>
         )}

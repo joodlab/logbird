@@ -75,7 +75,13 @@ it('real services: an insert still queued after an ambiguous ingest never outliv
   const ingested = await fixture.post({ id: 'race-1', action: 'race.queued', actor: { id: 'qa-race', type: 'user' } });
   expect(ingested.status).toBe(503);
   expect((await ingested.json()).error.code).toBe('ingest_pending');
-  expect(await prisma.ingestReceipt.count({ where: { projectId: fixture.project, confirmedAt: null, claimedAt: { not: null } } })).toBe(1);
+  const claims = await prisma.ingestReceipt.findMany({
+    where: { projectId: fixture.project, confirmedAt: null, claimedAt: { not: null } },
+    select: { claimedAt: true },
+  });
+  expect(claims).toHaveLength(1);
+  const claimedAt = claims[0]?.claimedAt;
+  if (!claimedAt) throw new Error('Expected a pending insert claim');
   expect(await fixture.count()).toBe(0);
   expect(await queuedEventInserts()).toBeGreaterThan(0);
   const remove = () =>
@@ -84,14 +90,16 @@ it('real services: an insert still queued after an ambiguous ingest never outliv
   // 2. Deleting while that insert may still land is refused, and nothing is deleted.
   const early = await remove();
   expect(early.status).toBe(503);
-  expect((await early.json()).error.code).toBe('ingest_pending');
+  // Postgres timestamps the claim after fixture setup, while the application's clock is frozen.
+  const settledAt = claimedAt.getTime() + 70_000;
+  expect((await early.json()).error).toMatchObject({ code: 'ingest_pending', details: { settledAt: new Date(settledAt).toISOString() } });
   expect(Number(early.headers.get('Retry-After'))).toBeGreaterThan(0);
   expect(await prisma.project.findUnique({ where: { id: fixture.project } })).not.toBeNull();
   expect(await prisma.ingestReceipt.count({ where: { projectId: fixture.project } })).toBe(1);
 
   // 3. Past the claim's lease + flush bound, with the row STILL queued and every table still empty: the delete settles
   //    the queue first, so the row becomes visible, the shortcut is not taken and the full purge removes it.
-  vi.setSystemTime(Date.now() + 71_000);
+  vi.setSystemTime(settledAt + 1);
   expect(await queuedEventInserts()).toBeGreaterThan(0);
   expect(await fixture.count()).toBe(0);
   const removed = await remove();

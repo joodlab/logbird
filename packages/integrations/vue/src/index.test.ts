@@ -476,6 +476,50 @@ it('reads nothing of the options beyond what the snapshot reads (no deep travers
   wrapper.unmount();
 });
 
+it('publishes rows and cursor together to synchronous watchers on clear and replacement', async () => {
+  const tenant = ref('a');
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(page(['a'], 'a-next'))
+    .mockResolvedValueOnce(page(['b'], 'b-next'));
+  const { trail, wrapper } = mountTrail(() => useAuditTrail(() => ({ fetcher, tenant: tenant.value })));
+  await flushPromises();
+  const seen: string[] = [];
+  const observe = () => seen.push(`${trail.data.value[0]?.id ?? '-'} / ${trail.nextCursor.value ?? '-'}`);
+  const stopRows = watch(trail.data, observe, { flush: 'sync' });
+  const stopCursor = watch(trail.nextCursor, observe, { flush: 'sync' });
+  tenant.value = 'b';
+  expect(seen[0]).toBe('- / -');
+  await flushPromises();
+  expect([...new Set(seen)]).toEqual(['- / -', 'b / b-next']);
+  stopRows();
+  stopCursor();
+  wrapper.unmount();
+});
+
+it('lets a refresh started while clearing the rows supersede the queued read', async () => {
+  const tenant = ref('a');
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(page(['a']))
+    .mockResolvedValue(page(['b']));
+  const { trail, wrapper } = mountTrail(() => useAuditTrail(() => ({ fetcher, tenant: tenant.value })));
+  await flushPromises();
+  const stop = watch(
+    trail.data,
+    () => {
+      stop();
+      void trail.refresh();
+    },
+    { flush: 'sync' },
+  );
+  tenant.value = 'b';
+  await flushPromises();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(trail.data.value.map((e) => e.id)).toEqual(['b']);
+  wrapper.unmount();
+});
+
 it('invalidates synchronously on a session change: no old row, cursor or in-flight result is visible afterwards', async () => {
   const session = ref('user-a');
   let resolveA!: (value: Awaited<ReturnType<AuditFetcher>>) => void;
@@ -672,14 +716,34 @@ it('settles an awaited refresh on disposal when the fetcher never settles', asyn
   await expect(waiting).resolves.toBeUndefined();
 });
 
-// Round 11: settled explicit calls leave nothing behind over a long mount.
-it('keeps no waiter for explicit calls that have settled', async () => {
+it('settles overlapping refreshes with the winning read and starts a fresh wait for the next one', async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(page(['initial']))
+    .mockImplementation(() => new Promise(() => undefined));
+  const { trail, wrapper } = mountTrail(() => useAuditTrail(() => ({ fetcher, tenant: 'acme' })));
+  await flushPromises();
+  const done = vi.fn();
+  void trail.refresh().then(done);
+  fetcher.mockResolvedValueOnce(page(['winner']));
+  await trail.refresh();
+  await flushPromises();
+  expect(done).toHaveBeenCalledOnce();
+  expect(trail.data.value.map((e) => e.id)).toEqual(['winner']);
+  void trail.refresh().then(done);
+  await flushPromises();
+  expect(done).toHaveBeenCalledOnce();
+  wrapper.unmount();
+  await flushPromises();
+  expect(done).toHaveBeenCalledTimes(2);
+});
+
+it('settles repeated refreshes over a long mount and resolves immediately after disposal', async () => {
   const fetcher = vi.fn().mockResolvedValue(page(['x']));
   const { trail, wrapper } = mountTrail(() => useAuditTrail(() => ({ fetcher, tenant: 'acme' })));
   await flushPromises();
   for (let i = 0; i < 50; i++) await trail.refresh();
   expect(fetcher).toHaveBeenCalledTimes(51);
-  // Disposal after settled calls has nothing left to settle, and a later call resolves at once.
   wrapper.unmount();
   await expect(trail.refresh()).resolves.toBeUndefined();
 });

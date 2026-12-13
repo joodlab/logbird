@@ -11,4 +11,10 @@ allowBuilds:
   msgpackr-extract: true
   prisma: true
 
+minimumReleaseAgeExclude:
+  - html-validate@11.29.0
+  - react-day-picker@10.0.3
+  - satori@0.65.0
+  - tsx@4.23.16
+
 nodeLinker: hoisted

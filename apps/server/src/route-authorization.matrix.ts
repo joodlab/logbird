@@ -6,6 +6,8 @@ export const consoleMatrix = [
   ['POST', '/api/sessions/revoke-all', 'self'],
   ['POST', '/api/sessions/revoke-others', 'self'],
   ['PATCH', '/api/workspace', 'admin'],
+  // Mode only (open|restricted) plus the caller's own workspace-creation right; never the approved domains (#355).
+  ['GET', '/api/signup-mode', 'public'],
   ['GET', '/api/projects', 'workspace'],
   ['POST', '/api/projects', 'admin'],
   ['GET', '/api/projects/:projectId', 'project'],

@@ -47,7 +47,7 @@ export const MASKED_COLUMNS: Record<NonNullable<ReadScope['mask']>[number], stri
  * masked path matches attribute keys case-insensitively in ASCII (`impersonator.Email`, `Context.IP`): ingest keeps
  * a key's case, and a privacy mask must not depend on the producer's spelling. Paths here are written in lower case.
  */
-export const MASKED_ATTRIBUTES: Record<NonNullable<ReadScope['mask']>[number], string[]> = {
+const MASKED_ATTRIBUTES: Record<NonNullable<ReadScope['mask']>[number], string[]> = {
   ip: ['context.ip', 'context.geo'],
   user_agent: ['context.useragent', 'context.client'],
   // Literal dotted copies of the masked fields (a top-level `"impersonator.name": ...` key is stored as an attribute):
@@ -60,18 +60,18 @@ export const MASKED_ATTRIBUTES: Record<NonNullable<ReadScope['mask']>[number], s
  * facets on the path or below it are refused. Ingest keeps the impersonator's email, which the SDK input accepts, as
  * the attribute `impersonator.email`.
  */
-export const PSEUDONYMIZED_ATTRIBUTES: Record<NonNullable<ReadScope['mask']>[number], string[]> = {
+const PSEUDONYMIZED_ATTRIBUTES: Record<NonNullable<ReadScope['mask']>[number], string[]> = {
   ip: [],
   user_agent: [],
   actor_email: ['impersonator.email'],
 };
 /** ASCII lower case only (A-Z), the same as ClickHouse `lower`: Unicode case tables differ between the runtimes. */
-export const asciiLower = (text: string) => text.replace(/[A-Z]/g, (c) => c.toLowerCase());
+const asciiLower = (text: string) => text.replace(/[A-Z]/g, (c) => c.toLowerCase());
 /** Whether `mask` pseudonymizes attribute `key` (the path itself, in any ASCII case). */
 export const pseudonymizedAttribute = (mask: ReadScope['mask'], key: string) =>
   Boolean(mask?.some((preset) => PSEUDONYMIZED_ATTRIBUTES[preset].includes(asciiLower(key))));
 /** Whether `mask` removes attribute `key` because it lies below a pseudonymized path (in any ASCII case). */
-export const belowPseudonymizedAttribute = (mask: ReadScope['mask'], key: string) =>
+const belowPseudonymizedAttribute = (mask: ReadScope['mask'], key: string) =>
   Boolean(mask?.some((preset) => PSEUDONYMIZED_ATTRIBUTES[preset].some((path) => asciiLower(key).startsWith(`${path}.`))));
 const atOrBelow = (key: string, path: string) => {
   const k = asciiLower(key);

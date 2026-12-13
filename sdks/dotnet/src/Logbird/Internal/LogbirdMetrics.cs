@@ -44,9 +44,9 @@ internal static class LogbirdMetrics
         Counter("logbird.batches.failed", "{batch}", "Batches that failed after all retries and were queued again.", () => Interlocked.Read(ref FailedSendsTotal)),
         Create(() => Meter?.CreateObservableCounter("logbird.events.dropped", DroppedByReason, "{event}", "Events the SDK stopped trying to deliver, by reason; some may already be stored (DroppedEvent.MayBeStored).")),
         Create(() => Meter?.CreateObservableCounter(
-            "logbird.notifications.lost", () => Interlocked.Read(ref NotificationsLostTotal), "{notification}", "OnDrop/OnError notifications skipped because the callbacks fell too far behind or could not be scheduled on the thread pool.")),
+            "logbird.notifications.lost", () => Interlocked.Read(ref NotificationsLostTotal), "{notification}", "OnDrop/OnError/OnWarning notifications skipped because the callbacks fell too far behind or could not be scheduled on the thread pool.")),
         Create(() => Meter?.CreateObservableCounter(
-            "logbird.callbacks.failed", () => Interlocked.Read(ref CallbackFailuresTotal), "{exception}", "Exceptions thrown by OnDrop, OnError or a logger; each was swallowed.")),
+            "logbird.callbacks.failed", () => Interlocked.Read(ref CallbackFailuresTotal), "{exception}", "Exceptions thrown by OnDrop, OnError, OnWarning or a logger; each was swallowed.")),
         Create(() => Meter?.CreateObservableUpDownCounter("logbird.queue.length", () => Sum(client => client.Stats.QueueLength), "{event}", "Events waiting to be sent.")),
     ];
 

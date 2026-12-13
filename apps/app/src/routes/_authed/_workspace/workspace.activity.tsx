@@ -6,7 +6,7 @@ import { Input } from '@logbird/ui/components/ui/input';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link, useRouter, useRouterState } from '@tanstack/react-router';
 import { ActivityIcon, FolderPlusIcon, SearchIcon } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { EventSheet } from '@/components/explorer/event-sheet';
 import { EventsTable, type EventsTableHandle } from '@/components/explorer/events-table';
@@ -16,7 +16,7 @@ import { api } from '@/lib/api/client';
 import { awaiting, current } from '@/lib/api/current';
 import { workspaceActivityQuery, workspaceProjectsQuery } from '@/lib/api/queries';
 import { useCan } from '@/lib/permissions';
-import { formatExactTerm } from '@/lib/query-language';
+import { formatTerm } from '@/lib/query-language';
 import { rangeLabel, resolveRange } from '@/lib/range';
 import { createSearchCommitter } from '@/lib/search-committer';
 import { formatSearchTotal, searchTotal } from '@/lib/search-total';
@@ -24,9 +24,9 @@ import { useConsoleZone } from '@/lib/time-zone';
 import { useRange } from '@/lib/use-range';
 
 export const Route = createFileRoute('/_authed/_workspace/workspace/activity')({
-  head: () => ({ meta: [{ title: 'Workspace activity · Workspace settings · Logbird' }] }),
   validateSearch: z.object({ q: z.string().optional(), ev: z.string().optional() }),
   staticData: { crumb: 'Workspace activity', range: true, defaultRange: '90d' },
+  head: () => ({ meta: [{ title: 'Workspace activity · Workspace settings · Logbird' }] }),
   component: WorkspaceActivity,
 });
 
@@ -50,9 +50,12 @@ function WorkspaceActivity() {
   const locationQ = useRouterState({ select: (s) => ((s.location.search as { q?: unknown }).q as string | undefined) ?? '' });
   const router = useRouter();
   const qRef = useRef(locationQ);
-  qRef.current = locationQ;
   const draftRef = useRef(draft);
-  draftRef.current = draft;
+  // Synced at commit (before the location effect below and any timer or click reads them), never during render.
+  useLayoutEffect(() => {
+    qRef.current = locationQ;
+    draftRef.current = draft;
+  });
   // The query this page last wrote, and the box text it came from: the URL change that follows is ours, not a navigation.
   const ownWrite = useRef<{ q: string; text: string } | null>(null);
   const write = (next: string, text: string) => {
@@ -79,7 +82,7 @@ function WorkspaceActivity() {
   // opens or closes an event (`ev`) is not a navigation: the edit carries on, whichever of the two happens first.
   const entryRef = useRef(`${router.history.location.state.__TSR_index ?? 0}`);
   const syncedQ = useRef(locationQ);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: react to the location only
+  // react to the location only
   useEffect(() => {
     const entry = `${router.history.location.state.__TSR_index ?? 0}`;
     const moved = entry !== entryRef.current;
@@ -104,8 +107,9 @@ function WorkspaceActivity() {
   const rows = useMemo(() => pages?.flatMap((p) => p.data) ?? [], [pages]);
   // The result set the table shows, as of the last non-placeholder results (the query keeps the previous rows while a
   // new search or chip loads): the table starts a new set at the top even when it shares rows with the old one.
-  const resultKey = useRef<string | undefined>(undefined);
-  if (activity.isSuccess && !activity.isPlaceholderData) resultKey.current = `${range}|${q}|${category ?? ''}`;
+  const [resultKey, setResultKey] = useState<string | undefined>(undefined);
+  const shownKey = `${range}|${q}|${category ?? ''}`;
+  if (activity.isSuccess && !activity.isPlaceholderData && shownKey !== resultKey) setResultKey(shownKey);
   // A workspace without projects (reachable here before the first one exists) gets a next step.
   const projectList = useQuery(workspaceProjectsQuery(workspace.id));
   const noProjects = projectList.data?.length === 0;
@@ -118,7 +122,7 @@ function WorkspaceActivity() {
     queryKey: ['workspace-activity-event', workspace.id, range, search.ev],
     queryFn: ({ signal }) => {
       const r = resolveRange(range);
-      return api.workspaceActivity({ from: r.from, to: r.to, q: formatExactTerm('id', search.ev ?? ''), limit: 1 }, signal);
+      return api.workspaceActivity({ from: r.from, to: r.to, q: formatTerm('id', search.ev ?? ''), limit: 1 }, signal);
     },
     enabled: Boolean(search.ev) && selectedIndex < 0 && Boolean(pages),
   });
@@ -147,7 +151,7 @@ function WorkspaceActivity() {
               </p>
             </div>
             {canCreateProject ? (
-              <Button nativeButton={false} render={<Link search={{ new: true }} to="/projects" />} size="sm">
+              <Button render={<Link search={{ new: true }} to="/projects" />} size="sm">
                 <FolderPlusIcon />
                 Create your first project
               </Button>
@@ -230,7 +234,7 @@ function WorkspaceActivity() {
             loading={awaiting(activity)}
             onSelect={select}
             ref={table}
-            resultKey={resultKey.current}
+            resultKey={resultKey}
             rows={rows}
             selectedId={search.ev}
           />

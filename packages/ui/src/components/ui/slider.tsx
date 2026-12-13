@@ -34,12 +34,7 @@ function SliderStyles() {
   );
 }
 
-function Slider({
-  className,
-  track,
-  style,
-  ...props
-}: Omit<React.ComponentProps<'input'>, 'type'> & { track?: string }) {
+function Slider({ className, track, style, ...props }: Omit<React.ComponentProps<'input'>, 'type'> & { track?: string }) {
   return (
     <>
       <SliderStyles />
@@ -58,4 +53,3 @@ function Slider({
 }
 
 export { Slider };
-

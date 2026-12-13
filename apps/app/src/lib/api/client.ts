@@ -40,6 +40,7 @@ import {
   sampleDataResponseSchema,
   savedViewSchema,
   searchResponseSchema,
+  signupModeResponseSchema,
   suggestResponseSchema,
   type updateWebhookSchema,
   webhookEndpointSchema,
@@ -62,7 +63,7 @@ interface RequestOptions {
 }
 
 /** Fill `:params` in a contract route path. */
-export function pathFor(template: string, params: Record<string, string> = {}): string {
+function pathFor(template: string, params: Record<string, string> = {}): string {
   return template.replace(/:(\w+)/g, (_, key: string) => {
     const value = params[key];
     if (value === undefined) throw new Error(`Missing route param "${key}" for ${template}`);
@@ -70,7 +71,7 @@ export function pathFor(template: string, params: Record<string, string> = {}): 
   });
 }
 
-export function withQuery(path: string, query?: Query): string {
+function withQuery(path: string, query?: Query): string {
   if (!query) return path;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
@@ -85,7 +86,7 @@ export function withQuery(path: string, query?: Query): string {
  * Longest the console waits for one API response. Past it the request is aborted and surfaces as a `timeout` error
  * with a retry, instead of a spinner that never ends.
  */
-export const REQUEST_DEADLINE_MS = 30_000;
+const REQUEST_DEADLINE_MS = 30_000;
 
 async function request<S extends z.ZodType>(schema: S, method: string, path: string, options: RequestOptions = {}): Promise<z.output<S>> {
   const controller = new AbortController();
@@ -181,6 +182,8 @@ export const api = {
     removeSampleData: (projectId: string) => request(ok, 'DELETE', pathFor(routes.projects.removeSampleData.path, { projectId })),
   },
 
+  /** Sign-up mode (open|restricted) and, signed in, whether this account may create a workspace. Never the approved domains. */
+  signupMode: (signal?: AbortSignal) => request(signupModeResponseSchema, 'GET', routes.signupMode.path, { signal }),
   /** Onboarding pre-fill for the workspace name (null: personal mailbox, or that domain already has a workspace). */
   workspaceNameSuggestion: (signal?: AbortSignal) => request(workspaceNameSuggestionSchema, 'GET', routes.workspaceNameSuggestion.path, { signal }),
 
@@ -249,9 +252,12 @@ export const api = {
       request(searchResponseSchema, 'GET', pathFor(routes.events.search.path, { projectId }), { query: { ...query }, signal }),
     get: (projectId: string, eventId: string, signal?: AbortSignal) =>
       request(eventDetailSchema, 'GET', pathFor(routes.events.get.path, { projectId, eventId }), { signal }),
-    /** Events with `timestamp >= since`, newest first (polling tail). */
-    live: (projectId: string, query: { since: string; q?: string; lang?: QueryLang; limit?: number }, signal?: AbortSignal) =>
-      request(z.array(eventSchema), 'GET', pathFor(routes.events.live.path, { projectId }), { query: { ...query }, signal }),
+    /** Events with `receivedAt >= since`, newest arrivals first (polling tail); `beforeReceivedAt` + `beforeId` page older arrivals. */
+    live: (
+      projectId: string,
+      query: { since: string; q?: string; lang?: QueryLang; limit?: number; beforeReceivedAt?: string; beforeId?: string },
+      signal?: AbortSignal,
+    ) => request(z.array(eventSchema), 'GET', pathFor(routes.events.live.path, { projectId }), { query: { ...query }, signal }),
     histogram: (projectId: string, query: RangeParams & { interval?: number }, signal?: AbortSignal) =>
       request(histogramResponseSchema, 'GET', pathFor(routes.events.histogram.path, { projectId }), { query: { ...query }, signal }),
     facets: (projectId: string, query: RangeParams & { field: string; limit?: number; by?: string }, signal?: AbortSignal) =>

@@ -16,6 +16,7 @@
     <!-- The Logbird mark (apps/app/public/brand/logbird-mark.svg) at 128x128, nuget.org's recommended size. -->
     <None Include="..\..\logbird-icon.png" Pack="true" PackagePath="\" Visible="false" />
     <InternalsVisibleTo Include="Logbird.Tests" />
+    <InternalsVisibleTo Include="Logbird.AspNetCore.Tests" />
     <InternalsVisibleTo Include="Logbird.AspNetCore" />
   </ItemGroup>
 

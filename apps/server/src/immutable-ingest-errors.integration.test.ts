@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { read } from '@logbird/clickhouse';
-import { prisma, withProjectLock } from '@logbird/database';
+import { databaseClock, prisma, withProjectLock } from '@logbird/database';
+import { CLAIM_SETTLEMENT_MS } from '@logbird/worker/ingest-recovery';
 import { expect, it } from 'vitest';
 import { app } from './app';
 import { clickhouse, purgeProjectEvents } from './clickhouse';
@@ -39,7 +40,7 @@ it('DELETE project purges confirmed and unresolved receipts before returning 204
     const { project } = await created.json();
     projectId = project.id;
     await ingest(projectId, { id: 'delete-stored', action: 'delete.fixture', actor: { id: 'fictional' }, metadata: { fixture: true } });
-    const now = new Date();
+    const now = await databaseClock();
     await prisma.ingestReceipt.createMany({
       data: [null, now].map((confirmedAt, index) => ({
         projectId,
@@ -49,9 +50,9 @@ it('DELETE project purges confirmed and unresolved receipts before returning 204
         receivedAt: now,
         eventAt: now,
         confirmedAt,
-        // An unresolved claim younger than lease + flush bound may still have an insert in flight: deletion answers
+        // An unresolved claim inside the settlement window may still have an insert in flight: deletion answers
         // 503 ingest_pending for it (project-delete-race.integration.test.ts). This one is past that window.
-        ...(confirmedAt ? {} : { claimedAt: new Date(now.getTime() - 80_000) }),
+        ...(confirmedAt ? {} : { claimedAt: new Date(now.getTime() - CLAIM_SETTLEMENT_MS - 1000) }),
       })),
     });
     expect(await prisma.ingestReceipt.count({ where: { projectId } })).toBe(3);

@@ -23,3 +23,10 @@ describe('empty-id facet bucket (#333)', () => {
     }
   });
 });
+
+describe('empty-id support agent bucket (#409)', () => {
+  it('reads "No support agent ID", never the last name the bucket saw', () => {
+    expect(facetValueLabel('impersonator', '', 'Sam from support')).toEqual({ text: 'No support agent ID', placeholder: true });
+    expect(facetValueLabel('impersonator', 'sup_1', 'Sam')).toEqual({ text: 'Sam', placeholder: false });
+  });
+});

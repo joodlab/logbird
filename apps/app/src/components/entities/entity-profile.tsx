@@ -104,22 +104,12 @@ export function EntityProfile({ projectId, section, entityId, targetType, timeli
             icon={SearchXIcon}
             title={`${meta.singular} not found`}
           >
-            <Button
-              nativeButton={false}
-              render={<Link params={{ projectId }} to={`/p/$projectId/${section}` as '/p/$projectId/actors'} />}
-              size="sm"
-              variant="outline"
-            >
+            <Button render={<Link params={{ projectId }} to={`/p/$projectId/${section}` as '/p/$projectId/actors'} />} size="sm" variant="outline">
               <ArrowLeftIcon />
               All {meta.label.toLowerCase()}
             </Button>
             {kind === 'actor' ? (
-              <Button
-                nativeButton={false}
-                render={<Link params={{ projectId, agentId: entityId }} to="/p/$projectId/support/$agentId" />}
-                size="sm"
-                variant="outline"
-              >
+              <Button render={<Link params={{ projectId, agentId: entityId }} to="/p/$projectId/support/$agentId" />} size="sm" variant="outline">
                 <VenetianMaskIcon />
                 Look for {displayId} as a support agent
               </Button>
@@ -181,7 +171,6 @@ export function EntityProfile({ projectId, section, entityId, targetType, timeli
                   range={linkRange}
                 />
                 <Button
-                  nativeButton={false}
                   render={<Link params={{ projectId }} search={{ range: linkRange, q: historyQuery }} to="/p/$projectId/events" />}
                   size="sm"
                   variant="outline"
@@ -279,6 +268,11 @@ export function EntityProfile({ projectId, section, entityId, targetType, timeli
                   // comes from the colon-joined rollup key, which another type can share: no exact count is claimed here.
                   <>
                     Every event for this record since <Timestamp format="date" iso={own.entity.firstSeen} />, newest first
+                  </>
+                ) : timeline.live ? (
+                  // The directory's count was read before live tail started: it would go stale as events stream in (#201).
+                  <>
+                    Every event since <Timestamp format="date" iso={own.entity.firstSeen} />, newest first, as it arrives
                   </>
                 ) : (
                   <>

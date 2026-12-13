@@ -3,7 +3,7 @@ import { ApiRequestError } from './api/errors';
 /** Fallback waits when the server sends no Retry-After: the ingest claim window (lease + flush bound), maintenance stop. */
 const DEFAULT_WAIT_SECONDS = { ingest: 70, maintenance: 10 } as const;
 
-export type DeleteBlockReason = keyof typeof DEFAULT_WAIT_SECONDS;
+type DeleteBlockReason = keyof typeof DEFAULT_WAIT_SECONDS;
 export interface DeleteBlock {
   reason: DeleteBlockReason;
   /** When retrying is worth it (epoch ms). */

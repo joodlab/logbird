@@ -1,7 +1,7 @@
 import { acknowledge } from './acknowledgement';
 import { attachCaptureQueue } from './capture-queue';
 import { truncatedChanges } from './changes';
-import { LogbirdError, safeDiagnostic } from './errors';
+import { LogbirdError, type LogbirdErrorDetails, safeDiagnostic } from './errors';
 import { checkEventBounds, inputBoundReason, stringifyEvent } from './event-bounds';
 import { type LogbirdWarning, partyWarnings } from './party-warnings';
 import { createRedactor, type RedactionOptions } from './redaction';
@@ -9,8 +9,8 @@ import { ACKNOWLEDGEMENT_BYTES, cancelBody, isRedirect, readJson } from './respo
 
 export { type ActionCatalogue, type ActionDefinition, type ActionSummary, defineActions } from './actions';
 export { type ChangesOptions, changesBetween, type EventChange } from './changes';
-export { LogbirdError, type LogbirdErrorCode, type LogbirdErrorDetails } from './errors';
-export type { LogbirdWarning } from './party-warnings';
+export { LogbirdError, type LogbirdErrorCode, type LogbirdErrorDetails, type LogbirdServerCode } from './errors';
+export type { LogbirdIngestWarning, LogbirdWarning } from './party-warnings';
 
 export { DEFAULT_SECRET_KEYS, IDENTIFIER_FIELDS, type RedactionOptions, redact, type ValueDetector, type ValueRedactionOptions } from './redaction';
 export {
@@ -30,6 +30,21 @@ const SDK_VERSION = '0.6.0';
 const MAX_SEND_MS = 5 * 60_000;
 const MAX_PENDING_NOTIFICATIONS = 1024;
 const MAX_OUTSTANDING_REQUESTS = 4;
+
+/** A final 503's stable server code and how many events stay queued (#89). Never the server's message text. */
+function pendingDetails(body: unknown, retained: number): LogbirdErrorDetails {
+  let code: unknown;
+  try {
+    const error: unknown = body !== null && typeof body === 'object' ? Object.getOwnPropertyDescriptor(body, 'error')?.value : undefined;
+    code = error !== null && typeof error === 'object' ? Object.getOwnPropertyDescriptor(error, 'code')?.value : undefined;
+  } catch {
+    code = undefined;
+  }
+  return {
+    count: retained,
+    serverCode: code === 'ingest_pending' || code === 'ingest_unavailable' ? code : undefined,
+  };
+}
 
 function retryAfterSeconds(headers: Headers): number | undefined {
   try {
@@ -661,6 +676,8 @@ export class Logbird {
               const entry = wire[index];
               if (entry) unsettled.delete(entry);
             }
+          // Only settled events carry warnings, so a 503 that leaves a row unresolved reports it once, later (#412).
+          if (ack.warnings && this.options.enabled !== false) for (const warning of ack.warnings) this.notify(this.options.onWarning, warning);
           const remaining = batch.filter((entry) => unsettled.has(entry));
           batch.splice(0, batch.length, ...remaining);
           this.completeFlushes();
@@ -683,7 +700,10 @@ export class Logbird {
       if ((!progressed && retries >= this.retries) || attempt >= maxAttempts) {
         if (bodyFailure?.code === 'response_too_large') throw bodyFailure;
         if (success) throw new LogbirdError('ingest_unacknowledged', { status });
-        throw new LogbirdError(status ? 'ingest_http_error' : 'ingest_request_failed', { status });
+        throw new LogbirdError(status ? 'ingest_http_error' : 'ingest_request_failed', {
+          status,
+          ...(status === 503 ? pendingDetails(result, batch.length) : {}),
+        });
       }
       const delay = retryAfter === undefined ? Math.min(30_000, 250 * 2 ** retries) * (0.5 + Math.random()) : retryAfter * 1000;
       if (!progressed) retries++;

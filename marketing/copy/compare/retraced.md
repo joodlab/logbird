@@ -4,7 +4,7 @@ description: Retraced is an Apache-2.0 audit log service with an embeddable Reac
 path: /compare/retraced
 ---
 
-Page text renders from `apps/web/src/content/comparisons.ts` (the facts and sources) and `apps/web/src/content/compare.ts` (the page furniture); edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sources) and `apps/www/src/content/compare.ts` (the page furniture); edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Logbird and Retraced
 
@@ -24,7 +24,7 @@ Page text renders from `apps/web/src/content/comparisons.ts` (the facts and sour
 
 - **id:** `table`
 - **heading:** At a glance
-- **data:** the "At a glance" table is rendered from `apps/web/src/content/comparisons.ts`, its only source.
+- **data:** the "At a glance" table is rendered from `apps/www/src/content/comparisons.ts`, its only source.
 
 - **visual:** none
 
@@ -57,6 +57,6 @@ Page text renders from `apps/web/src/content/comparisons.ts` (the facts and sour
 
 - **id:** `sources`
 - **heading:** Sources
-- **data:** the numbered sources are rendered from `apps/web/src/content/comparisons.ts`, its only source.
-- **data:** what we couldn't verify is rendered from `apps/web/src/content/comparisons.ts`, its only source.
+- **data:** the numbered sources are rendered from `apps/www/src/content/comparisons.ts`, its only source.
+- **data:** what we couldn't verify is rendered from `apps/www/src/content/comparisons.ts`, its only source.
 - **visual:** none

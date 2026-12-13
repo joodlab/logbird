@@ -1,6 +1,7 @@
 import { RETENTION_OPTIONS } from '@logbird/contracts';
 import { RadioChoice, RadioGroup } from '@logbird/ui/components/ui/radio-group';
 import { cn } from '@logbird/ui/lib/utils';
+import { useId } from 'react';
 import { formatRetention } from '@/lib/format';
 
 const COMMON = [
@@ -22,6 +23,7 @@ export function RetentionPicker({
   disabled = false,
   'aria-label': ariaLabel = 'Retention',
   'aria-labelledby': ariaLabelledBy,
+  'aria-describedby': ariaDescribedBy,
 }: {
   value: number;
   onChange: (days: number) => void;
@@ -30,6 +32,7 @@ export function RetentionPicker({
   disabled?: boolean;
   'aria-label'?: string;
   'aria-labelledby'?: string;
+  'aria-describedby'?: string;
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -55,6 +58,7 @@ export function RetentionPicker({
         ))}
       </div>
       <RadioGroup
+        aria-describedby={ariaDescribedBy}
         aria-label={ariaLabelledBy ? undefined : ariaLabel}
         aria-labelledby={ariaLabelledBy}
         className="flex flex-wrap gap-1.5"
@@ -86,3 +90,22 @@ export function RetentionPicker({
     </div>
   );
 }
+
+/** The first-project wizard and the in-app dialog explain the same deletion policy. */
+export const ProjectRetentionField = ({ value, onChange }: { value: number; onChange: (days: number) => void }) => {
+  const label = useId();
+  const help = useId();
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-0.5">
+        <span className="font-medium text-sm" id={label}>
+          Retention
+        </span>
+        <p className="text-muted-foreground text-xs" id={help}>
+          Events older than {formatRetention(value)} are permanently deleted. You can change this later in Settings.
+        </p>
+      </div>
+      <RetentionPicker aria-describedby={help} aria-labelledby={label} onChange={onChange} value={value} />
+    </div>
+  );
+};

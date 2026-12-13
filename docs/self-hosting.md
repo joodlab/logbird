@@ -64,7 +64,7 @@ export LOGBIRD_INGEST_KEY=lb_ingest_...
 curl http://localhost:4600/v1/events -H "Authorization: Bearer $LOGBIRD_INGEST_KEY" -H 'Content-Type: application/json' -d '{"action":"document.updated"}'
 ```
 
-Expect HTTP 202 and the event in Explorer. Only action is required. Never send secrets. `/livez` checks the API process; `/readyz` checks Postgres, ClickHouse and Redis through the app; its non-failing `maintenance.failedIngestRepairs` details count projects whose reads are fenced by a failed ingest repair (see [immutable ids](ingest-identity.md#bounded-ambiguous-writes)).
+Expect HTTP 202 and the event in Explorer. Only action is required. Never send secrets. `/livez` checks the API process; `/readyz` checks Postgres, ClickHouse and Redis through the app, each within 2 seconds, and names them in `checks` (`{"postgres":true,"clickhouse":true,"redis":false}` with `503 degraded` when Redis is unreachable; `/health` reports the same three as `postgres`, `clickhouse` and `redis`); its non-failing `maintenance.failedIngestRepairs` details count projects whose reads are fenced by a failed ingest repair (see [immutable ids](ingest-identity.md#bounded-ambiguous-writes)).
 
 Init supports POSIX sh on Linux/macOS/Git Bash, creates .env if absent, fills only empty/missing secrets, preserves populated values and sets mode 600. Manual generation: `openssl rand -hex 32`, then paste privately into .env. Init falls back to /dev/urandom without OpenSSL. Never commit credentials.
 
@@ -331,6 +331,13 @@ positionCaseInsensitive(command, 'select') > 0)`. Let it finish if it will finis
 `KILL MUTATION WHERE database = currentDatabase() AND table = '…' AND mutation_id = '…' SYNC` and rerun it with literal values (or
 with `mutations_execute_nondeterministic_on_initiator = 1` and `mutations_execute_subqueries_on_initiator = 1`).
 
+**ClickHouse out of memory.** When ClickHouse as a whole runs out of memory (its total memory limit, a query stopped
+by the overcommit tracker, or the operating system refusing an allocation), console and API reads, exports included,
+answer `503 store_overloaded` (Retry-After 30) instead of `422 invalid_query`: the query is not at fault and succeeds
+once memory is free. Only a query that exceeds its own memory limit stays `422 invalid_query` with reason `limit`.
+Look for a large merge or a bulk import (`SELECT * FROM system.merges`, `system.processes`), and give ClickHouse more
+memory or throttle the import if it recurs.
+
 Redis 7 is default. Dragonfly requires `--cluster_mode=emulated --lock_on_hashtags=true`, matching brace-enclosed BullMQ prefixes such as {logbird} across producers/workers, and no queue eviction. Do not use ioredis keyPrefix.
 
 ## Upgrades and backups
@@ -390,6 +397,10 @@ reopening ingress. See [Event client and location](query-language.md#event-clien
 and [Optional IP geolocation](#optional-ip-geolocation).
 
 ### Background retention on upgrade and rollback
+
+The current API registers before listening. Registration and the worker’s final capability check use the same
+Postgres advisory lock. A server without background retention support waits for destructive runs to finish.
+Older binaries do not participate in this ordering.
 
 When upgrading to 0.5.0 or later from a release without API heartbeats, keep the new worker
 stopped until every old API replica has drained and stopped. Include replicas

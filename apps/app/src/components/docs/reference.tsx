@@ -99,7 +99,7 @@ export function EventIdsAndRetries() {
   );
 }
 
-export const QUERY_SYNTAX: [string, string][] = [
+const QUERY_SYNTAX: [string, string][] = [
   ['action:hotel.policy.updated', 'Exact action'],
   ['action:hotel.*', 'Prefix wildcard'],
   ['outcome:failure', 'Outcome: success · failure · denied · partial · unknown'],
@@ -123,7 +123,7 @@ export const QUERY_SYNTAX: [string, string][] = [
 ];
 
 /** Keyboard shortcuts with the modifier names of the viewer's platform (⌘/⌥ on Mac, Ctrl/Alt elsewhere). */
-export function shortcuts(isMac: boolean): [ReactNode, string][] {
+function shortcuts(isMac: boolean): [ReactNode, string][] {
   return [
     [<Kbd key="k">{modKeyLabel(isMac, 'K')}</Kbd>, 'Command palette: pages, entities, event and operation ids, projects, theme'],
     [<Kbd key="s">/</Kbd>, 'Focus the query bar in the explorer'],

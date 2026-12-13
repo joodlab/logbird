@@ -160,7 +160,7 @@ function mount(rows: AuditEvent[], controlled: boolean, options: HarnessOptions 
 
 /** Let the virtualizer's measurement and focus effects settle. */
 const flush = () => act(() => undefined);
-/** Let the dialog's open/close (Base UI waits for its transitions) finish. */
+/** Let the dialog's open/close (UI SDK waits for its transitions) finish. */
 const settle = () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));

@@ -1,6 +1,6 @@
 import type { AuditEvent } from '@logbird/contracts';
 import { describe, expect, it } from 'vitest';
-import { anchorShift, eventRowLabel, isReplaced, namesWhole, nextRowIndex, prependedCount, resolveCursor } from './row-navigation';
+import { anchorShift, eventRowLabel, insertedAbove, isReplaced, namesWhole, nextRowIndex, prependedCount, resolveCursor } from './row-navigation';
 
 function event(patch: Partial<AuditEvent>): AuditEvent {
   return {
@@ -213,5 +213,16 @@ describe('row label attribution (#333)', () => {
   it('adds "by Jo" to a producer description that only contains the name inside a word', () => {
     const label = eventRowLabel(event({ description: 'Job finished', actor: { type: 'user', id: 'u1', name: 'Jo', email: '' } }));
     expect(label).toContain('by Jo');
+  });
+});
+
+describe('insertedAbove (#201, #407)', () => {
+  const before = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  it('counts new rows above an index, wherever they were placed', () => {
+    const rows = [{ id: 'n1' }, { id: 'a' }, { id: 'late' }, { id: 'b' }, { id: 'c' }];
+    expect(insertedAbove(before, rows, 3)).toBe(2);
+    expect(insertedAbove(before, rows, 1)).toBe(1);
+    expect(insertedAbove(before, rows, 0)).toBe(0);
+    expect(insertedAbove(before, before, 3)).toBe(0);
   });
 });

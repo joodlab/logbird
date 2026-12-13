@@ -8,7 +8,7 @@ without a measured interval and explicit exclusions.
 ## Signals available now
 
 Source inspection confirms API `/livez` checks process availability; `/readyz` checks Postgres,
-ClickHouse and Redis connectivity; `/health` checks Postgres/ClickHouse. None proves SMTP,
+ClickHouse and Redis connectivity, each within 2 seconds; `/health` checks the same three. None proves SMTP,
 successful ingest/readback, restricted query grants or worker consumption.
 `apps/server/src/app.ts` emits `http.request` with request ID, method, path (invitation tokens redacted), status and
 durationMs; `rate-limit.ts` emits `rate_limit.storage_error`. Worker startup emits `worker.ready`,

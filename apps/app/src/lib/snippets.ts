@@ -1,7 +1,7 @@
 import type { AuditEvent, ReadScope } from '@logbird/contracts';
 
 /** Origin the SDK/curl should talk to. The app origin proxies `/v1` to the server. */
-export function ingestOrigin(): string {
+function ingestOrigin(): string {
   return typeof window === 'undefined' ? 'http://localhost:4600' : window.location.origin;
 }
 
@@ -26,7 +26,7 @@ pnpm -C ../logbird install
 pnpm add @logbird/sdk@link:../logbird/packages/sdk
 It is TypeScript source: save this as first-event.mts and run
 pnpm dlx tsx first-event.mts`;
-export const SDK_INSTALL = sdkInstall(SDK_PUBLISHED);
+const SDK_INSTALL = sdkInstall(SDK_PUBLISHED);
 
 /** SDK_INSTALL as comment lines for the top of the TypeScript snippet. */
 export const sdkInstallComment = () =>
@@ -42,7 +42,7 @@ export const sdkInstallComment = () =>
 const INGEST_ENV = 'LOGBIRD_INGEST_KEY';
 const READ_ENV = 'LOGBIRD_READ_KEY';
 
-/** The site's sentences (apps/web/src/content/developers.ts), so the console and the site read as one product. */
+/** The site's sentences (apps/www/src/content/developers.ts), so the console and the site read as one product. */
 const OWN_ID = ['Send your own string id: a retry with it is the same event.'];
 const ACK = ['A 202 lists stored IDs in `ids` and rejected ones in `rejected`.'];
 const comment = (prefix: string, lines: readonly string[]) => lines.map((line) => `${prefix} ${line}`).join('\n');

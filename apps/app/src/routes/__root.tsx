@@ -31,7 +31,7 @@ function RootDocument({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* Apply the stored theme before first paint (the app itself renders client-side). */}
-        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static, self-authored theme bootstrap */}
+        {/* static, self-authored theme bootstrap */}
         <script dangerouslySetInnerHTML={{ __html: getThemeScript(THEME_STORAGE_KEY, 'system') }} />
         <HeadContent />
       </head>

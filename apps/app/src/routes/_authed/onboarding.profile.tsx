@@ -16,12 +16,12 @@ function ProfileStep() {
   const navigate = useNavigate();
   const [preview, setPreview] = useState(me.user.name ?? '');
   return (
-    <div className="grid gap-10 md:grid-cols-[1fr_260px]">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_260px] md:items-start md:gap-10">
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-1.5">
           <h1 className="font-semibold text-2xl tracking-tight">What should we call you?</h1>
           <p className="text-muted-foreground text-sm">
-            You signed in as <span className="font-medium text-foreground">{me.user.email}</span>. Add the name your team knows you by.
+            You signed in as <bdi className="wrap-anywhere font-medium text-foreground">{me.user.email}</bdi>. Add the name your team knows you by.
           </p>
         </div>
         <NameForm

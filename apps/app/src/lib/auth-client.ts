@@ -16,7 +16,7 @@ export const authClient = createAuthClient({
 });
 
 /** How long sign-in steps (send code, verify) wait before offering a retry. */
-export const AUTH_DEADLINE_MS = 15_000;
+const AUTH_DEADLINE_MS = 15_000;
 
 /** Logbird commits deletion and session-end evidence together before clearing the cookie. */
 export async function signOut() {

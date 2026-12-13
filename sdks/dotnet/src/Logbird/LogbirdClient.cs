@@ -45,7 +45,7 @@ public interface ILogbirdClient
 /// <see cref="LogbirdOptions.OnDrop"/>, the logger and the <c>Logbird</c> meter.</para>
 /// <para>Threading contract: <c>Track</c> runs your <see cref="LogbirdOptions.BeforeSend"/> hook and redaction patterns
 /// synchronously on the calling thread (they must be fast; a throwing hook drops the event). <see cref="LogbirdOptions.OnDrop"/>,
-/// <see cref="LogbirdOptions.OnError"/> and logging run in order on one background thread; their exceptions are swallowed
+/// <see cref="LogbirdOptions.OnError"/>, <see cref="LogbirdOptions.OnWarning"/> and logging run in order on one background thread; their exceptions are swallowed
 /// and counted, and if they fall behind by more than <see cref="LogbirdOptions.MaxQueueSize"/> (at least 1,000)
 /// notifications, further ones are skipped and counted on <c>logbird.notifications.lost</c>. One exception: the first time
 /// any is skipped, a single notice saying so goes to the logger and <see cref="LogbirdOptions.OnError"/> directly on the
@@ -79,6 +79,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
     private readonly TimeSpan _flushInterval;
     private readonly TimeSpan _shutdownTimeout;
     private readonly Action<Exception>? _onError;
+    private readonly Action<LogbirdIngestWarning>? _onWarning;
     private readonly Action<DroppedEvent>? _onDrop;
     private readonly ILogger _logger;
     private readonly Notifier _notifier;
@@ -146,6 +147,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
         _flushInterval = options.FlushInterval;
         _shutdownTimeout = options.ShutdownTimeout;
         _onError = options.OnError;
+        _onWarning = options.OnWarning;
         _onDrop = options.OnDrop;
         _logger = logger ?? NullLogger.Instance;
         _notifier = new Notifier(Math.Max(1_000, options.MaxQueueSize), OnNotificationsLost, () => Count(ref _callbackFailures, ref LogbirdMetrics.CallbackFailuresTotal));
@@ -299,7 +301,8 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
             // The size limit applies to what is sent: after BeforeSend and redaction. The writer stops as soon as the output
             // passes the limit, so an oversized value costs no more than the limit itself.
             var node = EventJson.ToJsonObject(source, id, occurredAt, environment, defaultSource, fullEnvelope,
-                source.ContextOrNull?.Geo is null ? null : field => Warn(id, action, "geo_invalid", "Logbird omitted invalid context.geo." + field + "."));
+                source.ContextOrNull?.Geo is null ? null : field => Warn(id, action, "geo_invalid", "Logbird omitted invalid context.geo." + field + "."),
+                source.ContextOrNull?.Client is null ? null : field => Warn(id, action, "client_invalid", "Logbird omitted invalid context.client." + field + "."));
             _redactor?.RedactInPlace(node);
             json = JsJson.ToUtf8(node, MaxEventBytes);
             if (json is null || json.Length > MaxEventBytes)
@@ -433,6 +436,9 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
         Report(new LogbirdDeliveryException("An audit event was dropped: " + detail));
     }
 
+    // Lets the host shutdown test hold the background report independently of HTTP cancellation.
+    internal Func<Task>? BeforeAbandonReport { get; set; }
+
     /// <summary>
     /// For a host whose own shutdown budget ran out: stops accepting events at once and, on the thread pool, stops the
     /// sender (no further attempt or retry starts) and then reports everything not yet delivered, once each, instead of
@@ -459,8 +465,13 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
 
         lock (_disposeGate)
         {
-            return _abandonNow ??= Task.Run(() =>
+            return _abandonNow ??= Task.Run(async () =>
             {
+                if (BeforeAbandonReport is { } wait)
+                {
+                    await wait().ConfigureAwait(false);
+                }
+
                 try
                 {
                     // Stop first: cancellation reaches the backoff and the request, so nothing is sent after the report.
@@ -983,7 +994,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
         }
 
         var notice = new LogbirdDeliveryException(
-            "Logbird skipped OnDrop/OnError notifications because the callbacks fell behind; every skipped one is counted on "
+            "Logbird skipped OnDrop/OnError/OnWarning notifications because the callbacks fell behind; every skipped one is counted on "
             + "logbird.notifications.lost. Events are still counted in Stats. This is reported once.");
         bool queued;
         try
@@ -1010,8 +1021,17 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
     internal Func<WaitCallback, bool> ScheduleNotice { get; set; } = callback => ThreadPool.UnsafeQueueUserWorkItem(callback, null);
 
     // A server reason can quote the event's values; the message and log line keep only its leading field or code.
-    private void OnSenderWarning(QueuedEvent item, string reason)
-        => Warn(item.Id, item.Action, reason, "Logbird warning about a stored event: server warning (" + SafePrefix(reason) + ")");
+    private void OnSenderWarning(QueuedEvent item, LogbirdIngestWarning warning)
+    {
+        Count(ref _warnings, ref LogbirdMetrics.WarningsTotal);
+        var error = new LogbirdEventWarning(item.Id, item.Action, warning.Reason,
+            "Logbird warning about a stored event: server warning (" + SafePrefix(warning.Reason) + ")", warning);
+        Notify(() =>
+        {
+            ReportCore(error, log: true);
+            _onWarning?.Invoke(warning);
+        }, weight: _onWarning is null ? 1 : 2);
+    }
 
     // A server reason is free text that can quote the event's values; the summary names only a fixed topic.
     private static string SafePrefix(string reason)

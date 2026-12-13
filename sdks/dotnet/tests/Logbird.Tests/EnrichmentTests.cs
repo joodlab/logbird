@@ -12,6 +12,51 @@ namespace Logbird.Tests;
 
 public class EnrichmentTests
 {
+    [Theory]
+    [InlineData("[]", "[{\"y\":1}]", "[]", "[{\"y\":1}]")]
+    [InlineData("[1]", "[1,2]", "[null]", "[null,null]")]
+    public void Only_keeps_whole_array_shape(string before, string after, string expectedBefore, string expectedAfter)
+    {
+        var change = Assert.Single(AuditChanges.Between(
+            new JsonObject { ["a"] = JsonNode.Parse(before) }, new JsonObject { ["a"] = JsonNode.Parse(after) },
+            new ChangesOptions { Only = ["a.*.y"] }));
+        Assert.True(change.HasBefore && change.HasAfter);
+        Assert.Equal(expectedBefore, change.Before!.ToJsonString());
+        Assert.Equal(expectedAfter, change.After!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Only_warns_without_emitting_an_unselected_exhausted_subtree()
+    {
+        var bag = Enumerable.Range(0, 65_540).ToDictionary(i => "k" + i, _ => new { X = 1 });
+        var changes = AuditChanges.Between(new { Bag = new { }, Keep = 1 }, new { Bag = bag, Keep = 2 },
+            new ChangesOptions { Only = ["bag.*.wanted", "keep"] });
+        Assert.Equal("keep", Assert.Single(changes).Field);
+        var errors = new ConcurrentQueue<Exception>();
+        using var server = new FakeServer();
+        await using var client = NewClient(server, errors, _ => { });
+        client.Track(new AuditEvent("bag.updated") { Changes = changes });
+        Assert.True(await client.FlushAsync());
+        Assert.Equal("changes_truncated", Assert.IsType<LogbirdEventWarning>(Assert.Single(errors)).Reason);
+    }
+
+    [Fact]
+    public void Integer_keys_are_ordered_before_other_keys_on_each_side_before_the_cap()
+    {
+        var changes = AuditChanges.Between(JsonNode.Parse("""{"z":0,"01":1,"10":2,"2":3}"""),
+            JsonNode.Parse("""{"4294967295":4,"4294967294":5,"0":6}"""), new ChangesOptions { Limit = 6 });
+        Assert.Equal(new[] { "2", "10", "z", "01", "0", "4294967294" }, changes.Select(c => c.Field));
+    }
+
+    [Fact]
+    public void A_required_target_declaration_owns_its_additional_target_types()
+    {
+        var rest = new[] { "guest" };
+        var definition = new AuditActionDefinition("room.booked", "room", rest);
+        rest[0] = "changed";
+        Assert.Equal(new[] { "room", "guest" }, definition.Targets);
+    }
+
     [Fact]
     public void Lists_differing_fields_as_dot_paths_and_compares_arrays_whole_or_by_index()
     {

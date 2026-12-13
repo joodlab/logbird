@@ -31,6 +31,7 @@ Logbird.LogbirdOptions
   MaxRetries = 5
   OnDrop = null
   OnError = null
+  OnWarning = null
   QueueFullBehavior = QueueFullBehavior.DropOldest
   Redaction =
     AddedKeys = ReadOnlyArray []

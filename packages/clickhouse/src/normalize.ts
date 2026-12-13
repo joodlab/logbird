@@ -154,7 +154,7 @@ function endsInsideString(json: string): boolean {
   return inside;
 }
 /** A cut at ingest: what the warning says (counts only, never event data) and the reserved attribute it sets. */
-export type IngestCut =
+type IngestCut =
   | { code: 'targets_truncated' | 'changes_truncated'; reason: string; sent: number; indexed: number; limit: number }
   | { code: 'change_fields_truncated'; reason: string; cut: number; limit: number };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

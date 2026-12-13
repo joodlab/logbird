@@ -272,7 +272,8 @@ parse as one complete Logbird query on its own; it is ANDed with the selectors.
 property once (getters, inherited and non-enumerable properties included), and throw a `TrailQueryError` (a `TypeError`;
 test with `isTrailQueryError`) for a value of the wrong type. Selectors, `q` and `cursor` are strings; a range bound is
 a `Date`, whole epoch milliseconds or an ISO 8601 string (checked by the server); a trail's `range` needs `from`;
-`limit` is an integer or its decimal digits; the options, `target`, `range` and query are plain objects or class
+`limit` is a number (`limit: 20`; at runtime a string of decimal digits is also accepted, because the Nuxt route
+forwards URL query values); the options, `target`, `range` and query are plain objects or class
 instances whose fields are named properties. Containers that keep entries elsewhere are refused: anything with an
 iterator, or with a method named `get`, `getTime`, `getReader` or `then` (arrays, `Map`s, `URLSearchParams`, `Headers`,
 `FormData`, Map-like stores, streams, promises, `Date`s). Whatever the input, `readAuditTrail` never sends a request
@@ -339,12 +340,21 @@ event's changes come from a `changesBetween` that found more than it kept; and
 `action_unknown`, `action_targets_missing` (with `missing`),
 `action_targets_unexpected` (with `unexpected`) or `action_changes_missing` from a
 validating `typedAudit`; and `geo_invalid` when a `context.geo` field the server
-would refuse was left out of a captured event. Otherwise the SDK sends the values
+would refuse was left out of a captured event. When the server stores an event
+but adjusts how it is indexed, `onWarning` receives `ingest_warning` with the
+stored `eventId`, the server's `ingestCode` (`targets_truncated`,
+`changes_truncated`, `change_fields_truncated`, or a later code), the counts the
+server sent (`sent`, `indexed`, `limit`, `cut`) and its `reason`; `field` is
+`targets`, `changes` or `event`. It is reported once, by the delivery attempt
+that settles the event. Otherwise the SDK sends the values
 as supplied. The server decides whether to accept the event. No warning handler is
 installed by default: pass `onWarning` to see them.
 
 `LogbirdError` supports a stable `code` and safe numeric `status` and `count`
-fields when applicable. Use these fields for operational logs. The SDK reports
+fields when applicable. Use these fields for operational logs. When retries end
+on a `503` whose body names `ingest_pending` or `ingest_unavailable`, the error
+also carries that `serverCode`, and `count` is the number of events still queued
+for the next flush; the server's message text is never copied. The SDK reports
 approved rejection codes through `onDrop` and leaves its event snapshot
 available for recovery. A read cancelled before dispatch rejects with the
 caller's abort reason. Cancellation after dispatch uses a standard `AbortError`

@@ -8,11 +8,11 @@ import { useRange } from '@/lib/use-range';
 
 /** A support agent's page: everything they did while signed in as customers (`impersonator:<id>`). */
 export const Route = createFileRoute('/_authed/_workspace/p/$projectId/support/$agentId')({
-  head: () => ({ meta: [{ title: 'Support agent · Logbird' }] }),
   validateSearch: z.object({ q: z.string().optional(), ev: z.string().optional(), live: z.boolean().optional() }),
   // "What did they do this week": 7 days keeps every summary cheap on busy projects; 30d/90d stay selectable.
   // The section crumb opens everything support did; agents are not in the actor directory.
   staticData: { crumb: 'Support', crumbTo: '/p/$projectId/events', crumbSearch: { q: 'impersonator:*' }, range: true, defaultRange: '7d' },
+  head: () => ({ meta: [{ title: 'Support agent · Logbird' }] }),
   component: SupportAgentPage,
 });
 

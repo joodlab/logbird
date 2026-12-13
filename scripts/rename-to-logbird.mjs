@@ -1,4 +1,3 @@
-// biome-ignore-all lint/suspicious/noTemplateCurlyInString: Codemod matches literal source and Compose expressions.
 /** Rename tracked UTF-8 source and prose. Historical captures and brand rationale stay verbatim.
  * Refresh: rebase -> codemod -> pnpm install -> pnpm fix -> pnpm openapi:export -> --check.
  */
@@ -48,8 +47,6 @@ function rename(file, input) {
     text = text.replace(/(letterSpacing: '-0\.3px',[\s\S]*?\}\}\r?\n\s*>\r?\n\s*)Logbird(\r?\n)/, '$1logbird$2');
   if (file === 'apps/app/public/favicon.svg') text = favicon;
   if (file === 'packages/email/src/templates/components.tsx') {
-    if (!text.includes('biome-ignore-all lint/suspicious/noArrayIndexKey'))
-      text = `// biome-ignore-all lint/suspicious/noArrayIndexKey: Fixed bird pixel coordinates never reorder.\n${text}`;
     text = text.replace(
       'Wordmark: an HTML-only rendition of the app\'s "T" mark, so it survives image blocking and dark-mode inversion.',
       'Wordmark: an HTML table bird mark that survives image blocking.',

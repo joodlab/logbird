@@ -25,13 +25,14 @@ import { PendingHint } from '@/components/pending-hint';
 import { Timestamp } from '@/components/timestamp';
 import { api } from '@/lib/api/client';
 import { ApiRequestError, errorMessage } from '@/lib/api/errors';
-import { inviteLinkPreviewQuery, keys, meQuery } from '@/lib/api/queries';
+import { inviteLinkPreviewQuery, keys, meQuery, signupModeQuery } from '@/lib/api/queries';
 import { authCall, authClient, sendSignInCode, signOut } from '@/lib/auth-client';
 import { formatFull } from '@/lib/format';
 import { fieldErrorMessage } from '@/lib/forms';
 import { emailDomain } from '@/lib/invite-links';
 import { ROLE_INFO, roleLabel } from '@/lib/organization';
 import { markOtpSent } from '@/lib/otp';
+import { joinSignInNote, joinWhoCanJoin } from '@/lib/signup-copy';
 
 /**
  * Public join page for shareable invite links. The token in the URL is the secret, so the page never gets indexed.
@@ -117,6 +118,8 @@ function JoinLink({ link, me }: { link: InviteLinkPreview; me: MeResponse | null
     },
   });
 
+  const signupMode = useQuery(signupModeQuery(me?.user.id ?? null));
+
   const switchAccount = useMutation({
     mutationFn: async () => {
       await signOut();
@@ -178,7 +181,9 @@ function JoinLink({ link, me }: { link: InviteLinkPreview; me: MeResponse | null
               <span className="font-mono">@{link.allowedDomain}</span> emails only
             </span>
           ) : (
-            <span className="font-medium">Anyone with this link</span>
+            <span className="font-medium" data-testid="join-who-can-join">
+              {joinWhoCanJoin(signupMode.data?.mode)}
+            </span>
           )}
         </DetailRow>
         <DetailRow label="Expires">
@@ -208,7 +213,7 @@ function JoinLink({ link, me }: { link: InviteLinkPreview; me: MeResponse | null
             Use a different email
           </Button>
           {me.organizations.length > 0 ? (
-            <Button nativeButton={false} render={<Link to="/" />} variant="ghost">
+            <Button render={<Link to="/" />} variant="ghost">
               Back to my workspace
             </Button>
           ) : null}
@@ -255,6 +260,7 @@ function JoinSignIn({ link }: { link: InviteLinkPreview }) {
   const { token } = Route.useParams();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState<string | null>(null);
+  const signupMode = useQuery(signupModeQuery(null));
   const form = useForm({
     defaultValues: { email: '' },
     onSubmit: async ({ value }) => {
@@ -335,8 +341,8 @@ function JoinSignIn({ link }: { link: InviteLinkPreview }) {
           </Button>
         )}
       </form.Subscribe>
-      <p className="text-center text-muted-foreground text-xs">
-        We email you a 6-digit code. New to Logbird? The same code creates your account, then you come back here to join.
+      <p className="text-center text-muted-foreground text-xs" data-testid="join-sign-in-note">
+        {joinSignInNote(signupMode.data?.mode, domain)}
       </p>
     </form>
   );
@@ -383,14 +389,14 @@ function ClosedLink({ link, me }: { link: InviteLinkPreview; me: MeResponse | nu
 function OpenOrSignIn({ me }: { me: MeResponse | null }) {
   if (me) {
     return (
-      <Button nativeButton={false} render={<Link to="/" />} variant="outline">
+      <Button render={<Link to="/" />} variant="outline">
         Open Logbird
         <ArrowRightIcon />
       </Button>
     );
   }
   return (
-    <Button nativeButton={false} render={<Link to="/login" />} variant="outline">
+    <Button render={<Link to="/login" />} variant="outline">
       Sign in
       <ArrowRightIcon />
     </Button>

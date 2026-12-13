@@ -31,7 +31,7 @@ export class ApiRequestError extends Error {
 }
 
 /** The client gave up waiting (see `REQUEST_DEADLINE_MS`): the server is up but not answering. */
-export const TIMEOUT_CODE = 'timeout';
+const TIMEOUT_CODE = 'timeout';
 
 export const timeoutError = (what = 'Logbird') =>
   new ApiRequestError(504, TIMEOUT_CODE, `${what} did not answer in time. Check your connection, then try again.`);
@@ -39,7 +39,7 @@ export const timeoutError = (what = 'Logbird') =>
 /** 503s that clear on their own: project maintenance holds or rebuilds its data. */
 const BUSY_CODES = new Set(['project_busy', 'retention_unavailable']);
 
-export const BUSY_MESSAGE = 'This project is busy. Try again in a moment.';
+const BUSY_MESSAGE = 'This project is busy. Try again in a moment.';
 
 export function isBusyError(error: unknown): error is ApiRequestError {
   return error instanceof ApiRequestError && error.status === 503 && BUSY_CODES.has(error.code);
@@ -49,7 +49,7 @@ export function isTimeoutError(error: unknown): error is ApiRequestError {
   return error instanceof ApiRequestError && error.code === TIMEOUT_CODE;
 }
 
-export const FORBIDDEN_MESSAGE = 'Only workspace owners and admins can do this.';
+const FORBIDDEN_MESSAGE = 'Only workspace owners and admins can do this.';
 
 const STATUS_MESSAGES: Record<number, string> = {
   400: 'The request was not valid.',

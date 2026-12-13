@@ -98,7 +98,7 @@ export function re2Problem(p: string): string | null {
     step = step === 'repeat' ? 'lazy' : 'repeat';
     return null;
   };
-  for (let i = 0; i < p.length; ) {
+  for (let i = 0; i < p.length;) {
     const c = p[i];
     if (c === '\\' && p[i + 1] === 'Q') {
       // \Q…\E is literal text, up to \E or the end of the pattern.

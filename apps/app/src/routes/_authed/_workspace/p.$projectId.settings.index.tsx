@@ -187,13 +187,7 @@ function IntegrationGuide({ projectId }: { projectId: string }) {
             </span>
           </span>
         </span>
-        <Button
-          className="self-start sm:self-auto"
-          nativeButton={false}
-          render={<Link params={{ projectId }} to="/p/$projectId/setup" />}
-          size="sm"
-          variant="outline"
-        >
+        <Button className="self-start sm:self-auto" render={<Link params={{ projectId }} to="/p/$projectId/setup" />} size="sm" variant="outline">
           Open integration guide
           <ArrowRightIcon />
         </Button>

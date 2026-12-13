@@ -2,9 +2,17 @@ import { defineEventHandler, proxyRequest } from 'nitro/h3';
 import { proxyDecision, referenceMethods, referenceStrippedHeaders } from './proxy-paths';
 import { siteApiMethods, siteDecision, siteMethods } from './site-paths';
 
+const consolePolicy =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+
 export default defineEventHandler(async (event) => {
   const url = new URL(event.req.url);
   const decision = proxyDecision(url.pathname, event.req.method);
+  // Nitro applies route rules after middleware. Stage the console policy here so
+  // a successful site response can keep its own page-specific script hashes.
+  if (url.pathname !== '/docs' && !event.res.headers.has('content-security-policy')) {
+    event.res.headers.set('content-security-policy', consolePolicy);
+  }
   if (decision === 'console') {
     const site = process.env.LOGBIRD_SITE_URL;
     if (!site) return;

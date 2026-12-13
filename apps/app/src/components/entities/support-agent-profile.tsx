@@ -122,18 +122,12 @@ export function SupportAgentProfile({ projectId, agentId, timeline, onTimelineCh
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {ownEvents > 0 ? (
-              <Button
-                nativeButton={false}
-                render={<Link params={{ projectId, entityId: agentId }} to="/p/$projectId/actors/$entityId" />}
-                size="sm"
-                variant="outline"
-              >
+              <Button render={<Link params={{ projectId, entityId: agentId }} to="/p/$projectId/actors/$entityId" />} size="sm" variant="outline">
                 <UserIcon />
                 Their own account
               </Button>
             ) : null}
             <Button
-              nativeButton={false}
               render={<Link params={{ projectId }} search={(prev) => ({ range: prev.range, q: baseQuery })} to="/p/$projectId/events" />}
               size="sm"
               variant="outline"
@@ -181,7 +175,6 @@ export function SupportAgentProfile({ projectId, agentId, timeline, onTimelineCh
             title="No support activity in this range"
           >
             <Button
-              nativeButton={false}
               render={<Link params={{ projectId }} search={(prev) => ({ range: prev.range, q: SUPPORT_TERM })} to="/p/$projectId/events" />}
               size="sm"
               variant="outline"

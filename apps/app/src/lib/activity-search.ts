@@ -1,4 +1,4 @@
-import { parseQueryExpression, type QueryAtom, QueryError, WORKSPACE_ACTIVITY_CATEGORIES } from '@logbird/contracts';
+import { parseQueryExpression, type QueryAtom, QueryError, quoteQueryValue, WORKSPACE_ACTIVITY_CATEGORIES } from '@logbird/contracts';
 import { andQuery, canonicalField, fieldTerms, hasTopLevelOr, type QueryToken, tokenize } from './query-language';
 
 /**
@@ -98,7 +98,13 @@ function nextNonSpace(tokens: QueryToken[], i: number): number {
 
 /** The query for a chip and the search box's text. */
 export function activityQuery(chip: string | undefined, text: string): string {
-  return andQuery(chip ? `category:${chip}` : '', text.trim());
+  const query = text.trim();
+  if (!chip) {
+    return query;
+  }
+  // A bare `auth =booked` looks like a foreign comparison to the lexer. Quoting the chip keeps the text independent.
+  const value = /^!?=/u.test(query) ? quoteQueryValue(chip) : chip;
+  return andQuery(`category:${value}`, query);
 }
 
 /** Toggle an area chip on a query: select it (replacing the current chip) or clear it, leaving every other term as is. */

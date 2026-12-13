@@ -54,7 +54,8 @@ it('R2-1/2/6/7/10: real HTTP ingest, timestamp readback, exact retention and pub
     }
     const spec = await (await app.request('/openapi.json')).json();
     const lang = spec.paths['/v1/events'].get.parameters.find((p: { name: string }) => p.name === 'lang');
-    expect(JSON.stringify(lang)).not.toContain('sql');
+    // The description explains the console-only SQL mode. The public parameter accepts only query.
+    expect(lang.schema).toEqual({ type: 'string', const: 'query' });
     const started = Date.now();
     await enforceProjectRetention(project.id);
     const run = await prisma.retentionRun.findFirstOrThrow({ where: { projectId: project.id }, orderBy: { startedAt: 'desc' } });

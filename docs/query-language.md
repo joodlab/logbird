@@ -126,8 +126,8 @@ Write `attr.changes.to` for a literal attribute, or remove the term.
 of `impersonator`. Other `impersonator.*` keys are attribute lookups, because ingest keeps any other field sent with
 the impersonator as an attribute (`impersonator.email`, `impersonator.type`); a misspelled key such as
 `impersonator.nmae` therefore matches only events that carry that attribute. An impersonator sent with a name and
-no id is stored by name only: `impersonator.name` finds the event, but the event shows no impersonator (events show
-one only when it has an id; tracked in #409). Under a scope with the
+no id is findable by `impersonator.name`. The event shows the name with an empty id and the console omits the
+profile link. The `impersonator:*` filter still checks for an id. Under a scope with the
 `actor_email` mask, a name that carries an address reads as an empty name, as for `actor.name`
 ([scoped read access](scoped-read-access.md#masks)).
 

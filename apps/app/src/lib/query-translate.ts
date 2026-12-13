@@ -9,6 +9,7 @@ import {
   decodeRecordPair,
   parseQueryExpression,
   QUERY_DIALECT_PREFIX,
+  QUERY_TERMS,
   type QueryAtom,
   QueryError,
   type QueryExpression,
@@ -18,7 +19,7 @@ import {
   unknownQueryFieldHint,
 } from '@logbird/contracts';
 import { attributeKey, coreField } from './query-catalog';
-import { type QueryToken, tokenize } from './query-language';
+import { type QueryToken, tokenize, unwrapNot } from './query-language';
 import { sqlString } from './sql-language';
 
 const SQL_OPS: Record<string, string> = { '>': '>', '>=': '>=', '<': '<', '<=': '<=' };
@@ -55,7 +56,7 @@ const SQL_INSTANTS = { from: Date.UTC(1970, 0, 2), to: Date.UTC(2106, 0, 1) };
  * The SQL instant for a date bound, or null when the two modes could disagree on it: a value the server rejects, or a
  * relative instant outside what SQL mode computes identically. Only allowed SQL-mode functions are emitted.
  */
-export function dateSql(value: string, now = Date.now()): string | null {
+function dateSql(value: string, now = Date.now()): string | null {
   const m = RELATIVE.exec(value);
   if (m) {
     const seconds = Number(m[2] ?? 0) * RELATIVE_SECONDS[(m[3] ?? 's') as keyof typeof RELATIVE_SECONDS];
@@ -225,10 +226,33 @@ function termToSql(token: QueryToken, atom: FieldAtom): string | null {
   }
 }
 
-/**
- * The server's parse of `q` as field atoms keyed by where each ends, or null when the server would refuse the query, it
- * holds free text (never translated), or it exceeds the compiler's 64-term limit.
- */
+// The SQL guard walks 64 AST levels from the predicate. Each function adds a Function and its ExpressionList.
+// Reserve the deepest path emitted for each field (e.g. AND → != → arrayElement for attribute presence).
+const SQL_FUNCTION_DEPTH = 32;
+const fieldDepth = ({ field, value }: FieldAtom): number => {
+  const extra = Number(value.kind === 'group' || value.kind === 'range');
+  const isPresence = value.kind === 'presence' || (value.kind === 'value' && value.token.wildcard && value.token.value === '*');
+  // AND → arrayExists → lambda → AND → equals. Count the lambda as a full function to err on the safe side.
+  if (field === 'record') {
+    return isPresence ? 1 : 5 + extra;
+  }
+  const type = coreField(field)?.type;
+  if (type === 'array' && value.kind === 'value' && value.token.kind === 'value' && !value.token.wildcard) {
+    return 1;
+  }
+  if (type === 'date' && isPresence) {
+    return 1;
+  }
+  if (type === 'date' || (!type && (value.kind === 'compare' || value.kind === 'range'))) {
+    return 4 + extra;
+  }
+  if (!type || type === 'array') {
+    return 3 + extra;
+  }
+  return 1 + extra;
+};
+
+/** The server's parse keyed by field end, or null for free text, invalid syntax or an over-budget translation. */
 function serverFieldAtoms(q: string): Map<number, FieldAtom> | null {
   let expression: QueryExpression;
   try {
@@ -239,18 +263,28 @@ function serverFieldAtoms(q: string): Map<number, FieldAtom> | null {
   }
   const atoms = new Map<number, FieldAtom>();
   let terms = 0;
-  let text = false;
-  const visit = (node: QueryAtom) => {
-    if (node.kind === 'not') visit(node.operand);
-    else if (node.kind === 'group') for (const branch of node.expression) for (const part of branch) visit(part.atom);
-    else if (node.kind === 'text') text = true;
-    else {
-      atoms.set(node.end, node);
-      terms += node.value.kind === 'group' ? node.value.members.length : 1;
+  const visit = (branches: QueryExpression, depth: number): boolean => {
+    for (const branch of branches) {
+      const branchDepth = depth + Number(branches.length > 1) + Number(branch.length > 1);
+      for (const { atom } of branch) {
+        const { node, negated } = unwrapNot(atom);
+        const nodeDepth = branchDepth + Number(negated);
+        if (node.kind === 'group') {
+          if (!visit(node.expression, nodeDepth)) {
+            return false;
+          }
+          continue;
+        }
+        if (node.kind === 'text' || nodeDepth + fieldDepth(node) > SQL_FUNCTION_DEPTH) {
+          return false;
+        }
+        atoms.set(node.end, node);
+        terms += node.value.kind === 'group' ? node.value.members.length : 1;
+      }
     }
+    return true;
   };
-  for (const branch of expression) for (const part of branch) visit(part.atom);
-  return text || terms > 64 ? null : atoms;
+  return visit(expression, 0) && terms <= QUERY_TERMS ? atoms : null;
 }
 
 /**

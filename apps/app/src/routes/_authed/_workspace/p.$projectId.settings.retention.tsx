@@ -132,7 +132,7 @@ function RetentionForm({ project }: { project: Project }) {
       </SettingsSection>
 
       <SettingsSection
-        description="Expired events are deleted every hour, and when you lower retention the deletion starts right away. Each purge runs in the background, so on a large project it can take a while."
+        description="Logbird checks for expired events every hour. Lowering retention starts deletion immediately. Saving can take several minutes on a large project."
         title="Status"
       >
         {status.isPending ? (

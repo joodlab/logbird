@@ -35,7 +35,8 @@ const failureReason = (error: unknown): NonNullable<ExportCounts['reason']> => {
   if (code === 'sql_mode_unavailable') return 'sql_unavailable';
   if (code === 'export_invalidated') return 'membership_changed';
   if (code === 'export_project_unreadable') return 'project_unreadable';
-  if (code === 'export_storage_unavailable') return 'storage_unavailable';
+  // store_overloaded: ClickHouse ran out of memory mid-export (#353). The store's fault, not the query's budget.
+  if (code === 'export_storage_unavailable' || code === 'store_overloaded') return 'storage_unavailable';
   if (code === 'export_project_busy') return 'project_busy';
   if (code === 'export_lease_expired') return 'lease_expired';
   return 'export_error';

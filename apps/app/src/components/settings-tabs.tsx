@@ -33,7 +33,7 @@ export function tabToReveal(nav: HTMLElement): HTMLElement | null {
  * Keeps the active section — and the tab keyboard focus is on — visible in a horizontally scrolling tab strip (phones), and fades the edge that has more
  * tabs behind it. Works in logical coordinates, so an RTL strip scrolls and fades from its right-hand start.
  */
-export function useTabStrip(activeKey: string) {
+function useTabStrip(activeKey: string) {
   const ref = useRef<HTMLElement>(null);
   const [state, setState] = useState({ start: 0, end: 0, rtl: false });
   useEffect(() => {
@@ -68,7 +68,7 @@ export function useTabStrip(activeKey: string) {
     };
   }, []);
   const router = useRouter();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the active section changes
+  // re-run when the active section changes
   useEffect(() => {
     const reveal = () => {
       const nav = ref.current;

@@ -18,10 +18,6 @@ export function stashSecret(id: string, secret: string): void {
   for (const listener of listeners) listener();
 }
 
-export function peekSecret(id: string): string | undefined {
-  return secrets.get(id);
-}
-
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {

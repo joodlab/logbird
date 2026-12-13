@@ -5,4 +5,5 @@ export default {
   executor: () => ({ type: 'api', id: 'demo-api', name: 'Demo API' }),
   tenant: () => ({ id: 'demo-tenant' }),
   onError: console.error,
+  onWarning: console.warn,
 };

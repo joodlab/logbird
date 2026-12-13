@@ -102,7 +102,7 @@ submissions; preserve it across redeploys. The privacy policy and terms name the
 operator from `WEB_ORG_NAME`, `WEB_PRIVACY_EMAIL`, `WEB_LEGAL_ADDRESS`,
 `WEB_GOVERNING_LAW`, `WEB_HOSTING_PROVIDER`, `WEB_EMAIL_PROVIDER` and
 `WEB_MAILBOX_PROVIDER`. The site stays noindex while any release blocker in
-`apps/web/src/lib/release.ts` is open: among them `WEB_SITE_URL`,
+`apps/www/src/lib/release.ts` is open: among them `WEB_SITE_URL`,
 `WEB_SECURITY_EMAIL`, `WEB_CONTACT_EMAIL`, the publisher name (`WEB_ORG_NAME`)
 and the privacy mailbox (`WEB_PRIVACY_EMAIL`); see also
 `marketing/copy/legal-privacy.md`. `WEB_GOVERNING_LAW` and `WEB_LEGAL_ADDRESS`
@@ -141,7 +141,7 @@ means updating `LOGBIRD_STACK_NETWORK` and redeploying the site. Rolling back me
 `LOGBIRD_SITE_URL` and redeploying the console; `/` then signs visitors in again.
 
 After a deploy, check the shared origin with
-`SHARED_ORIGIN=1 BASE_URL=https://<console origin> pnpm --filter @logbird/web check:live`:
+`SHARED_ORIGIN=1 BASE_URL=https://<console origin> pnpm --filter @logbird/www check:live`:
 the forwarded paths must carry the site's own security headers, and console paths
 (sign-in, unknown pages) must never answer with a site page.
 
@@ -223,13 +223,13 @@ run it from another container. On failure it prints one of three messages:
 Also delete the notification emails for that address from the team mailbox. Run it
 as the image's default `node` user, as above. If you do run it as root, the rewritten
 files keep their original owner, so the site can still write to them. From a source
-checkout, `pnpm --filter @logbird/web waitlist:forget someone@example.com` does the
+checkout, `pnpm --filter @logbird/www waitlist:forget someone@example.com` does the
 same for the `WAITLIST_FILE` in the root `.env` (default
-`apps/web/.data/waitlist.jsonl`).
+`apps/www/.data/waitlist.jsonl`).
 
 The Cloudflare build (not used by the hosted site) stores submissions in the
 `WAITLIST_KV` namespace with the same lifetime as a KV expiry. Keys written before
-that expiry existed have none. From `apps/web` (its `wrangler.jsonc` names the
+that expiry existed have none. From `apps/www` (its `wrangler.jsonc` names the
 binding), list them with
 `wrangler kv key list --binding WAITLIST_KV --remote --prefix waitlist:`, read one
 with `wrangler kv key get --binding WAITLIST_KV --remote <key>` and delete the

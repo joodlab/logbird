@@ -8,6 +8,7 @@ import { queryCompletionAt, tokenize } from './query-language';
 import { lintQuery } from './query-lint';
 import { translateQueryToSql } from './query-translate';
 import {
+  appendSqlFilter,
   appendSqlPredicate,
   hasSqlPredicate,
   highlightSql,
@@ -240,6 +241,17 @@ describe('predicates', () => {
     expect(sqlConjuncts('a = 1 AND (b = 2 OR c = 3) AND x BETWEEN 1 AND 5')).toEqual(['a = 1', '(b = 2 OR c = 3)', 'x BETWEEN 1 AND 5']);
     expect(sqlConjuncts('a = 1 OR b = 2')).toEqual(['a = 1 OR b = 2']);
     expect(sqlConjuncts('  ')).toEqual([]);
+  });
+
+  it('limits appended SQL by UTF-8 bytes after joining the predicates', () => {
+    const full = "action = '" + 'é'.repeat(2042) + "x'";
+    expect(appendSqlFilter('', full)).toBe(full);
+    expect(appendSqlFilter(full, full)).toBe(full);
+    expect(appendSqlFilter("outcome = 'success'", full)).toBeNull();
+    expect(appendSqlFilter('', full + ' ')).toBeNull();
+    const escaped = translateQueryToSql('attr.note:"' + "'".repeat(2017) + '"');
+    expect(escaped).toBeTruthy();
+    expect(appendSqlFilter("action = 'hotel'", escaped ?? '')).toBeNull();
   });
 
   it('appends with AND and parenthesises a top-level OR', () => {
@@ -553,7 +565,20 @@ describe("the tokenizer reads a dash that cannot negate as the server's bare wor
   });
 });
 
+const nested = (n: number, leaf: string) => `${'NOT (action:x OR '.repeat(n)}${leaf}${')'.repeat(n)}`;
+
 describe('translation follows the server parse, value by value (#220, round 2)', () => {
+  it('accounts for the SQL depth of Boolean operators and the resulting field predicate (#280)', () => {
+    expect(translateQueryToSql(nested(14, 'attr.v:*'))).not.toBeNull();
+    expect(translateQueryToSql(nested(15, 'attr.v:*'))).toBeNull();
+    expect(translateQueryToSql(nested(16, 'attr.v:*'))).toBeNull();
+    // Exactly 64 levels, including the final NOT and comparison. Record presence uses a single function.
+    expect(translateQueryToSql(nested(15, 'NOT action:y'))).not.toBeNull();
+    expect(translateQueryToSql(nested(15, 'record:*'))).not.toBeNull();
+    expect(translateQueryToSql(nested(16, 'action:y'))).toBeNull();
+    expect(translateQueryToSql(`${'('.repeat(16)}attr.v:*${')'.repeat(16)}`)).not.toBeNull();
+  });
+
   it('never changes how the server joins a value with an adjacent colon', () => {
     expect(translateQueryToSql('action:x:OR category:auth')).toBeNull();
     expect(translateQueryToSql('attr.url:https://demo.invalid')).toBeNull();

@@ -106,7 +106,7 @@ it('denies anonymous and foreign-project requests through every concrete route; 
     };
     for (const [method, pattern, policy] of consoleMatrix) {
       const anonymous = await request(pathFor(pattern, allowed), method, '', method === 'GET' || method === 'DELETE' ? undefined : {});
-      expect(anonymous.status, `anonymous ${method} ${pattern}`).toBe(policy === 'invitation-secret' ? 404 : 401);
+      expect(anonymous.status, `anonymous ${method} ${pattern}`).toBe(policy === 'invitation-secret' ? 404 : policy === 'public' ? 200 : 401);
       await anonymous.text();
       if (!pattern.includes(':projectId')) continue;
       const response = await request(pathFor(pattern, foreign), method, actor.cookie, method === 'GET' || method === 'DELETE' ? undefined : {});
@@ -138,6 +138,11 @@ it('denies anonymous and foreign-project requests through every concrete route; 
       await response.text();
     }
     await prisma.session.updateMany({ where: { userId: actor.id }, data: { activeOrganizationId: allowedOrganization } });
+    // The workspace must retain an owner while the actor exercises member-only access.
+    const owner = await login();
+    await prisma.member.create({
+      data: { id: randomUUID(), userId: owner.id, organizationId: allowedOrganization, role: 'owner', createdAt: new Date() },
+    });
     await prisma.member.update({ where: { id: membership.id }, data: { role: 'member' } });
     for (const [method, pattern] of consoleMatrix.filter(([, , policy]) => policy === 'admin')) {
       const response = await request(pathFor(pattern, allowed), method, actor.cookie, method === 'GET' || method === 'DELETE' ? undefined : {});

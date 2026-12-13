@@ -25,7 +25,7 @@ export const light = {
   accent: '#4f46e5',
 } as const;
 
-export const dark = {
+const dark = {
   page: '#0b0b0c',
   card: '#121213',
   border: '#242426',

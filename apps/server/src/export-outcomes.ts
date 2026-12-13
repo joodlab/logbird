@@ -13,10 +13,10 @@ import {
 import { ApiError } from './errors';
 import { retryExportBoundary } from './export-lifecycle';
 
-export const EXPORT_LEASE_MS = 60_000;
-export const EXPORT_CONCURRENCY = 2;
-export const EXPORT_BOUNDARY_WAIT_MS = 100;
-export const EXPORT_BOUNDARY_TX_MS = 250;
+const EXPORT_LEASE_MS = 60_000;
+const EXPORT_CONCURRENCY = 2;
+const EXPORT_BOUNDARY_WAIT_MS = 100;
+const EXPORT_BOUNDARY_TX_MS = 250;
 const unavailable = () => new ApiError(503, 'export_invalidated', 'Stored events changed during the export. Retry and use the new file.');
 async function exportBoundary<T>(projectId: string, work: (db: Prisma.TransactionClient) => Promise<T>) {
   try {

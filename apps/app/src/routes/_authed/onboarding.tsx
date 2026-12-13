@@ -59,10 +59,10 @@ function OnboardingLayout() {
         aria-hidden
         className="tm-grid-bg pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_top,black_10%,transparent_60%)]"
       />
-      <header className="relative flex h-16 items-center justify-between gap-4 px-6">
+      <header className="relative flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
         <BrandLockup />
-        <div className="flex items-center gap-3 text-muted-foreground text-sm">
-          <span className="hidden sm:inline">{me.user.email}</span>
+        <div className="flex min-w-0 items-center gap-3 text-muted-foreground text-sm">
+          <span className="hidden truncate sm:inline">{me.user.email}</span>
           <Button onClick={() => signOutFromConsole(queryClient, () => navigate({ to: '/login' }))} size="sm" variant="ghost">
             <LogOutIcon />
             Sign out
@@ -85,6 +85,6 @@ function OnboardingLayout() {
  * Which onboarding steps read as done. A step after the one being shown is never done: in a second workspace's setup
  * the project and first event belong to the workspace not yet created, not to the active one the server reports (#7).
  */
-export function onboardingStepsDone<K extends string>(order: readonly K[], current: number, server: Record<K, boolean>): Record<K, boolean> {
+function onboardingStepsDone<K extends string>(order: readonly K[], current: number, server: Record<K, boolean>): Record<K, boolean> {
   return Object.fromEntries(order.map((id, index) => [id, index <= current && server[id]])) as Record<K, boolean>;
 }

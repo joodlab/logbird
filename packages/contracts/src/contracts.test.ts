@@ -6,6 +6,7 @@ import {
   createApiKeySchema,
   createSavedViewSchema,
   facetQuerySchema,
+  liveQuerySchema,
   rollApiKeySchema,
   routes,
   viewerTokenRequestSchema,
@@ -117,5 +118,23 @@ describe('#180 facet attribute paths', () => {
         expect(facetQuerySchema.safeParse({ ...base, [level]: prefix + 'a'.repeat(4096) }).success, `${prefix} ${level} 4096`).toBe(true);
         expect(facetQuerySchema.safeParse({ ...base, [level]: prefix + 'a'.repeat(4097) }).success, `${prefix} ${level} 4097`).toBe(false);
       }
+  });
+});
+
+describe('liveQuerySchema (#76)', () => {
+  const since = '2026-01-01T00:00:00.000Z';
+  it('keeps the existing polling request valid and unchanged', () => {
+    expect(liveQuerySchema.parse({ since })).toEqual({ since, limit: 50 });
+    expect(liveQuerySchema.parse({ since, limit: '200', q: 'action:x' })).toMatchObject({ since, limit: 200, q: 'action:x' });
+    expect(liveQuerySchema.safeParse({ since, limit: '201' }).success).toBe(false);
+  });
+  it('takes the keyset of the previous answer only as a pair', () => {
+    expect(liveQuerySchema.parse({ since, beforeReceivedAt: since, beforeId: 'evt_1' })).toMatchObject({
+      beforeReceivedAt: since,
+      beforeId: 'evt_1',
+    });
+    expect(liveQuerySchema.safeParse({ since, beforeReceivedAt: since }).success).toBe(false);
+    expect(liveQuerySchema.safeParse({ since, beforeId: 'evt_1' }).success).toBe(false);
+    expect(liveQuerySchema.safeParse({ since, beforeReceivedAt: 'yesterday', beforeId: 'evt_1' }).success).toBe(false);
   });
 });

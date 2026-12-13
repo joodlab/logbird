@@ -125,9 +125,12 @@ public enum AuditFill
 /// <summary>The per-request context, captured once per request (the middleware, or the first event or carrier).</summary>
 internal sealed class AuditRequestFeature
 {
-    public AuditRequestFeature(AuditSink sink) => Scope = new AuditScopeState(sink);
+    private AuditScopeState? _scope;
 
-    public AuditScopeState Scope { get; }
+    public AuditScope Scope => Volatile.Read(ref _scope)?.Current ?? AuditScope.Empty;
+
+    public void Set(AuditScope values, AuditSink sink)
+        => LazyInitializer.EnsureInitialized(ref _scope, () => new AuditScopeState(sink)).Set(values);
 
     private int _recorded;
 
@@ -326,7 +329,9 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
     [ThreadStatic]
     private static bool t_resolving;
 
-    private readonly AuditScopeState _outsideRequest = new(sink);
+    private AuditScopeState? _outsideRequest;
+
+    private AuditScope OutsideScope => Volatile.Read(ref _outsideRequest)?.Current ?? AuditScope.Empty;
 
     private AuditSink Client => sink;
 
@@ -339,7 +344,14 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
     {
         try
         {
-            (Feature(accessor.HttpContext)?.Scope ?? _outsideRequest).Set(values);
+            if (Feature(accessor.HttpContext) is { } feature)
+            {
+                feature.Set(values, Client);
+            }
+            else
+            {
+                LazyInitializer.EnsureInitialized(ref _outsideRequest, () => new AuditScopeState(Client)).Set(values);
+            }
         }
         catch (Exception)
         {
@@ -357,7 +369,7 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
         => Recording.RecordNew(Client, action, configure, e =>
         {
             var metadata = e.Metadata;
-            Fill(e, options.Fill, http, feature, feature.Scope.Current, summary: true);
+            Fill(e, options.Fill, http, feature, feature.Scope, summary: true);
             if (!metadata.ContainsKey("status"))
             {
                 e.Metadata.Remove("status");
@@ -384,7 +396,7 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
             Client.Warn("capture_failed", "Logbird could not capture the request's context.");
         }
 
-        var scope = feature?.Scope.Current ?? _outsideRequest.Current;
+        var scope = feature?.Scope ?? OutsideScope;
         return e => Fill(e, fill, http, feature, scope, summary: false);
     }
 
@@ -394,7 +406,7 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
         {
             var http = accessor.HttpContext;
             var feature = Feature(http);
-            var scope = feature?.Scope.Current ?? _outsideRequest.Current;
+            var scope = feature?.Scope ?? OutsideScope;
             var defaults = Client.Defaults;
 
             // A request's carrier can always be written and read back unchanged (AuditCarrier.ToJson): a resolved party
@@ -494,7 +506,10 @@ internal sealed class RequestAuditLog(AuditSink sink, IHttpContextAccessor acces
         if ((fill & AuditFill.UserAgent) != 0)
         {
             context.UserAgent ??= (scope.Context?.UserAgentValue ?? default).Or(feature?.UserAgent ?? defaults.Context?.UserAgent);
-            context.Client ??= (scope.Context?.ClientValue ?? default).Or(defaults.Context?.Client);
+            if (!context.HasClient)
+            {
+                context.Client = (scope.Context?.ClientValue ?? default).Or(defaults.Context?.Client);
+            }
         }
 
         AuditScopeState.FillMetadata(e, scope, defaults);
@@ -662,7 +677,10 @@ internal sealed class JobAuditLog : IAuditLog
         if ((fill & AuditFill.UserAgent) != 0)
         {
             e.Context.UserAgent ??= (scope.Context?.UserAgentValue ?? default).Or(defaults.Context?.UserAgent);
-            e.Context.Client ??= (scope.Context?.ClientValue ?? default).Or(defaults.Context?.Client);
+            if (!e.Context.HasClient)
+            {
+                e.Context.Client = (scope.Context?.ClientValue ?? default).Or(defaults.Context?.Client);
+            }
         }
 
         AuditScopeState.FillMetadata(e, scope, defaults);
@@ -724,7 +742,7 @@ internal static partial class RequestContext
         // Each detail is optional: one that cannot be read is left out and reported; the rest are still captured.
         var operation = options.UseOperationHeader ? Read(client, "operation header", () => Id(http.Request.Headers, "X-Logbird-Operation")) : null;
         var requestId = options.UseRequestIdHeader ? Read(client, "request id header", () => Id(http.Request.Headers, "X-Request-Id")) : null;
-        return new AuditRequestFeature(client)
+        return new AuditRequestFeature
         {
             OperationId = operation ?? LogbirdClient.NewEventId(),
             RequestId = requestId ?? Read(client, "trace identifier", () => http.TraceIdentifier),
@@ -793,7 +811,8 @@ internal static partial class RequestContext
         var match = TraceParentPattern().Match(header);
 
         // Version ff is forbidden; an all-zero trace or parent id is invalid.
-        if (!match.Success || match.Groups[1].Value == "ff" || match.Groups[2].Value == "00000000000000000000000000000000" || match.Groups[3].Value == "0000000000000000")
+        if (!match.Success || match.Groups[1].Value == "ff" || (match.Groups[1].Value == "00" && match.Groups[4].Success)
+            || match.Groups[2].Value == "00000000000000000000000000000000" || match.Groups[3].Value == "0000000000000000")
         {
             return null;
         }
@@ -828,6 +847,6 @@ internal static partial class RequestContext
         return value.Substring(0, length);
     }
 
-    [GeneratedRegex("^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+    [GeneratedRegex(@"\A([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}(-[^\s,]+)?\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
     private static partial Regex TraceParentPattern();
 }

@@ -33,7 +33,7 @@ export function EventHistogram({ data, height = 120, onZoom: onZoomProp, classNa
   const rows = useMemo(() => toSeries(data), [data]);
   const interval = data?.interval ?? 60;
   const zone = useConsoleZone();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the formatters read the console zone; recompute when it changes.
+  // the formatters read the console zone; recompute when it changes.
   const axis = useMemo(() => bucketTicks(rows, interval), [rows, interval, zone]);
   const [drag, setDrag] = useState<{ start: number; end: number } | null>(null);
   // The bar the keyboard (arrow keys) last moved to, read from the tooltip: Enter or Space zooms to it.

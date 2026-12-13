@@ -17,9 +17,12 @@ counts and "who did it" panel (`tenant-account` keeps its 2026-11-09 crop and si
 together, from one fixture, so both themes show the same data. The 2026-11-09 stills that showed the capture machine's
 time zone (overview, explorer, event sheet, SQL and their phone views) were recaptured in UTC on 2026-11-23.
 
+On 2026-12-13 the tenant and retention images were captured together from a new fictional StayDesk workspace in UTC.
+The customer summary and retention settings now use 390 × 844 phone captures in both themes below 640 px.
+
 ## Reproduce
 
-Install Node 22.18+, pnpm 10.30.3 and ffmpeg. Follow [CONTRIBUTING](../../CONTRIBUTING.md) to configure `.env`, migrate your local services and start the API and console. Mailpit must be available at `http://127.0.0.1:8025`. In a second terminal, from the repository root:
+Install the Node and pnpm versions in [package.json](../../package.json) and ffmpeg. Follow [CONTRIBUTING](../../CONTRIBUTING.md) to configure `.env`, migrate your local services and start the API and console. Mailpit must be available at `http://127.0.0.1:8025`. In a second terminal, from the repository root:
 
 ```sh
 pnpm --filter @logbird/app exec playwright install chromium
@@ -27,9 +30,9 @@ node --env-file=.env --import tsx apps/app/scripts/prepare-media.ts
 node apps/app/scripts/capture-media.mjs
 CAPTURE_VIDEO=1 node apps/app/scripts/capture-media.mjs
 VIDEO_START=1.0 node apps/app/scripts/encode-media.mjs
-pnpm --filter @logbird/web assets:versions
-pnpm --filter @logbird/web test
-pnpm --filter @logbird/web build
+pnpm --filter @logbird/www assets:versions
+pnpm --filter @logbird/www test
+pnpm --filter @logbird/www build
 ```
 
 On PowerShell, set `$env:CAPTURE_VIDEO='1'` before the video command, then remove it with `Remove-Item Env:CAPTURE_VIDEO`. Encode with `$env:VIDEO_START='1.0'; node apps/app/scripts/encode-media.mjs`, then `Remove-Item Env:VIDEO_START`. `BASE_URL`, `MAILPIT_API`, `OUT_DIR` and `FFMPEG` may override local endpoints, screenshot output and the encoder executable. Capture state in `.tmp/media-fixture.json` contains a private fixture ingest key: never print or commit it. The capture browser always closes in `finally`. Stop all servers/workers you started; leave shared backing services and other contributors' fixtures intact.
@@ -42,8 +45,8 @@ Review the raw recording before choosing the start, and keep the GIF under the 6
 
 `/media/*` is cached for a day (plus a week of stale-while-revalidate) by the CDN and by browsers, so a file replaced
 under the same name would keep being served old. Every URL the site writes to a media, brand, manifest or OG file carries its content version
-(`?v=`, `apps/web/src/lib/asset-url.ts`), from `apps/web/src/lib/asset-versions.ts`. After replacing a capture or the
-video, run `pnpm --filter @logbird/web assets:versions` and commit the result: the media build and a test refuse stale
+(`?v=`, `apps/www/src/lib/asset-url.ts`), from `apps/www/src/lib/asset-versions.ts`. After replacing a capture or the
+video, run `pnpm --filter @logbird/www assets:versions` and commit the result: the media build and a test refuse stale
 versions. After a deploy, `check:live` fetches every media URL as written and with a random query, and fails if the bytes
 differ.
 

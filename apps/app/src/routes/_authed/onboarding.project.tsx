@@ -6,13 +6,12 @@ import { useForm } from '@tanstack/react-form';
 import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router';
 import { ArrowRightIcon, Loader2Icon, LockIcon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
-import { RetentionPicker } from '@/components/retention-picker';
+import { ProjectRetentionField } from '@/components/retention-picker';
 import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
 import { keys } from '@/lib/api/queries';
-import { formatRetention } from '@/lib/format';
 import { fieldErrorMessage } from '@/lib/forms';
 import { activeWorkspaceHasProjects } from '@/lib/onboarding';
 import { stashSecret } from '@/lib/one-time-secrets';
@@ -39,7 +38,6 @@ function ProjectStep() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [serverError, setServerError] = useState<string | null>(null);
-  const retentionLabel = useId();
   const workspace = me.organizations.find((o) => o.id === me.activeOrganizationId) ?? me.organizations[0];
   const form = useForm({
     defaultValues: { name: '', description: '', retentionDays: 90 },
@@ -65,7 +63,7 @@ function ProjectStep() {
       <div className="flex max-w-xl flex-col gap-6" data-testid="project-admins-only">
         <div className="flex flex-col gap-1.5">
           <h1 className="font-semibold text-2xl tracking-tight">Ask an admin for a project</h1>
-          <p className="text-muted-foreground text-sm">
+          <p className="wrap-anywhere text-muted-foreground text-sm">
             Only owners and admins can create projects{workspace ? ` in ${workspace.name}` : ''}. Ask one of them to add one — it shows up for you
             right away. Or start a workspace of your own.
           </p>
@@ -74,12 +72,12 @@ function ProjectStep() {
           <LockIcon className="mt-0.5 size-4 shrink-0" />
           You are a member of this workspace: you can explore events, follow entities and save views.
         </p>
-        <div className="flex items-center gap-3">
-          <Button nativeButton={false} render={<Link to="/projects" />}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button render={<Link to="/projects" />}>
             Go to projects
             <ArrowRightIcon />
           </Button>
-          <Button nativeButton={false} render={<Link search={{ another: true }} to="/onboarding" />} variant="ghost">
+          <Button render={<Link search={{ another: true }} to="/onboarding" />} variant="ghost">
             New workspace instead
           </Button>
         </div>
@@ -96,7 +94,7 @@ function ProjectStep() {
           {workspace ? (
             <>
               {' '}
-              in <span className="font-medium text-foreground">{workspace.name}</span>
+              in <bdi className="wrap-anywhere font-medium text-foreground">{workspace.name}</bdi>
             </>
           ) : null}
           .
@@ -117,6 +115,7 @@ function ProjectStep() {
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="project-name">Project name</Label>
                 <Input
+                  aria-describedby={message ? 'project-name-error' : undefined}
                   aria-invalid={Boolean(message) || undefined}
                   autoFocus
                   id="project-name"
@@ -126,7 +125,11 @@ function ProjectStep() {
                   placeholder="Storefront API"
                   value={field.state.value}
                 />
-                {message ? <p className="text-destructive text-xs">{message}</p> : null}
+                {message ? (
+                  <p className="text-destructive text-xs" id="project-name-error" role="alert">
+                    {message}
+                  </p>
+                ) : null}
               </div>
             );
           }}
@@ -148,25 +151,13 @@ function ProjectStep() {
             </div>
           )}
         </form.Field>
-        <form.Field name="retentionDays">
-          {(field) => (
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-col gap-0.5">
-                <Label id={retentionLabel}>Retention</Label>
-                <p className="text-muted-foreground text-xs">
-                  Events older than {formatRetention(field.state.value)} are permanently deleted. You can change this later in Settings.
-                </p>
-              </div>
-              <RetentionPicker aria-labelledby={retentionLabel} onChange={field.handleChange} value={field.state.value} />
-            </div>
-          )}
-        </form.Field>
+        <form.Field name="retentionDays">{(field) => <ProjectRetentionField onChange={field.handleChange} value={field.state.value} />}</form.Field>
         {serverError ? (
           <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-destructive text-sm" role="alert">
             {serverError}
           </p>
         ) : null}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <form.Subscribe selector={(s) => [s.isSubmitting, s.canSubmit] as const}>
             {([submitting, canSubmit]) => (
               <Button size="lg" disabled={submitting || !canSubmit} type="submit">
@@ -176,7 +167,7 @@ function ProjectStep() {
               </Button>
             )}
           </form.Subscribe>
-          <Button nativeButton={false} render={<Link search={{ another: true }} to="/onboarding" />} variant="ghost">
+          <Button render={<Link search={{ another: true }} to="/onboarding" />} variant="ghost">
             New workspace instead
           </Button>
         </div>

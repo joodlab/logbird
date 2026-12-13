@@ -388,6 +388,47 @@ public class EntityIdTests
     }
 
     [Fact]
+    public async Task Structured_warnings_follow_only_delivered_rows_across_subset_retries()
+    {
+        var warnings = new ConcurrentQueue<LogbirdIngestWarning>();
+        var server = new FakeServer()
+            .ThenStatus(HttpStatusCode.ServiceUnavailable, """
+                {"error":{"code":"ingest_pending","details":{
+                  "accepted":1,"ids":["evt-first"],"indices":[1],"eventIds":["evt-second"],"rejected":[],
+                  "warnings":[{"index":0,"code":"future_code","reason":"Future adjustment"},
+                              {"index":1,"reason":"Not yet settled"}]}}}
+                """, "0")
+            .ThenStatus(HttpStatusCode.Accepted, System.IO.File.ReadAllText(
+                System.IO.Path.Combine(AppContext.BaseDirectory, "Fixtures", "ingest-warnings.json")));
+        await using var h = new Harness(server, o => o.OnWarning = w =>
+        {
+            warnings.Enqueue(w);
+            if (w.Index == 0)
+            {
+                throw new InvalidOperationException();
+            }
+        });
+        h.Client.Track(new AuditEvent("first") { Id = "evt-first" });
+        h.Client.Track(new AuditEvent("second") { Id = "evt-second" });
+        Assert.True(await h.Client.FlushAsync());
+        Assert.Equal(2, h.Client.Stats.Delivered);
+        Assert.Equal(5, h.Client.Stats.Warnings);
+        Assert.Equal(1, h.Client.CallbackFailures);
+        var received = warnings.ToArray();
+        Assert.Equal(new string?[] { "future_code", "targets_truncated", "changes_truncated", "change_fields_truncated", null },
+            received.Select(w => w.Code));
+        Assert.Equal(("evt-first", 0, "Future adjustment"), (received[0].EventId, received[0].Index, received[0].Reason));
+        Assert.All(received.Skip(1), w => Assert.Equal(("evt-second", 1), (w.EventId, w.Index)));
+        Assert.Equal(new int?[] { 70, 64, 64, null }, [received[1].Sent, received[1].Indexed, received[1].Limit, received[1].Cut]);
+        Assert.Equal(new int?[] { 300, 256, 256, null }, [received[2].Sent, received[2].Indexed, received[2].Limit, received[2].Cut]);
+        Assert.Equal(new int?[] { null, null, 256, 2 }, [received[3].Sent, received[3].Indexed, received[3].Limit, received[3].Cut]);
+        Assert.Equal("Adjusted timestamp", received[4].Reason);
+        Assert.Equal(received.Select(w => (w.Code, w.Reason, w.Sent, w.Indexed, w.Limit, w.Cut)),
+            h.Errors.OfType<LogbirdEventWarning>().Select(w => (w.Code, w.Reason, w.Sent, w.Indexed, w.Limit, w.Cut)));
+        Assert.DoesNotContain(h.Logger.Lines, line => line.Contains("future_code") || line.Contains("Future adjustment"));
+    }
+
+    [Fact]
     public async Task Server_warnings_reach_the_caller()
     {
         var server = new FakeServer().Then(request =>

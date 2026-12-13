@@ -77,7 +77,7 @@ internal sealed class LogbirdMiddleware(RequestDelegate next, LogbirdRequestOpti
             // Get-or-create: a re-executed pipeline (an exception handler) keeps the request's first operation id.
             var feature = RequestContext.GetOrCapture(context, options, sink);
             if (options.AutoTrack is { } autoTrack && !feature.SummaryStarted
-                && autoTrack.Methods.Contains(context.Request.Method, StringComparer.Ordinal))
+                && autoTrack.Methods.Contains(context.Request.Method, StringComparer.OrdinalIgnoreCase))
             {
                 feature.SummaryStarted = true;
                 var action = "http." + context.Request.Method.ToLowerInvariant();

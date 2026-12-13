@@ -213,3 +213,10 @@ it('cr 2 bounds total copy work for shared references and reports an incomplete 
   expect(small).toEqual([{ field: 'b.n', before: 1, after: 2 }]);
   expect(truncatedChanges({ action: 'x', changes: small })).toBeUndefined();
 });
+
+it('compares root keys across object and array records, and keeps nested object <-> array changes whole (#437)', () => {
+  expect(changesBetween({ '0': 'old' }, ['new'])).toEqual([{ field: '0', before: 'old', after: 'new' }]);
+  expect(changesBetween(['same'], { '0': 'same' })).toEqual([]);
+  expect(changesBetween(['a', 'b'], { '0': 'a' })).toEqual([{ field: '1', before: 'b' }]);
+  expect(changesBetween({ list: { '0': 'x' } }, { list: ['x'] })).toEqual([{ field: 'list', before: { '0': 'x' }, after: ['x'] }]);
+});

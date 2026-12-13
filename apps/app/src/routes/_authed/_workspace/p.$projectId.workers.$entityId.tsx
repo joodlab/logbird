@@ -9,7 +9,6 @@ import { DEFAULT_RANGE, isValidRange } from '@/lib/range';
 import { useRange } from '@/lib/use-range';
 
 export const Route = createFileRoute('/_authed/_workspace/p/$projectId/workers/$entityId')({
-  head: () => ({ meta: [{ title: 'Executor · Logbird' }] }),
   validateSearch: z.object({ q: z.string().optional(), ev: z.string().optional(), live: z.boolean().optional() }),
   staticData: { crumb: 'Executors', range: true, keepChosenRange: true },
   loaderDeps: ({ search }) => ({ range: search.range }),
@@ -17,6 +16,7 @@ export const Route = createFileRoute('/_authed/_workspace/p/$projectId/workers/$
     const range = deps.range && isValidRange(deps.range) ? deps.range : DEFAULT_RANGE;
     context.queryClient.prefetchQuery(entityProfileQuery(params.projectId, 'executor', params.entityId, range));
   },
+  head: () => ({ meta: [{ title: 'Executor · Logbird' }] }),
   component: ProfilePage,
 });
 

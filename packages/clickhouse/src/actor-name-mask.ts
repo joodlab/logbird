@@ -67,7 +67,7 @@ type Party = { name: string; email: string };
 /** The actor's columns. */
 const ACTOR: Party = { name: 'actor_name', email: 'actor_email' };
 /** The impersonator's name column and the attribute ingest keeps their email in (`impersonator` stores id and name only). */
-export const IMPERSONATOR_EMAIL_ATTRIBUTE = 'impersonator.email';
+const IMPERSONATOR_EMAIL_ATTRIBUTE = 'impersonator.email';
 /**
  * The impersonator's email in SQL: the attribute `impersonator.email` when it is non-empty, else the first non-empty
  * attribute whose key is that path in another ASCII case (`impersonator.Email`), like `impersonatorEmailOf`. An empty
@@ -103,13 +103,13 @@ export const ACTOR_NAME_IS_SENSITIVE_SQL = actorSql.sensitive;
  * column (`ACTOR_NAME_IS_SENSITIVE_SQL`) says so. facets() turns flagged text into the address's pseudonym
  * before returning; text is never interpreted by its content, so no producer string can pass for a masked address.
  */
-export const MASKED_ACTOR_NAME_TEXT_SQL = actorSql.text;
+const MASKED_ACTOR_NAME_TEXT_SQL = actorSql.text;
 /** The same rule for the impersonator's name, judged against `attributes['impersonator.email']` (UInt8). */
 export const IMPERSONATOR_NAME_IS_SENSITIVE_SQL = impersonatorSql.sensitive;
 /** The impersonator name's facet text under the mask, flagged by `IMPERSONATOR_NAME_IS_SENSITIVE_SQL`. */
-export const MASKED_IMPERSONATOR_NAME_TEXT_SQL = impersonatorSql.text;
+const MASKED_IMPERSONATOR_NAME_TEXT_SQL = impersonatorSql.text;
 /** Facet flag values: 0 shows the text, 1 the actor's pseudonym of it, 2 the impersonator's (`maskedFacetText`). */
-export const FACET_FLAG_ROLE: Record<number, MaskedRole> = { 1: 'actor', 2: 'impersonator' };
+const FACET_FLAG_ROLE: Record<number, MaskedRole> = { 1: 'actor', 2: 'impersonator' };
 /** Masked facet text and flag (`FACET_FLAG_ROLE`) for each stored name column the mask judges. */
 export const MASKED_NAME_COLUMNS: Record<string, { text: string; flag: string }> = {
   actor_name: { text: MASKED_ACTOR_NAME_TEXT_SQL, flag: ACTOR_NAME_IS_SENSITIVE_SQL },

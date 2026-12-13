@@ -41,7 +41,7 @@ afterAll(async () => {
   await prisma.verification.deleteMany({ where: { identifier: { contains: `-${run}@` } } });
   await prisma.inviteLink.deleteMany({ where: { organizationId: { in: orgIds } } });
   await prisma.invitation.deleteMany({ where: { organizationId: { in: orgIds } } });
-  await prisma.member.deleteMany({ where: { organizationId: { in: orgIds } } });
+  // Delete the fixture workspace first. Its members cascade, preserving the last-owner invariant.
   await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });
   const created = await prisma.user.findMany({ where: { email: { contains: `-${run}@` } }, select: { id: true } });
   await prisma.session.deleteMany({ where: { userId: { in: [...userIds, ...created.map((u) => u.id)] } } });
@@ -91,6 +91,17 @@ it('real services: restricted signup is indistinguishable from a wrong code and 
     .join('; ');
   const refusedOrg = await request('/api/auth/organization/create', { name: 'Outsider org', slug: `outsider-${run}` }, memberCookie);
   expect(refusedOrg.status).toBe(403);
+
+  for (const [cookie, canCreateWorkspace] of [
+    ['', null],
+    [ownerCookie, true],
+    [memberCookie, false],
+  ] as const) {
+    const mode = await app.request('/api/signup-mode', { headers: { cookie } });
+    expect(mode.status).toBe(200);
+    expect(mode.headers.get('cache-control')).toBe('private, no-store');
+    expect(await mode.json()).toEqual({ mode: 'restricted', canCreateWorkspace });
+  }
 
   // Pending email invitations admit a new address; expired and cancelled ones do not.
   const invited = outsider('invited');

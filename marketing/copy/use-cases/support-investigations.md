@@ -1,13 +1,13 @@
 ---
 path: /use-cases/support-investigations
-module: apps/web/src/content/use-cases/support-investigations.ts
+module: apps/www/src/content/use-cases/support-investigations.ts
 ---
 
-Page text renders from `apps/web/src/content/use-cases/support-investigations.ts`; edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/use-cases/support-investigations.ts`; edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Support investigations: brief
 
-**The words live in the module.** The page renders `apps/web/src/content/use-cases/support-investigations.ts` through
+**The words live in the module.** The page renders `apps/www/src/content/use-cases/support-investigations.ts` through
 the shared use-case layout (`components/marketing/use-case.tsx`), like the other use-case pages. This file holds the
 page's job and the proof behind every claim.
 

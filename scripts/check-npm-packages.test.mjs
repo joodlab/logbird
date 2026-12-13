@@ -22,9 +22,9 @@ const IMPORTS = [
   ["const z = await import('zod', { with: { type: 'json' } });", 'zod'],
   ['const z = await import(`zod`);', 'zod'],
   ['const z = await import(`zod/foo$bar`);', 'zod/foo$bar'],
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: the code under test is a template literal with a substitution
+  // the code under test is a template literal with a substitution
   ["const x = 'v4'; const z = await import(`zod/${x}`);", 'zod'],
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: the code under test is a template literal with a substitution
+  // the code under test is a template literal with a substitution
   ["const x = 'v4'; const z = await import(`@logbird/contracts/${x}`);", '@logbird/contracts'],
   ['const c = require(`@logbird/contracts`);', '@logbird/contracts'],
   ["const c = require('zod');", 'zod'],
@@ -58,7 +58,7 @@ const NOT_IMPORTS = [
   'const s = "import(\'zod\')";',
   "export const p = () => import('./zod-free.mjs');",
   "const x = 'zod'; const z = await import(x);",
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: the code under test is a template literal with a substitution
+  // the code under test is a template literal with a substitution
   'const z = await import(`${name}/sub`);',
 ];
 

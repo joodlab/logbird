@@ -7,6 +7,7 @@
 import type { EventGeo } from '@logbird/sdk';
 import type { EventInput } from '@logbird/sdk';
 import { H3Event } from 'h3';
+import type { LogbirdOptions } from '@logbird/sdk';
 import { NuxtModule } from '@nuxt/schema';
 import type { SearchInput } from '@logbird/sdk/read';
 
@@ -28,6 +29,7 @@ export interface LogbirdHooks {
     geo?: 'cloudflare' | 'vercel' | ((event: H3Event) => EventGeo | undefined | Promise<EventGeo | undefined>);
     // (undocumented)
     onError?: (error: Error) => void;
+    onWarning?: LogbirdOptions['onWarning'];
     // (undocumented)
     tenant?: (event: H3Event) => EventInput['tenant'] | Promise<EventInput['tenant']>;
     useOperationHeader?: boolean;

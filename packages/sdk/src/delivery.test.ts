@@ -593,3 +593,118 @@ it('unrefs background backoff and refs it when an explicit flush joins', async (
     for (const result of timer.mock.results) clearTimeout(result.value);
   }
 });
+
+it('passes server ingest warnings to onWarning once, for the attempt that settles the event (#412)', async () => {
+  const onWarning = vi.fn();
+  const fetcher = vi
+    .fn()
+    // The first answer leaves `late` unresolved: its warning must wait for the attempt that settles it.
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          error: {
+            code: 'ingest_pending',
+            details: {
+              accepted: 1,
+              ids: ['cut'],
+              rejected: [],
+              indices: [1],
+              eventIds: ['late'],
+              warnings: [
+                { index: 0, reason: 'targets were cut', code: 'targets_truncated', sent: 70, indexed: 64, limit: 64 },
+                { index: 1, reason: 'not settled yet', code: 'changes_truncated', sent: 300, indexed: 256, limit: 256 },
+              ],
+            },
+          },
+        },
+        { status: 503, headers: { 'Retry-After': '0' } },
+      ),
+    )
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          accepted: 1,
+          ids: ['late'],
+          rejected: [],
+          warnings: [
+            { index: 0, reason: 'field names were cut', code: 'change_fields_truncated', cut: 2, limit: 128 },
+            { index: 0, reason: 'occurredAt stored at receive time' },
+            { index: 0, reason: 'from a later server', code: 'future_code' },
+            { index: 7, reason: 'out of range', code: 'targets_truncated' },
+            { index: 0, code: 'targets_truncated' },
+          ],
+        },
+        { status: 202 },
+      ),
+    );
+  vi.stubGlobal('fetch', fetcher);
+  const sdk = client({ maxRetries: 2, onWarning });
+  sdk.track(event('cut'));
+  sdk.track(event('late'));
+  await sdk.flush();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(onWarning.mock.calls.map(([warning]) => warning)).toEqual([
+    {
+      code: 'ingest_warning',
+      field: 'targets',
+      eventId: 'cut',
+      ingestCode: 'targets_truncated',
+      sent: 70,
+      indexed: 64,
+      limit: 64,
+      reason: 'targets were cut',
+    },
+    {
+      code: 'ingest_warning',
+      field: 'changes',
+      eventId: 'late',
+      ingestCode: 'change_fields_truncated',
+      cut: 2,
+      limit: 128,
+      reason: 'field names were cut',
+    },
+    { code: 'ingest_warning', field: 'event', eventId: 'late', reason: 'occurredAt stored at receive time' },
+    { code: 'ingest_warning', field: 'event', eventId: 'late', ingestCode: 'future_code', reason: 'from a later server' },
+  ]);
+});
+
+it('reports a final 503 with the stable server code and the retained count, keeping the events queued (#89)', async () => {
+  const pending = (code: string) =>
+    Response.json(
+      {
+        error: {
+          code,
+          message: 'server words stay out',
+          details: { accepted: 0, ids: [], rejected: [], warnings: [], indices: [0], eventIds: ['held'] },
+        },
+      },
+      { status: 503, headers: { 'Retry-After': '0' } },
+    );
+  for (const [code, expected] of [
+    ['ingest_pending', 'ingest_pending'],
+    ['ingest_unavailable', 'ingest_unavailable'],
+    ['something_else', undefined],
+  ] as const) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => pending(code)),
+    );
+    const onError = vi.fn();
+    const sdk = client({ onError });
+    sdk.track(event('held'));
+    const error = await sdk.flush().catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ code: 'ingest_http_error', status: 503, count: 1, message: 'Logbird HTTP 503' });
+    expect((error as { serverCode?: string }).serverCode).toBe(expected);
+    expect(JSON.stringify(error)).not.toContain('server words');
+    expect(sdk.queueSize).toBe(1);
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('not json', { status: 503 })),
+  );
+  const sdk = client();
+  sdk.track(event('plain'));
+  const error = await sdk.flush().catch((failure: unknown) => failure);
+  expect(error).toMatchObject({ code: 'ingest_http_error', status: 503 });
+  expect((error as { serverCode?: string }).serverCode).toBeUndefined();
+});

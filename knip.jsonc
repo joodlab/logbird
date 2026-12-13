@@ -1,0 +1,59 @@
+{
+  "$schema": "./node_modules/knip/schema-jsonc.json",
+  // The generator has its own install. The consumer fixtures install packed tarballs outside pnpm.
+  "ignoreIssues": {
+    "experiments/hey-api/generate.ts": ["unlisted"],
+    "tests/npm-*/src/*.ts": ["unlisted"],
+  },
+  "ignoreBinaries": ["curl.exe", "rg"],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.ts",
+        "!scripts/http.ts",
+        "scripts/{rename-to-logbird,selfhost-smoke}.mjs",
+        "sdks/dotnet/tests/{cross-sdk/*.ts,integration/fixture.ts,Logbird.Soak/local-only.mjs}",
+        "experiments/{measure,forge/prepare}.ts",
+        "tests/npm-*/src/*.ts",
+      ],
+      // Generated client snapshots from the SDK spike.
+      "project": ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}", "!experiments/{forge,hey-api}/public/**"],
+    },
+    "apps/app": {
+      "entry": ["server/proxy.ts!", "scripts/{*-proof,capture-final-polish,encode-media,walkthrough}.mjs", "scripts/prepare-media.ts"],
+    },
+    "apps/server": {
+      "vitest": { "config": ["vitest.config.ts", "vitest.export-unit.config.ts"] },
+    },
+    "apps/www": {
+      // og-cards.ts resolves font files via require.resolve with a computed package name.
+      "ignoreDependencies": ["@fontsource/geist", "@fontsource/geist-mono"],
+      // Nitro registers these handlers by path for different deployment presets.
+      "entry": [
+        "server/{api-not-found,method-guard,static-pages,waitlist,plugins/form-retention,plugins/error-cache}.ts!",
+        "waitlist/{expiry,file}.d.mts",
+        "scripts/bundle-report.ts",
+      ],
+    },
+    "examples/hono": { "entry": ["sdk-host-context.ts"] },
+    "examples/nuxt": { "entry": ["server/logbird.ts!"] },
+    // Check private package subpaths without treating the published SDK or adapters as internal APIs.
+    "packages/auth": { "includeSubpathExports": true },
+    "packages/ui": { "includeSubpathExports": true },
+    "packages/clickhouse": { "entry": ["scripts/bench*.ts"], "includeEntryExports": true },
+    "packages/database": {
+      // Analyze the config without executing its DATABASE_URL validation.
+      "prisma": { "config": ["package.json"] },
+      "entry": ["prisma.config.ts", "scripts/concurrency-proof.ts"],
+    },
+    "packages/integrations/nuxt": {
+      // Nuxt substitutes the host's hook module or the shipped default during setup.
+      "paths": { "#logbird-hooks": ["./src/runtime/deny.ts"] },
+    },
+    "packages/integrations/prisma": {
+      // The Postgres fixture dynamically imports a generated Prisma client (test/README.md).
+      "ignoreDependencies": ["@prisma/client"],
+    },
+    "packages/seed": { "entry": ["src/inspect.ts"] },
+  },
+}

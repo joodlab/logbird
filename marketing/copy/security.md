@@ -4,7 +4,7 @@ description: How Logbird isolates projects, stores keys, guards SQL, deletes exp
 path: /security
 ---
 
-Page text renders from `apps/web/src/content/security.ts` (the scoped-read limits from `apps/web/src/content/scoped-read-limits.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/security.ts` (the scoped-read limits from `apps/www/src/content/scoped-read-limits.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Security and data handling
 
@@ -72,7 +72,7 @@ Page text renders from `apps/web/src/content/security.ts` (the scoped-read limit
 ## scoped-reads
 
 Inside the keys section (`isolation`), shown while `SCOPED_READ_LIVE` is on. The landing page's customer section links
-here ("How it is enforced"). The three sentences live in `apps/web/src/content/scoped-read-limits.ts`, which the landing
+here ("How it is enforced"). The three sentences live in `apps/www/src/content/scoped-read-limits.ts`, which the landing
 page, this section and the customer-facing audit logs page all render; `content-modules.test.ts` checks all three.
 
 - **id:** `scoped-reads`
@@ -205,7 +205,7 @@ production. Code citations below refer to [`84a32282`](https://github.com/joodla
   <!-- source: SECURITY.md -->
 - **contact:** `WEB_SECURITY_EMAIL`, with **no default**. Until the owner sets it, say what `SECURITY.md` says: ask the
   maintainers for a private channel (through the contact form), and don't include details. A missing mailbox or an unset
-  `WEB_SITE_URL` is a release blocker (`apps/web/src/lib/release.ts`).
+  `WEB_SITE_URL` is a release blocker (`apps/www/src/lib/release.ts`).
 - **visual:** none
 
 ## dont-claim

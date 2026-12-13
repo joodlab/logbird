@@ -1,4 +1,4 @@
-import { snapshotTrail, type TrailInput, type TrailQuery, trailQuery } from '@logbird/sdk/read';
+import { type SearchResponse, snapshotTrail, type TrailInput, type TrailQuery, trailQuery } from '@logbird/sdk/read';
 import { type AuditFetcher, type AuditTrailOptions, useAuditTrailRequests } from '@logbird/vue';
 import { type MaybeRefOrGetter, toValue } from 'vue';
 import { useRequestFetch } from '#imports';
@@ -6,7 +6,7 @@ import { useRequestFetch } from '#imports';
 /**
  * The trail through this app's read route (/api/_logbird/events). The route's authorize hook decides the scope on the
  * server, so a trail with no selector and no query is sent as is (the route refuses a trusted query without `q`);
- * anything else is built by trailQuery, so a selector passed without a value still throws on the client (#263).
+ * a selector passed without a value sets `error.value` and sends no request (#263).
  *
  * Pass `session`: a string that changes whenever `authorize` would return a different scope, so the user and the active
  * tenant or workspace, for example `JSON.stringify([user.id, workspace.id])`. A change drops the shown rows, the cursor
@@ -18,7 +18,7 @@ export type NuxtAuditTrailOptions = Omit<AuditTrailOptions, 'fetcher' | 'range'>
 export function useAuditTrail(options: MaybeRefOrGetter<NuxtAuditTrailOptions>) {
   const request = useRequestFetch();
   // One stable fetcher, bound to the fixed route: rows and cursor belong to it.
-  const fetcher: AuditFetcher = (query, signal) => request('/api/_logbird/events', { query, signal });
+  const fetcher: AuditFetcher = (query, signal) => request<SearchResponse>('/api/_logbird/events', { query, signal });
   return useAuditTrailRequests(() => {
     const input = toValue(options);
     const session = input.session;

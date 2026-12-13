@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -76,6 +77,7 @@ internal sealed class StandIn : IDisposable
     private readonly Uri? _upstreamEvents;
     private readonly CancellationTokenSource _stop = new();
     private readonly LongMap _stored;
+    private readonly object _storeGate = new();
     private readonly LongMap _firstSeen;
     private readonly LongMap _acknowledged;
     private readonly LongMap? _upstreamAcknowledged;
@@ -125,7 +127,7 @@ internal sealed class StandIn : IDisposable
     /// <summary>Id hashes the stand-in stored (stand-in mode only).</summary>
     public LongMap Stored => _stored;
 
-    /// <summary>Id hashes acknowledged to the client in an answer it received (accepted in a 202 or in 503 details).</summary>
+    /// <summary>Id hashes acknowledged in completed socket writes (accepted in a 202 or in 503 details).</summary>
     public LongMap Acknowledged => _acknowledged;
 
     /// <summary>
@@ -362,6 +364,35 @@ internal sealed class StandIn : IDisposable
             return false;
         }
 
+        if (_upstream is null)
+        {
+            var encoding = head.Header("content-encoding");
+            if (encoding is not (null or "" or "identity" or "gzip"))
+            {
+                await WriteAsync(stream, exchange, 415, Error("unsupported_encoding", "Use gzip or identity."), null).ConfigureAwait(false);
+                return true;
+            }
+
+            if (encoding == "gzip")
+            {
+                try
+                {
+                    body = Decompress(body);
+                }
+                catch (InvalidDataException)
+                {
+                    await WriteAsync(stream, exchange, 400, Error("invalid_json", "Invalid JSON or gzip body."), null).ConfigureAwait(false);
+                    return true;
+                }
+
+                if (body is null)
+                {
+                    await WriteAsync(stream, exchange, 413, Error("payload_too_large", "Request exceeds 5 MB."), null).ConfigureAwait(false);
+                    return true;
+                }
+            }
+        }
+
         exchange.Request = body;
         List<JsonNode?>? events;
         string[] raw;
@@ -465,47 +496,36 @@ internal sealed class StandIn : IDisposable
 
             var fingerprint = Fingerprint(e, index < raw.Length ? raw[index] : string.Empty);
             var key = LongMap.Hash(id);
-            var alreadyStored = _stored.TryGetValue(key, out var storedFingerprint);
-            if (alreadyStored && storedFingerprint != fingerprint)
+            lock (_storeGate)
             {
-                rejected.Add((JsonNode)Rejection(index, "duplicate_id_conflict", "duplicate_id_conflict: id conflicts with different content in this request or stored history. Send corrections with a new id and context.parentEventId."));
-                exchange.Dispositions.Add("rejected");
-                continue;
-            }
-
-            // Faults that settle only part of a batch never touch an event the stand-in already stored: the real server
-            // acknowledges a stored id on every retry.
-            if (!alreadyStored && fault == Fault.Reject && NextInt(4) == 0)
-            {
-                rejected.Add((JsonNode)Rejection(index, "invalid_event", "invalid_event: rejected by the soak stand-in (fault injection)"));
-                exchange.Dispositions.Add("rejected");
-                continue;
-            }
-
-            if (!alreadyStored && fault == Fault.PartialUnavailable && NextInt(2) == 0)
-            {
-                unresolvedIndices.Add((JsonNode)index);
-                unresolvedIds.Add((JsonNode)id);
-                exchange.Dispositions.Add("unresolved");
-                continue;
-            }
-
-            if (alreadyStored)
-            {
-                Interlocked.Increment(ref _resends);
-            }
-            else if (!_stored.TryAdd(key, fingerprint, out var raced))
-            {
-                if (raced != fingerprint)
+                if (_stored.TryGetValue(key, out var storedFingerprint))
                 {
-                    // Another request stored this id meanwhile with different content.
-                    rejected.Add((JsonNode)Rejection(index, "duplicate_id_conflict", "duplicate_id_conflict: id conflicts with different content in this request or stored history."));
+                    if (storedFingerprint != fingerprint)
+                    {
+                        rejected.Add((JsonNode)Rejection(index, "duplicate_id_conflict", "duplicate_id_conflict: id conflicts with different content in this request or stored history. Send corrections with a new id and context.parentEventId."));
+                        exchange.Dispositions.Add("rejected");
+                        continue;
+                    }
+
+                    Interlocked.Increment(ref _resends);
+                }
+                else if (fault == Fault.Reject && NextInt(4) == 0)
+                {
+                    rejected.Add((JsonNode)Rejection(index, "invalid_event", "invalid_event: rejected by the soak stand-in (fault injection)"));
                     exchange.Dispositions.Add("rejected");
                     continue;
                 }
-
-                // Another request stored the same content meanwhile: this arrival is a resend.
-                Interlocked.Increment(ref _resends);
+                else if (fault == Fault.PartialUnavailable && NextInt(2) == 0)
+                {
+                    unresolvedIndices.Add((JsonNode)index);
+                    unresolvedIds.Add((JsonNode)id);
+                    exchange.Dispositions.Add("unresolved");
+                    continue;
+                }
+                else
+                {
+                    _stored.TryAdd(key, fingerprint);
+                }
             }
 
             accepted.Add((JsonNode)id);
@@ -677,7 +697,7 @@ internal sealed class StandIn : IDisposable
             _samples.Add(exchange);
             await WriteRawAsync(stream, status, bytes, retryAfter, close: false).ConfigureAwait(false);
 
-            // Only an answer that reached the client acknowledges anything.
+            // Count ids after a successful socket write. Client receipt is not observable here.
             Acknowledge(status, answer);
             return true;
         }
@@ -992,7 +1012,7 @@ internal sealed class StandIn : IDisposable
         await WriteRawAsync(stream, status, Encoding.UTF8.GetBytes(body.ToJsonString()), retryAfter, close).ConfigureAwait(false);
         _samples.Add(exchange);
 
-        // Only an answer that reached the client acknowledges anything.
+        // Count ids after a successful socket write. Client receipt is not observable here.
         Acknowledge(status, body);
     }
 
@@ -1026,6 +1046,7 @@ internal sealed class StandIn : IDisposable
         401 => "Unauthorized",
         404 => "Not Found",
         413 => "Payload Too Large",
+        415 => "Unsupported Media Type",
         422 => "Unprocessable Entity",
         429 => "Too Many Requests",
         503 => "Service Unavailable",
@@ -1078,6 +1099,26 @@ internal sealed class StandIn : IDisposable
         var path = first.Length > 1 ? first[1] : "/";
         var query = path.IndexOf('?');
         return new RequestHead(first[0], query >= 0 ? path.Substring(0, query) : path, headers, length);
+    }
+
+    private static byte[]? Decompress(byte[] body)
+    {
+        using var input = new MemoryStream(body);
+        using var gzip = new GZipStream(input, CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        var buffer = new byte[8192];
+        int read;
+        while ((read = gzip.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (output.Length + read > MaxBodyBytes)
+            {
+                return null;
+            }
+
+            output.Write(buffer, 0, read);
+        }
+
+        return output.ToArray();
     }
 
     private static async Task<byte[]?> ReadBodyAsync(NetworkStream stream, RequestHead head)
@@ -1178,39 +1219,29 @@ internal sealed class Samples : IDisposable
             return;
         }
 
+        var sample = new JsonObject
+        {
+            ["kind"] = "exchange",
+            ["fault"] = exchange.Fault.ToString(),
+            ["status"] = exchange.Status,
+            ["retryAfter"] = exchange.RetryAfter,
+            ["response"] = exchange.Response?.DeepClone(),
+            ["dispositions"] = new JsonArray(exchange.Dispositions.Select(d => (JsonNode?)JsonValue.Create(d)).ToArray()),
+            ["delayMs"] = exchange.DelayMs,
+            ["passthrough"] = exchange.Passthrough,
+        };
         string text;
         try
         {
-            text = new JsonObject
-            {
-                ["kind"] = "exchange",
-                ["fault"] = exchange.Fault.ToString(),
-                ["status"] = exchange.Status,
-                ["retryAfter"] = exchange.RetryAfter,
-                ["request"] = exchange.Request is null ? null : TryParse(exchange.Request),
-                ["response"] = exchange.Response?.DeepClone(),
-                ["dispositions"] = new JsonArray(exchange.Dispositions.Select(d => (JsonNode?)JsonValue.Create(d)).ToArray()),
-                ["delayMs"] = exchange.DelayMs,
-                ["passthrough"] = exchange.Passthrough,
-            }.ToJsonString();
+            sample["request"] = exchange.Request is null ? null : TryParse(exchange.Request);
+            text = sample.ToJsonString();
         }
         catch (InvalidOperationException)
         {
-            // The request holds text .NET cannot re-encode (a lone surrogate). Sampling never stops an answer: record the
-            // exchange without its request, flagged, so the check verifies only its status and code.
-            text = new JsonObject
-            {
-                ["kind"] = "exchange",
-                ["fault"] = exchange.Fault.ToString(),
-                ["status"] = exchange.Status,
-                ["retryAfter"] = exchange.RetryAfter,
-                ["request"] = null,
-                ["response"] = null,
-                ["dispositions"] = new JsonArray(),
-                ["delayMs"] = exchange.DelayMs,
-                ["passthrough"] = exchange.Passthrough,
-                ["undecodable"] = true,
-            }.ToJsonString();
+            // A lone surrogate can prevent re-encoding the request. Still validate the response.
+            sample["request"] = null;
+            sample["undecodable"] = true;
+            text = sample.ToJsonString();
         }
 
         lock (_gate)

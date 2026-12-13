@@ -17,6 +17,98 @@ namespace Logbird.AspNetCore.Tests;
 public partial class AspNetCoreTests
 {
     [Fact]
+    public async Task Unchanged_metadata_still_counts_against_the_scope_budget_until_removed()
+    {
+        var warnings = new ConcurrentQueue<Exception>();
+        await using var app = await App.StartAsync(_ => { }, options: o => o.OnError = warnings.Enqueue);
+        var job = app.Host.Services.GetRequiredService<IAuditLogFactory>().ForJob(new AuditCarrier { Actor = AuditActor.User("original") });
+        job.Set(new AuditScope { Metadata = new JsonObject { ["large"] = new string('x', 64_000) } });
+        var patch = new AuditScope { Actor = AuditActor.User("later", new string('n', 2_000)) };
+        job.Set(patch);
+        Assert.Equal("original", job.Carrier().Actor?.Id);
+        job.Set(new AuditScope { RemoveMetadataKey = "large" });
+        job.Set(patch);
+        Assert.Equal("later", job.Carrier().Actor?.Id);
+        Assert.True(await app.Client.FlushAsync());
+        Assert.Equal("capture_failed", Assert.IsType<LogbirdEventWarning>(Assert.Single(warnings)).Reason);
+    }
+
+    [Fact]
+    public async Task Removing_a_scoped_key_reveals_defaults_and_keeps_other_keys_and_prior_events()
+    {
+        await using var app = await App.StartAsync(a => a.MapPost("/", (IAuditLog audit) =>
+        {
+            audit.Set(new AuditScope { Metadata = new JsonObject { ["region"] = "local", ["other"] = 7 } });
+            audit.Record("scope.before");
+            audit.Set(new AuditScope { RemoveMetadataKey = "region" });
+            audit.Record("scope.removed");
+            audit.Set(new AuditScope { RemoveMetadataKey = "other", Metadata = new JsonObject { ["other"] = null } });
+            audit.Record("scope.null");
+        }), requests: o => o.Defaults = new AuditScope { Metadata = new JsonObject { ["region"] = "default" } });
+        using var response = await app.Http.PostAsync("/", null);
+        var events = await app.FlushedEventsAsync();
+        Assert.Equal("local", events[0].GetProperty("metadata").GetProperty("region").GetString());
+        Assert.Equal("default", events[1].GetProperty("metadata").GetProperty("region").GetString());
+        Assert.Equal(7, events[1].GetProperty("metadata").GetProperty("other").GetInt32());
+        Assert.Equal(JsonValueKind.Null, events[2].GetProperty("metadata").GetProperty("other").ValueKind);
+    }
+
+    [Fact]
+    public async Task Route_templates_hide_values_and_unmatched_paths_with_mixed_case_method_configuration()
+    {
+        await using var app = await App.StartAsync(a => a.MapPost("/orders/{id}", () => Results.Ok()),
+            requests: o => o.AutoTrack = new RequestAuditOptions { Methods = ["pOsT"], UseRouteTemplate = true });
+        using var matched = await app.Http.PostAsync("/orders/private-id?token=private", null);
+        using var unmatched = await app.Http.PostAsync("/unmatched/private-id", null);
+        var events = await app.FlushedEventsAsync();
+        Assert.Equal(2, events.Length);
+        Assert.Equal("/orders/{id}", events[0].GetProperty("metadata").GetProperty("path").GetString());
+        Assert.False(events[1].GetProperty("metadata").TryGetProperty("path", out _));
+        Assert.All(events, e => Assert.DoesNotContain("private", e.GetRawText()));
+    }
+
+    [Fact]
+    public async Task Client_limits_keep_valid_fields_and_explicit_null_suppresses_request_and_job_defaults()
+    {
+        var warnings = new ConcurrentQueue<Exception>();
+        await using var app = await App.StartAsync(a => a.MapPost("/", (IAuditLog audit) =>
+        {
+            audit.Record("client.default");
+            audit.Record("client.clear", e => e.Context.Client = null);
+            audit.Record("client.own", e => e.Context.Client = new AuditClient
+            {
+                Browser = new AuditClientProduct { Name = new string('n', 128), Version = new string('v', 65) },
+                Os = new AuditClientProduct { Name = new string('s', 129), Version = new string('v', 64) },
+                Device = new string('d', 65),
+            });
+        }), requests: o => o.Defaults = new AuditScope
+        {
+            Context = new AuditScopeContext { Client = new AuditClient { Device = "desktop" } },
+        }, options: o => o.OnError = warnings.Enqueue);
+        using var response = await app.Http.PostAsync("/", null);
+        var job = app.Host.Services.GetRequiredService<IAuditLogFactory>().ForJob(null);
+        job.Record("job.clear", e => e.Context.Client = null);
+        job.Set(new AuditScope { Context = new AuditScopeContext { Client = null } });
+        job.Record("job.scope.clear");
+        var events = await app.FlushedEventsAsync();
+        Assert.Equal(5, events.Length);
+        Assert.Equal("desktop", events[0].GetProperty("context").GetProperty("client").GetProperty("device").GetString());
+        foreach (var i in new[] { 1, 3, 4 })
+        {
+            Assert.False(events[i].GetProperty("context").TryGetProperty("client", out _));
+        }
+
+        var client = events[2].GetProperty("context").GetProperty("client");
+        Assert.Equal(128, client.GetProperty("browser").GetProperty("name").GetString()!.Length);
+        Assert.Equal(64, client.GetProperty("os").GetProperty("version").GetString()!.Length);
+        Assert.False(client.GetProperty("browser").TryGetProperty("version", out _));
+        Assert.False(client.GetProperty("os").TryGetProperty("name", out _));
+        Assert.False(client.TryGetProperty("device", out _));
+        Assert.Equal(3, warnings.Count);
+        Assert.All(warnings, warning => Assert.Equal("client_invalid", Assert.IsType<LogbirdEventWarning>(warning).Reason));
+    }
+
+    [Fact]
     public async Task Set_applies_to_later_events_only_with_event_scope_resolver_and_defaults_precedence()
     {
         var resolverCalls = 0;

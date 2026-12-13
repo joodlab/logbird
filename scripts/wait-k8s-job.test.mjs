@@ -45,7 +45,7 @@ writeFileSync(
     'set -eu',
     '[ -f "$KUBECONFIG" ] && [ ! -s "$KUBECONFIG" ]',
     '[ "$HOME" = "$USERPROFILE" ] && [ "$HOME" = "$XDG_CONFIG_HOME" ]',
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: POSIX parameter expansion in the shell stub.
+    // POSIX parameter expansion in the shell stub.
     '[ "${AWS_PROFILE+x}${AWS_ACCESS_KEY_ID+x}${GOOGLE_APPLICATION_CREDENTIALS+x}${AZURE_CONFIG_DIR+x}${HCLOUD_TOKEN+x}${NODE_OPTIONS+x}${BASH_ENV+x}" = "" ]',
     "printf '%s\\n' 'sandbox-guard-ok' >&2",
     'case "$QA_JOB_MODE" in',

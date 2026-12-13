@@ -24,7 +24,7 @@ export function SetupProgress({ projectId }: { projectId: string }) {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        className="h-9"
+        className="h-9 pointer-coarse:h-11"
         data-testid="sidebar-setup-progress"
         isActive={pathname.endsWith('/setup')}
         onClick={() => isMobile && setOpenMobile(false)}

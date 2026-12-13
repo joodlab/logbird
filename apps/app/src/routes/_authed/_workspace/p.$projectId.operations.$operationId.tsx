@@ -12,7 +12,7 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { ActionName } from '@/components/action-name';
 import { EventSheet } from '@/components/explorer/event-sheet';
-import { OperationParties } from '@/components/operation-parties';
+import { executorIdHints, OperationParties } from '@/components/operation-parties';
 import { Timestamp } from '@/components/timestamp';
 import { ApiRequestError } from '@/lib/api/errors';
 import { operationQuery } from '@/lib/api/queries';
@@ -80,11 +80,19 @@ function buildTree(events: AuditEvent[]): Node[] {
   return out;
 }
 
-function StepExecutor({ executor }: Pick<AuditEvent, 'executor'>) {
+function StepExecutor({ executor, idHints }: Pick<AuditEvent, 'executor'> & { idHints: ReadonlyMap<string, string> }) {
   const label = executor?.name || executor?.id || executor?.type;
+  // Another executor of this operation has the same name: show enough of the id to tell them apart (#407).
+  const hint = executor?.name && executor.id ? idHints.get(executor.id) : undefined;
   return label ? (
-    <span className="min-w-0 truncate text-[11px] text-muted-foreground" title={label}>
+    <span className="min-w-0 truncate text-[11px] text-muted-foreground" title={hint ? `${label} (${executor?.id})` : label}>
       Performed by <bdi>{label}</bdi>
+      {hint ? (
+        <>
+          {' '}
+          <bdi className="font-mono">{hint}</bdi>
+        </>
+      ) : null}
     </span>
   ) : null;
 }
@@ -115,6 +123,7 @@ function OperationPage() {
   const titleEvent = nodes[0]?.event ?? unplaced[0];
   const failures = events.filter((e) => e.outcome === 'failure' || e.outcome === 'denied').length;
   const executors = distinctParties(events.map((e) => e.executor));
+  const executorHints = useMemo(() => executorIdHints((op.data ?? []).map((e) => e.executor)), [op.data]);
   const selectedId = search.ev;
   // The drawer steps through the tree, then any events the tree could not place.
   const ordered = [...nodes.map((n) => n.event), ...unplaced];
@@ -138,7 +147,6 @@ function OperationPage() {
             title="Operation not found"
           >
             <Button
-              nativeButton={false}
               render={
                 <Link
                   params={{ projectId }}
@@ -177,7 +185,6 @@ function OperationPage() {
         </div>
         {spanRange ? (
           <Button
-            nativeButton={false}
             render={
               <Link
                 params={{ projectId }}
@@ -271,7 +278,7 @@ function OperationPage() {
                     <span className="flex min-w-0 items-center gap-2 py-2 pe-3 ps-4">
                       <span aria-hidden className="flex shrink-0 self-stretch">
                         {n.guides.map((g, i) => (
-                          // biome-ignore lint/suspicious/noArrayIndexKey: guides are positional per depth
+                          // guides are positional per depth
                           <span className={cn('w-4', g && 'border-border border-s')} key={i} />
                         ))}
                         {n.depth > 0 ? (
@@ -287,7 +294,7 @@ function OperationPage() {
                           <ActionName action={e.action} className="text-[11px]" />
                           {e.executor && e.executor.attempt > 1 ? <TypePill tone="warning">attempt {e.executor.attempt}</TypePill> : null}
                         </span>
-                        <StepExecutor executor={e.executor} />
+                        <StepExecutor executor={e.executor} idHints={executorHints} />
                       </span>
                     </span>
                     <span className="relative hidden h-full min-h-11 items-center px-4 md:flex">
@@ -348,7 +355,7 @@ function OperationPage() {
                       <bdi className="truncate" dir="auto">
                         {eventSentence(e)}
                       </bdi>
-                      <StepExecutor executor={e.executor} />
+                      <StepExecutor executor={e.executor} idHints={executorHints} />
                       <span className="break-all font-mono text-[11px] text-muted-foreground">names {e.context.parentEventId} as parent</span>
                     </span>
                   </button>

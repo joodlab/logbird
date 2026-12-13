@@ -215,7 +215,8 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
         var anySelected = false;
         var enumerator = array.GetEnumerator();
         var priorShape = _preserveArrayShape;
-        _preserveArrayShape |= _path.Count != 0 && (!options.ArraysByIndex || _path.Count >= _maxDepth);
+        var preserveShape = priorShape || (_path.Count != 0 && (!options.ArraysByIndex || _path.Count >= _maxDepth));
+        _preserveArrayShape = preserveShape;
         try
         {
             while (enumerator.MoveNext())
@@ -246,7 +247,7 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
             (enumerator as IDisposable)?.Dispose();
         }
 
-        return !anySelected && !Selected && !priorShape && _path.Count != 0 ? null : new Value { Array = result };
+        return !anySelected && !Selected && !preserveShape && _path.Count != 0 ? null : new Value { Array = result };
     }
 
     internal Value? Scalar(JsonNode? node) => Selected ? new Value { Scalar = node } : null;
@@ -281,6 +282,12 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
 
     private void Diff(Value? left, Value? right)
     {
+        // An exhausted ancestor tells us nothing about the selected descendants on either side.
+        if ((left == Truncated || right == Truncated) && !Selected)
+        {
+            return;
+        }
+
         if (Equal(left, right))
         {
             return;
@@ -328,7 +335,7 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
     {
         if (left is not null)
         {
-            foreach (var pair in left)
+            foreach (var pair in JsJson.JavaScriptOrder(left))
             {
                 DiffChild(pair.Key, pair.Value, Find(right, pair.Key));
             }
@@ -336,7 +343,7 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
 
         if (right is not null)
         {
-            foreach (var pair in right)
+            foreach (var pair in JsJson.JavaScriptOrder(right))
             {
                 if (left?.ContainsKey(pair.Key) != true)
                 {

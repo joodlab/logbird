@@ -37,7 +37,7 @@ export const keys = {
 export const BUSY_RETRIES = 12;
 
 /** Session bootstrap deadline: past it the boot screen turns into an error with Retry. */
-export const SESSION_DEADLINE_MS = 15_000;
+const SESSION_DEADLINE_MS = 15_000;
 
 /**
  * Shared retry policy: never retry 4xx, a request that already hit its client deadline, or a confirmed resource limit
@@ -141,7 +141,7 @@ export const overviewQuery = (projectId: string, range: string, q = '') =>
     refetchInterval: 60_000,
   });
 
-export const PAGE_SIZE = 100;
+const PAGE_SIZE = 100;
 
 export const eventsInfiniteQuery = (projectId: string, range: string, q: string, lang: QueryLang = 'query') =>
   infiniteQueryOptions({
@@ -385,6 +385,15 @@ export const inviteLinksQuery = (organizationId: string | null | undefined) =>
     queryKey: [...keys.organization, organizationId ?? 'none', 'invite-links'] as const,
     queryFn: ({ signal }) => api.inviteLinks.list(signal),
     staleTime: 15_000,
+    retry: shouldRetry,
+  });
+
+/** Sign-up mode (#355). Keyed by the signed-in user: `canCreateWorkspace` is about that account (null signed out). */
+export const signupModeQuery = (userId: string | null) =>
+  queryOptions({
+    queryKey: ['signup-mode', userId ?? 'anonymous'] as const,
+    queryFn: ({ signal }) => api.signupMode(signal),
+    staleTime: 5 * 60_000,
     retry: shouldRetry,
   });
 

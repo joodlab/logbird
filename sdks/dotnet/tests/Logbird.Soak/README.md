@@ -21,8 +21,11 @@ is still going 15 minutes after its duration. `soak-report/` holds:
 ## Two layers
 
 **Layer 1: stand-in (CI).** The SDK talks over a real loopback socket to an in-process HTTP/1.1 stand-in
-(`StandIn.cs`). It checks the ingest key and records every event it stores, every id it acknowledges in an answer that
-reached the client, and each id's first-seen content. It injects one fault per request, by weight (`--faults`). The
+(`StandIn.cs`). It checks the ingest key and records every stored event and each id's first-seen content.
+An acknowledgement counts an id in a completed server-side socket write. The harness cannot tell whether the client
+read that answer. The size check strips whitespace but preserves escape spellings, so an event near 256 KiB with
+unnecessarily escaped characters may be rejected even if the server would accept it.
+It injects one fault per request, by weight (`--faults`). The
 first requests of a run go once through every configured fault, so even a short run exercises each:
 
 | Fault | What the client sees |
@@ -171,13 +174,15 @@ master, with its report attached to the gate brief.
 - **Only documented drop reasons.** `TooLarge` and `Invalid` also fail, because the harness never sends such events.
 - **Never throws into the caller**: no `Track` call throws.
 - **No failed or hung flush or shutdown:**
-  - a periodic `FlushAsync` must return true within 6 minutes (a batch's 5-minute retry budget plus slack);
+  - a periodic `FlushAsync` gets a 6-minute cancellation token and a 6-minute 30-second watchdog. A false result is
+    allowed only once that client's shutdown has begun;
   - a restart's shutdown must end within 1 minute;
   - the final drain, with faults off, must flush within 2 minutes and shut down within 1;
   - each is watched by a timer that does not rely on the SDK honouring cancellation.
 - **Latency:** at most 1% of `Track` calls take over 5 ms, counted exactly. p50, p99, p99.9 and max are reported.
 - **Load:** the achieved rate is at least 90% of the requested rate. Producers pace against elapsed time.
 - **Bounded resources**, judged only with at least 10 samples over 60 seconds of load:
+  - `--sample-every` must leave room for at least ten samples during the load, including the initial sample.
   - **Comparison:** the last third of the load against a baseline, the median of the samples taken between 10% and
     25% of it.
   - **Heap:** measured after a full collection, it may grow by at most 32 MB. The harness's per-event bookkeeping

@@ -68,7 +68,7 @@ const PERSONAL_DOMAINS = new Set([
 const SECOND_LEVEL = new Set(['co', 'com', 'net', 'org', 'gov', 'edu', 'ac', 'or', 'ne', 'go', 'gob', 'gouv', 'ltd', 'plc']);
 
 /** `eu.mail.acme.co.uk` → `acme.co.uk`; null when there is no company label left. */
-export function registrableDomain(host: string): string | null {
+function registrableDomain(host: string): string | null {
   const labels = host.trim().toLowerCase().replace(/\.$/, '').split('.').filter(Boolean);
   if (labels.length < 2) return null;
   const twoPart = labels.length >= 3 && (labels.at(-1)?.length ?? 0) === 2 && SECOND_LEVEL.has(labels.at(-2) ?? '');

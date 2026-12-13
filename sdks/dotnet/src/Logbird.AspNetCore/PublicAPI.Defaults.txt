@@ -23,3 +23,4 @@ Logbird.AspNetCore.RequestAuditOptions
   IncludeErrorMessage = false
   Methods = read-only ReadOnlyCollection ["POST", "PUT", "PATCH", "DELETE"]
   Skip = null
+  UseRouteTemplate = false

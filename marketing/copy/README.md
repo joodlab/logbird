@@ -6,8 +6,8 @@ path: (not a page)
 
 # Logbird website copy
 
-This folder holds the briefs for the marketing site (`apps/web`, TanStack Start, prerendered). **Page text renders from
-the typed modules in `apps/web/src/content/<module>.ts`; edit wording there.** Each file here is the brief for one page:
+This folder holds the briefs for the marketing site (`apps/www`, TanStack Start, prerendered). **Page text renders from
+the typed modules in `apps/www/src/content/<module>.ts`; edit wording there.** Each file here is the brief for one page:
 the job of each section, the proof for every claim with its source, the visuals and the owner notes. The first line
 after each brief's front matter names its module. This README holds what applies to every page: the messaging, the CTA
 rules, the glossary and the word list.
@@ -19,15 +19,15 @@ sourced web research dated 2026-11-07 (see `compare/`). The voice follows `docs/
 
 | File | Page | Path |
 | --- | --- | --- |
-| [`home.md`](home.md) | Home (brief; the words are in `apps/web/src/content/home.ts`) | `/` |
+| [`home.md`](home.md) | Home (brief; the words are in `apps/www/src/content/home.ts`) | `/` |
 | [`product.md`](product.md) | Product tour | `/product` |
 | [`developers.md`](developers.md) | Developers | `/developers` |
 | [`self-hosting.md`](self-hosting.md) | Self-hosting | `/self-hosting` |
 | [`cloud.md`](cloud.md) | Cloud | `/cloud` |
-| [`pricing.md`](pricing.md) | Pricing (brief; the words and data are in `apps/web/src/content/pricing.ts`) | `/pricing` |
-| [`use-cases/compliance-evidence.md`](use-cases/compliance-evidence.md) | Compliance evidence (brief; the words are in `apps/web/src/content/use-cases/compliance-evidence.ts`) | `/use-cases/compliance-evidence` |
-| [`use-cases/customer-audit-logs.md`](use-cases/customer-audit-logs.md) | Customer-facing audit logs (brief; the words are in `apps/web/src/content/use-cases/customer-audit-logs.ts`) | `/use-cases/customer-audit-logs` |
-| [`use-cases/support-investigations.md`](use-cases/support-investigations.md) | Support investigations (brief; the words are in `apps/web/src/content/use-cases/support-investigations.ts`) | `/use-cases/support-investigations` |
+| [`pricing.md`](pricing.md) | Pricing (brief; the words and data are in `apps/www/src/content/pricing.ts`) | `/pricing` |
+| [`use-cases/compliance-evidence.md`](use-cases/compliance-evidence.md) | Compliance evidence (brief; the words are in `apps/www/src/content/use-cases/compliance-evidence.ts`) | `/use-cases/compliance-evidence` |
+| [`use-cases/customer-audit-logs.md`](use-cases/customer-audit-logs.md) | Customer-facing audit logs (brief; the words are in `apps/www/src/content/use-cases/customer-audit-logs.ts`) | `/use-cases/customer-audit-logs` |
+| [`use-cases/support-investigations.md`](use-cases/support-investigations.md) | Support investigations (brief; the words are in `apps/www/src/content/use-cases/support-investigations.ts`) | `/use-cases/support-investigations` |
 | [`open-source.md`](open-source.md) | Open source | `/open-source` |
 | [`security.md`](security.md) | Security and data handling | `/security` |
 | [`compare/README.md`](compare/README.md) | Compare (index) | `/compare` |
@@ -60,25 +60,25 @@ page text:
 
 ### Content modules and briefs (#250)
 
-Pages render typed content modules under `apps/web/src/content/`, one per page, plus `shared.ts` for the calls to action
+Pages render typed content modules under `apps/www/src/content/`, one per page, plus `shared.ts` for the calls to action
 and the closing band. A module is a function of the site's state (`content/site.ts`: repository public or private, Cloud
 open or closed, the latest release), and both variants of a state are required, so a missing one fails `tsc`. Each file
 here is a **brief**: the section jobs, the proof for every claim with its source, the visuals and the owner notes, but
 not the page text. Change wording in the module, and check the claim against the brief's sources in the same pull
-request. `apps/web/src/content/content-modules.test.ts` fails if prose comes back into a moved route file or component.
+request. `apps/www/src/content/content-modules.test.ts` fails if prose comes back into a moved route file or component.
 
-Every page has moved (#250, groups #303, #305, #306, #307 and #310): each file here is the brief for the page it names, and the legal briefs (`legal-privacy.md`, `legal-terms.md`) list the code facts behind `apps/web/src/content/legal*.ts`. Where a page renders a data module (the comparison tables, sources, "what we couldn't verify" and the /compare cards come from `apps/web/src/content/comparisons.ts`), the brief doesn't restate it.
+Every page has moved (#250, groups #303, #305, #306, #307 and #310): each file here is the brief for the page it names, and the legal briefs (`legal-privacy.md`, `legal-terms.md`) list the code facts behind `apps/www/src/content/legal*.ts`. Where a page renders a data module (the comparison tables, sources, "what we couldn't verify" and the /compare cards come from `apps/www/src/content/comparisons.ts`), the brief doesn't restate it.
 
 The interim drift check that compared these files with the rendered pages (#249) was removed once every page rendered
 from its module (#250). Two checks replace it:
 
-- `apps/web/src/content/page-snapshots.test.ts` pins every rendered page in each repository and Cloud state as a text
+- `apps/www/src/content/page-snapshots.test.ts` pins every rendered page in each repository and Cloud state as a text
   snapshot (title, description, headings, visible text, links and form controls) under
-  `apps/web/src/content/__snapshots__/pages/`, with the shared skip link, header and footer cut out in place and
+  `apps/www/src/content/__snapshots__/pages/`, with the shared skip link, header and footer cut out in place and
   snapshotted once per state (`_shell.txt`). A wording change is a snapshot diff: update the snapshots on purpose
   (`CONTRIBUTING.md`, "Page snapshots", says how and what is covered), review the diff, commit it with the module
   change, and say in the PR body which sentences changed and why.
-- `apps/web/src/content/copy-briefs.test.ts` checks this folder: every brief is in the table above, every link in the
+- `apps/www/src/content/copy-briefs.test.ts` checks this folder: every brief is in the table above, every link in the
   table resolves, every page brief starts with the line naming its module, and that module exists.
 
 ## Messaging hierarchy
@@ -149,7 +149,7 @@ The repository is public and release images are on GHCR; the npm packages aren't
 
 ## Cloud CTA rule
 
-`WEB_APP_URL` set means the hosted console takes sign-ins (`apps/web/src/lib/cloud.ts`). Sign-ups there stay restricted
+`WEB_APP_URL` set means the hosted console takes sign-ins (`apps/www/src/lib/cloud.ts`). Sign-ups there stay restricted
 to invited teams and approved domains, so the site never promises an account:
 
 - Primary CTA: **"Request access"** → `/contact` (the same form; interest "Access to Logbird Cloud"). Unset: "Join the
@@ -174,7 +174,7 @@ These variants are **not** used anywhere on the site. The owner may approve them
   <!-- Name design partners only after they approve publication. -->
 - **Cloud clause in the positioning:** used only once Logbird Cloud accepts sign-ups.
   <!-- owner-gated: cloud-clause. "…and run it on your own servers or ours." (docs/brand.md) -->
-- **Scoped read access:** shown since 2026-11-23 (`SCOPED_READ_LIVE` in `apps/web/src/content/site.ts`): v0.2.0 runs on
+- **Scoped read access:** shown since 2026-11-23 (`SCOPED_READ_LIVE` in `apps/www/src/content/site.ts`): v0.2.0 runs on
   production and the maintainer confirmed the production proof of scoped read keys and viewer tokens (31/31, #138).
 - **.NET:** one sentence on home (in the repository, not yet on NuGet). No C# code or install command until the packages
   are on NuGet.
@@ -186,7 +186,7 @@ These variants are **not** used anywhere on the site. The owner may approve them
 
 - **Domain (decided).** The public origin is `logbird.joodlab.com`; copy writes it wherever a domain is needed and
   never invents another one. No mailbox is derived from it: contact addresses come only from `WEB_SECURITY_EMAIL` and
-  `WEB_CONTACT_EMAIL`, with no default. The engineer keeps the domain in one config value (`apps/web/src/env.ts`).
+  `WEB_CONTACT_EMAIL`, with no default. The engineer keeps the domain in one config value (`apps/www/src/env.ts`).
 - **Public repository (decided).** The repository is public; copy that depends on it follows `WEB_GITHUB_PUBLIC` (see the
   self-host CTA rule above).
 - **npm packages.** `@logbird/sdk` and the integrations are not on npm yet (registry returned 404 on 2026-11-07;
@@ -196,12 +196,12 @@ These variants are **not** used anywhere on the site. The owner may approve them
 - **Security contact.** `SECURITY.md` sends reports through GitHub private vulnerability reporting, with a fallback
   route. On the website, `WEB_SECURITY_EMAIL` sets the security mailbox; without it, pages ask researchers to request a
   private channel through the contact form, and the site stays a release blocker (noindex; the Cloudflare package
-  refuses to build) until it is set (`apps/web/src/lib/release.ts`).
+  refuses to build) until it is set (`apps/www/src/lib/release.ts`).
 
 ## Captures
 
 Pages use the console captures in a fresh capture from `marketing/media/staydesk/` (choose the matching reviewed asset before publishing) (listed in
-`apps/web/src/lib/media-manifest.ts`). They were shot against the real console in a fictional workspace,
+`apps/www/src/lib/media-manifest.ts`). They were shot against the real console in a fictional workspace,
 "QA Azure Hotels", with a fictional user and seed data; see that folder's README for how.
 
 - **No query timings:** the explorer's query timer was removed before each still, because the site makes no
@@ -210,7 +210,7 @@ Pages use the console captures in a fresh capture from `marketing/media/staydesk
 - **Older captures:** the 2026-11-04/05/06 folders predate the rename or show the maintainers' Acme demo workspace. Don't
   use them on the site.
 - **Replacing a capture:** keep its manifest id, or mark the entry `interim: true` while a replacement is pending. An
-  interim entry blocks indexing and the Cloudflare build (`apps/web/src/lib/release.ts`).
+  interim entry blocks indexing and the Cloudflare build (`apps/www/src/lib/release.ts`).
 
 ## Glossary
 

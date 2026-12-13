@@ -2,6 +2,7 @@
 Logbird.AuditActionDefinition
 Logbird.AuditActionDefinition.Action.get -> string!
 Logbird.AuditActionDefinition.AuditActionDefinition(string! action) -> void
+Logbird.AuditActionDefinition.AuditActionDefinition(string! action, string! requiredTarget, params string![]! additionalRequiredTargets) -> void
 Logbird.AuditActionDefinition.Changes.get -> bool
 Logbird.AuditActionDefinition.Changes.init -> void
 Logbird.AuditActionDefinition.Description.get -> string?
@@ -330,8 +331,22 @@ Logbird.LogbirdDeliveryException.LogbirdDeliveryException(string! message, Syste
 Logbird.LogbirdDeliveryException.StatusCode.get -> System.Net.HttpStatusCode?
 Logbird.LogbirdEventWarning
 Logbird.LogbirdEventWarning.Action.get -> string!
+Logbird.LogbirdEventWarning.Code.get -> string?
+Logbird.LogbirdEventWarning.Cut.get -> int?
 Logbird.LogbirdEventWarning.EventId.get -> string!
+Logbird.LogbirdEventWarning.Indexed.get -> int?
+Logbird.LogbirdEventWarning.Limit.get -> int?
 Logbird.LogbirdEventWarning.Reason.get -> string!
+Logbird.LogbirdEventWarning.Sent.get -> int?
+Logbird.LogbirdIngestWarning
+Logbird.LogbirdIngestWarning.Code.get -> string?
+Logbird.LogbirdIngestWarning.Cut.get -> int?
+Logbird.LogbirdIngestWarning.EventId.get -> string!
+Logbird.LogbirdIngestWarning.Index.get -> int
+Logbird.LogbirdIngestWarning.Indexed.get -> int?
+Logbird.LogbirdIngestWarning.Limit.get -> int?
+Logbird.LogbirdIngestWarning.Reason.get -> string!
+Logbird.LogbirdIngestWarning.Sent.get -> int?
 Logbird.LogbirdOptions
 Logbird.LogbirdOptions.Actions.get -> Logbird.AuditActions?
 Logbird.LogbirdOptions.Actions.set -> void
@@ -360,6 +375,8 @@ Logbird.LogbirdOptions.OnDrop.get -> System.Action<Logbird.DroppedEvent!>?
 Logbird.LogbirdOptions.OnDrop.set -> void
 Logbird.LogbirdOptions.OnError.get -> System.Action<System.Exception!>?
 Logbird.LogbirdOptions.OnError.set -> void
+Logbird.LogbirdOptions.OnWarning.get -> System.Action<Logbird.LogbirdIngestWarning!>?
+Logbird.LogbirdOptions.OnWarning.set -> void
 Logbird.LogbirdOptions.QueueFullBehavior.get -> Logbird.QueueFullBehavior
 Logbird.LogbirdOptions.QueueFullBehavior.set -> void
 Logbird.LogbirdOptions.Redaction.get -> Logbird.RedactionOptions!

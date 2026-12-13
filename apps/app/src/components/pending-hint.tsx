@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
  * 0 while `pending` is fresh, 1 after the first delay, 2 after the second. Resets to 0 as soon as `pending` ends, so a
  * fast action never flashes any text.
  */
-export function usePendingStage(pending: boolean, firstMs = 1000, secondMs = 6000): 0 | 1 | 2 {
+function usePendingStage(pending: boolean, firstMs = 1000, secondMs = 6000): 0 | 1 | 2 {
   const [stage, setStage] = useState<0 | 1 | 2>(0);
   useEffect(() => {
     setStage(0);

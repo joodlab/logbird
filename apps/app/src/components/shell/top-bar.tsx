@@ -7,7 +7,7 @@ import { cn } from '@logbird/ui/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useMatches, useParams } from '@tanstack/react-router';
 import { ChevronRightIcon, SearchIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { projectQuery, projectsQuery } from '@/lib/api/queries';
 import { useCrumb } from '@/lib/crumbs';
 import { zoneOffsetMs } from '@/lib/format';
@@ -30,6 +30,13 @@ export function projectCrumbName(
   if (listed && (!detail || listed.at >= detail.at)) return listed.name;
   return detail?.name ?? listed?.name;
 }
+
+const phoneQuery = '(width < 40rem)';
+const subscribePhone = (onChange: () => void) => {
+  const media = window.matchMedia(phoneQuery);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+};
 
 export function TopBar({ onOpenPalette, projectMissing = false }: { onOpenPalette: () => void; projectMissing?: boolean }) {
   // Range labels and the custom range editor follow the console zone; re-render when the reader switches it.
@@ -69,6 +76,11 @@ export function TopBar({ onOpenPalette, projectMissing = false }: { onOpenPalett
   // A project that is not found has no range to pick.
   const showRange = !projectMissing && matches.some((m) => m.staticData?.range);
   const isMac = useIsMac();
+  const phone = useSyncExternalStore(
+    subscribePhone,
+    () => window.matchMedia(phoneQuery).matches,
+    () => false,
+  );
 
   return (
     <header className="relative z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3 sm:px-4">
@@ -77,6 +89,7 @@ export function TopBar({ onOpenPalette, projectMissing = false }: { onOpenPalett
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-sm">
         {projectId ? (
           <Link
+            activeOptions={{ exact: true, includeSearch: false }}
             className="-my-3 hidden max-w-40 truncate py-3 text-muted-foreground hover:text-foreground sm:block"
             params={{ projectId }}
             to="/p/$projectId"
@@ -122,7 +135,7 @@ export function TopBar({ onOpenPalette, projectMissing = false }: { onOpenPalett
             className="w-auto max-w-[min(60vw,15rem)] md:max-w-48 lg:max-w-[min(40vw,28rem)]"
             // An entity page with no range chosen shows its whole History; the range scopes only the summary (stats,
             // support split, activity chart). The picker says so; picking a range narrows the History too.
-            label={rangeButtonLabel(range, wholeHistory, typeof window !== 'undefined' && window.innerWidth < 640)}
+            label={rangeButtonLabel(range, wholeHistory, phone)}
             onChange={setRange}
             presets={RANGE_PRESETS}
             resolved={resolved}
@@ -132,6 +145,7 @@ export function TopBar({ onOpenPalette, projectMissing = false }: { onOpenPalett
           />
         ) : null}
         <Button
+          aria-keyshortcuts={isMac ? 'Meta+k' : 'Control+k'}
           aria-label="Open command palette"
           className="w-(--control-size-compact) justify-start gap-2 px-0 font-normal text-muted-foreground max-sm:justify-center sm:w-40 sm:px-2.5 sm:pe-1.5 lg:w-52"
           onClick={onOpenPalette}
@@ -148,7 +162,7 @@ export function TopBar({ onOpenPalette, projectMissing = false }: { onOpenPalett
 }
 
 /** The picker's label: "Last 24 hours", or "Summary: Last 24 hours" on an entity page whose History shows everything. */
-export function rangeButtonLabel(range: string, wholeHistory: boolean, phone: boolean): string {
+function rangeButtonLabel(range: string, wholeHistory: boolean, phone: boolean): string {
   const label = phone ? rangeShortLabel(range) : rangeLabel(range);
   return wholeHistory ? `Summary: ${label}` : label;
 }

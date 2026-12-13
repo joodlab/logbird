@@ -3,7 +3,7 @@ services:
   logbird-site:
     build:
       context: .
-      dockerfile: apps/web/Dockerfile
+      dockerfile: apps/www/Dockerfile
       args:
         WEB_SITE_URL: ${WEB_SITE_URL:?}
         WEB_APP_URL: ${WEB_APP_URL:-}
