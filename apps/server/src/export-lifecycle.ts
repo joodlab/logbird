@@ -11,7 +11,9 @@ export async function retryExportBoundary<T>(attempt: () => Promise<T>, signal: 
     } catch (error) {
       if (!(error && typeof error === 'object' && 'code' in error && error.code === 'export_project_busy') || performance.now() >= deadline)
         throw error;
-      await sleep(Math.min(25 + Math.random() * 50, deadline - performance.now()), undefined, { signal });
+      // A shared writer retries after 10, 20, 40 and 80 ms. Leave the gate open
+      // through its ~150 ms attempt after a 100 ms exclusive probe.
+      await sleep(Math.min(100 + Math.random() * 50, deadline - performance.now()), undefined, { signal });
     }
   }
 }
