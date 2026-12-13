@@ -236,6 +236,13 @@ it('takes the trace id from a well-formed traceparent only', async () => {
     [`00-${trace}-${'0'.repeat(16)}-01`, undefined],
     [`00-${trace.toUpperCase()}-00f067aa0ba902b7-01`, undefined],
     ['not-a-traceparent', undefined],
+    // A higher version may carry extra fields after the flags (#351); version 00 may not.
+    [`01-${trace}-00f067aa0ba902b7-01-extra`, trace],
+    [`01-${trace}-00f067aa0ba902b7-01`, trace],
+    [`00-${trace}-00f067aa0ba902b7-01-extra`, undefined],
+    [`01-${trace}-00f067aa0ba902b7-01extra`, undefined],
+    [`ff-${trace}-00f067aa0ba902b7-01-extra`, undefined],
+    [`01-${'0'.repeat(32)}-00f067aa0ba902b7-01-extra`, undefined],
   ] as const) {
     const audit = await createAudit({ client }, {}, new Request('http://host', { headers: { traceparent } }));
     audit('trace');

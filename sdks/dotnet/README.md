@@ -134,6 +134,17 @@ another spelling (for example `1e33`), so keep such ids as strings everywhere. F
 
 The server can also attach warnings to stored events (for example an `occurredAt` outside the accepted window, stored
 at receive time); they arrive the same way, as `LogbirdEventWarning`, and are counted in `Stats.Warnings`.
+Set `LogbirdOptions.OnWarning` to receive server warnings as `LogbirdIngestWarning` on the same background queue.
+`EventId` and zero-based `Index` identify the event in the original batch. A subset retry reports warnings only
+when it confirms delivery. Local diagnostics continue through `OnError` and the logger.
+
+| Server `Code` | Fields available on both warning types |
+| --- | --- |
+| `targets_truncated`, `changes_truncated` | `Sent`, `Indexed`, `Limit` |
+| `change_fields_truncated` | `Cut` field names and `Limit` UTF-16 code units per name |
+| Other or absent | `Reason` and the original code when present |
+
+These cuts affect search indexing. The stored payload retains the full values.
 
 A worker doing work a user requested keeps the user as the `Actor` and sets itself as the `Executor`. Carry the
 `OperationId` (and the request event's id as `ParentEventId`) into background jobs so Logbird can group the request
@@ -160,6 +171,9 @@ specified by JSON metadata or `ChangesOptions.JsonOptions`. The CLR overload hon
 property converters and conditional omission after filtering paths. Dates become UTC ISO text with
 millisecond precision. Decimals and wide integers retain their precision. A missing side is
 distinct from JSON null. Literal dots in dictionary keys appear as dots in paths.
+Mixed array and object roots compare by key, including numeric indices. Empty root keys are skipped.
+Integer keys from 0 through 4294967294 without leading zeros come first in ascending order on each side.
+Other keys retain enumeration order. Long paths are sent whole and can produce a server indexing warning.
 
 Cycles, deeply nested values and unreadable properties use `[Circular]`, `[Truncated]` and `[Unreadable]` markers.
 Markers with the same label compare equal. A marker and a literal string are distinct in comparisons. Traversal
@@ -188,9 +202,8 @@ navigation getters out of the comparison.
 
 ```csharp
 const string InvoiceUpdated = "invoice.updated";
-var catalogue = AuditActions.Define(new AuditActionDefinition(InvoiceUpdated)
+var catalogue = AuditActions.Define(new AuditActionDefinition(InvoiceUpdated, "invoice")
 {
-    Targets = ["invoice"],
     OptionalTargets = ["customer"],
     Changes = true,
 });
@@ -250,7 +263,7 @@ var options = new LogbirdOptions
   ASP.NET Core, configure the `Logbird` named client's primary handler). A transport you supply is yours to secure:
   disable automatic redirects (`AllowAutoRedirect = false`), use only a proxy you trust with the key, and keep request
   and header logging off, since the `Authorization` header carries the key.
-- `OnDrop`, `OnError` and log messages run in order on a background thread, never on the thread that called `Track`
+- `OnDrop`, `OnError`, `OnWarning` and log messages run in order on a background thread, never on the thread that called `Track`
   and never on the shutdown path, so a slow callback cannot slow your requests. If the callbacks fall more than
   `MaxQueueSize` (at least 1,000) notifications behind, further notifications are skipped and counted on the
   `logbird.notifications.lost` meter; the counters below still record every event. The first time any is skipped, one
@@ -354,7 +367,7 @@ even when it does not.
 | Your code | Runs on | If it throws | If it blocks or runs long |
 | --- | --- | --- | --- |
 | `BeforeSend`, `Redaction.Keys`/`ChangeFields` patterns | The thread calling `Track`, synchronously | The event is dropped (`DropReason.Invalid`) and reported | `Track` waits for it. No bound: keep hooks fast, and give custom `Regex` patterns a match timeout |
-| `OnDrop`, `OnError`, your `ILogger` | One Logbird background thread, in order | Swallowed and counted (`logbird.callbacks.failed`) | Later notifications queue up to `MaxQueueSize` (at least 1,000), then are skipped and counted (`logbird.notifications.lost`). `Track`, delivery and shutdown are never held |
+| `OnDrop`, `OnError`, `OnWarning`, your `ILogger` | One Logbird background thread, in order | Swallowed and counted (`logbird.callbacks.failed`) | Later notifications queue up to `MaxQueueSize` (at least 1,000), then are skipped and counted (`logbird.notifications.lost`). `Track`, delivery and shutdown are never held |
 | Metric listeners | The listener's own thread, when it collects (all instruments are observable) | Not Logbird's concern; publishing a new instrument that fails disables that instrument | Never on Logbird's paths |
 | `HttpClient` handlers you supply | The thread pool | Treated as a network error and retried | Each request is limited by `RequestTimeout` plus up to 2 seconds; at most 4 abandoned requests are kept, further sends fail fast until they finish |
 
@@ -379,8 +392,8 @@ What the client's own methods guarantee:
   still runs on the thread pool after `Dispose` returns; a process that exits at once may not finish it.
 - **Size and depth.** The 256 KB limit applies to what is sent, after `BeforeSend` and redaction, so a large secret that
   redaction replaces does not drop the event. Separately, data measuring more than 1 MiB before redaction is refused
-  before anything copies it (a memory guard; it counts one byte per character of text, plus punctuation and parsed
-  numbers' digits, so it never refuses JSON smaller than that). Metadata and each change value may nest up to 1,000
+  before copying or removing invalid geo or client fields. The memory guard counts one byte per character of text, plus punctuation and parsed
+  numbers' digits, so it never refuses JSON smaller than that. Metadata and each change value may nest up to 1,000
   levels (a value that is part of a larger tree of yours also counts the parents it has there, which System.Text.Json
   walks through), checked on the event as given: a deep part that `BeforeSend` or redaction would remove still counts, because
   walking it is the risk. The SDK walks them without recursion, and that depth is tested on a 256 KB thread stack. The
@@ -566,8 +579,8 @@ throws `response_too_large`; exports are streamed and have no size limit.
 
 `SearchAllAsync` follows cursors until the last page. Logbird's cursors are keyset-ordered and never repeat; as a guard
 against a misbehaving server, the client stops with `LogbirdApiException` (`pagination_stalled`) if a cursor repeats within
-its last 1,000 pages, and you can bound every iteration with `LogbirdReadOptions.MaxPages` (code `page_limit` when more
-pages remain).
+its last 1,000 pages. A persistent longer cycle is also detected, though some pages may already have repeated.
+You can bound every iteration with `LogbirdReadOptions.MaxPages` (code `page_limit` when more pages remain).
 
 `ForTrail` builds the same query as the TypeScript SDK's `trailQuery`. With `targetType`, it matches a target of exactly
 that type and id together (the `record:` query field); with only `targetId`, any target with that id. Every value is

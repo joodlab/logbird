@@ -4,7 +4,7 @@ import { prisma } from '@logbird/database';
 import { Logbird } from '@logbird/sdk';
 import { expect, it } from 'vitest';
 import { app } from './app';
-import { clickhouse } from './clickhouse';
+import { clickhouse, queryClickhouse } from './clickhouse';
 import { drainTestAudit } from './test-audit';
 
 it('QA backend: invalid views, coherent sample data, named audit targets, SQL guidance and OpenAPI examples (real services)', async () => {
@@ -56,6 +56,11 @@ it('QA backend: invalid views, coherent sample data, named audit targets, SQL gu
       ['sql', 'unknown_column = 1'],
     ]) {
       const response = await request(owner.cookie, `${path}/views`, 'POST', { name: 'Invalid fixture', description: null, state: { lang, q } });
+      if (lang === 'sql' && !queryClickhouse) {
+        expect(response.status).toBe(503);
+        expect((await response.json()).error.code).toBe('sql_mode_unavailable');
+        continue;
+      }
       expect(response.status).toBe(422);
       expect((await response.json()).error).toMatchObject({ code: 'invalid_query', details: { lang } });
     }
@@ -64,21 +69,32 @@ it('QA backend: invalid views, coherent sample data, named audit targets, SQL gu
       ['sql', "outcome = 'failure'"],
     ]) {
       const response = await request(owner.cookie, `${path}/views`, 'POST', { name: 'Valid fixture', description: null, state: { lang, q } });
+      if (lang === 'sql' && !queryClickhouse) {
+        expect(response.status).toBe(503);
+        expect((await response.json()).error.code).toBe('sql_mode_unavailable');
+        continue;
+      }
       expect(response.status).toBe(201);
       expect((await response.json()).state).toEqual({ lang, q });
     }
-    expect((await (await request(owner.cookie, `${path}/views`)).json()).data).toHaveLength(2);
-    for (const q of ["SELECT * FROM events WHERE outcome='failure'", 'WITH 1 AS x SELECT x']) {
-      const response = await request(owner.cookie, `${path}/events?${new URLSearchParams({ lang: 'sql', q })}`);
-      expect(response.status).toBe(422);
-      expect((await response.json()).error.message).toBe("Enter only a WHERE expression (e.g. outcome = 'failure')");
+    expect((await (await request(owner.cookie, `${path}/views`)).json()).data).toHaveLength(queryClickhouse ? 2 : 1);
+    if (queryClickhouse) {
+      for (const q of ["SELECT * FROM events WHERE outcome='failure'", 'WITH 1 AS x SELECT x']) {
+        const response = await request(owner.cookie, `${path}/events?${new URLSearchParams({ lang: 'sql', q })}`);
+        expect(response.status).toBe(422);
+        expect((await response.json()).error.message).toBe("Enter only a WHERE expression (e.g. outcome = 'failure')");
+      }
+      const subquery = await request(
+        owner.cookie,
+        `${path}/events?${new URLSearchParams({ lang: 'sql', q: 'event_id IN (SELECT event_id FROM events)' })}`,
+      );
+      expect(subquery.status).toBe(422);
+      expect((await subquery.json()).error.message).toBe('Subqueries are not allowed');
+    } else {
+      const unavailable = await request(owner.cookie, `${path}/events?lang=sql&q=1`);
+      expect(unavailable.status).toBe(503);
+      expect((await unavailable.json()).error.code).toBe('sql_mode_unavailable');
     }
-    const subquery = await request(
-      owner.cookie,
-      `${path}/events?${new URLSearchParams({ lang: 'sql', q: 'event_id IN (SELECT event_id FROM events)' })}`,
-    );
-    expect(subquery.status).toBe(422);
-    expect((await subquery.json()).error.message).toBe('Subqueries are not allowed');
     expect((await request(owner.cookie, `${path}/sample-data`, 'POST')).status).toBe(200);
     const rows = await (
       await clickhouse.query({

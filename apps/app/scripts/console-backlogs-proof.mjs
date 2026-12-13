@@ -439,7 +439,7 @@ try {
         await settle(shot);
         if (name.startsWith('ops22'))
           await shot
-            .locator('[data-slot="sheet-content"]')
+            .locator('[data-slot="dialog-content"][data-side]')
             .waitFor({ timeout: 15_000 })
             .catch(() => undefined);
         if (variant.width < 600 && (name === 'ops17-18-views' || name === 'owner11-keys'))

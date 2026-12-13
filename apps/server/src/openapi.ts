@@ -64,11 +64,11 @@ export const doc = (summary: string, schema: z.ZodType, status = 200, security =
  * files depend only on the code and CI can check them for drift. The document the server serves at `/openapi.json`
  * (and the API reference built from it) keeps `APP_URL` (`app.ts`).
  */
-export const EXPORT_SERVERS = [{ url: 'http://localhost:4600', description: 'This Logbird instance' }];
+const EXPORT_SERVERS = [{ url: 'http://localhost:4600', description: 'This Logbird instance' }];
 export const committedOpenApiDocument = <T extends object>(served: T) => ({ ...served, servers: EXPORT_SERVERS });
 
 /** Every console project route: mounted under requireProjectAccess, so each can answer 409 project_in_other_workspace. */
-export const PROJECT_ROUTE_PATH = /^\/api\/projects\/\{projectId\}(?:\/|$)/;
+const PROJECT_ROUTE_PATH = /^\/api\/projects\/\{projectId\}(?:\/|$)/;
 const PROJECT_CONFLICT = 'The project is in another workspace you are a member of (details name it): switch the active workspace to open it.';
 const projectConflictSchema = (await resolver(projectInOtherWorkspaceErrorSchema).toOpenAPISchema()).schema;
 /** The general error shape, minus the reserved code: a project_in_other_workspace body must carry its workspace details. */

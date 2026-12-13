@@ -4,7 +4,7 @@ description: Logbird is an open-source audit log for teams who owe their custome
 path: /about
 ---
 
-Page text renders from `apps/web/src/content/about.ts`; edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/about.ts`; edit it there. This file is the brief: jobs, sources and owner notes.
 
 # About
 
@@ -33,7 +33,7 @@ Page text renders from `apps/web/src/content/about.ts`; edit it there. This file
 - **heading:** Shaped by a real product.
 - **body:** Logbird is being integrated with a hotel-booking SaaS, our first design partner. Integration feedback helps
   inform the roadmap.
-  <!-- site: rendered from DESIGN_PARTNER_LINE (apps/web/src/lib/copy-flags.ts), shared with the home page -->
+  <!-- site: rendered from DESIGN_PARTNER_LINE (apps/www/src/lib/copy-flags.ts), shared with the home page -->
   <!-- source: docs/roadmap.md intro. Named variant is owner-gated: see README.md § Owner-gated copy -->
 - **visual:** none
 

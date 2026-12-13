@@ -106,7 +106,7 @@ apart.
 ## 6. Social card, favicon and app icon
 
 The social card shows the English wordmark, the line "Retrace every step.", the descriptor, a stack of log rows with
-the newest one highlighted, and the domain. The marketing site renders its per-page cards with `apps/web/scripts/og.ts`.
+the newest one highlighted, and the domain. The marketing site renders its per-page cards with `apps/www/scripts/og.ts`.
 
 ![Logbird social card](../apps/app/public/brand/logbird-og.png)
 

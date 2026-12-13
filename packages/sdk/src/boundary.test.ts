@@ -192,7 +192,7 @@ describe('the trail boundary accepts the shapes a careful developer passes', () 
 
 describe('the trail boundary refuses a value that is not the primitive its field expects', () => {
   const cases: [string, unknown][] = [
-    // biome-ignore lint/style/useConsistentBuiltinInstantiation: the wrapper object is the hostile shape under test
+    // the wrapper object is the hostile shape under test
     ['a String object as a selector', { tenant: new String('acme') }],
     ['a number as a selector', { actor: 42 }],
     ['an object with toString as a selector', { tenant: { toString: () => 'acme' } }],
@@ -372,7 +372,7 @@ describe('the search query boundary (readAuditTrail, the Vue engine, the Nuxt ro
       })(),
     ],
     ['an unawaited promise from another realm', runInNewContext('Promise.resolve({ q: "tenant:\\"acme\\"" })')],
-    // biome-ignore lint/suspicious/noThenProperty: the thenable is the hostile shape under test
+    // the thenable is the hostile shape under test
     ['a thenable', { then: (resolve: (value: unknown) => void) => resolve({ q: 'tenant:"acme"' }) }],
     [
       'FormData as the query',

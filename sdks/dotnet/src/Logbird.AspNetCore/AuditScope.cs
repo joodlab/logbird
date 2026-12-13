@@ -9,6 +9,8 @@ namespace Logbird.AspNetCore;
 /// <summary>Fields to set for subsequent events in a request or job. Omitted properties keep their previous values.</summary>
 public sealed class AuditScope
 {
+    internal static readonly AuditScope Empty = new();
+
     internal ScopeValue<AuditActor> ActorValue { get; init; }
 
     /// <summary>Who is acting. An explicit null clears the scoped value and suppresses the fallback.</summary>
@@ -26,6 +28,9 @@ public sealed class AuditScope
 
     /// <summary>Metadata keys to add or replace. Existing keys omitted here are kept.</summary>
     public JsonObject? Metadata { get; init; }
+
+    /// <summary>Remove one scoped metadata key before applying this patch. The configured default can then apply again.</summary>
+    public string? RemoveMetadataKey { get; init; }
 
     /// <summary>Request details to add or replace.</summary>
     public AuditScopeContext? Context { get; init; }
@@ -74,7 +79,8 @@ internal sealed class AuditScopeState(AuditSink sink)
 {
     private const int MaxBytes = 64 * 1024;
     private readonly object _gate = new();
-    private AuditScope _current = new();
+    private AuditScope _current = AuditScope.Empty;
+    private int _metadataContentBytes;
 
     public AuditScope Current => Volatile.Read(ref _current);
 
@@ -87,7 +93,18 @@ internal sealed class AuditScopeState(AuditSink sink)
             lock (_gate)
             {
                 var next = Merge(patch, _current);
-                _ = Encode(next, next.Context);
+                // Measure the envelope with an empty metadata object so commas, keys and explicit clears still
+                // count exactly. Only a metadata patch changes the bytes inside those braces.
+                var envelopeBytes = Encode(next, next.Context, emptyMetadata: true).Length;
+                if (!ReferenceEquals(next.Metadata, _current.Metadata))
+                {
+                    _metadataContentBytes = Encode(next, next.Context).Length - envelopeBytes;
+                }
+                else if (envelopeBytes + _metadataContentBytes > MaxBytes)
+                {
+                    throw new InvalidOperationException();
+                }
+
                 Volatile.Write(ref _current, next);
             }
         }
@@ -130,17 +147,18 @@ internal sealed class AuditScopeState(AuditSink sink)
             TenantValue = values.TenantValue,
             Context = context,
             Metadata = (JsonObject?)json?["metadata"],
+            RemoveMetadataKey = values.RemoveMetadataKey,
         };
     }
 
-    private static byte[] Encode(AuditScope scope, AuditScopeContext? context)
+    private static byte[] Encode(AuditScope scope, AuditScopeContext? context, bool emptyMetadata = false)
     {
         var e = new AuditEvent(string.Empty)
         {
             Actor = scope.Actor,
             Impersonator = scope.Impersonator,
             Tenant = scope.Tenant,
-            Metadata = scope.Metadata!,
+            Metadata = emptyMetadata && scope.Metadata is not null ? new JsonObject() : scope.Metadata!,
         };
         if (context is not null)
         {
@@ -190,12 +208,22 @@ internal sealed class AuditScopeState(AuditSink sink)
     {
         var context = patch.Context;
         var prior = current.Context;
+        var metadata = current.Metadata;
+        if (metadata is null)
+        {
+            metadata = patch.Metadata;
+        }
+        else if (patch.Metadata is not null || patch.RemoveMetadataKey is not null)
+        {
+            metadata = MergeMetadata(patch.Metadata, metadata, remove: patch.RemoveMetadataKey);
+        }
+
         return new AuditScope
         {
             ActorValue = patch.ActorValue.Over(current.ActorValue),
             ImpersonatorValue = patch.ImpersonatorValue.Over(current.ImpersonatorValue),
             TenantValue = patch.TenantValue.Over(current.TenantValue),
-            Metadata = MergeMetadata(patch.Metadata, current.Metadata),
+            Metadata = metadata,
             Context = context is null || prior is null ? context ?? prior : new AuditScopeContext
             {
                 ParentEventIdValue = context.ParentEventIdValue.Over(prior.ParentEventIdValue),
@@ -216,7 +244,7 @@ internal sealed class AuditScopeState(AuditSink sink)
         }
     }
 
-    private static JsonObject? MergeMetadata(JsonObject? preferred, JsonObject? fallback, JsonObject? defaults = null)
+    private static JsonObject? MergeMetadata(JsonObject? preferred, JsonObject? fallback, JsonObject? defaults = null, string? remove = null)
     {
         if (preferred is null && fallback is null && defaults is null)
         {
@@ -225,11 +253,11 @@ internal sealed class AuditScopeState(AuditSink sink)
 
         var result = new JsonObject();
         Add(defaults);
-        Add(fallback);
+        Add(fallback, remove);
         Add(preferred);
         return result;
 
-        void Add(JsonObject? from)
+        void Add(JsonObject? from, string? excludedKey = null)
         {
             if (from is null)
             {
@@ -238,7 +266,10 @@ internal sealed class AuditScopeState(AuditSink sink)
 
             foreach (var pair in from)
             {
-                result[pair.Key] = JsonTree.Clone(pair.Value);
+                if (pair.Key != excludedKey)
+                {
+                    result[pair.Key] = JsonTree.Clone(pair.Value);
+                }
             }
         }
     }

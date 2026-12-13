@@ -8,7 +8,7 @@ import type { QueryCompletion } from '@/lib/query-language';
 import type { QueryFix } from '@/lib/query-lint';
 import type { SqlCompletion } from '@/lib/sql-language';
 
-export type HintPart =
+type HintPart =
   | string
   | {
       /** Inline code, syntax-highlighted in the hint's language. */

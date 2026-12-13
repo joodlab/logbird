@@ -18,7 +18,7 @@ export const isKeyUsable = (key: Pick<ApiKey, 'revokedAt' | 'expiresAt'>, now = 
 
 const DAY_MS = 86_400_000;
 /** A usable key that expires within this window is flagged in the list. */
-export const EXPIRY_WARNING_DAYS = 7;
+const EXPIRY_WARNING_DAYS = 7;
 export const expiresSoon = (key: Pick<ApiKey, 'revokedAt' | 'expiresAt'>, now = Date.now()) =>
   isKeyUsable(key, now) && key.expiresAt !== null && Date.parse(key.expiresAt) - now <= EXPIRY_WARNING_DAYS * DAY_MS;
 
@@ -75,17 +75,17 @@ export const EMPTY_KEY_FORM: KeyFormValues = {
 export type KeyFormField = keyof KeyFormValues;
 
 /** Non-blank lines with their line numbers as typed (no trimming: scope ids must be in stored form, and the check says so). */
-export const numberedLines = (text: string): { line: number; value: string }[] =>
+const numberedLines = (text: string): { line: number; value: string }[] =>
   text
     .split(/\r?\n/)
     .map((value, i) => ({ line: i + 1, value }))
     .filter((l) => l.value.trim() !== '');
 /** The distinct non-blank lines, in order (a repeated prefix or origin is sent once, as the server stores it). */
-export const listLines = (text: string): string[] => [...new Set(numberedLines(text).map((l) => l.value))];
+const listLines = (text: string): string[] => [...new Set(numberedLines(text).map((l) => l.value))];
 
 const INVALID_UNICODE = /�|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 /** The contract's `scopeIdentifier` rule, with a message that names the problem. */
-export function checkScopeId(value: string, max: number): string | undefined {
+function checkScopeId(value: string, max: number): string | undefined {
   if (value.length > max) return `At most ${max} characters (this has ${value.length}).`;
   if (value !== value.trim()) return 'Remove the spaces at the start or end: use the id exactly as stored.';
   if (value.includes(String.fromCharCode(0)) || INVALID_UNICODE.test(value))
@@ -165,7 +165,7 @@ const sameSet = (a: readonly string[] = [], b: readonly string[] = []) => {
   const y = new Set(b);
   return x.size === y.size && [...x].every((v) => y.has(v));
 };
-export function sameScope(a: ReadScope | null | undefined, b: ReadScope | null | undefined): boolean {
+function sameScope(a: ReadScope | null | undefined, b: ReadScope | null | undefined): boolean {
   if (!a || !b) return !a && !b;
   return (
     a.tenantId === b.tenantId &&

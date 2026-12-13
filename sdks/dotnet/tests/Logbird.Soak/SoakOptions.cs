@@ -59,7 +59,7 @@ internal sealed class SoakOptions
 
     public Uri? Upstream { get; private set; }
 
-    public string IngestKey { get; private set; } = "lb_ingest_soakstandin";
+    public string IngestKey { get; private set; } = "lb_ingest_soakstandin000000000000000000000";
 
     public string? ReadKey { get; private set; }
 
@@ -126,6 +126,11 @@ internal sealed class SoakOptions
             throw new ArgumentException($"--rate x --duration is {o.Rate * o.Duration.TotalSeconds:F0} events; one run tracks at most {MaxEvents} exactly (for example 2h at 500/s or 5h at 200/s)");
         }
 
+        if (o.SampleEvery.Ticks * 9 >= o.Duration.Ticks)
+        {
+            throw new ArgumentException("--sample-every must allow at least ten samples during the load, including the initial sample.");
+        }
+
         if (o.Upstream is not null)
         {
             o.IngestKey = Required("LOGBIRD_SOAK_INGEST_KEY");
@@ -162,6 +167,7 @@ internal sealed class SoakOptions
             ["producers"] = Producers,
             ["restartEvery"] = RestartEvery.ToString(),
             ["flushEvery"] = FlushEvery.ToString(),
+            ["sampleEvery"] = SampleEvery.ToString(),
             ["requestTimeout"] = RequestTimeout.ToString(),
             ["maxQueueSize"] = MaxQueueSize,
             ["seed"] = Seed,

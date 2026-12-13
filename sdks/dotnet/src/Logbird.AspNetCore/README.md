@@ -97,10 +97,19 @@ var carrier = audit.Carrier();
 `Set` captures its values immediately for later `Record` and `Carrier` calls on the request or job. Per-event
 values win, followed by scoped values, resolvers and request or carrier context, then `LogbirdRequestOptions.Defaults`.
 A party resolver that returns null or throws falls back to the configured default. Resolver exceptions are reported.
-Metadata merges by top-level key. Each event supplies its own targets. Operation, request and trace ids are assigned
+Metadata merges by top-level key. Use `Set(new AuditScope { RemoveMetadataKey = "regionCode" })` to remove
+the scoped override and reveal any configured default. Keys supplied in the same patch apply after removal.
+A JSON null is a value. Each event supplies its own targets. Operation, request and trace ids are assigned
 by the request or job. Use `ParentEventId = null` in the scope to suppress an inherited parent for later events and
 carriers. A bad value or a combined snapshot above 64 KiB reports `capture_failed` through `OnError` and preserves
 the last successful scope. Custom logs can advertise scope support through `SupportsScope`. The default `Set` implementation is a no-op.
+Clears apply to the current request or job. Carriers omit null fields and carry no metadata or clear markers.
+A job consuming a carrier can therefore apply its own defaults.
+
+Setting `Context.Client` to null on an event or scope suppresses client fallback. At delivery the SDK omits
+invalid client fields individually with `client_invalid`. Browser and OS names allow 128 UTF-16 code units,
+versions and device categories allow 64. The 1 MiB pre-copy event guard runs before invalid client or geo fields
+are removed.
 
 ## Record request summaries and edge geo
 
@@ -112,8 +121,10 @@ builder.Services.AddLogbird(builder.Configuration.GetSection("Logbird"), configu
 });
 ```
 
-`AutoTrack` captures `http.<method>` summaries for POST, PUT, PATCH and DELETE by default. `Methods` matches exactly.
-The summary contains the URI path including `PathBase`, without the query, plus the status, duration in milliseconds
+`AutoTrack` captures `http.<method>` summaries for POST, PUT, PATCH and DELETE by default. `Methods` ignores case.
+Set `UseRouteTemplate = true` to record only the matched template, such as `/orders/{id}`, and omit the path
+when no template is available. This keeps path parameters out of the summary.
+By default the summary contains the URI path including `PathBase`, without the query, plus the status, duration in milliseconds
 and count of explicit audit recording calls. Normal empty responses use the handler's HTTP status. An exception or
 request abort produces a failure without a response status. An HTTP status of 400 or higher also produces a failure.
 Exceptions continue up the pipeline unchanged. Error summaries carry an identifier-like name and, if available, an

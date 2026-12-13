@@ -4,7 +4,7 @@ description: WorkOS Audit Logs is a hosted audit log API with an Admin Portal vi
 path: /compare/workos-audit-logs
 ---
 
-Page text renders from `apps/web/src/content/comparisons.ts` (the facts and sources) and `apps/web/src/content/compare.ts` (the page furniture); edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sources) and `apps/www/src/content/compare.ts` (the page furniture); edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Logbird and WorkOS Audit Logs
 
@@ -24,7 +24,7 @@ Page text renders from `apps/web/src/content/comparisons.ts` (the facts and sour
 
 - **id:** `table`
 - **heading:** At a glance
-- **data:** the "At a glance" table is rendered from `apps/web/src/content/comparisons.ts`, its only source.
+- **data:** the "At a glance" table is rendered from `apps/www/src/content/comparisons.ts`, its only source.
 - **Streaming to SIEM (Logbird cell):** "No built-in SIEM connectors; signed webhooks to public HTTPS endpoints". The job:
   don't overstate (Logbird has no SIEM connector), and don't understate (a SIEM's HTTPS intake can receive Logbird's
   signed webhooks). Held with the 0.3.0 webhook delivery: merges only after 0.3.0 is deployed and checked in production.
@@ -62,6 +62,6 @@ Page text renders from `apps/web/src/content/comparisons.ts` (the facts and sour
 
 - **id:** `sources`
 - **heading:** Sources
-- **data:** the numbered sources are rendered from `apps/web/src/content/comparisons.ts`, its only source.
-- **data:** what we couldn't verify is rendered from `apps/web/src/content/comparisons.ts`, its only source.
+- **data:** the numbered sources are rendered from `apps/www/src/content/comparisons.ts`, its only source.
+- **data:** what we couldn't verify is rendered from `apps/www/src/content/comparisons.ts`, its only source.
 - **visual:** none

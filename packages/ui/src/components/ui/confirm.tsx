@@ -145,4 +145,3 @@ export function usePrompt(): PromptFn {
   }
   return ctx;
 }
-

@@ -29,6 +29,7 @@ import {
   RETENTION_STAGING,
   recoverAbandonedRetention,
   serversSupport,
+  serversSupportAtFence,
   withProjectLock,
 } from '@logbird/database';
 import { beginDestructiveMaintenance, reconcileDestructiveMaintenance } from './destructive-maintenance';
@@ -223,9 +224,14 @@ async function underPendingBound() {
  * The capability gate (#296, round-1 finding 15), checked at fence A and again right before the first DELETE. Every
  * API server seen in the heartbeat window must declare background retention; a server without it, or no server seen
  * at all (an older server does not heartbeat), selects the synchronous path. A rollback is covered by the same rule.
+ *
+ * Fence B passes the transaction that commits the destructive fence: the reading then holds the shared admission lock
+ * until that commit, so a server registering concurrently is either counted here or starts after the commit (#391).
  */
-async function backgroundRetentionAllowed(projectId: string, phase: 'fence_a' | 'fence_b') {
-  const support = await serversSupport(BACKGROUND_RETENTION_CAPABILITY);
+async function backgroundRetentionAllowed(projectId: string, phase: 'fence_a' | 'fence_b', fenceTx?: Prisma.TransactionClient) {
+  const support = fenceTx
+    ? await serversSupportAtFence(BACKGROUND_RETENTION_CAPABILITY, fenceTx)
+    : await serversSupport(BACKGROUND_RETENTION_CAPABILITY);
   if (!support.capable)
     console.warn(
       JSON.stringify({
@@ -365,39 +371,45 @@ export async function runBackgroundRetention(projectId: string, hooks: Backgroun
       const fenceB = committed && committed > clockB ? committed : clockB;
       // Settled and under the lock: the exact minute-bucket drift and the allowance for the earlier reading.
       verification = await baselineAtFenceB(clickhouse, projectId, cutoff, driftReading);
-      // Check after the ClickHouse reads, immediately before publishing the destructive fence.
-      if (!(await backgroundRetentionAllowed(projectId, 'fence_b'))) {
-        await cancelRun(run.id, 'An API server without background retention support is running; retention runs synchronously.');
-        return 'incapable' as const;
-      }
       // Durable before any DELETE exists: the destructive fence, a new read generation, and `running` (which fences
       // ingest and rollup reads, both waiting on this lock anyway, for the few statements below).
       // The repair obligation commits with them: if this process dies after a DELETE exists but before the
       // replacement rollup rows do, the record outlives it. Its lease expires like the run's (recoverAbandonedRetention
       // marks it failed), a failed ingest_repair keeps every read fenced, and the next retention run rebuilds the
       // rollups. It is removed in the same transaction that records the replacement rows as written.
-      repairId = await prisma.$transaction(async (db) => {
-        const heartbeatAt = await databaseClock(db);
-        await beginDestructiveMaintenance(projectId, db);
-        await db.project.update({ where: { id: projectId }, data: { maintenanceGeneration: { increment: 1 } } });
-        await db.retentionRun.update({
-          where: { id: run.id },
-          data: { status: 'running', heartbeatAt, deletedEvents, verification: verification as unknown as Prisma.InputJsonValue },
-        });
-        const repair = await db.retentionRun.create({
-          data: {
-            projectId,
-            kind: 'ingest_repair',
-            retentionDays: run.retentionDays,
-            cutoff,
-            status: 'running',
-            startedAt: heartbeatAt,
-            heartbeatAt,
-            error: 'Retention is replacing rollup rows; if it stops here, the next retention run rebuilds them.',
-          },
-        });
-        return repair.id;
-      });
+      const fenced = await prisma.$transaction(
+        async (db) => {
+          // The capability gate: read after the ClickHouse reads, in the transaction that publishes the destructive
+          // fence and under the admission lock servers register with, so no server registers between the two (#391).
+          if (!(await backgroundRetentionAllowed(projectId, 'fence_b', db))) return undefined;
+          const heartbeatAt = await databaseClock(db);
+          await beginDestructiveMaintenance(projectId, db);
+          await db.project.update({ where: { id: projectId }, data: { maintenanceGeneration: { increment: 1 } } });
+          await db.retentionRun.update({
+            where: { id: run.id },
+            data: { status: 'running', heartbeatAt, deletedEvents, verification: verification as unknown as Prisma.InputJsonValue },
+          });
+          const repair = await db.retentionRun.create({
+            data: {
+              projectId,
+              kind: 'ingest_repair',
+              retentionDays: run.retentionDays,
+              cutoff,
+              status: 'running',
+              startedAt: heartbeatAt,
+              heartbeatAt,
+              error: 'Retention is replacing rollup rows; if it stops here, the next retention run rebuilds them.',
+            },
+          });
+          return repair.id;
+        },
+        { isolationLevel: 'ReadCommitted' },
+      );
+      if (!fenced) {
+        await cancelRun(run.id, 'An API server without background retention support is running; retention runs synchronously.');
+        return 'incapable' as const;
+      }
+      repairId = fenced;
       mutationsCreated = true;
       stopRepairHeartbeat = heartbeatMaintenanceRun(repairId);
       await applyRetention(session, projectId, cutoff, fenceA, fenceB, keys, hooks.afterDeletes);

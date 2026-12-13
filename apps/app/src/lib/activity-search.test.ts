@@ -97,6 +97,17 @@ function booleanShape(q: string): string {
   return JSON.stringify(or(parseQueryExpression(q)));
 }
 
+it.each(['=booked', '!=booked', '=مسافر', '=booked actor:a'])('keeps %s as separate terms when a chip changes (#298)', (text) => {
+  const selected = toggleActivityChip(text, 'auth');
+  expect(booleanShape(selected)).toBe(booleanShape(`${text} category:auth`));
+  expect(activityChip(selected)).toBe('auth');
+  expect(activityFreeText(selected)).toBe(text);
+  expect(roundTrip(selected)).toBe(selected);
+  const switched = toggleActivityChip(selected, 'member');
+  expect(activityChip(switched)).toBe('member');
+  expect(toggleActivityChip(switched, 'member')).toBe(text);
+});
+
 describe('search committer', () => {
   afterEach(() => vi.useRealTimers());
   // History entries by index: the page's own writes replace the current entry; Back/Forward and pushes move.

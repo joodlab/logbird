@@ -88,7 +88,7 @@ export interface RedactionOptions {
 // boundaries consistent across engines. Unbounded runs have disjoint separators or a start boundary.
 const MAX_VALUE_LENGTH = 65_536;
 const PEM_MARKER = /-----(BEGIN|END) ((?:[A-Z0-9]+ ){0,4}PRIVATE KEY)-----/g;
-// biome-ignore lint/suspicious/noControlCharactersInRegex: ASCII controls and spaces delimit URL userinfo.
+// oxlint-disable-next-line no-control-regex -- ASCII controls and spaces delimit URL userinfo.
 const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]*:\/\/[^\x00-\x20:/?#<>"']*:)[^\x00-\x20/?#<>"']+@/g;
 const AUTHORIZATION = /(?<![A-Za-z0-9_-])((?:proxy-)?authorization["']?[ \t]*[:=][ \t]*(?:["'][ \t]*)?)?(bearer|basic)[ \t]+/gi;
 const TOKEN68 = /([A-Za-z0-9._~+/-]+)=*/y;
@@ -123,7 +123,7 @@ const IBAN_LENGTHS = new Map(
 const OCTET = '(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])';
 const IPV4 = new RegExp(String.raw`(?<![A-Za-z0-9_.])(?:${OCTET}\.){3}(${OCTET})(?![A-Za-z0-9_]|\.[0-9])`, 'g');
 
-function redactPrivateKeys(value: string, replacement: string): string {
+function redactPrivateKeys(value: string, replacement: string, grow: Grow): string {
   if (!value.includes('-----BEGIN ')) return value;
   let start = 0;
   let label: string | undefined;
@@ -134,6 +134,7 @@ function redactPrivateKeys(value: string, replacement: string): string {
       start = marker.index;
       label = marker[2];
     } else if (marker[2] === label) {
+      grow(replacement.length, marker.index + marker[0].length - start);
       result += value.slice(end, start) + replacement;
       end = marker.index + marker[0].length;
       label = undefined;
@@ -146,7 +147,7 @@ function isBasicCredential(token: string): boolean {
   return token.length % 4 === 0 && BASE64.test(token) && atob(token).includes(':');
 }
 
-function redactAuthorization(value: string, replacement: string): string {
+function redactAuthorization(value: string, replacement: string, grow: Grow): string {
   let copied = 0;
   const parts: string[] = [];
   // Find schemes without consuming a rejected candidate, which may itself begin a header.
@@ -160,6 +161,7 @@ function redactAuthorization(value: string, replacement: string): string {
     const authorized =
       match[1] || (match[2]?.toLowerCase() === 'basic' ? isBasicCredential(credential) : unpadded.length >= 20 && TOKEN_MARKER.test(unpadded));
     if (!authorized) continue;
+    grow(replacement.length, credential.length);
     parts.push(value.slice(copied, start), replacement);
     copied = start + credential.length;
   }
@@ -253,7 +255,18 @@ function redactIban(candidate: string): string {
   return remainder === 1 ? `****${compact.slice(-4)}${candidate.slice(end)}` : candidate;
 }
 
-type Scan = (value: string) => string;
+/**
+ * Accounts for one replacement before it is built (#436): `added` code units replace `removed` ones. Throws once the
+ * value would pass its output budget, so repeated large replacements never allocate past it.
+ */
+type Grow = (added: number, removed: number) => void;
+type Scan = (value: string, grow: Grow) => string;
+/** A replacement callback for `String.replace` that charges the budget before it returns its text. */
+const charged = (grow: Grow, text: (match: string, prefix: string) => string) => (match: string, prefix: string) => {
+  const result = text(match, prefix);
+  grow(result.length, match.length);
+  return result;
+};
 
 function customValuePattern(pattern: RegExp): RegExp {
   const unicodeSets = pattern.flags.includes('v');
@@ -277,18 +290,44 @@ function customValuePattern(pattern: RegExp): RegExp {
   return new RegExp(source, `${pattern.flags.replace(/[gy]/g, '')}g`);
 }
 
-function compileValueScanner(options: RedactionOptions['values'], replacement: string): Scan | undefined {
+function compileValueScanner(options: RedactionOptions['values'], replacement: string): ((value: string) => string) | undefined {
   if (options === false) return undefined;
   const detectors: readonly [ValueDetector, boolean, Scan][] = [
-    ['privateKey', true, (value) => redactPrivateKeys(value, replacement)],
+    ['privateKey', true, (value, grow) => redactPrivateKeys(value, replacement, grow)],
     [
       'urlCredentials',
       true,
-      (value) => (value.includes('://') ? value.replace(URL_CREDENTIALS, (_, prefix: string) => `${prefix}${replacement}@`) : value),
+      (value, grow) =>
+        value.includes('://')
+          ? value.replace(
+              URL_CREDENTIALS,
+              charged(grow, (_, prefix: string) => `${prefix}${replacement}@`),
+            )
+          : value,
     ],
-    ['authorization', true, (value) => redactAuthorization(value, replacement)],
-    ['jwt', true, (value) => (value.includes('eyJ') ? value.replace(JWT, () => replacement) : value)],
-    ['apiKey', true, (value) => (API_KEY_MARKER.test(value) ? value.replace(API_KEY, () => replacement) : value)],
+    ['authorization', true, (value, grow) => redactAuthorization(value, replacement, grow)],
+    [
+      'jwt',
+      true,
+      (value, grow) =>
+        value.includes('eyJ')
+          ? value.replace(
+              JWT,
+              charged(grow, () => replacement),
+            )
+          : value,
+    ],
+    [
+      'apiKey',
+      true,
+      (value, grow) =>
+        API_KEY_MARKER.test(value)
+          ? value.replace(
+              API_KEY,
+              charged(grow, () => replacement),
+            )
+          : value,
+    ],
     ['paymentCard', true, redactCards],
     ['email', false, (value) => value.replace(EMAIL, (email, tld: string) => `${email[0]}***@***.${tld}`)],
     [
@@ -308,15 +347,28 @@ function compileValueScanner(options: RedactionOptions['values'], replacement: s
   const scans = detectors.filter(([name, enabled]) => builtins !== false && (builtins?.[name] ?? enabled)).map(([, , scan]) => scan);
   for (const { pattern, replacement: literal = replacement } of options?.patterns ?? []) {
     const global = customValuePattern(pattern);
-    scans.push((value) => value.replace(global, (match) => (match.length ? literal : match)));
+    scans.push((value, grow) =>
+      value.replace(
+        global,
+        charged(grow, (match) => (match.length ? literal : match)),
+      ),
+    );
   }
   if (scans.length === 0) return undefined;
   return (value) => {
     if (value.length > MAX_VALUE_LENGTH) return value;
+    // The budget is enforced while each pass builds its output, not after (#436).
+    let length = value.length;
+    const grow: Grow = (added, removed) => {
+      length += added - removed;
+      if (length > MAX_VALUE_LENGTH * 4) throw new LogbirdError('event_too_large');
+    };
     let result = value;
     for (const scan of scans) {
-      result = scan(result);
-      if (result.length > MAX_VALUE_LENGTH * 4) throw new LogbirdError('event_too_large');
+      result = scan(result, grow);
+      // Masks of the other detectors are bounded by their matches; resynchronise and check the pass as a whole.
+      length = result.length;
+      if (length > MAX_VALUE_LENGTH * 4) throw new LogbirdError('event_too_large');
     }
     return result;
   };

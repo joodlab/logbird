@@ -26,7 +26,7 @@ function run<T>(make: () => T) {
 }
 const page = (ids: string[], nextCursor: string | null = null) => ({ data: ids.map((id) => ({ id })), nextCursor, total: ids.length, tookMs: 0 });
 
-it('sends the documented empty trail to its own route, and throws on a selector without a value', async () => {
+it('sends an empty trail to its own route and reports a missing selector value without a request', async () => {
   calls.length = 0;
   const empty = run(() => useAuditTrail({ range: 'server-default' }));
   const missing = run(() => useAuditTrail({ tenant: undefined, range: 'server-default' }));
@@ -75,7 +75,8 @@ it('drops rows, cursor and the read in flight when the session changes', async (
   const { trail, stop } = run(() => useAuditTrail(() => ({ session: session.value, range: 'server-default' as const })));
   await settle();
   expect(trail.data.value.map((e) => e.id)).toEqual(['a-1']);
-  void trail.loadMore();
+  const done = vi.fn();
+  void trail.loadMore().then(done);
   expect(calls[1]?.query.cursor).toBe('a-next');
   session.value = 'user-b';
   await settle();
@@ -83,5 +84,6 @@ it('drops rows, cursor and the read in flight when the session changes', async (
   expect(calls[2]?.query.cursor).toBeUndefined();
   expect(trail.data.value.map((e) => e.id)).toEqual(['b-1']);
   expect(trail.nextCursor.value).toBeNull();
+  expect(done).toHaveBeenCalledOnce();
   stop();
 });

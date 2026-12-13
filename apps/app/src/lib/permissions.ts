@@ -30,8 +30,6 @@ export function activeRole(me: MeResponse | undefined): string | null {
 
 export const canDo = (role: string | null | undefined, _action: AdminAction): boolean => isAdminRole(role);
 
-/** Short label for a control a member cannot use. */
-export const ADMINS_ONLY = 'Admins only';
 /** Longer explanation (tooltips, notes). */
 export const ADMINS_ONLY_HINT = 'Only workspace owners and admins can do this.';
 

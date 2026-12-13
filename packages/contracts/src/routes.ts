@@ -20,6 +20,8 @@ export const routes = {
     revokeOthers: { method: 'POST', path: '/api/sessions/revoke-others', auth: 'session' },
   },
   workspace: { method: 'PATCH', path: '/api/workspace', auth: 'session' },
+  /** Sign-up mode only (SignupModeResponse, ./auth.ts), never the approved domains: works signed out. */
+  signupMode: { method: 'GET', path: '/api/signup-mode', auth: 'none' },
 
   projects: {
     list: { method: 'GET', path: '/api/projects', auth: 'session' },

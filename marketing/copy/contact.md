@@ -4,7 +4,7 @@ description: Join the Logbird Cloud waitlist or send us a question. We store you
 path: /contact
 ---
 
-Page text renders from `apps/web/src/content/contact.ts` (the form's labels, options and states from `apps/web/src/components/waitlist-form.tsx`); edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/contact.ts` (the form's labels, options and states from `apps/www/src/components/waitlist-form.tsx`); edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Contact
 
@@ -57,7 +57,7 @@ Page text renders from `apps/web/src/content/contact.ts` (the form's labels, opt
   - A correction to one of our pages
   - A question, or support and enterprise
   - A privacy request (access, deletion or another right)
-- **volume options:** <!-- values: "" (sends nothing), unsure, under-100k, 100k-1m, 1m-10m, over-10m (apps/web/src/lib/waitlist-schema.ts) -->
+- **volume options:** <!-- values: "" (sends nothing), unsure, under-100k, 100k-1m, 1m-10m, over-10m (apps/www/src/lib/waitlist-schema.ts) -->
   - Choose one
   - Not sure yet
   - Under 100,000

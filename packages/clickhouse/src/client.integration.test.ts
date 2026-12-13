@@ -71,7 +71,9 @@ it.runIf(process.env.CLICKHOUSE_URL)(
           throw error;
         }
       }
-      const rows = await (await ch.query({ query: `SELECT count() n,uniqExact(event_id) ids FROM ${table}`, format: 'JSONEachRow' })).json<{
+      const rows = await (
+        await ch.query({ query: `SELECT count() n,uniqExact(event_id) ids FROM ${table}`, format: 'JSONEachRow' })
+      ).json<{
         n: number;
         ids: number;
       }>();

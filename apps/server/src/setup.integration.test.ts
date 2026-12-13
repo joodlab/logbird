@@ -5,8 +5,10 @@ import { prisma } from '@logbird/database';
 import { expect, it } from 'vitest';
 import { app } from './app';
 import { clickhouse } from './clickhouse';
+import { purgeLimit } from './slow-store';
 
-it('real services: setup, keys, raw envelope coverage, samples, membership and invitations', async () => {
+// Sample removal (twice) and the cleanup purges wait on lightweight DELETEs, so the limit scales on a slow store (#352).
+it('real services: setup, keys, raw envelope coverage, samples, membership and invitations', purgeLimit(240_000), async () => {
   const email = `setup-${randomUUID()}@example.test`;
   const request = async (path: string, method = 'GET', body?: unknown, cookie = '') =>
     app.request(path, {
@@ -205,4 +207,4 @@ it('real services: setup, keys, raw envelope coverage, samples, membership and i
     }
     await prisma.user.deleteMany({ where: { email } });
   }
-}, 240_000);
+});

@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
 namespace Logbird.AspNetCore;
 
@@ -16,6 +17,7 @@ internal sealed class RequestSummary(HttpContext http, AuditRequestFeature featu
     private readonly Func<HttpContext, bool>? _skip = options.Skip;
     private readonly bool _asParent = options.AsParent;
     private readonly bool _includeMessage = options.IncludeErrorMessage;
+    private readonly bool _useRouteTemplate = options.UseRouteTemplate;
 
     public bool Start()
     {
@@ -63,7 +65,14 @@ internal sealed class RequestSummary(HttpContext http, AuditRequestFeature featu
             var incomplete = error is not null || http.RequestAborted.IsCancellationRequested;
             int? status = incomplete ? null : http.Response.StatusCode;
             var failed = incomplete || status >= 400;
-            var metadata = new JsonObject { ["path"] = http.Request.PathBase.Add(http.Request.Path).ToUriComponent() };
+            var metadata = new JsonObject();
+            var path = _useRouteTemplate ? (http.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText
+                : http.Request.PathBase.Add(http.Request.Path).ToUriComponent();
+            if (path is not null)
+            {
+                metadata["path"] = path;
+            }
+
             if (status is int code)
             {
                 metadata["status"] = code;

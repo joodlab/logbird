@@ -171,7 +171,7 @@ export async function applyRetention(
  * `IN` lists, `arrayZip` pairs, `hasAny` in the demo cleanup). A pending mutation that calls anything else was created
  * outside Logbird.
  */
-export const LOGBIRD_MUTATION_FUNCTIONS = new Set(['_CAST', 'arrayZip', 'hasAny', 'tuple']);
+const LOGBIRD_MUTATION_FUNCTIONS = new Set(['_CAST', 'arrayZip', 'hasAny', 'tuple']);
 /**
  * Whether a mutation created outside Logbird is pending on a Logbird table. While one is, an on-the-fly read can fail
  * in ways that are not ours: the mutation cannot be applied on the fly, or its predicate errors when a read applies

@@ -6,8 +6,8 @@ export type { ClickHouseClient } from '@clickhouse/client';
 export function createClickHouseClient(env = process.env): ClickHouseClient {
   return configuredClient(env, INGEST_CLAIM_LEASE_MS);
 }
-export const CLICKHOUSE_MAINTENANCE_TIMEOUT_MS = 15 * 60_000;
-export const CLICKHOUSE_MAINTENANCE_MAX_EXECUTION_SECONDS = 600;
+const CLICKHOUSE_MAINTENANCE_TIMEOUT_MS = 15 * 60_000;
+const CLICKHOUSE_MAINTENANCE_MAX_EXECUTION_SECONDS = 600;
 const MAINTENANCE_MAX_EXECUTION_CEILING_SECONDS = 86_400;
 /**
  * Server-side budget for each migration copy and cold-maintenance statement. Large installs can raise it; it can
@@ -105,8 +105,46 @@ export function isPendingMutationBlockingReads(error: unknown): boolean {
   }
   return false;
 }
+/** Seconds a caller should wait before retrying after `store_overloaded`. */
+export const STORE_OVERLOADED_RETRY_AFTER_SECONDS = 30;
+/**
+ * A read ClickHouse refused because the server as a whole is out of memory (#353), whatever the query was. The same
+ * query succeeds once the store recovers, so the API answers a retryable 503 `store_overloaded`, never `invalid_query`.
+ */
+export class StoreOverloadedError extends Error {
+  readonly code = 'store_overloaded';
+  readonly retryAfter = STORE_OVERLOADED_RETRY_AFTER_SECONDS;
+  constructor(options?: { cause?: unknown }) {
+    super('The event store is temporarily out of memory. Retry in about 30 seconds.', options);
+    this.name = 'StoreOverloadedError';
+  }
+}
+// ClickHouse reports every memory refusal as MEMORY_LIMIT_EXCEEDED (241); only the text says whose limit it was.
+// Server-wide: the total limit (26.x "(total) memory limit exceeded", older "Memory limit (total) exceeded"), the
+// per-user limit across concurrent queries, and a query the overcommit tracker chose to stop. "Query memory limit
+// exceeded" / "Memory limit (for query) exceeded" is this query's own budget and is not matched.
+const SERVER_MEMORY_LIMIT =
+  /\(total\) memory limit exceeded|memory limit \(total\) exceeded|\buser memory limit exceeded|memory limit \(for user\) exceeded|selected to stop by OvercommitTracker/i;
+/**
+ * True when ClickHouse failed because the server ran out of memory (total limit, overcommit kill, or the operating
+ * system refusing an allocation), as opposed to one query exceeding its own `max_memory_usage`. The error must carry
+ * ClickHouse's memory code or type, so query text echoed in another error never matches.
+ */
+export function isStoreMemoryPressure(error: unknown): boolean {
+  for (let current = error, depth = 0; current && depth < 5; depth++) {
+    if (current instanceof StoreOverloadedError) return true;
+    if (current instanceof Error) {
+      const { code, type } = current as { code?: unknown; type?: unknown };
+      const text = `${current.message} ${typeof type === 'string' ? type : ''}`;
+      if (String(code) === '173' || /\bCANNOT_ALLOCATE_MEMORY\b/.test(text)) return true;
+      if ((String(code) === '241' || /\bMEMORY_LIMIT_EXCEEDED\b/.test(text)) && SERVER_MEMORY_LIMIT.test(current.message)) return true;
+    }
+    current = current && typeof current === 'object' && 'cause' in current ? (current as { cause?: unknown }).cause : undefined;
+  }
+  return false;
+}
 /** The ClickHouse line Logbird supports (docs/self-hosting.md). Retention relies on apply_mutations_on_fly as measured on it. */
-export const SUPPORTED_CLICKHOUSE = { major: 26, minor: 9 } as const;
+const SUPPORTED_CLICKHOUSE = { major: 26, minor: 9 } as const;
 /**
  * Startup check: the connected ClickHouse is the supported line or newer and has `apply_mutations_on_fly`. An older
  * server fails here, with a sentence that names its version, instead of on the first read.
@@ -150,9 +188,9 @@ export const INGEST_INSERT_SETTINGS = {
   min_insert_block_size_bytes: '268402944',
   max_insert_block_size: '1048449',
 } as const;
-export const CLICKHOUSE_PARSE_ERROR_CODES = new Set(['6', '25', '27', '38', '41', '53', '69', '72']);
+const CLICKHOUSE_PARSE_ERROR_CODES = new Set(['6', '25', '27', '38', '41', '53', '69', '72']);
 // Authentication/query rejection is definite; resource limits and async-wait timeouts are not.
-export const CLICKHOUSE_PREWRITE_ERROR_CODES = new Set([...CLICKHOUSE_PARSE_ERROR_CODES, '60', '62', '81', '164', '452', '497', '516']);
+const CLICKHOUSE_PREWRITE_ERROR_CODES = new Set([...CLICKHOUSE_PARSE_ERROR_CODES, '60', '62', '81', '164', '452', '497', '516']);
 export class AmbiguousInsertError extends Error {
   constructor() {
     super('Storage acknowledgement is unresolved after sending the body');

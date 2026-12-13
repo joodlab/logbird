@@ -1,0 +1,11 @@
+{
+  "accepted": 1,
+  "ids": ["evt-second"],
+  "rejected": [],
+  "warnings": [
+    { "index": 0, "code": "targets_truncated", "sent": 70, "indexed": 64, "limit": 64, "reason": "Extra targets" },
+    { "index": 0, "code": "changes_truncated", "sent": 300, "indexed": 256, "limit": 256, "reason": "Extra changes" },
+    { "index": 0, "code": "change_fields_truncated", "cut": 2, "limit": 256, "reason": "Long field names" },
+    { "index": 0, "reason": "Adjusted timestamp" }
+  ]
+}

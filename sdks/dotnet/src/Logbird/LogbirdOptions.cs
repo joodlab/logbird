@@ -95,6 +95,12 @@ public sealed class LogbirdOptions
     public Action<Exception>? OnError { get; set; }
 
     /// <summary>
+    /// Receives structured server warnings on the background notification queue. Local SDK diagnostics go only to
+    /// <see cref="OnError"/> and the logger. Server warnings still reach both when this callback is set.
+    /// </summary>
+    public Action<LogbirdIngestWarning>? OnWarning { get; set; }
+
+    /// <summary>
     /// Opt in to action catalogue checks, typically in development. Warnings go to <see cref="OnError"/>
     /// as <see cref="LogbirdEventWarning"/>. The catalogue does not affect delivery.
     /// </summary>

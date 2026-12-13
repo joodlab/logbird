@@ -16,15 +16,12 @@ public class ScopedReadLiveTests(ITestOutputHelper output)
     private const string UserAgent = "Fictional/1.0";
 
 
-    [LiveFact]
+    [SkippableFact]
     public async Task A_viewer_token_reads_only_its_scope_with_masks_on_every_route()
     {
+        Skip.IfNot(LiveServer.Configured, "A live Logbird project is required.");
         var version = await LiveServer.ServerVersionAsync();
-        if (version < new Version(0, 2, 0))
-        {
-            output.WriteLine($"server {version}: scoped reads need 0.2.0; skipped");
-            return;
-        }
+        Skip.If(version < new Version(0, 2, 0), $"Server {version}: scoped reads need 0.2.0.");
 
         var run = Guid.NewGuid().ToString("N").Substring(0, 8);
         var tenant = "biz_a_" + run;

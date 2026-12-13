@@ -4,7 +4,7 @@ description: Logbird is MIT-licensed. API, console, worker, SDK and integrations
 path: /open-source
 ---
 
-Page text renders from `apps/web/src/content/open-source.ts`; edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/open-source.ts`; edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Open source
 
@@ -102,7 +102,7 @@ Page text renders from `apps/web/src/content/open-source.ts`; edit it there. Thi
   with Docker images on GHCR for amd64 and arm64. The SDK and the integrations share the platform's version. They
   aren't on npm yet: use them from source. <!-- private repository: "They aren't on npm yet." With no release in the
   list, the first sentence is "Nothing has been released yet." and the images cell shows "—". -->
-  <!-- source: the release list (apps/web/src/lib/releases.ts, `supportedLine` and `latestRelease`); packages/*/package.json share the platform version; npm registry 404 for @logbird/sdk on 2026-11-22 -->
+  <!-- source: the release list (apps/www/src/lib/releases.ts, `supportedLine` and `latestRelease`); packages/*/package.json share the platform version; npm registry 404 for @logbird/sdk on 2026-11-22 -->
 - **facts panel:** Supported line — `<supported line>` · Latest release — `<latest release>` · Docker images — GHCR · npm packages —
   Not yet.
 - **cta:** Read the changelog → `/changelog`

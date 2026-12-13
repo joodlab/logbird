@@ -20,6 +20,7 @@ const errorCodes: Record<number, readonly string[]> = {
   401: ['invalid_api_key'],
   404: ['not_found'],
   413: ['payload_too_large'],
+  415: ['unsupported_encoding'],
   422: ['validation_error'],
   429: ['rate_limited'],
   503: ['ingest_pending', 'ingest_unavailable'],
@@ -95,7 +96,9 @@ function settle(
   for (const [k, index] of (result.indices ?? []).entries()) {
     if (index < 0 || index >= events.length || outcome[index] !== 'unsettled') fail(`unresolved index ${index} out of range or repeated`);
     else outcome[index] = 'unresolved';
-    if (result.eventIds?.[k] !== idOf(events[index])) fail(`eventIds[${k}] does not name the event at index ${index}`);
+    const expected = idOf(events[index]);
+    const actual = result.eventIds?.[k];
+    if (expected ? actual !== expected : !actual?.trim()) fail(`eventIds[${k}] does not name the event at index ${index}`);
   }
 
   // Events with an id take theirs first; an event without an id (or a blank one) takes one remaining id, which the
@@ -133,7 +136,7 @@ for (const [number, x] of exchanges.entries()) {
   // A fault counts as exercised only when its exchange shows that fault's own answer. Whole-request errors (a body the
   // server refuses, a bad key, an oversized request) may answer first; any other answer is a mismatch.
   const code = (x.response as { error?: { code?: unknown } } | null)?.error?.code;
-  const wholeRequest = x.status !== null && [400, 401, 422].includes(x.status);
+  const wholeRequest = x.status !== null && [400, 401, 415, 422].includes(x.status);
   // Is this answer legal for the fault, and does it prove the fault happened? An ordinary 202 is a legal answer to the
   // partial and reject faults (the stand-in picks events at random), but only a visible effect earns coverage.
   const details = (x.response as { error?: { details?: { indices?: unknown[] } } } | null)?.error?.details;
@@ -171,12 +174,10 @@ for (const [number, x] of exchanges.entries()) {
   if (!x.passthrough && legal[x.fault] !== true && !wholeRequest && !(x.status === 413 && code === 'payload_too_large'))
     fail(`the ${x.fault} fault answered ${x.status ?? 'nothing'} ${code ?? ''}`.trim());
 
-  // A request .NET could not re-encode (a lone surrogate) is sampled without its body: only its status and code, above.
-  if (x.undecodable) continue;
   // In stand-in mode, every event the stand-in stored must be one the server's schema accepts, also when the answer
   // acknowledges nothing (a reset after storing, or 202 {}).
   const requestEvents = x.request === null || x.request === undefined ? [] : eventsOf(x.request);
-  if (config.mode === 'stand-in') {
+  if (config.mode === 'stand-in' && !x.undecodable) {
     for (const [index, disposition] of x.dispositions.entries()) {
       if (disposition !== 'accepted') continue;
       const parsed = eventInputSchema.safeParse(requestEvents[index]);
@@ -185,7 +186,7 @@ for (const [number, x] of exchanges.entries()) {
   }
 
   // Only the store path records dispositions: one per event for an answer that settles events, a reset after storing,
-  // or 202 {}; none for an answer about the whole request (401, 400, 422, 413, 429, 503 unavailable) or a reset or hang
+  // or 202 {}; none for an answer about the whole request (401, 400, 415, 422, 413, 429, 503 unavailable) or a reset or hang
   // before the body was read.
   const stores =
     ((x.fault === 'ResetAfterStore' || x.fault === 'EmptyAck') && (x.status === null || x.status === 202)) ||
@@ -195,8 +196,10 @@ for (const [number, x] of exchanges.entries()) {
     fail(`dispositions ${JSON.stringify(x.dispositions)} on an answer about the whole request`);
   // A reset after storing, or 202 {}, stored every valid event first (a 401 or 413 answering these faults stored nothing).
   const storedUnanswered = (x.fault === 'ResetAfterStore' || x.fault === 'EmptyAck') && (x.status === null || x.status === 202);
-  if (config.mode === 'stand-in' && storedUnanswered && x.dispositions.length !== requestEvents.length) {
-    fail(`${x.dispositions.length} dispositions for ${requestEvents.length} stored events`);
+  if (config.mode === 'stand-in' && storedUnanswered) {
+    if (x.dispositions.includes('unresolved')) fail('a stored but unanswered batch cannot have unresolved events');
+    if (!x.undecodable && x.dispositions.length !== requestEvents.length)
+      fail(`${x.dispositions.length} dispositions for ${requestEvents.length} stored events`);
   }
 
   if (x.status === null) {
@@ -205,7 +208,7 @@ for (const [number, x] of exchanges.entries()) {
     continue;
   }
 
-  const events = x.request === null || x.request === undefined ? [] : eventsOf(x.request);
+  const events = requestEvents;
   let outcome: string[] | undefined;
   if (x.status === 202) {
     if (JSON.stringify(x.response) === '{}') {
@@ -219,7 +222,7 @@ for (const [number, x] of exchanges.entries()) {
       continue;
     }
 
-    outcome = settle(fail, events, parsed.data);
+    if (!x.undecodable) outcome = settle(fail, events, parsed.data);
   } else {
     const error = apiErrorSchema.safeParse(x.response);
     if (!error.success) {
@@ -234,7 +237,7 @@ for (const [number, x] of exchanges.entries()) {
       // The server always sends details with ingest_pending.
       const details = ingestPendingDetailsSchema.strict().safeParse(error.data.error.details);
       if (!details.success) fail(`details: ${details.error.message}`);
-      else outcome = settle(fail, events, details.data);
+      else if (!x.undecodable) outcome = settle(fail, events, details.data);
     } else if (error.data.error.details !== undefined) {
       fail(`${code} carries details the server does not send`);
     }

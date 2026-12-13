@@ -314,6 +314,26 @@ public class FinalCycleTests
     }
 
     [Fact]
+    public async Task SearchAll_detects_a_cycle_longer_than_the_recent_cursor_window()
+    {
+        var page = 0;
+        var server = new FakeServer
+        {
+            Fallback = _ => Task.FromResult(FakeServer.Json(HttpStatusCode.OK,
+                $$"""{"data":[],"nextCursor":"c{{Interlocked.Increment(ref page) % 1001}}","total":0,"tookMs":1}""")),
+        };
+        using var reader = new LogbirdReadClient(new LogbirdReadOptions { Endpoint = Endpoint, ReadKey = "k", MaxPages = 3000 }, new HttpClient(server));
+        var error = await Assert.ThrowsAsync<LogbirdApiException>(async () =>
+        {
+            await foreach (var _ in reader.SearchAllAsync())
+            {
+            }
+        });
+        Assert.Equal("pagination_stalled", error.Code);
+        Assert.InRange(page, 1002, 2999);
+    }
+
+    [Fact]
     public async Task SearchAll_can_be_bounded_by_a_page_limit()
     {
         var page = 0;

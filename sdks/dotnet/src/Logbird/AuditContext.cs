@@ -5,6 +5,7 @@ public sealed class AuditContext
 {
     private string? _parentEventId;
     private AuditGeo? _geo;
+    private AuditClient? _client;
 
     /// <summary>Groups a request, the jobs it started and every record they changed. Carry it into background jobs.</summary>
     public string? OperationId { get; set; }
@@ -34,8 +35,18 @@ public sealed class AuditContext
     /// <summary>The client user agent.</summary>
     public string? UserAgent { get; set; }
 
-    /// <summary>The browser, operating system and device inferred from the user agent.</summary>
-    public AuditClient? Client { get; set; }
+    /// <summary>Browser, operating system and device. An explicit null suppresses scoped and default values.</summary>
+    public AuditClient? Client
+    {
+        get => _client;
+        set
+        {
+            _client = value;
+            HasClient = true;
+        }
+    }
+
+    internal bool HasClient { get; private set; }
 
     /// <summary>The client's approximate location, for example from a trusted edge proxy.</summary>
     public AuditGeo? Geo

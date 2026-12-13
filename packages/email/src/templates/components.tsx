@@ -1,4 +1,4 @@
-// biome-ignore-all lint/suspicious/noArrayIndexKey: Fixed bird pixel coordinates never reorder.
+// Fixed bird pixel coordinates never reorder.
 // The server runs these through tsx with the classic JSX runtime, so React must be in scope.
 import * as React from 'react';
 import { Head, Html, Preview } from 'react-email';
@@ -226,7 +226,7 @@ export function Strong({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function TextLink({ href, children, mono = false }: { href: string; children: React.ReactNode; mono?: boolean }) {
+function TextLink({ href, children, mono = false }: { href: string; children: React.ReactNode; mono?: boolean }) {
   return (
     <a
       className={cx.link}
@@ -257,7 +257,7 @@ export function Spacer({ height }: { height: number }) {
   );
 }
 
-export function Divider({ spacing = 24 }: { spacing?: number }) {
+function Divider({ spacing = 24 }: { spacing?: number }) {
   return (
     <table {...table} style={{ width: '100%', margin: `${spacing}px 0` }} width="100%">
       <tbody>
@@ -286,7 +286,7 @@ export function Button({ href, children }: { href: string; children: string }) {
         <tr>
           <td
             className={cx.button}
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: Outlook's conditional comments can only be emitted as raw HTML; every interpolated value is escaped.
+            // Outlook's conditional comments can only be emitted as raw HTML; every interpolated value is escaped.
             dangerouslySetInnerHTML={{ __html: vml + link }}
             style={{ backgroundColor: light.button, borderRadius: '8px' }}
           />

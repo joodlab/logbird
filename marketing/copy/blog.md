@@ -4,7 +4,7 @@ description: Notes on building an open-source audit log: design decisions, guara
 path: /blog
 ---
 
-Page text renders from `apps/web/src/content/blog.ts` (the index) and `apps/web/src/content/blog-post.ts` (a post's frame; a post's own words are its entry in `apps/web/src/lib/publications.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/blog.ts` (the index) and `apps/www/src/content/blog-post.ts` (a post's frame; a post's own words are its entry in `apps/www/src/lib/publications.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Blog
 
@@ -17,7 +17,7 @@ Page text renders from `apps/web/src/content/blog.ts` (the index) and `apps/web/
   progress, see the changelog. <!-- the last sentence and the CTA appear only once /changelog is ready -->
 - **cta:** Changelog and build log → `/changelog`
 - **empty state:** No posts yet. The first one is on its way.
-- **site:** posts live in `apps/web/src/lib/publications.ts`. The blog is `ready` from the first published post; the
+- **site:** posts live in `apps/www/src/lib/publications.ts`. The blog is `ready` from the first published post; the
   draft below isn't on the site.
 - **visual:** none
 

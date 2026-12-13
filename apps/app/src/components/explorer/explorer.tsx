@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@logbird/ui/components/
 import { cn } from '@logbird/ui/lib/utils';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ArrowUpIcon, ChevronDownIcon, CircleAlertIcon, FilterIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, SearchXIcon } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { EventHistogram } from '@/components/charts/event-histogram';
 import { RecordHistoryFilters } from '@/components/entities/record-history-filters';
@@ -28,13 +28,16 @@ import { isKnownFieldName, lintQuery, suggestedConversion } from '@/lib/query-li
 import { translateQueryToSql } from '@/lib/query-translate';
 import { ALL_RANGE, absoluteRange, isValidRange, rangeInSentence, rangeLabel, resolveRange } from '@/lib/range';
 import { explorerTotal, formatSearchTotal, searchTotal } from '@/lib/search-total';
-import { appendSqlPredicate } from '@/lib/sql-language';
+import { appendSqlFilter } from '@/lib/sql-language';
 import { useConsoleZone } from '@/lib/time-zone';
 import { causalPageOrder } from './causal-order';
 import { EventSheet } from './event-sheet';
 import { EventsTable, type EventsTableHandle } from './events-table';
 import { ColumnPicker, ExplorerOverflowMenu, ExportMenu, SaveViewButton } from './explorer-toolbar';
 import { FacetSidebar } from './facet-sidebar';
+import { LIVE_LIMIT, LIVE_MAX_PAGES, type LiveKey, liveCountLabel, mergeLivePoll, newestArrival, placeLiveRows, readLivePoll } from './live-tail';
+import { deepLinkMatch, NOT_IN_HISTORY, scopedDeepLinkQuery } from './scoped-deep-link';
+import { useLookupRetry } from './use-lookup-retry';
 
 export interface ExplorerState {
   q: string;
@@ -67,6 +70,16 @@ interface ExplorerProps {
 }
 
 const FACETS_KEY = 'logbird.explorer.facets';
+/** The saved filters-panel preference: open unless the reader closed it. */
+const savedFacetsOpen = () => {
+  try {
+    return window.localStorage.getItem(FACETS_KEY) !== '0';
+  } catch {
+    return true;
+  }
+};
+const facetsClosedOnServer = () => false;
+const neverChanges = () => () => undefined;
 const EMPTY_ROWS: AuditEvent[] = [];
 
 /**
@@ -75,10 +88,6 @@ const EMPTY_ROWS: AuditEvent[] = [];
  */
 export function explorerResultKey(projectId: string, range: string, effectiveQ: string, lang: QueryLang): string {
   return JSON.stringify([projectId, range, effectiveQ, effectiveQ ? lang : 'query']);
-}
-
-function newestArrival(events: AuditEvent[]): string | undefined {
-  return events.reduce<string | undefined>((max, e) => (!max || e.receivedAt > max ? e.receivedAt : max), undefined);
 }
 
 /** "tenant", "actor", "executor", "record": what the reader calls each kind. */
@@ -136,14 +145,11 @@ function ProjectExplorer({
   const queryBar = useRef<QueryInputHandle>(null);
   const results = useRef<HTMLDivElement>(null);
   const eventsTable = useRef<EventsTableHandle>(null);
-  const [facetsOpen, setFacetsOpen] = useState(() => {
-    if (embedded || typeof window === 'undefined') return false;
-    try {
-      return window.localStorage.getItem(FACETS_KEY) !== '0';
-    } catch {
-      return true;
-    }
-  });
+  // Closed in the server's markup and while hydrating it, so the two match; then the saved preference, until the reader
+  // toggles the panel here.
+  const facetsSaved = useSyncExternalStore(neverChanges, savedFacetsOpen, facetsClosedOnServer);
+  const [facetsToggled, setFacetsToggled] = useState<boolean | null>(null);
+  const facetsOpen = !embedded && (facetsToggled ?? facetsSaved);
   const [mobileFacets, setMobileFacets] = useState(false);
   const [showChart, setShowChart] = useState(true);
   // The keyboard cursor, by event id: it stays on its event when live tail prepends rows.
@@ -212,24 +218,35 @@ function ProjectExplorer({
   const liveActive = live && relative;
   // Streamed rows belong to one search (project, range, query, language): they are only ever shown with that search.
   const liveKey = `${explorerResultKey(projectId, range, effectiveQ, lang)}|${live}`;
-  const [liveBuffer, setLiveBuffer] = useState<{ key: string; rows: AuditEvent[] }>({ key: liveKey, rows: [] });
+  // `gap`: a poll came back full, so arrivals between it and the one before may be missing from the tail (#76).
+  const [liveBuffer, setLiveBuffer] = useState<{ key: string; rows: AuditEvent[]; gap: boolean }>({ key: liveKey, rows: [], gap: false });
   const liveRows = liveBuffer.key === liveKey ? liveBuffer.rows : EMPTY_ROWS;
+  const liveGap = liveBuffer.key === liveKey && liveBuffer.gap;
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const sinceRef = useRef<string | null>(null);
-  const liveRowsRef = useRef<AuditEvent[]>([]);
-  liveRowsRef.current = liveRows;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the tail whenever the result set identity changes
+  // The newest `(receivedAt, id)` the last poll read: the next poll pages back no further than it (#76).
+  const seenRef = useRef<LiveKey | null>(null);
+  // What the committed render shows, for the poll to merge against (it runs between renders).
+  const liveRowsRef = useRef<AuditEvent[]>(liveRows);
+  const searchPages = problem ? undefined : current(events)?.pages;
+  const pagesRef = useRef(searchPages);
+  useLayoutEffect(() => {
+    liveRowsRef.current = liveRows;
+    pagesRef.current = searchPages;
+  }, [liveRows, searchPages]);
+  // reset the tail whenever the result set identity changes
   useEffect(() => {
-    setLiveBuffer({ key: liveKey, rows: [] });
+    setLiveBuffer({ key: liveKey, rows: [], gap: false });
     sinceRef.current = null;
-  }, [effectiveQ, lang, range, live]);
+    seenRef.current = null;
+  }, [liveKey]);
 
   // The tail follows *arrival* (`receivedAt`), so late or back-dated events still stream in.
-  const firstPage = problem ? undefined : current(events)?.pages[0]?.data;
+  const firstPage = searchPages?.[0]?.data;
   const firstPageTook = current(events)?.pages[0]?.tookMs;
   useEffect(() => {
     if (!sinceRef.current && firstPage) sinceRef.current = newestArrival(firstPage) ?? new Date().toISOString();
-  }, [firstPage]);
+  }, [firstPage, liveKey]);
 
   useQuery({
     queryKey: ['projects', projectId, 'live-tail', effectiveQ, lang, range],
@@ -238,30 +255,56 @@ function ProjectExplorer({
     refetchIntervalInBackground: false,
     gcTime: 0,
     queryFn: async ({ signal }) => {
-      const since = sinceRef.current ?? new Date().toISOString();
-      // `since` is inclusive, so the newest known arrivals come back too: dedupe by id.
-      const data = await api.events.live(
-        projectId,
-        { since, q: effectiveQ || undefined, lang: effectiveQ ? langParam(lang) : undefined, limit: 100 },
-        signal,
+      const since = sinceRef.current ?? newestArrival(firstPage ?? []) ?? new Date().toISOString();
+      // `since` is inclusive, so the newest known arrivals come back too: dedupe by id. A full answer pages back by
+      // `(receivedAt, id)` until it reaches what the last poll read, so a burst in one millisecond arrives whole (#76).
+      const poll = await readLivePoll(
+        (before) =>
+          api.events.live(
+            projectId,
+            {
+              since,
+              q: effectiveQ || undefined,
+              lang: effectiveQ ? langParam(lang) : undefined,
+              limit: LIVE_LIMIT,
+              ...(before ? { beforeReceivedAt: before.receivedAt, beforeId: before.id } : {}),
+            },
+            signal,
+          ),
+        { limit: LIVE_LIMIT, maxPages: LIVE_MAX_PAGES, seen: seenRef.current },
       );
-      const known = new Set([...(firstPage ?? []), ...liveRowsRef.current].map((e) => e.id));
-      const incoming = data.filter((e) => !known.has(e.id));
-      sinceRef.current = newestArrival(data) ?? since;
-      if (incoming.length) {
-        setLiveBuffer((prev) => ({ key: liveKey, rows: [...incoming, ...(prev.key === liveKey ? prev.rows : [])].slice(0, 2000) }));
-        setFresh(new Set(incoming.map((e) => e.id)));
+      signal.throwIfAborted();
+      const data = poll.rows;
+      // Discovered by arrival, kept only when they occurred inside the range as it stands now (#201).
+      const { fromMs } = resolveRange(range);
+      const known = new Set((pagesRef.current ?? []).flatMap((page) => page.data.map((e) => e.id)));
+      const { added } = mergeLivePoll(liveRowsRef.current, data, { fromMs, known });
+      sinceRef.current = poll.newest?.receivedAt ?? since;
+      if (poll.newest) seenRef.current = poll.newest;
+      // More arrivals than the tail keeps (or a server without keyset paging): older ones since the last poll may be
+      // missing. Reload the search, which holds every match, and count from here on as a lower bound (#76).
+      const full = !poll.complete;
+      if (added.length || full) {
+        setLiveBuffer((prev) => {
+          const mine = prev.key === liveKey;
+          // Merged against the latest state, not the render's copy, so overlapping updates never count a row twice.
+          const merged = mergeLivePoll(mine ? prev.rows : [], added, { fromMs, known });
+          return { key: liveKey, rows: merged.rows, gap: (mine && prev.gap) || full };
+        });
+        if (added.length) setFresh(new Set(added.map((e) => e.id)));
       }
-      return incoming.length;
+      if (full) void events.refetch();
+      return added.length;
     },
   });
 
+  // Streamed rows sit where their occurrence time puts them among the loaded pages, never twice (#201).
+  const hasMorePages = events.hasNextPage;
   const rows = useMemo(() => {
-    const paged = pages?.flatMap((p) => (showChanges ? causalPageOrder(p.data, 'desc') : p.data)) ?? [];
-    if (!liveRows.length) return paged;
-    const seen = new Set(liveRows.map((e) => e.id));
-    return [...liveRows, ...paged.filter((e) => !seen.has(e.id))];
-  }, [pages, liveRows, showChanges]);
+    const placed = placeLiveRows(pages?.map((p) => p.data) ?? [], liveRows, hasMorePages);
+    // While live, the total is a lower bound (`explorerTotal`): the aggregate may or may not include streamed rows yet.
+    return placed.flatMap((page) => (showChanges ? causalPageOrder(page, 'desc') : page));
+  }, [pages, liveRows, showChanges, hasMorePages]);
   // Search totals are capped for huge ranges; the histogram counts every match exactly.
   const pagedCount = pages?.reduce((n, p) => n + p.data.length, 0) ?? 0;
   const known = searchTotal(pages, pagedCount, events.hasNextPage);
@@ -274,8 +317,25 @@ function ProjectExplorer({
   /* ---------------- selection ---------------- */
   const selectedIndex = ev ? rows.findIndex((e) => e.id === ev) : -1;
   const selectedFromRows = selectedIndex >= 0 ? rows[selectedIndex] : undefined;
-  const deepLinked = useQuery({ ...eventQuery(projectId, ev ?? ''), enabled: Boolean(ev) && !selectedFromRows && !events.isPending });
-  const selected = selectedFromRows ?? deepLinked.data?.event ?? null;
+  // An off-page linked event: the project Explorer looks it up by id. A scoped history (an entity page) shows it only
+  // when its exact id matches the locked filter over this range, never another history's event (#200).
+  const membershipQ = scopedDeepLinkQuery(baseQuery, ev);
+  const lookUp = Boolean(ev) && !selectedFromRows && (!events.isPending || blocked);
+  const deepLinked = useQuery({ ...eventQuery(projectId, ev ?? ''), enabled: lookUp && !membershipQ });
+  const membership = useInfiniteQuery({ ...eventsInfiniteQuery(projectId, range, membershipQ), enabled: lookUp && Boolean(membershipQ) });
+  // Placeholder rows are another id's (or range's) search: never this link's answer.
+  const membershipPages = current(membership)?.pages;
+  const inHistory = deepLinkMatch(membershipPages, ev);
+  const selected = selectedFromRows ?? (membershipQ ? inHistory : deepLinked.data?.event) ?? null;
+  const missingError = membershipQ
+    ? membership.isError
+      ? membership.error
+      : membershipPages && !inHistory
+        ? NOT_IN_HISTORY
+        : undefined
+    : deepLinked.isError
+      ? deepLinked.error
+      : undefined;
 
   const select = useCallback((e: AuditEvent | null) => onChange({ ev: e?.id }), [onChange]);
   // Row cells link support markers to the agent page and place them by the visible columns.
@@ -330,8 +390,16 @@ function ProjectExplorer({
       return;
     }
     const predicate = translateQueryToSql(term);
-    if (predicate) onChange({ q: appendSqlPredicate(q, predicate), ev: undefined });
-    else toast.error('This filter has no SQL equivalent', { description: `Switch to Query mode to filter by ${term}.` });
+    if (!predicate) {
+      toast.error('This filter has no SQL equivalent', { description: 'Switch to Query mode to apply this filter.' });
+      return;
+    }
+    const next = appendSqlFilter(q, predicate);
+    if (next === null) {
+      toast.error('The combined SQL filter is too long', { description: 'Shorten your current filter and try again.' });
+      return;
+    }
+    onChange({ q: next, ev: undefined });
   };
 
   /* ---------------- empty results: say why, and offer only what would find something ---------------- */
@@ -399,10 +467,7 @@ function ProjectExplorer({
       </Button>
     ) : null;
   // What the empty state can say about other dates: matches outside the range, none anywhere, or that it could not tell.
-  // The word whose lookup this button is retrying: a retry still running for an earlier word (another observer, such as
-  // the command palette, can keep it alive) never locks the current word's button.
-  const [retryingWord, setRetryingWord] = useState<string | null>(null);
-  const retryingLookup = retryingWord !== null && retryingWord === word;
+  const { retryingLookup, retry } = useLookupRetry(word, idLookup.refetch);
   // The lookup settled without a full answer: it failed, or some entity kinds could not be searched.
   const lookupIncomplete = Boolean(word) && idSettled && !idMatch && (idLookup.isError || Boolean(idLookup.data?.partial));
   const outside = otherDatesLine({
@@ -480,17 +545,7 @@ function ProjectExplorer({
       {widen}
       {/* Stays mounted while its own retry runs, so keyboard focus is not dropped; the line above says what it found. */}
       {lookupIncomplete || retryingLookup ? (
-        <Button
-          aria-disabled={retryingLookup}
-          onClick={() => {
-            if (retryingLookup) return;
-            const retried = word;
-            setRetryingWord(retried);
-            void idLookup.refetch().finally(() => setRetryingWord((current) => (current === retried ? null : current)));
-          }}
-          size="sm"
-          variant="outline"
-        >
+        <Button aria-disabled={retryingLookup} onClick={retry} size="sm" variant="outline">
           {retryingLookup ? 'Looking up…' : 'Try the lookup again'}
         </Button>
       ) : null}
@@ -543,14 +598,13 @@ function ProjectExplorer({
                     aria-label={facetsOpen ? 'Hide filters' : 'Show filters'}
                     className="hidden xl:inline-flex"
                     onClick={() => {
-                      setFacetsOpen((o) => {
-                        try {
-                          window.localStorage.setItem(FACETS_KEY, o ? '0' : '1');
-                        } catch {
-                          // Preference only.
-                        }
-                        return !o;
-                      });
+                      const open = !facetsOpen;
+                      setFacetsToggled(open);
+                      try {
+                        window.localStorage.setItem(FACETS_KEY, open ? '1' : '0');
+                      } catch {
+                        // Preference only.
+                      }
                     }}
                     size="icon-sm"
                     variant="ghost"
@@ -735,11 +789,11 @@ function ProjectExplorer({
           ref={results}
           tabIndex={-1}
         >
-          {liveActive && liveRows.length > 0 ? (
+          {liveActive && (liveRows.length > 0 || liveGap) ? (
             <div className="pointer-events-none absolute inset-x-0 top-10 z-20 flex justify-center">
               <span className="pointer-events-auto flex items-center gap-1.5 rounded-full border bg-popover px-3 py-1 text-xs shadow-md">
                 <ArrowUpIcon className="size-3" />
-                {formatNumber(liveRows.length)} new since live started
+                {liveCountLabel(liveRows.length, liveGap, formatNumber)}
               </span>
             </div>
           ) : null}
@@ -795,7 +849,15 @@ function ProjectExplorer({
           if (!open) select(null);
         }}
         onPrev={selectedIndex > 0 ? () => move(-1) : undefined}
-        missingError={deepLinked.isError ? deepLinked.error : undefined}
+        missingError={missingError}
+        missingDescription={
+          membershipQ ? (
+            <>
+              <span className="break-all font-mono text-foreground">{ev}</span> is not one of this history's events in {rangeInSentence(rangeName)}.
+              It may belong to another record, fall outside this range, or the link has a typo.
+            </>
+          ) : undefined
+        }
         missingId={ev}
         open={Boolean(ev)}
         projectId={projectId}

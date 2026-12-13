@@ -137,7 +137,10 @@ async function requestAudit<C>(options: CaptureOptions<C>, context: C, request: 
     const value = request.headers.get(name);
     return value && value.length <= 256 ? value : undefined;
   };
-  const trace = request.headers.get('traceparent')?.match(/^([\da-f]{2})-([\da-f]{32})-([\da-f]{16})-[\da-f]{2}$/);
+  // W3C Trace Context versioning (#351): version 00 has exactly four fields. A higher version may append dash-delimited
+  // fields after the flags; a reader takes the known fields and ignores the rest.
+  const traceMatch = request.headers.get('traceparent')?.match(/^([\da-f]{2})-([\da-f]{32})-([\da-f]{16})-[\da-f]{2}(-.*)?$/);
+  const trace = traceMatch && (traceMatch[1] !== '00' || traceMatch[4] === undefined) ? traceMatch : undefined;
   // Geo preset warnings wait until the audit (and its client's warning route) exists.
   const geoWarnings: LogbirdWarning[] = [];
   let preset: string | undefined;
@@ -698,7 +701,7 @@ export type ActionEvent<D extends ActionDefinition> = Omit<EventFields, 'action'
   ActionChanges<D> & { [key: string]: unknown };
 /** The event argument of a typed audit: optional when the entry requires nothing. */
 export type ActionArgs<D extends ActionDefinition> =
-  // biome-ignore lint/complexity/noBannedTypes: `{}` asks whether every field of the event is optional.
+  // `{}` asks whether every field of the event is optional.
   {} extends ActionEvent<D> ? [event?: ActionEvent<D>] : [event: ActionEvent<D>];
 /** `audit` restricted to the actions of a catalogue. */
 export interface TypedAudit<D extends Record<string, ActionDefinition>> {

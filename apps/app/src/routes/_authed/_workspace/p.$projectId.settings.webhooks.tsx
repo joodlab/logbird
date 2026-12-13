@@ -13,7 +13,7 @@ import { Switch } from '@logbird/ui/components/ui/switch';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { ChevronDownIcon, Loader2Icon, PlusIcon, TriangleAlertIcon, WebhookIcon } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AdminNote } from '@/components/admin-gate';
 import { CloseWithoutCopying, useSecretCloseGuard } from '@/components/one-time-secret';
@@ -79,7 +79,11 @@ function WebhooksSettings() {
   // Every issued secret waits its turn: one finishing while another is on screen never replaces it.
   const [issued, setIssued] = useState<(Issued & { n: number })[]>([]);
   const issuedCount = useRef(0);
-  const enqueue = (secret: Issued) => setIssued((queue) => [...queue, { ...secret, n: ++issuedCount.current }]);
+  const enqueue = (secret: Issued) => {
+    // Numbered once, outside the updater: React may run an updater twice.
+    const n = ++issuedCount.current;
+    setIssued((queue) => [...queue, { ...secret, n }]);
+  };
 
   const description = (
     <>
@@ -433,8 +437,11 @@ function EndpointDialog({
   }
   // Every opening and closing starts a new session: a save still retrying from an earlier one stops instead of
   // applying its form to whatever the dialog shows now.
+  // Counted at commit, not during render: a discarded render never moves the session on.
   const session = useRef(0);
-  if (open !== wasOpen) session.current += 1;
+  useLayoutEffect(() => {
+    session.current += 1;
+  }, [open]);
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   // Shows errors from the form's own checks or the server's, and moves focus to the first field that needs attention,
   // so a keyboard or screen-reader user lands on it and hears its error (each field's error is an alert).
@@ -445,7 +452,9 @@ function EndpointDialog({
     if (first) requestAnimationFrame(() => document.getElementById(`${ids}-${FIELD_IDS[first]}`)?.focus());
   }
   const onSecretRef = useRef(onSecret);
-  onSecretRef.current = onSecret;
+  useLayoutEffect(() => {
+    onSecretRef.current = onSecret;
+  });
   const save = useMutation({
     gcTime: 0,
     // Everything comes from the variables captured at submit: the endpoint, its values then, the form and the session.
@@ -623,7 +632,7 @@ function EndpointDialog({
                   Hide fields <span className="font-normal text-muted-foreground">· optional</span>
                 </legend>
                 {SCOPE_MASKS.map((mask) => (
-                  // biome-ignore lint/a11y/noLabelWithoutControl: the Base UI checkbox inside is the control.
+                  // the UI SDK checkbox inside is the control.
                   <label className="flex items-start gap-2 text-sm" key={mask}>
                     <Checkbox
                       checked={form.masks.includes(mask)}
@@ -697,11 +706,16 @@ function RotateDialog({
   const session = useRef(0);
   if (endpoint !== shownFor) {
     setShownFor(endpoint);
-    session.current += 1;
     if (endpoint) setOverlap(86_400);
   }
+  // Counted at commit, not during render: a discarded render never moves the session on.
+  useLayoutEffect(() => {
+    session.current += 1;
+  }, [endpoint]);
   const onSecretRef = useRef(onSecret);
-  onSecretRef.current = onSecret;
+  useLayoutEffect(() => {
+    onSecretRef.current = onSecret;
+  });
   const rotate = useMutation({
     gcTime: 0,
     mutationFn: async ({ e, seconds, at }: { e: WebhookEndpoint; seconds: number; at: number }) => {

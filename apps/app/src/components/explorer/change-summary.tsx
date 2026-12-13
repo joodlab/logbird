@@ -51,7 +51,7 @@ export function ChangeSummary({
         return (
           <span
             className="min-w-0 [overflow-wrap:anywhere]"
-            // biome-ignore lint/suspicious/noArrayIndexKey: the event's change list is positional and can repeat field names
+            // the event's change list is positional and can repeat field names
             key={`${index}:${change.field}`}
           >
             {onField ? (

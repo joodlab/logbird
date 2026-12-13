@@ -3,7 +3,7 @@ import type { AuditEvent } from '@logbird/contracts';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OperationParties } from './operation-parties';
+import { distinguishingId, executorIdHints, OperationParties } from './operation-parties';
 
 // A profile link needs the router; stand in a plain link that carries what the real one shows.
 vi.mock('@/components/entity-link', () => ({
@@ -122,5 +122,26 @@ describe('OperationParties', () => {
     expect(links(actors)).toEqual(['Lina Haddad', 'Sam Support', 'Lina Haddad', 'Sam Support']);
     expect(actors.textContent).toContain('acting asLina Haddad·Sam Support');
     expect(actors.textContent).toContain('acting asan unknown customer');
+  });
+});
+
+describe('executor id hints (#407)', () => {
+  const worker = (id: string, name: string) => ({ id, name, type: 'worker', jobId: '', attempt: 1 }) as unknown as AuditEvent['executor'];
+  it('shows enough of each id only for executors that share a name', () => {
+    const hints = executorIdHints([
+      worker('wrk_01HZX4A9K2M3', 'Billing worker'),
+      worker('wrk_01HZX4B7Q8R1', 'Billing worker'),
+      worker('wrk_01HZX4B7Q8R1', 'Billing worker'),
+      worker('wrk_99', 'Mailer'),
+      null,
+    ]);
+    expect(hints.size).toBe(2);
+    expect(hints.get('wrk_01HZX4A9K2M3')).toBe('…A9K2M3');
+    expect(hints.get('wrk_01HZX4B7Q8R1')).toBe('…B7Q8R1');
+    expect(hints.has('wrk_99')).toBe(false);
+  });
+  it('keeps short ids whole and uses the start when only it differs', () => {
+    expect(distinguishingId('w-1', ['w-2'])).toBe('w-1');
+    expect(distinguishingId('alpha_worker_shared', ['bravo_worker_shared'])).toBe('alpha_…');
   });
 });

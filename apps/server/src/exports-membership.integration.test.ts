@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { eventFingerprint, exportEvents, normalizeEvent, prepareExport, purgeProject, read } from '@logbird/clickhouse';
 import { exportQuerySchema } from '@logbird/contracts';
-import { prisma } from '@logbird/database';
+import { databaseClock, prisma } from '@logbird/database';
+import { CLAIM_SETTLEMENT_MS } from '@logbird/worker/ingest-recovery';
 import { expect, it, vi } from 'vitest';
 
 const gate = vi.hoisted(() => ({ project: '', hold: false, entered: (): void => undefined, resume: Promise.resolve() }));
@@ -279,7 +280,7 @@ it('defers admission while an ambiguous pre-fence INSERT is queued after its sha
     await clickhouse.command({ query: 'SYSTEM FLUSH ASYNC INSERT QUEUE' });
     await prisma.ingestReceipt.update({
       where: { projectId_eventId: { projectId: f.project, eventId: event.id } },
-      data: { claimedAt: new Date(Date.now() - 80_000) },
+      data: { claimedAt: new Date((await databaseClock()).getTime() - CLAIM_SETTLEMENT_MS - 1000) },
     });
     expect((await ingest(f.project, event)).accepted).toBe(1);
     const confirmed = await prisma.ingestReceipt.findUniqueOrThrow({ where: { projectId_eventId: { projectId: f.project, eventId: event.id } } });

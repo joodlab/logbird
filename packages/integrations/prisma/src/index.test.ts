@@ -198,7 +198,7 @@ it('observes asynchronous sink rejection without awaiting it on the write', asyn
     onError,
     client: {
       track: () => ({
-        // biome-ignore lint/suspicious/noThenProperty: Detect observation without creating an unhandled rejection in the red test.
+        // Detect observation without creating an unhandled rejection in the red test.
         then: (_resolve: unknown, reject: (error: Error) => void) => {
           rejectSink = reject;
         },
@@ -335,7 +335,7 @@ it('isolates simultaneous request scopes and applies the system fallback outside
     { carrier: vi.fn(), pending: vi.fn(), set: vi.fn() },
   ) satisfies Audit;
   const lazyWrite: PromiseLike<unknown> = {
-    // biome-ignore lint/suspicious/noThenProperty: Prisma promises start work only when observed.
+    // Prisma promises start work only when observed.
     then: (resolve, reject) => write('create', { id: 'scoped' }).then(resolve, reject),
   };
   await Promise.all([withPrismaAudit(audit, () => lazyWrite, { parentEventId: 'parent' }), write('create', { id: 'system' })]);

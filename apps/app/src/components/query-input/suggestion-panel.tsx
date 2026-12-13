@@ -9,7 +9,7 @@ import type { Hint } from './hints';
 import type { Suggestion } from './use-completions';
 
 /** The syntax hint row: what the token under the caret expects. */
-export function HintRow({ hint, lang, loading }: { hint: Hint | null; lang: QueryLang; loading?: boolean }) {
+function HintRow({ hint, lang, loading }: { hint: Hint | null; lang: QueryLang; loading?: boolean }) {
   if (!hint?.parts.length) return null;
   return (
     <div
@@ -27,10 +27,10 @@ export function HintRow({ hint, lang, loading }: { hint: Hint | null; lang: Quer
         ) : null}
         {hint.parts.map((part, i) =>
           typeof part === 'string' ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered parts
+            // static, ordered parts
             <Fragment key={i}>{part}</Fragment>
           ) : part.em ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered parts
+            // static, ordered parts
             <code className="rounded bg-muted px-1 py-px font-mono text-[11px]" key={i}>
               {part.code.slice(0, part.em[0])}
               <span className="font-semibold text-foreground underline decoration-brand/60 underline-offset-2">
@@ -39,7 +39,7 @@ export function HintRow({ hint, lang, loading }: { hint: Hint | null; lang: Quer
               {part.code.slice(part.em[1])}
             </code>
           ) : (
-            // biome-ignore lint/suspicious/noArrayIndexKey: static, ordered parts
+            // static, ordered parts
             <code className="rounded bg-muted px-1 py-px font-mono text-[11px]" key={i}>
               <HighlightedText lang={lang} value={part.code} />
             </code>
@@ -99,7 +99,7 @@ export function SuggestionPanel({
                     {s.group}
                   </div>
                 ) : null}
-                {/* biome-ignore lint/a11y/useFocusableInteractive: listbox options follow the aria-activedescendant pattern; focus stays in the textarea */}
+                {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- listbox options follow the aria-activedescendant pattern; focus stays in the textarea */}
                 <div
                   aria-disabled={s.id === 'loading' || undefined}
                   aria-selected={i === active}

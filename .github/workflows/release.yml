@@ -34,9 +34,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/release-preflight.mjs
+      # Assigned before it is written: a failing check stops the step instead of writing an empty version that every later
+      # job would read.
       - name: Resolve version
         id: version
-        run: echo "version=$(node scripts/check-version-consistency.mjs "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+        shell: bash
+        run: |
+          version="$(node scripts/check-version-consistency.mjs "$GITHUB_REF_NAME")"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The version check printed '$version', not an X.Y.Z version."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v6
       - name: Install release tooling
         # No lifecycle scripts run in this job, which holds GH_TOKEN.
@@ -163,7 +172,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22.18.0'
+          node-version: '22.23.5'
       - uses: actions/download-artifact@v8
         with:
           pattern: digest-${{ matrix.role }}-*
@@ -272,7 +281,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22.18.0'
+          node-version: '22.23.5'
       - uses: actions/download-artifact@v8
         with:
           name: release-notes
@@ -406,7 +415,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22.18.0'
+          node-version: '22.23.5'
       - uses: actions/download-artifact@v8
         with:
           name: image-${{ matrix.role }}
@@ -481,11 +490,23 @@ jobs:
             echo "The tag list does not contain $IMAGE:$VERSION" >&2
             exit 1
           fi
-          if (( ${#alias_args[@]} > 0 )); then
-            docker buildx imagetools create "${alias_args[@]}" "$IMAGE@$digest"
-          else
+          if (( ${#alias_args[@]} == 0 )); then
             echo "No alias moves: a newer release is published."
+            exit 0
           fi
+          docker buildx imagetools create "${alias_args[@]}" "$IMAGE@$digest"
+
+          # The create's exit status is not the registry's state: resolve each alias it moved and require the receipt's
+          # digest, so the run itself records where every alias ended up.
+          for (( i = 1; i < ${#alias_args[@]}; i += 2 )); do
+            alias_tag="${alias_args[i]}"
+            resolved="$(docker buildx imagetools inspect "$alias_tag" --format '{{json .Manifest}}' | jq -er '.digest')"
+            if [[ "$resolved" != "$digest" ]]; then
+              echo "::error::$alias_tag resolves to '$resolved', not $digest after the move. Re-run this job; see docs/releases.md."
+              exit 1
+            fi
+            echo "$alias_tag -> $digest"
+          done
 
   nuget:
     name: Publish NuGet packages

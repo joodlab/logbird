@@ -311,10 +311,15 @@ it('waits through six-second admission and eight-second finalization writers, wh
     await expect(canceled).rejects.toMatchObject({ name: 'AbortError' });
     expect(performance.now() - canceledAt).toBeLessThan(750);
     const finalAt = performance.now();
-    const finalValidation = validateExportMembership(project.id, staged.membership, id);
-    // A boundary retry must release its gate between probes so another fresh writer can proceed.
-    expect(await withProjectLock(project.id, async () => true, { mode: 'shared', waitMs: 1000 })).toBe(true);
-    await finalValidation;
+    // The shared writer must pass before the held writer finishes. Wait for both
+    // operations even on failure, so cleanup cannot remove an in-flight export lease.
+    const [validation, fresh] = await Promise.allSettled([
+      validateExportMembership(project.id, staged.membership, id),
+      withProjectLock(project.id, async () => true, { mode: 'shared', waitMs: 1000 }),
+    ]);
+    if (validation.status === 'rejected') throw validation.reason;
+    if (fresh.status === 'rejected') throw fresh.reason;
+    expect(fresh.value).toBe(true);
     const finalizationMs = performance.now() - finalAt;
     expect(finalizationMs).toBeGreaterThan(7000);
     expect(finalizationMs).toBeLessThan(12_000);

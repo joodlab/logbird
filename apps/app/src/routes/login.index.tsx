@@ -2,17 +2,19 @@ import { Button } from '@logbird/ui/components/ui/button';
 import { Input } from '@logbird/ui/components/ui/input';
 import { Label } from '@logbird/ui/components/ui/label';
 import { useForm } from '@tanstack/react-form';
+import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { ArrowRightIcon, Loader2Icon, MailIcon } from 'lucide-react';
 import { useState } from 'react';
 import { z } from 'zod';
-import { meQuery } from '@/lib/api/queries';
+import { meQuery, signupModeQuery } from '@/lib/api/queries';
 import { sendSignInCode } from '@/lib/auth-client';
 import { changeAndRevalidate, fieldErrorMessage } from '@/lib/forms';
 import type { LegalLinks } from '@/lib/legal-links';
 import { getLegalLinks } from '@/lib/legal-links-fn';
 import { markOtpSent } from '@/lib/otp';
 import { safeRedirect } from '@/lib/session';
+import { loginIntro } from '@/lib/signup-copy';
 
 export const Route = createFileRoute('/login/')({
   beforeLoad: async ({ context, search }) => {
@@ -21,7 +23,12 @@ export const Route = createFileRoute('/login/')({
     if (me) throw redirect({ to: safeRedirect(search.redirect) });
   },
   // The operator's terms and privacy policy, from the console's runtime settings. A failure only hides the line.
-  loader: (): Promise<LegalLinks> => getLegalLinks().catch(() => ({})),
+  // The sign-up mode is prefetched alongside so the intro rarely changes after the first paint; a failure keeps the
+  // neutral wording.
+  loader: async ({ context }): Promise<LegalLinks> => {
+    const [links] = await Promise.all([getLegalLinks().catch(() => ({})), context.queryClient.prefetchQuery(signupModeQuery(null))]);
+    return links;
+  },
   staleTime: Number.POSITIVE_INFINITY,
   component: EmailStep,
 });
@@ -32,6 +39,7 @@ function EmailStep() {
   const navigate = useNavigate();
   const { redirect: target, email: prefill } = Route.useSearch();
   const [serverError, setServerError] = useState<string | null>(null);
+  const signupMode = useQuery(signupModeQuery(null));
   const form = useForm({
     defaultValues: { email: prefill ?? '' },
     onSubmit: async ({ value }) => {
@@ -51,7 +59,9 @@ function EmailStep() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1.5">
         <h1 className="font-semibold text-2xl tracking-tight">Sign in to Logbird</h1>
-        <p className="text-muted-foreground text-sm">We will email you a 6-digit code. New here? The same step creates your account.</p>
+        <p className="text-muted-foreground text-sm" data-testid="login-intro">
+          {loginIntro(signupMode.data?.mode)}
+        </p>
       </div>
       <form
         className="flex flex-col gap-4"
@@ -87,7 +97,7 @@ function EmailStep() {
                   />
                 </div>
                 {message ? (
-                  <p className="text-destructive text-xs" id="email-error">
+                  <p className="text-destructive text-xs" id="email-error" role="alert">
                     {message}
                   </p>
                 ) : null}

@@ -31,7 +31,7 @@ export const businesses = [
   'Rafif Palm Stays',
   'Najm Saffron Resorts',
 ];
-export const roles = ['owner', 'admin', 'editor', 'marketer', 'revenue manager'];
+const roles = ['owner', 'admin', 'editor', 'marketer', 'revenue manager'];
 const firstNames = [
   'Noura',
   'Faisal',

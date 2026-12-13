@@ -92,10 +92,10 @@ export function ApiKeyStep({ projectId, kind }: { projectId: string; kind: Kind 
     <div className="flex flex-col gap-3">
       {secret ? (
         <div className="tm-fade-in flex flex-col gap-2 rounded-lg border border-outcome-success/30 bg-outcome-success/5 p-3">
-          <p className="flex items-center gap-1.5 font-medium text-sm">
+          <output className="flex wrap-anywhere items-center gap-1.5 font-medium text-sm">
             <CheckIcon className="size-4 text-outcome-success" />
             {revealed ? `${revealed.key.name} created` : `Your ${COPY[kind].label} for this session`}
-          </p>
+          </output>
           <div className="flex items-center gap-2 rounded-md border bg-background py-1 ps-3 pe-1">
             <code className="min-w-0 flex-1 truncate font-mono text-[13px]" data-testid={`${kind}-secret`}>
               {secret}
@@ -139,13 +139,18 @@ export function ApiKeyStep({ projectId, kind }: { projectId: string; kind: Kind 
           ))}
         </ul>
       )}
-      {create.isError ? <p className="text-destructive text-sm">{errorMessage(create.error)}</p> : null}
+      {create.isError ? (
+        <p className="text-destructive text-sm" role="alert">
+          {errorMessage(create.error)}
+        </p>
+      ) : null}
 
       {(active.length > 0 || !manage) && !creating && !secret ? (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-paste`}>Paste your key to fill the snippets</Label>
           <div className="flex gap-2">
             <Input
+              aria-describedby={`${id}-help`}
               autoComplete="off"
               className="font-mono text-[13px]"
               id={`${id}-paste`}
@@ -158,7 +163,7 @@ export function ApiKeyStep({ projectId, kind }: { projectId: string; kind: Kind 
               Use key
             </Button>
           </div>
-          <p className="text-muted-foreground text-xs">
+          <p className="text-muted-foreground text-xs" id={`${id}-help`}>
             {manage ? (
               <>
                 Stays in this tab only. Lost it? Create a new key — old ones can be revoked in{' '}

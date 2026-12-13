@@ -73,7 +73,7 @@ function* members(value: object, root: boolean): Generator<[string, unknown]> {
     }
     return;
   }
-  // biome-ignore lint/suspicious/useGuardForIn: The descriptor lookup checks ownership without querying a proxy twice.
+  // The descriptor lookup checks ownership without querying a proxy twice.
   for (const key in value) {
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     if (!descriptor?.enumerable) continue;

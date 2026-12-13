@@ -45,7 +45,7 @@ function ViewsPage() {
     <div className="flex flex-col gap-5 p-4 sm:p-6">
       <PageHeader
         actions={
-          <Button nativeButton={false} render={<Link params={{ projectId }} to="/p/$projectId/events" />} size="sm" variant="outline">
+          <Button render={<Link params={{ projectId }} to="/p/$projectId/events" />} size="sm" variant="outline">
             <Rows3Icon />
             New from explorer
           </Button>
@@ -68,7 +68,7 @@ function ViewsPage() {
             icon={BookmarkIcon}
             title="No saved views yet"
           >
-            <Button nativeButton={false} render={<Link params={{ projectId }} to="/p/$projectId/events" />} size="sm">
+            <Button render={<Link params={{ projectId }} to="/p/$projectId/events" />} size="sm">
               Open explorer
             </Button>
           </EmptyState>

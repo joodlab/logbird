@@ -16,7 +16,9 @@ export async function migrateEventIdIndex(
   const [createTable, createView, backfill, exchange, dropView, dropTable, coverLateWriters] = statements;
   if (!createTable || !createView || !backfill || !exchange || !dropView || !dropTable || !coverLateWriters || statements.length !== 7)
     throw new Error('Unexpected event_ids migration statements');
-  const database = await (await ch.query({ query: 'SELECT engine FROM system.databases WHERE name=currentDatabase()', format: 'JSONEachRow' })).json<{
+  const database = await (
+    await ch.query({ query: 'SELECT engine FROM system.databases WHERE name=currentDatabase()', format: 'JSONEachRow' })
+  ).json<{
     engine: string;
   }>();
   if (database[0]?.engine !== 'Atomic') throw new Error('event_ids online migration requires an Atomic database');

@@ -12,7 +12,8 @@ internal static class EventJson
         => value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>Converts an event into a JSON object the redactor can walk. Caller-owned JSON nodes are deep cloned.</summary>
-    public static JsonObject ToJsonObject(AuditEvent e, string id, DateTimeOffset? occurredAt, string? environment, string? source, bool fullEnvelope, Action<string>? invalidGeo = null)
+    public static JsonObject ToJsonObject(AuditEvent e, string id, DateTimeOffset? occurredAt, string? environment, string? source, bool fullEnvelope,
+        Action<string>? invalidGeo = null, Action<string>? invalidClient = null)
     {
         var json = new JsonObject
         {
@@ -128,9 +129,9 @@ internal static class EventJson
                 if (context.Client is { } client)
                 {
                     var clientNode = new JsonObject();
-                    AddProduct(clientNode, "browser", client.Browser);
-                    AddProduct(clientNode, "os", client.Os);
-                    Add(clientNode, "device", client.Device);
+                    AddProduct(clientNode, "browser", client.Browser, invalidClient);
+                    AddProduct(clientNode, "os", client.Os, invalidClient);
+                    AddClientText(clientNode, "device", client.Device, 64, invalidClient);
                     contextNode["client"] = clientNode;
                 }
 
@@ -214,7 +215,7 @@ internal static class EventJson
             or 0x205F or 0x3000 or 0xFEFF || code is >= 0x2000 and <= 0x200A;
     }
 
-    private static void AddProduct(JsonObject json, string key, AuditClientProduct? product)
+    private static void AddProduct(JsonObject json, string key, AuditClientProduct? product, Action<string>? warn)
     {
         if (product is null)
         {
@@ -222,9 +223,21 @@ internal static class EventJson
         }
 
         var node = new JsonObject();
-        Add(node, "name", product.Name);
-        Add(node, "version", product.Version);
+        AddClientText(node, "name", product.Name, 128, warn, key);
+        AddClientText(node, "version", product.Version, 64, warn, key);
         json[key] = node;
+    }
+
+    private static void AddClientText(JsonObject node, string field, string? value, int limit, Action<string>? warn, string? product = null)
+    {
+        // Scope snapshots retain the input for budgeting. Validate only when preparing an event for delivery.
+        if (warn is not null && value is not null && (value.Length > limit || EntityIds.HasLoneSurrogate(value)))
+        {
+            warn(product is null ? field : product + "." + field);
+            return;
+        }
+
+        Add(node, field, value);
     }
 
     private static void Add(JsonObject json, string key, string? value)

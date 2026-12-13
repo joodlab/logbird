@@ -44,7 +44,7 @@ export function Panel({
         <header className="flex min-h-11 items-center justify-between gap-3 border-b px-4 py-2">
           <div className="flex min-w-0 flex-col">
             {title ? <h2 className="truncate font-medium text-[13px]">{title}</h2> : null}
-            {description ? <p className="truncate text-muted-foreground text-xs">{description}</p> : null}
+            {description ? <p className="wrap-anywhere text-muted-foreground text-xs">{description}</p> : null}
           </div>
           {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
         </header>

@@ -69,7 +69,7 @@ function run(command, commandArgs, cwd = here) {
 /** One file's text from a .tgz (gzip, then tar headers), without a tar binary. */
 function packedFile(file, path) {
   const tar = gunzipSync(readFileSync(file));
-  for (let offset = 0; offset + 512 <= tar.length; ) {
+  for (let offset = 0; offset + 512 <= tar.length;) {
     const header = tar.subarray(offset, offset + 512);
     if (header.every((byte) => byte === 0)) break;
     const name = header.subarray(0, 100).toString('utf8').replace(/\0.*$/s, '');

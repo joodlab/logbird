@@ -18,8 +18,8 @@ function LoginLayout() {
       <header className="relative flex h-16 items-center px-6">
         <BrandLockup />
       </header>
-      <main className="relative flex flex-1 items-start justify-center px-4 pt-[10vh] pb-16">
-        <div className="tm-fade-in w-full max-w-[380px]">
+      <main className="relative flex flex-1 items-start justify-center px-4 pt-[clamp(1.5rem,9svh,7rem)] pb-12">
+        <div className="tm-fade-in w-full min-w-0 max-w-md sm:rounded-2xl sm:border sm:bg-card sm:p-8 sm:shadow-sm">
           <Outlet />
         </div>
       </main>

@@ -49,7 +49,33 @@ export type LogbirdWarning =
       code: 'action_changes_missing';
       field: 'changes';
       action: string;
-    };
+    }
+  | LogbirdIngestWarning;
+
+/**
+ * The server accepted and stored an event but adjusted how it is indexed (#412), for example cut its targets, changes
+ * or change field names (see docs/limits.md). Reported once, by the delivery attempt that settles the event.
+ * `field` is `targets` for `targets_truncated`, `changes` for `changes_truncated` and `change_fields_truncated`, and
+ * `event` otherwise. A future code passes through with its `reason`; numeric fields appear only when the server sent them.
+ */
+export interface LogbirdIngestWarning {
+  code: 'ingest_warning';
+  field: 'targets' | 'changes' | 'event';
+  /** The id of the stored event. */
+  eventId: string;
+  /** The server's stable code (`targets_truncated`, `changes_truncated`, `change_fields_truncated`, or a later one). Absent for word-only adjustments such as an unusable `occurredAt`. */
+  ingestCode?: string;
+  /** `targets_truncated` / `changes_truncated`: how many the event had. */
+  sent?: number;
+  /** `targets_truncated` / `changes_truncated`: how many are indexed (searchable). */
+  indexed?: number;
+  /** The most one event indexes, or the UTF-16 code units of a field name that are indexed. */
+  limit?: number;
+  /** `change_fields_truncated`: how many change field names were shortened. */
+  cut?: number;
+  /** What was adjusted, in the server's words (at most 256 characters). The server never puts event data in it. */
+  reason: string;
+}
 
 function needsWarning(value: unknown, limit: number): boolean {
   if (typeof value !== 'string') return false;

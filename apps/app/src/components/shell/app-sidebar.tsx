@@ -31,7 +31,7 @@ import {
 } from '@logbird/ui/components/ui/sidebar';
 import { useTheme } from '@logbird/ui/theme';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
+import { Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
 import {
   BookOpenIcon,
   BracesIcon,
@@ -46,7 +46,7 @@ import {
   SunIcon,
   UserIcon,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { UserAvatar } from '@/components/account/user-avatar';
 import { BrandMark } from '@/components/brand';
@@ -62,8 +62,20 @@ import { PROJECT_NAV } from './nav';
 
 export function AppSidebar({ projectId }: { projectId?: string }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const { setOpenMobile, isMobile } = useSidebar();
+  const { setOpenMobile, isMobile, openMobile } = useSidebar();
   const closeMobile = () => isMobile && setOpenMobile(false);
+  const router = useRouter();
+  // The project switcher, account menu and new project dialog can navigate from inside the phone sheet.
+  useEffect(() => {
+    if (!openMobile) {
+      return;
+    }
+    return router.subscribe('onResolved', ({ hrefChanged }) => {
+      if (hrefChanged) {
+        setOpenMobile(false);
+      }
+    });
+  }, [openMobile, router, setOpenMobile]);
   const views = useQuery({ ...viewsQuery(projectId ?? ''), enabled: Boolean(projectId) });
   const me = useQuery(meQuery());
   const projects = useQuery(projectsQuery());
@@ -78,78 +90,87 @@ export function AppSidebar({ projectId }: { projectId?: string }) {
         <WorkspaceSwitcher projectId={projectId} />
       </SidebarHeader>
       <SidebarContent className="gap-0 py-1">
-        {projectId ? (
-          PROJECT_NAV.map((section) => (
-            <SidebarGroup className="py-1.5" key={section.group ?? 'main'}>
-              {section.group ? <SidebarGroupLabel className="h-7 text-[11px] uppercase tracking-wider">{section.group}</SidebarGroupLabel> : null}
-              <SidebarMenu className="gap-0.5">
-                {section.items.map((item) => {
-                  const href = item.to.replace('$projectId', projectId);
-                  const active = item.exact ? pathname === href || pathname === `${href}/` : pathname === href || pathname.startsWith(`${href}/`);
-                  return (
-                    <SidebarMenuItem key={item.to}>
-                      <SidebarMenuButton
-                        className="h-8"
-                        isActive={active}
-                        onClick={closeMobile}
-                        render={<Link params={{ projectId }} to={item.to} />}
-                        tooltip={item.label}
-                      >
-                        <item.icon />
-                        <span>{item.label}</span>
-                      </SidebarMenuButton>
-                      {item.to === '/p/$projectId/views' && (views.data?.length ?? 0) > 0 ? (
-                        <SidebarMenuSub>
-                          {views.data?.slice(0, 6).map((view) => (
-                            <SidebarMenuSubItem key={view.id}>
-                              <SidebarMenuSubButton
-                                onClick={closeMobile}
-                                render={
-                                  <Link
-                                    params={{ projectId }}
-                                    search={{
-                                      q: view.state.q || undefined,
-                                      lang: view.state.lang === 'sql' ? ('sql' as const) : undefined,
-                                      range: view.state.range,
-                                      cols: view.state.columns?.join(',') || undefined,
-                                      view: view.id,
-                                    }}
-                                    to="/p/$projectId/events"
-                                  />
-                                }
-                                size="sm"
-                              >
-                                <span>{view.name}</span>
-                              </SidebarMenuSubButton>
-                            </SidebarMenuSubItem>
-                          ))}
-                        </SidebarMenuSub>
-                      ) : null}
-                    </SidebarMenuItem>
-                  );
-                })}
+        <nav aria-label={projectId ? 'Project navigation' : 'Workspace navigation'}>
+          {projectId ? (
+            PROJECT_NAV.map((section) => (
+              <SidebarGroup className="py-1.5" key={section.group ?? 'main'}>
+                {section.group ? <SidebarGroupLabel className="h-7 text-[11px] uppercase tracking-wider">{section.group}</SidebarGroupLabel> : null}
+                <SidebarMenu className="gap-0.5">
+                  {section.items.map((item) => {
+                    const href = item.to.replace('$projectId', projectId);
+                    const active = item.exact ? pathname === href || pathname === `${href}/` : pathname === href || pathname.startsWith(`${href}/`);
+                    return (
+                      <SidebarMenuItem key={item.to}>
+                        <SidebarMenuButton
+                          className="h-8 pointer-coarse:h-11"
+                          isActive={active}
+                          onClick={closeMobile}
+                          render={<Link activeOptions={{ exact: item.exact, includeSearch: false }} params={{ projectId }} to={item.to} />}
+                          tooltip={item.label}
+                        >
+                          <item.icon />
+                          <span>{item.label}</span>
+                        </SidebarMenuButton>
+                        {item.to === '/p/$projectId/views' && (views.data?.length ?? 0) > 0 ? (
+                          <SidebarMenuSub>
+                            {views.data?.slice(0, 6).map((view) => (
+                              <SidebarMenuSubItem key={view.id}>
+                                <SidebarMenuSubButton
+                                  className="pointer-coarse:h-11"
+                                  onClick={closeMobile}
+                                  render={
+                                    <Link
+                                      params={{ projectId }}
+                                      search={{
+                                        q: view.state.q || undefined,
+                                        lang: view.state.lang === 'sql' ? ('sql' as const) : undefined,
+                                        range: view.state.range,
+                                        cols: view.state.columns?.join(',') || undefined,
+                                        view: view.id,
+                                      }}
+                                      to="/p/$projectId/events"
+                                    />
+                                  }
+                                  size="sm"
+                                >
+                                  <span>{view.name}</span>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            ))}
+                          </SidebarMenuSub>
+                        ) : null}
+                      </SidebarMenuItem>
+                    );
+                  })}
+                </SidebarMenu>
+              </SidebarGroup>
+            ))
+          ) : (
+            <SidebarGroup>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    className="pointer-coarse:h-11"
+                    isActive={pathname.startsWith('/projects')}
+                    onClick={closeMobile}
+                    render={<Link to="/projects" />}
+                    tooltip="Projects"
+                  >
+                    <FolderPlusIcon />
+                    <span>Projects</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
               </SidebarMenu>
             </SidebarGroup>
-          ))
-        ) : (
-          <SidebarGroup>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton isActive={pathname.startsWith('/projects')} render={<Link to="/projects" />} tooltip="Projects">
-                  <FolderPlusIcon />
-                  <span>Projects</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroup>
-        )}
+          )}
+        </nav>
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
           {projectId ? <SetupProgress projectId={projectId} /> : null}
           <SidebarMenuItem>
             <SidebarMenuButton
-              className="h-8"
+              className="h-8 pointer-coarse:h-11"
               isActive={pathname.startsWith('/workspace')}
               onClick={closeMobile}
               render={<Link to="/workspace/members" />}
@@ -196,7 +217,7 @@ function WorkspaceSwitcher({ projectId }: { projectId?: string }) {
           <DropdownMenuTrigger
             ref={switcherButton}
             render={
-              <SidebarMenuButton className="h-11 data-popup-open:bg-sidebar-accent" size="lg">
+              <SidebarMenuButton className="h-11 data-open:bg-sidebar-accent" size="lg">
                 <BrandMark className="size-7 shrink-0" />
                 <span className="flex min-w-0 flex-1 flex-col text-start leading-tight">
                   <span className="truncate font-semibold text-[13px] text-sidebar-accent-foreground">{project?.name ?? 'Select a project'}</span>
@@ -206,13 +227,17 @@ function WorkspaceSwitcher({ projectId }: { projectId?: string }) {
               </SidebarMenuButton>
             }
           />
-          <DropdownMenuContent align="start" className="w-64">
+          <DropdownMenuContent align="start" className="w-64 max-w-[calc(100vw-2rem)]">
             <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-[11px] uppercase tracking-wider">Projects in {workspace?.name}</DropdownMenuLabel>
+              <DropdownMenuLabel className="wrap-anywhere text-[11px] uppercase tracking-wider">Projects in {workspace?.name}</DropdownMenuLabel>
               {sortProjectsByActivity(projects.data ?? []).map((p) => (
-                <DropdownMenuItem key={p.id} onClick={() => navigate({ to: '/p/$projectId', params: { projectId: p.id } })}>
+                <DropdownMenuItem
+                  aria-current={p.id === projectId ? 'true' : undefined}
+                  key={p.id}
+                  onClick={() => navigate({ to: '/p/$projectId', params: { projectId: p.id } })}
+                >
                   <EntityAvatar id={p.id} name={p.name} size="sm" square />
-                  <span className="flex-1 truncate">{p.name}</span>
+                  <span className="min-w-0 flex-1 wrap-anywhere">{p.name}</span>
                   {p.id === projectId ? <CheckIcon className="size-4 text-brand" /> : null}
                 </DropdownMenuItem>
               ))}
@@ -231,7 +256,11 @@ function WorkspaceSwitcher({ projectId }: { projectId?: string }) {
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="w-max min-w-[min(14rem,calc(100vw-2rem))] max-w-[min(24rem,calc(100vw-2rem))]">
                 {me.data?.organizations.map((org) => (
-                  <DropdownMenuItem key={org.id} onClick={() => org.id !== workspace?.id && switchWorkspace(org.id)}>
+                  <DropdownMenuItem
+                    aria-current={org.id === workspace?.id ? 'true' : undefined}
+                    key={org.id}
+                    onClick={() => org.id !== workspace?.id && switchWorkspace(org.id)}
+                  >
                     <EntityAvatar id={org.id} name={org.name} size="sm" square />
                     {/* Wraps instead of truncating: two workspaces can share a long prefix (#19). */}
                     <span className="min-w-0 flex-1 break-words">{org.name}</span>
@@ -270,7 +299,7 @@ function UserMenu() {
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <SidebarMenuButton className="h-10 data-popup-open:bg-sidebar-accent" size="lg">
+            <SidebarMenuButton className="h-10 data-open:bg-sidebar-accent" size="lg">
               <UserAvatar size="md" user={user} />
               <span className="flex min-w-0 flex-1 flex-col text-start leading-tight">
                 <span className="truncate font-medium text-[13px] text-sidebar-accent-foreground" dir="auto">
@@ -320,11 +349,20 @@ function UserMenu() {
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem render={<a href="https://github.com/joodlab/logbird/blob/master/docs/SPEC.md" rel="noreferrer" target="_blank" />}>
+          <DropdownMenuItem
+            render={
+              <a
+                aria-label="Product spec (opens in a new tab)"
+                href="https://github.com/joodlab/logbird/blob/master/docs/SPEC.md"
+                rel="noreferrer"
+                target="_blank"
+              />
+            }
+          >
             <BookOpenIcon />
             Product spec
           </DropdownMenuItem>
-          <DropdownMenuItem render={<a href="/docs" rel="noreferrer" target="_blank" />}>
+          <DropdownMenuItem render={<a aria-label="API reference (opens in a new tab)" href="/docs" rel="noreferrer" target="_blank" />}>
             <BracesIcon />
             API reference
           </DropdownMenuItem>

@@ -189,12 +189,10 @@ export function summarize(commits, previous, logins, accountTypes = new Map()) {
   };
 }
 
+// changelogithub escapes HTML in descriptions but renders scopes verbatim.
 function escapeMarkdown(text) {
   return (
     text
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
       .replace(/([\\`*_[\]])/g, '\\$1')
       // A zero-width space after @ keeps subjects like "thanks @codex" or "bump @types/node" from mentioning accounts.
       .replaceAll('@', '@\u200b')
@@ -210,7 +208,7 @@ export function compose({ version, intro, commits, summary, config }) {
   const safeCommits = commits.map((commit) => ({
     ...commit,
     description: escapeMarkdown(commit.description),
-    scope: escapeMarkdown(commit.scope),
+    scope: escapeMarkdown(commit.scope).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
     resolvedAuthors: commit.resolvedAuthors?.map((person) => ({ ...person, name: safeName(person.name) })),
   }));
   let changelog = generateMarkdown(safeCommits, config);

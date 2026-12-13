@@ -43,7 +43,7 @@ import {
   maskedFacetText,
 } from './actor-name-mask';
 import type { ClickHouseClient } from './client';
-import { boundTenant, CLICKHOUSE_PLAIN_READ, isQueryClient } from './client';
+import { boundTenant, CLICKHOUSE_PLAIN_READ, isQueryClient, isStoreMemoryPressure, StoreOverloadedError } from './client';
 import { CSV_COLUMNS, csvEvent } from './export';
 import { projectMaintenance } from './maintenance-tag';
 import type { EventRow, StoredEventRow } from './normalize';
@@ -80,7 +80,7 @@ export async function read<T>(
   abortSignal?: AbortSignal,
 ): Promise<T[]> {
   const query_params = { ...parameters };
-  for (const key of ['from', 'to', 'cursorTs', 'hour', 'since', 'cutoff', 'exportReceivedBefore']) {
+  for (const key of ['from', 'to', 'cursorTs', 'hour', 'since', 'beforeReceivedAt', 'cutoff', 'exportReceivedBefore']) {
     const value = query_params[key];
     if (typeof value === 'string') query_params[key] = new Date(value).toISOString().replace('T', ' ').slice(0, -1);
   }
@@ -137,6 +137,9 @@ export async function read<T>(
     execution?.signal.throwIfAborted();
     return rows;
   } catch (error) {
+    // The server running out of memory is not this query's fault (#353): a retryable 503, never `invalid_query`. Only
+    // the query's own budget (max_memory_usage, rows, bytes, time) stays a `limit` below.
+    if (isStoreMemoryPressure(error)) throw new StoreOverloadedError({ cause: error });
     if (
       /TOO_MANY_ROWS|TOO_MANY_BYTES|TIMEOUT_EXCEEDED|MEMORY_LIMIT_EXCEEDED|TOO_SLOW|LIMIT_EXCEEDED/.test(
         (error instanceof Error ? error.message : '') + (error && typeof error === 'object' && 'type' in error ? String(error.type) : ''),
@@ -176,7 +179,7 @@ export function timeRange(q: RangeQuery, now = Date.now()): AppliedRange {
   return { from: new Date(clamped.from).toISOString(), to: new Date(clamped.to).toISOString() };
 }
 /** What a DateTime64(3) column can hold: 1900-01-01 to 2299-12-31 (UTC). */
-export const STORE_TIME_LIMITS = { min: Date.UTC(1900, 0, 1), max: Date.UTC(2299, 11, 31, 23, 59, 59, 999) } as const;
+const STORE_TIME_LIMITS = { min: Date.UTC(1900, 0, 1), max: Date.UTC(2299, 11, 31, 23, 59, 59, 999) } as const;
 const clampToStore = (ms: number) => Math.min(STORE_TIME_LIMITS.max, Math.max(STORE_TIME_LIMITS.min, ms));
 export async function where(ch: ClickHouseClient, projectId: string, q: RangeQuery, compiled?: CompiledFilter, scope?: ReadScope | null) {
   const c = compiled ?? (await filter(ch, q));
@@ -217,7 +220,8 @@ export function toEvent(r: StoredEventRow & { category?: string }): AuditEvent {
       r.actor_id || r.actor_type || r.actor_name || r.actor_email
         ? { id: r.actor_id, type: r.actor_type, name: r.actor_name, email: r.actor_email }
         : null,
-    impersonator: r.impersonator_id ? { id: r.impersonator_id, name: r.impersonator_name } : null,
+    // Likewise a support agent sent with a name and no id (#409): `id` is then ''.
+    impersonator: r.impersonator_id || r.impersonator_name ? { id: r.impersonator_id, name: r.impersonator_name } : null,
     executor:
       r.executor_id || r.executor_type || r.executor_name
         ? { id: r.executor_id, type: r.executor_type, name: r.executor_name, jobId: r.job_id, attempt: r.job_attempt }
@@ -291,7 +295,7 @@ function cursor(s: string, projectId: string, scope?: ReadScope | null): [string
 /** Distinct matches up to the 10,001 cap. `exact` is false when capped, past its budget, cancelled or failed. */
 export const COUNT_CAP = REQUEST_LIMITS.countCap;
 /** Wall-clock budget for the count, also for restricted SQL whose CONST profile allows statements 10 seconds. */
-export const COUNT_BUDGET_MS = 1000;
+const COUNT_BUDGET_MS = 1000;
 type CountResult = { n: number; exact: boolean };
 /**
  * The count settles by its deadline whatever its HTTP request is doing (stalled headers or body): the deadline resolves
@@ -324,7 +328,7 @@ function countMatches(ch: ClickHouseClient, w: { sql: string; params: Params }) 
     } catch (error) {
       if (!stopped) {
         stopped = 'settled';
-        const reason = error instanceof QueryError ? error.details.reason : 'error';
+        const reason = error instanceof QueryError ? error.details.reason : error instanceof StoreOverloadedError ? error.code : 'error';
         console.warn(JSON.stringify({ level: 'warn', event: 'search.count_unavailable', reason }));
       }
       return fallback;
@@ -488,13 +492,27 @@ export async function getEvent(
     operationSize: Number(counts?.size ?? 0),
   };
 }
-export async function liveEvents(ch: ClickHouseClient, p: string, q: { since: string; q?: string; lang?: string; limit: number }) {
+export async function liveEvents(
+  ch: ClickHouseClient,
+  p: string,
+  q: { since: string; q?: string; lang?: string; limit: number; beforeReceivedAt?: string; beforeId?: string },
+) {
   const compiled = await filter(ch, q);
+  // The keyset `(received_at, event_id)` of the previous answer's last row (#76): the next older page starts strictly
+  // after it in this order, so a burst of arrivals in one millisecond pages without gaps. The plain bound keeps the
+  // received_at index usable.
+  const before =
+    q.beforeReceivedAt !== undefined && q.beforeId !== undefined
+      ? {
+          sql: ` AND received_at <= {beforeReceivedAt:DateTime64(3, 'UTC')} AND (received_at,event_id) < ({beforeReceivedAt:DateTime64(3, 'UTC')},{beforeId:String})`,
+          params: { beforeReceivedAt: q.beforeReceivedAt, beforeId: q.beforeId },
+        }
+      : { sql: '', params: {} };
   return (
     await read<EventRow>(
       ch,
-      `SELECT * EXCEPT(payload,search_text) FROM events WHERE project_id={p:String} AND received_at >= {since:DateTime64(3, 'UTC')} AND (${compiled.sql}) ORDER BY received_at DESC,event_id DESC LIMIT 1 BY event_id LIMIT {limit:UInt32}`,
-      { p, since: q.since, limit: q.limit, ...compiled.params },
+      `SELECT * EXCEPT(payload,search_text) FROM events WHERE project_id={p:String} AND received_at >= {since:DateTime64(3, 'UTC')}${before.sql} AND (${compiled.sql}) ORDER BY received_at DESC,event_id DESC LIMIT 1 BY event_id LIMIT {limit:UInt32}`,
+      { p, since: q.since, limit: q.limit, ...before.params, ...compiled.params },
     )
   ).map(toEvent);
 }
@@ -1174,7 +1192,7 @@ export async function hasExpiredEvents(ch: ClickHouseClient, p: string, before: 
   return Number(rows[0]?.n ?? 0) > 0;
 }
 
-export const DELETE_ATTEMPTS = 3;
+const DELETE_ATTEMPTS = 3;
 /**
  * A DELETE that times out or is cancelled may still be running as a mutation, so its effect is unknown. ClickHouse
  * codes 159 (TIMEOUT_EXCEEDED) and 394 (QUERY_WAS_CANCELLED), or a client-side timeout/abort/reset with no server code.

@@ -116,7 +116,7 @@ public sealed class RequestAuditOptions
 {
     private static readonly IReadOnlyCollection<string> DefaultMethods = Array.AsReadOnly(new[] { "POST", "PUT", "PATCH", "DELETE" });
 
-    /// <summary>Methods compared ordinally. Defaults to POST, PUT, PATCH and DELETE.</summary>
+    /// <summary>Methods compared without regard to case. Defaults to POST, PUT, PATCH and DELETE.</summary>
     public IReadOnlyCollection<string> Methods { get; set; } = DefaultMethods;
 
     /// <summary>Returns true to skip a request. Runs before the handler in parent mode and after it otherwise.</summary>
@@ -130,4 +130,7 @@ public sealed class RequestAuditOptions
 
     /// <summary>Include up to 256 characters of the exception message. Off by default.</summary>
     public bool IncludeErrorMessage { get; set; }
+
+    /// <summary>Record the matched route template as the path. When unavailable, omit the path entirely.</summary>
+    public bool UseRouteTemplate { get; set; }
 }

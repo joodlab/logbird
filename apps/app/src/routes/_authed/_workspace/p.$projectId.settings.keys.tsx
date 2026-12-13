@@ -61,9 +61,9 @@ import { curlSnippet, readCurlSnippet } from '@/lib/snippets';
 import { describeUserAgent } from '@/lib/user-agent';
 
 export const Route = createFileRoute('/_authed/_workspace/p/$projectId/settings/keys')({
-  head: () => ({ meta: [{ title: 'API keys · Project settings · Logbird' }] }),
   staticData: { crumb: 'API keys' },
   loader: ({ context, params }) => context.queryClient.prefetchQuery(keysQuery(params.projectId)),
+  head: () => ({ meta: [{ title: 'API keys · Project settings · Logbird' }] }),
   component: KeysSettings,
 });
 
@@ -717,8 +717,8 @@ function CreateKeyDialog({
                         set: Boolean(st.values.targetType || st.values.targetId || st.values.actionPrefixes.trim() || st.values.masks.length),
                         invalid: Boolean(
                           st.fieldMeta.targetType?.errors.length ||
-                            st.fieldMeta.targetId?.errors.length ||
-                            st.fieldMeta.actionPrefixes?.errors.length,
+                          st.fieldMeta.targetId?.errors.length ||
+                          st.fieldMeta.actionPrefixes?.errors.length,
                         ),
                       })}
                     >
@@ -799,7 +799,7 @@ function CreateKeyDialog({
                                       Hide <span className="font-normal text-muted-foreground">· optional</span>
                                     </legend>
                                     {SCOPE_MASKS.map((mask) => (
-                                      // biome-ignore lint/a11y/noLabelWithoutControl: the Base UI checkbox inside is the control.
+                                      // the UI SDK checkbox inside is the control.
                                       <label className="flex items-start gap-2 text-sm" key={mask}>
                                         <Checkbox
                                           checked={field.state.value.includes(mask)}

@@ -28,7 +28,7 @@ jobs:
           - {role: app, dockerfile: apps/app/Dockerfile, target: runtime}
           - {role: migrate, dockerfile: apps/server/Dockerfile, target: migrate}
           - role: site
-            dockerfile: apps/web/Dockerfile
+            dockerfile: apps/www/Dockerfile
             target: runtime
             build-args: |
               WEB_SITE_URL=https://site.example.com

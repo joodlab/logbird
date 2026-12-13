@@ -4,16 +4,16 @@ description: What the Logbird website and Logbird Cloud collect, why, who proces
 path: /legal/privacy
 ---
 
-Page text renders from `apps/web/src/content/legal-privacy.ts` (the frame both legal pages share from `apps/web/src/content/legal.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/legal-privacy.ts` (the frame both legal pages share from `apps/www/src/content/legal.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Privacy policy
 
-The page text lives in `apps/web/src/content/legal-privacy.ts`, with the frame and the stand-in wording for unset
-operator facts in `apps/web/src/content/legal.ts`; the facts themselves are constants and settings in
-`apps/web/src/lib/legal-facts.tsx`. The page renders real text whether or not the operator facts below are set. The
+The page text lives in `apps/www/src/content/legal-privacy.ts`, with the frame and the stand-in wording for unset
+operator facts in `apps/www/src/content/legal.ts`; the facts themselves are constants and settings in
+`apps/www/src/lib/legal-facts.tsx`. The page renders real text whether or not the operator facts below are set. The
 text is owner-approved: change no word without the owner. **Every statement must stay true to the code.** This file
 records where each one comes from; re-check the source before you change a sentence, and update the effective date
-(`EFFECTIVE_DATE` in `apps/web/src/lib/legal-facts.tsx`) with every substantive edit.
+(`EFFECTIVE_DATE` in `apps/www/src/lib/legal-facts.tsx`) with every substantive edit.
 
 ## Owner facts (settings, not copy)
 
@@ -27,9 +27,9 @@ records where each one comes from; re-check the source before you change a sente
 | Email delivery provider | `WEB_EMAIL_PROVIDER` | Postmark (Logbird Cloud's transactional provider, confirmed by the master 2026-11-10) |
 
 The site stays noindex (robots `Disallow: /`) until the publisher name and the privacy mailbox are set
-(`apps/web/src/lib/release.ts`). Without a privacy mailbox, rights requests go through the form's "A privacy
+(`apps/www/src/lib/release.ts`). Without a privacy mailbox, rights requests go through the form's "A privacy
 request" topic, stored like any submission and emailed to `WAITLIST_NOTIFY_TO`. That only works when the site's
-`SMTP_*`, `MAIL_FROM` and `WAITLIST_NOTIFY_TO` are set (`apps/web/src/server/env.ts`): they are required on the
+`SMTP_*`, `MAIL_FROM` and `WAITLIST_NOTIFY_TO` are set (`apps/www/src/server/env.ts`): they are required on the
 hosted site (docs/coolify.md). The Cloudflare build stores submissions in KV and sends no email; if the site ever
 moves there, rewrite the form section first.
 
@@ -57,20 +57,20 @@ moves there, rewrite the form section first.
 
 ## Code facts behind each section
 
-- **Website**: no cookies; theme in localStorage `logbird.site.theme` (`apps/web/src/routes/__root.tsx`). Fonts are
-  self-hosted (`@fontsource`). The CSP allows only the site's own origin (`apps/web/src/lib/security-headers.ts`). The
+- **Website**: no cookies; theme in localStorage `logbird.site.theme` (`apps/www/src/routes/__root.tsx`). Fonts are
+  self-hosted (`@fontsource`). The CSP allows only the site's own origin (`apps/www/src/lib/security-headers.ts`). The
   API's request log records method, path, status and duration (`apps/server/src/app.ts`); the site and console
   servers keep no request log of their own. HTTPS covers public connections only; internal hops (console → API,
   console → site, ClickHouse, Redis) are plain HTTP on the private network, so the policy says no more. `/docs` loads the Scalar bundle
   from jsDelivr (`apps/server/src/api-reference.ts`).
-- **Form**: fields in `apps/web/src/lib/waitlist-schema.ts`; stored as JSONL with mode 600
-  (`apps/web/src/server/waitlist-node.ts`, `/data` volume in `docker-compose.site.yml`); no IP or user agent stored;
+- **Form**: fields in `apps/www/src/lib/waitlist-schema.ts`; stored as JSONL with mode 600
+  (`apps/www/src/server/waitlist-node.ts`, `/data` volume in `docker-compose.site.yml`); no IP or user agent stored;
   the rate limiter keeps IPs only in memory, each for a 60 s window, swept on later requests or at restart
-  (`apps/web/src/server/waitlist.ts`); SMTP notification to `WAITLIST_NOTIFY_TO`. Retention: the Node server deletes
+  (`apps/www/src/server/waitlist.ts`); SMTP notification to `WAITLIST_NOTIFY_TO`. Retention: the Node server deletes
   submissions older than `WEB_FORM_RETENTION_MONTHS` within two days (at most about 30 hours late: a day file goes once
   its last moment has expired, and the cleanup runs ten minutes after start and every six hours): day files
   (`<WAITLIST_FILE>.d/YYYY-MM-DD.jsonl`) are deleted whole, the pre-day-file `WAITLIST_FILE` trimmed per record
-  (`apps/web/src/server/waitlist-retention.ts`, `apps/web/waitlist/file.mjs`); the Cloudflare build sets the same
+  (`apps/www/src/server/waitlist-retention.ts`, `apps/www/waitlist/file.mjs`); the Cloudflare build sets the same
   lifetime as a KV expiry (`waitlist-cloudflare.ts`). One person's submissions are deleted on request with
   `node waitlist/admin.mjs forget <email>` (docs/coolify.md).
 - **Accounts**: `User`, `Session` (ipAddress, userAgent), `Verification` in `packages/database/prisma/schema.prisma`;

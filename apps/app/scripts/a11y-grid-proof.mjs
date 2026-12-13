@@ -456,7 +456,7 @@ try {
           el.classList.add('outline-hidden');
         }
       }
-      // The shadcn chart's round-2 `[&_.recharts-*]:outline-hidden` (no longer in the compiled CSS): the same rule.
+      // The shadcn chart's round-2 `wildcard Recharts outline reset` (no longer in the compiled CSS): the same rule.
       const style = document.createElement('style');
       style.textContent =
         '.recharts-layer,.recharts-surface,.recharts-sector{outline-style:none}@media (forced-colors: active){.recharts-layer,.recharts-surface,.recharts-sector{outline:2px solid transparent;outline-offset:2px}}';

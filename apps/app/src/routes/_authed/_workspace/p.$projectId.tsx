@@ -64,7 +64,7 @@ export const Route = createFileRoute('/_authed/_workspace/p/$projectId')({
       <AppShell projectMissing>
         <NotFound
           action={
-            <Button nativeButton={false} render={<Link to="/projects" />} size="sm" variant="outline">
+            <Button render={<Link to="/projects" />} size="sm" variant="outline">
               All projects
             </Button>
           }
@@ -113,7 +113,7 @@ function ProjectInOtherWorkspace({ elsewhere }: { elsewhere: ProjectElsewhere })
                 {switching ? <Loader2Icon className="animate-spin" /> : null}
                 Switch workspace
               </Button>
-              <Button nativeButton={false} render={<Link to="/projects" />} size="sm" variant="outline">
+              <Button render={<Link to="/projects" />} size="sm" variant="outline">
                 All projects
               </Button>
             </div>

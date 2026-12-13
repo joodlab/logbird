@@ -607,3 +607,40 @@ it('applies client redaction to the default host and BullMQ job audit entry poin
     },
   ]);
 });
+
+it('enforces the value replacement budget while the result is built, refusing the capture as too large (#436)', async () => {
+  const { send } = capture();
+  const onDrop = vi.fn();
+  const onError = vi.fn();
+  const client = new Logbird({
+    ...connection,
+    onDrop,
+    onError,
+    redaction: { values: { builtins: false, patterns: [{ pattern: /x/, replacement: 'R'.repeat(1024) }] } },
+  });
+  // A 1,000-character source whose 1,000 replacements would build about 1 MiB: the pass stops near the 256 Ki budget.
+  const replace = String.prototype.replace as (this: string, pattern: unknown, replacement: unknown) => string;
+  let built = 0;
+  const spy = vi.spyOn(String.prototype, 'replace').mockImplementation(function (this: string, pattern: unknown, next: unknown) {
+    if (typeof next !== 'function') return Reflect.apply(replace, this, [pattern, next]) as string;
+    return Reflect.apply(replace, this, [
+      pattern,
+      (...args: unknown[]) => {
+        built++;
+        return (next as (...rest: unknown[]) => string)(...args);
+      },
+    ]) as string;
+  });
+  try {
+    client.track({ id: 'grown', action: 'a', metadata: { note: 'x'.repeat(1000) } });
+  } finally {
+    spy.mockRestore();
+  }
+  expect(built).toBeGreaterThan(0);
+  expect(built).toBeLessThanOrEqual(257);
+  await client.shutdown();
+  expect(send).not.toHaveBeenCalled();
+  expect(client.dropped).toBe(1);
+  expect(onDrop).toHaveBeenCalledWith(expect.objectContaining({ id: 'grown' }), expect.objectContaining({ reason: 'too_large' }));
+  expect(onError).toHaveBeenCalledOnce();
+});

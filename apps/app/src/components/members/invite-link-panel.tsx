@@ -12,10 +12,12 @@ import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@logbird/ui/components/ui/tooltip';
 import { cn } from '@logbird/ui/lib/utils';
 import { useForm } from '@tanstack/react-form';
+import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2Icon, ChevronDownIcon, Link2Icon, Loader2Icon, LockIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Timestamp } from '@/components/timestamp';
 import { errorMessage } from '@/lib/api/errors';
+import { signupModeQuery } from '@/lib/api/queries';
 import { creatorLabel } from '@/lib/events';
 import { formatFull } from '@/lib/format';
 import { fieldErrorMessage } from '@/lib/forms';
@@ -31,6 +33,7 @@ import {
   usesLabel,
 } from '@/lib/invite-links';
 import { ROLE_INFO, roleLabel, useOrganization } from '@/lib/organization';
+import { inviteLinkAnyEmailHelp, inviteLinkDialogDescription, inviteLinkPanelDescription } from '@/lib/signup-copy';
 import { useConsoleZone } from '@/lib/time-zone';
 
 /** Webmail domains are never offered as a one-click "only people from my company" restriction. */
@@ -41,7 +44,8 @@ const PUBLIC_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'h
  * copy and revoke them; everyone else gets a read-only note because the list itself is admin-only.
  */
 export function InviteLinkPanel() {
-  const { org, canManage } = useOrganization();
+  const { org, canManage, me } = useOrganization();
+  const signupMode = useQuery(signupModeQuery(me.data?.user.id ?? null));
   const links = useInviteLinks();
   const [createOpen, setCreateOpen] = useState(false);
   const [showInactive, setShowInactive] = useState(false);
@@ -51,11 +55,7 @@ export function InviteLinkPanel() {
   return (
     <div className="flex flex-col gap-3" data-testid="invite-link-panel">
       <div className="flex items-start justify-between gap-3">
-        <PanelHeading
-          description="Anyone with the link can join until it expires, runs out of uses or is revoked."
-          icon={Link2Icon}
-          title="Invite link"
-        />
+        <PanelHeading description={inviteLinkPanelDescription(signupMode.data?.mode)} icon={Link2Icon} title="Invite link" />
         {canManage && active.length > 0 ? (
           <Button onClick={() => setCreateOpen(true)} size="sm" variant="outline">
             <PlusIcon />
@@ -231,6 +231,7 @@ function CreateInviteLinkDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const id = useId();
   const { me } = useOrganization();
   const create = useCreateInviteLink();
+  const signupMode = useQuery(signupModeQuery(me.data?.user.id ?? null));
   const [created, setCreated] = useState<InviteLink | null>(null);
   const myDomain = emailDomain(me.data?.user.email ?? '');
   const suggestDomain = myDomain && !PUBLIC_DOMAINS.has(myDomain) ? myDomain : null;
@@ -310,7 +311,7 @@ function CreateInviteLinkDialog({ open, onOpenChange }: { open: boolean; onOpenC
           >
             <DialogHeader>
               <DialogTitle>Create invite link</DialogTitle>
-              <DialogDescription>Anyone who opens it can join this workspace with the role you choose.</DialogDescription>
+              <DialogDescription>{inviteLinkDialogDescription(signupMode.data?.mode)}</DialogDescription>
             </DialogHeader>
 
             <form.Field name="role">
@@ -419,7 +420,9 @@ function CreateInviteLinkDialog({ open, onOpenChange }: { open: boolean; onOpenC
                           Only @{suggestDomain}
                         </button>
                       ) : (
-                        <p className="text-muted-foreground text-xs">{field.state.value ? 'Other addresses cannot join.' : 'Any email can join.'}</p>
+                        <p className="text-muted-foreground text-xs">
+                          {field.state.value ? 'Other addresses cannot join.' : inviteLinkAnyEmailHelp(signupMode.data?.mode)}
+                        </p>
                       )}
                     </div>
                   );

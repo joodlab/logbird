@@ -18,7 +18,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SetupSteps } from './onboarding/setup-steps';
-import { RetentionPicker } from './retention-picker';
+import { ProjectRetentionField, RetentionPicker } from './retention-picker';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,14 +48,14 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-/** Let Base UI's composite list register its items and commit focus moves (it does so after a frame). */
+/** Let UI SDK's composite list register its items and commit focus moves (it does so after a frame). */
 async function settle() {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
 }
 
-/** A key press; Base UI moves roving focus a frame later, so wait for it. */
+/** A key press; UI SDK moves roving focus a frame later, so wait for it. */
 async function press(target: Element, key: string) {
   act(() => {
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
@@ -67,6 +67,15 @@ async function press(target: Element, key: string) {
 const tokens = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/);
 
 describe('RetentionPicker (PHONE-08)', () => {
+  it('associates the selected retention window and its deletion warning with the project radio group', () => {
+    const el = mount(<ProjectRetentionField onChange={vi.fn()} value={90} />);
+    const group = el.querySelector('[role="radiogroup"]');
+    expect(el.querySelector(`[id="${group?.getAttribute('aria-labelledby')}"]`)?.textContent).toBe('Retention');
+    expect(el.querySelector(`[id="${group?.getAttribute('aria-describedby')}"]`)?.textContent).toContain(
+      'Events older than 90 days are permanently deleted.',
+    );
+  });
+
   function Harness({ onChange }: { onChange?: (days: number) => void }) {
     const [days, setDays] = useState(90);
     return (

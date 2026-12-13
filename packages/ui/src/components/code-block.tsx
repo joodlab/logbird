@@ -1,4 +1,4 @@
-import { Tabs as TabsPrimitive } from '@base-ui/react/tabs';
+import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import { useMemo, useState } from 'react';
 import { type CodeLanguage, highlight, TOKEN_CLASS } from '../lib/highlight';
 import { cn } from '../lib/utils';
@@ -9,7 +9,7 @@ export function HighlightedCode({ code, language }: { code: string; language: Co
   return (
     <>
       {tokens.map((t, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: tokens are positional and never reorder
+        // tokens are positional and never reorder
         <span className={TOKEN_CLASS[t.type]} key={i}>
           {t.text}
         </span>
@@ -63,7 +63,7 @@ interface CodeTab {
 }
 
 /**
- * Tabbed snippets (SDK / curl / …) sharing one copy button. Base UI tabs: the strip is one Tab stop, arrow keys switch
+ * Tabbed snippets (SDK / curl / …) sharing one copy button. UI SDK tabs: the strip is one Tab stop, arrow keys switch
  * snippets (automatic activation; the panels are cheap) and the snippet is a labelled tabpanel.
  */
 export function CodeTabs({ tabs, className, defaultTab }: { tabs: CodeTab[]; className?: string; defaultTab?: string }) {
@@ -71,29 +71,32 @@ export function CodeTabs({ tabs, className, defaultTab }: { tabs: CodeTab[]; cla
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   if (!current) return null;
   return (
-    <TabsPrimitive.Root
+    <Tabs
       className={cn('overflow-hidden rounded-lg border bg-muted/40', className)}
-      onValueChange={(value) => setActive(String(value))}
+      activation="automatic"
+      onValueChange={(value) => {
+        if (value !== null) setActive(value);
+      }}
       value={current.id}
     >
       <div className="flex h-9 items-center justify-between border-b ps-1 pe-2 pointer-coarse:h-11">
-        <TabsPrimitive.List activateOnFocus aria-label="Snippet language" className="flex h-full items-center">
+        <TabsList aria-label="Snippet language" className="flex h-full items-center">
           {tabs.map((tab) => (
-            <TabsPrimitive.Tab
+            <TabsTab
               className={cn(
                 'relative h-full cursor-pointer rounded-md px-3 font-medium text-[12px] text-muted-foreground outline-none focus-visible:outline-hidden transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:forced-colors:-outline-offset-2',
-                'data-active:text-foreground data-active:after:absolute data-active:after:inset-x-2 data-active:after:bottom-0 data-active:after:h-0.5 data-active:after:rounded-full data-active:after:bg-brand forced-colors:data-active:after:bg-[Highlight]',
+                'data-selected:text-foreground data-selected:after:absolute data-selected:after:inset-x-2 data-selected:after:bottom-0 data-selected:after:h-0.5 data-selected:after:rounded-full data-selected:after:bg-brand forced-colors:data-selected:after:bg-[Highlight]',
               )}
               key={tab.id}
               value={tab.id}
             >
               {tab.label}
-            </TabsPrimitive.Tab>
+            </TabsTab>
           ))}
-        </TabsPrimitive.List>
+        </TabsList>
         <CopyButton className="pointer-coarse:size-11" label="Copy snippet" value={current.code} />
       </div>
-      <TabsPrimitive.Panel
+      <TabsPanel
         className="overflow-auto p-3.5 font-mono text-[12.5px] leading-relaxed outline-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:forced-colors:-outline-offset-2"
         render={<pre />}
         value={current.id}
@@ -101,7 +104,7 @@ export function CodeTabs({ tabs, className, defaultTab }: { tabs: CodeTab[]; cla
         <code>
           <HighlightedCode code={current.code} language={current.language} />
         </code>
-      </TabsPrimitive.Panel>
-    </TabsPrimitive.Root>
+      </TabsPanel>
+    </Tabs>
   );
 }

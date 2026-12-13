@@ -47,7 +47,7 @@ const SPLIT_COPY = {
   other: { self: 'Not by support', support: 'Done by support', selfShort: 'Not support', supportShort: 'By support' },
 } as const;
 
-export function splitCopy(kind: EntityKind) {
+function splitCopy(kind: EntityKind) {
   return kind === 'actor' ? SPLIT_COPY.actor : SPLIT_COPY.other;
 }
 

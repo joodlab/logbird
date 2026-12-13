@@ -87,6 +87,8 @@ interface FacetSidebarProps {
 export function facetValueLabel(field: string, value: string, label: string): { text: string; placeholder: boolean } {
   if (value === '' && field === 'actor') return { text: 'No actor ID', placeholder: true };
   if (value === '' && field === 'executor') return { text: 'No executor ID', placeholder: true };
+  // Support agents sent by name alone share the empty-id bucket too (#409).
+  if (value === '' && field === 'impersonator') return { text: 'No support agent ID', placeholder: true };
   return label ? { text: label, placeholder: false } : { text: '(none)', placeholder: true };
 }
 

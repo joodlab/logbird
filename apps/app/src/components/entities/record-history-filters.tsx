@@ -2,7 +2,7 @@ import type { AuditEvent } from '@logbird/contracts';
 import { Button } from '@logbird/ui/components/ui/button';
 import { useQuery } from '@tanstack/react-query';
 import { XIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { current } from '@/lib/api/current';
 import { facetQuery } from '@/lib/api/queries';
 import { changeFieldLabel } from '@/lib/change-values';
@@ -26,22 +26,34 @@ export function RecordHistoryFilters({
 }) {
   const facets = useQuery({ ...facetQuery(projectId, 'tenant', ALL_RANGE, baseQuery, 100), refetchInterval: live ? 15_000 : false });
   const data = current(facets);
-  const tenants = useMemo(() => {
-    // Loaded rows include arrivals the facet cache has not seen yet and provide a fallback when the facet fails.
-    const byId = new Map<string, string>();
-    for (const { value, label } of data?.values ?? []) if (value) byId.set(value, label || value);
-    for (const { tenant } of rows) if (tenant?.id && !byId.has(tenant.id)) byId.set(tenant.id, tenant.name || tenant.id);
-    const names = new Map<string, number>();
-    for (const name of byId.values()) names.set(name, (names.get(name) ?? 0) + 1);
-    return [...byId].map(([id, name]) => ({ id, name, showId: (names.get(name) ?? 0) > 1 }));
-  }, [data, rows]);
-  const selectedTenant = historyFilterTerms(query, 'tenant')[0]?.value;
+  const selectedTenant = historyFilterTerms(query, 'tenant')[0]?.value ?? undefined;
+  const tenants = useMemo(() => historyTenants(data?.values ?? [], rows, selectedTenant), [data, rows, selectedTenant]);
   const fields = [...new Set(historyFilterTerms(query, 'changes.field').map((term) => term.value ?? ''))];
-  if (tenants.length < 2 && fields.length === 0 && !facets.isError) return null;
+  // A chip removed with the keyboard unmounts with focus on it: move focus to the chip now in its place, the one
+  // before it, or a tenant choice, never to <body> (#407).
+  const container = useRef<HTMLDivElement>(null);
+  const refocus = useRef<{ index: number; count: number } | null>(null);
+  useEffect(() => {
+    const pending = refocus.current;
+    // Only once the chip is gone: renders before the new query arrives still show it.
+    if (!pending || fields.length >= pending.count) return;
+    refocus.current = null;
+    const root = container.current;
+    if (!root) return;
+    const chips = root.querySelectorAll<HTMLElement>('[data-field-chip]');
+    const target =
+      chips[Math.min(pending.index, chips.length - 1)] ??
+      root.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+      root.querySelector<HTMLElement>('button');
+    target?.focus();
+  });
+  // While a tenant is chosen it is always offered, so the filter can be cleared here even when the other tenants are
+  // unknown (the facet failed and the loaded rows are all this tenant's).
+  if (tenants.length < 2 && !selectedTenant && fields.length === 0 && !facets.isError) return null;
 
   return (
-    <div className="flex min-w-0 shrink-0 flex-col gap-2 border-b px-4 py-3 text-xs">
-      {tenants.length > 1 ? (
+    <div className="flex min-w-0 shrink-0 flex-col gap-2 border-b px-4 py-3 text-xs" ref={container}>
+      {tenants.length > 1 || selectedTenant ? (
         <>
           <p className="text-muted-foreground">This record ID appears in more than one tenant. Choose a tenant to see its history.</p>
           <fieldset aria-label="Filter history by tenant" className="flex max-h-28 min-w-0 flex-wrap items-center gap-1.5 overflow-auto p-0.5">
@@ -74,12 +86,16 @@ export function RecordHistoryFilters({
       {fields.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-muted-foreground">Field history</span>
-          {fields.map((field) => (
+          {fields.map((field, index) => (
             <Button
               aria-label={`Remove field filter for ${changeFieldLabel(field)}`}
               className="max-w-full"
+              data-field-chip=""
               key={field}
-              onClick={() => onChange(removeHistoryFilter(query, 'changes.field', field))}
+              onClick={(event) => {
+                if (event.currentTarget.contains(document.activeElement)) refocus.current = { index, count: fields.length };
+                onChange(removeHistoryFilter(query, 'changes.field', field));
+              }}
               size="xs"
               title={field}
               variant="secondary"
@@ -92,4 +108,23 @@ export function RecordHistoryFilters({
       ) : null}
     </div>
   );
+}
+
+/**
+ * The tenants a record history offers: the facet's, then any only the loaded rows name (arrivals the facet has not seen,
+ * or every tenant when the facet failed), then the chosen tenant if neither names it. Names shared by two tenants show
+ * the id too.
+ */
+export function historyTenants(
+  facetValues: readonly { value: string; label?: string }[],
+  rows: readonly Pick<AuditEvent, 'tenant'>[],
+  selected?: string,
+): { id: string; name: string; showId: boolean }[] {
+  const byId = new Map<string, string>();
+  for (const { value, label } of facetValues) if (value) byId.set(value, label || value);
+  for (const { tenant } of rows) if (tenant?.id && !byId.has(tenant.id)) byId.set(tenant.id, tenant.name || tenant.id);
+  if (selected && !byId.has(selected)) byId.set(selected, selected);
+  const names = new Map<string, number>();
+  for (const name of byId.values()) names.set(name, (names.get(name) ?? 0) + 1);
+  return [...byId].map(([id, name]) => ({ id, name, showId: (names.get(name) ?? 0) > 1 }));
 }

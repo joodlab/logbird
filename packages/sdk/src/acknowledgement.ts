@@ -1,4 +1,5 @@
 import type { IngestRejectionCode } from './index';
+import type { LogbirdIngestWarning } from './party-warnings';
 
 const rejectionCodes: ReadonlySet<string> = new Set([
   'invalid_event',
@@ -32,7 +33,7 @@ export function acknowledge(value: unknown, wireIds: readonly string[], partial:
       rejections.set(index, typeof code === 'string' && rejectionCodes.has(code) ? (code as IngestRejectionCode) : undefined);
     }
   }
-  const incomplete = { rejected: rejections, delivered: undefined };
+  const incomplete = { rejected: rejections, delivered: undefined, warnings: undefined };
   if (
     !validIds ||
     !Array.isArray(rejected) ||
@@ -85,5 +86,41 @@ export function acknowledge(value: unknown, wireIds: readonly string[], partial:
     else credit.set(id, count - 1);
   }
   if (credit.size) return incomplete;
-  return { rejected: rejections, delivered };
+  return { rejected: rejections, delivered, warnings: ingestWarnings(warnings, wireIds, delivered) };
+}
+
+const WARNING_CODE = /^[a-z][a-z0-9_]{0,63}$/;
+const count = (value: unknown) => (Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined);
+
+/**
+ * The server's ingest warnings for events this response settles as delivered (#412). Malformed entries are skipped,
+ * never guessed; a code outside the known set passes through when it is a plain identifier.
+ */
+function ingestWarnings(value: unknown, wireIds: readonly string[], delivered: ReadonlySet<number>) {
+  const result: LogbirdIngestWarning[] = [];
+  if (!Array.isArray(value)) return result;
+  for (const entry of value.slice(0, wireIds.length * 4)) {
+    const { index, reason, code, sent, indexed, limit, cut } = object(entry);
+    if (typeof index !== 'number' || !delivered.has(index) || typeof reason !== 'string') continue;
+    const eventId = wireIds[index];
+    if (eventId === undefined) continue;
+    const ingestCode = typeof code === 'string' && WARNING_CODE.test(code) ? code : undefined;
+    const field =
+      ingestCode === 'targets_truncated'
+        ? 'targets'
+        : ingestCode === 'changes_truncated' || ingestCode === 'change_fields_truncated'
+          ? 'changes'
+          : 'event';
+    const warning: LogbirdIngestWarning = { code: 'ingest_warning', field, eventId, reason: reason.slice(0, 256) };
+    if (ingestCode) warning.ingestCode = ingestCode;
+    for (const [key, number] of [
+      ['sent', count(sent)],
+      ['indexed', count(indexed)],
+      ['limit', count(limit)],
+      ['cut', count(cut)],
+    ] as const)
+      if (number !== undefined) warning[key] = number;
+    result.push(warning);
+  }
+  return result;
 }

@@ -78,7 +78,7 @@ it('has no console route top-level collision with the site namespace', () => {
 });
 
 it('serves every shared brand file byte-identically from the console', () => {
-  const source = resolve('../web/public/brand');
+  const source = resolve('../www/public/brand');
   const files = readdirSync(source, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
   expect(files.length).toBeGreaterThan(0);
   for (const entry of files) {

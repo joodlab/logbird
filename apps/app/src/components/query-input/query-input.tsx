@@ -173,7 +173,7 @@ export function QueryInput({
   const [announcement, setAnnouncement] = useState('');
 
   useImperativeHandle(ref, () => ({ focus: () => inputRef.current?.focus(), element: () => inputRef.current }), []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-sync the draft when the submitted query or its language changes
+  // re-sync the draft when the submitted query or its language changes
   useEffect(() => setDraft(editorValue), [editorValue, lang]);
 
   const recent = useRecentQueries(projectId);
@@ -210,7 +210,7 @@ export function QueryInput({
   // The completed span is part of it: the same rows for another term (`action:` here, `outcome:` there) are new rows.
   const span = 'from' in completions.context ? `${completions.context.from}-${completions.context.to}` : '';
   const shape = `${completions.context.kind}:${span}|${suggestions.map((s) => s.id).join(' ')}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the list's shape on purpose
+  // keyed on the list's shape on purpose
   useEffect(() => {
     setActive(0);
     setNavigated(false);

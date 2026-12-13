@@ -9,7 +9,7 @@
  * Fixture setup and every other body keep their committed limits, so a stall unrelated to purging still fails on time.
  * Each scaled limit is written as `slowStore(...)` or `purgeLimit(...)` at its call site. Off by default.
  */
-export const SLOW_STORE_FACTOR = slowStoreFactor(process.env.LOGBIRD_TEST_SLOW_STORE);
+const SLOW_STORE_FACTOR = slowStoreFactor(process.env.LOGBIRD_TEST_SLOW_STORE);
 
 export function slowStoreFactor(raw: string | undefined) {
   // Exactly unset, `0` or `1`: an empty value (a shell variable that expanded to nothing) is refused too.

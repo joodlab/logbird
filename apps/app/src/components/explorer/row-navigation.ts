@@ -127,3 +127,15 @@ export function isReplaced(previousFirstId: string | undefined, rows: readonly {
   if (!previousFirstId || rows.length === 0) return false;
   return !rows.some((r) => r.id === previousFirstId);
 }
+
+/**
+ * How many rows of `rows` above `index` are new (not in `before`): live-tail rows placed by occurrence time land
+ * anywhere in the list, not only above its first row (#201). 0 for an index outside the list.
+ */
+export function insertedAbove(before: readonly { id: string }[], rows: readonly { id: string }[], index: number): number {
+  if (index <= 0) return 0;
+  const old = new Set(before.map((r) => r.id));
+  let count = 0;
+  for (let i = 0; i < Math.min(index, rows.length); i++) if (!old.has((rows[i] as { id: string }).id)) count++;
+  return count;
+}

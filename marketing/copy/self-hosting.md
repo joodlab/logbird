@@ -4,12 +4,12 @@ description: Run Logbird on your own server with Docker Compose or Coolify. Brin
 path: /self-hosting
 ---
 
-Page text renders from `apps/web/src/content/self-hosting.ts` (the architecture diagram from `apps/web/src/content/architecture.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/self-hosting.ts` (the architecture diagram from `apps/www/src/content/architecture.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Self-hosting
 
 > **Published images (since 0.1.0).** With `WEB_GITHUB_PUBLIC=true` the quickstart clones the latest release tag and
-> runs `docker compose pull` + `docker compose up -d --no-build` (`apps/web/src/lib/selfhost.ts`, checked against
+> runs `docker compose pull` + `docker compose up -d --no-build` (`apps/www/src/lib/selfhost.ts`, checked against
 > docs/self-hosting.md); the version comes from the published release list. Building from source is linked, not shown.
 > "Published images" is no longer in "Not there yet". Coolify note: "Upgrades and restores through Coolify are
 > documented but not yet verified end to end."
@@ -49,7 +49,7 @@ Page text renders from `apps/web/src/content/self-hosting.ts` (the architecture 
   docker compose pull
   docker compose up -d --no-build
   ```
-  <!-- source: apps/web/src/lib/selfhost.ts; docs/self-hosting.md §Five-minute quickstart -->
+  <!-- source: apps/www/src/lib/selfhost.ts; docs/self-hosting.md §Five-minute quickstart -->
 
 - **steps after the code:**
   1. Open `http://localhost:4600` and sign in with the code sent to your email, or printed in the server log if you set
@@ -87,7 +87,7 @@ Page text renders from `apps/web/src/content/self-hosting.ts` (the architecture 
   - **Access:** Sign-up is open by default: anyone who can reach the console can create an account. On an
     internet-facing instance, set `AUTH_SIGNUP=restricted` with your email domains; invitations keep working.
   <!-- source: docs/self-hosting.md §SMTP and first login, §Caddy TLS, §Sizing, §Five-minute quickstart (after #51) -->
-- **visual:** diagram: the architecture at a glance (moved from home), from `apps/web/src/content/architecture.ts`.
+- **visual:** diagram: the architecture at a glance (moved from home), from `apps/www/src/content/architecture.ts`.
   <!-- source: README.md §Architecture; docs/SPEC.md §2, §4 -->
 
 ## options

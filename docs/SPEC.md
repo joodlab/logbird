@@ -27,6 +27,7 @@ what changed*.
 ## 2. Architecture
 
 ```
+apps/www      Landing site and public documentation (TanStack Start)                               :4620
 apps/app      TanStack Start (React 19, TanStack Router/Query/Table/Virtual/Form), shadcn design system  :4600
 apps/server   Hono on Node: better-auth, internal /api, public /v1 ingest+read, OpenAPI (+Scalar docs) :4601
 apps/worker   BullMQ workers (Dragonfly): retention purge (hourly + on-demand), receipt expiry (minute)
@@ -35,7 +36,7 @@ packages/database    Prisma 7 + @prisma/adapter-pg (Postgres): auth tables, orgs
 packages/clickhouse  @clickhouse/client wrapper, SQL migrations, query builder, query-language parser
 packages/auth        better-auth server/client config (email OTP, organization plugin)
 packages/email       react-email templates (OTP sign-in, invitation) + SMTP sender (Mailpit locally)
-packages/ui          shadcn design system (Base UI variant like our reference app), tokens, charts, shared components
+packages/ui          shadcn design system (UI SDK primitives), tokens, charts, shared components
 packages/sdk         `@logbird/sdk` TypeScript client: batching, retries, idempotent ids, flush on exit
 packages/seed        Fictional hospitality data generator that sends through the public ingest API
 ```
@@ -344,6 +345,9 @@ with Retry-After 30 and never fall back to plain reads. Ingest's identity lookup
 hides only rows past retention, so a retry of one is a duplicate as before), so ingest never depends on the setting;
 `/readyz` does not read events.
 
+Server-wide ClickHouse memory pressure, including overcommit kills, returns `503 store_overloaded` with Retry-After 30
+on console and API reads, including exports. A query exceeding its own memory limit returns `422 invalid_query` with reason `limit`.
+
 `staging`, `materializing` and `canceled` never refuse ingest or reads. A failure after the DELETEs exist marks the run
 `failed` and records a failed ingest repair, which fences rollup reads until the next run rebuilds the rollups.
 
@@ -383,6 +387,9 @@ Once rebuilt, rollups reflect surviving rows exactly because concurrent writers 
 Failed ordinary retention runs allow reads and ingestion; aggregates may be incomplete until a successful retry.
 Failed ingest-repair runs keep project reads fenced while healthy ingestion can continue. The queued retention
 job owns their retry; matching ingest requests do not repeat the failed rebuild and poll with Retry-After: 60.
+`/readyz` checks Postgres, ClickHouse and Redis in parallel with a two-second timeout per service. It reports
+`checks.postgres`, `checks.clickhouse` and `checks.redis`. A failed check returns `503 degraded`. The same checks appear
+at the top level of `/health`.
 `/readyz` reports `maintenance.failedIngestRepairs.fencedProjects` (a count only, cached for 30 seconds) as
 non-failing details.
 The retention status endpoint exposes ordinary retention failures once the project read fence allows access.
@@ -448,7 +455,9 @@ is at least once; this endpoint never deletes data. Preview accepts integer days
 
 Live polling `/live?since=<ISO>` uses arrival time received_at inclusively, orders
 newest arrivals first, and dedupes IDs within the response. Clients overlap polls
-and dedupe IDs across responses. Event timestamp and receivedAt remain unchanged.
+and dedupe IDs across responses. To continue a full page, pass its last arrival time and ID as
+`beforeReceivedAt` and `beforeId` together. This exclusive cursor also covers bursts in the same millisecond.
+Event timestamp and receivedAt remain unchanged.
 Histograms zero-fill UTC buckets overlapping the half-open requested range; missing
 outcome counts are zero. Requests exceeding 10000 buckets are rejected. Without an explicit
 `interval` the server picks the smallest step of the ladder 1m, 5m, 10m, 15m, 30m, 1h, 3h, 6h,
@@ -821,6 +830,11 @@ better-auth with **email OTP sign-in only** (`emailOTP` plugin, `disableSignUp: 
 user) + `organization` plugin. OTP + invitation emails are react-email templates in `packages/email`, sent via
 SMTP (Mailpit locally). After first sign-in the user has no org → onboarding creates one.
 
+`AUTH_SIGNUP=restricted` (`packages/auth/src/signup-policy.ts`) limits new accounts to `AUTH_SIGNUP_DOMAINS`, pending
+email invitations and active invite links limited to the address's domain, and workspace creation to those domains.
+`GET /api/signup-mode` (no session needed) tells the console the mode (`open|restricted`) and, signed in, whether the
+caller may create a workspace; it never lists the domains. The login, join and invite-link copy and onboarding follow it (#355).
+
 ### 7.1 Console authorization
 
 The explicit mutation policy is `apps/server/src/middlewares/require-role.ts`.
@@ -867,7 +881,7 @@ is an additive request field with newly enforced validation; clients must send i
 
 ## 8. UI / UX (apps/app) — the bar is "Linear / Vercel / PostHog quality" on shadcn
 
-Design: shadcn (Base UI variant, same conventions as our reference app `packages/design-system`), Geist + Geist Mono,
+Design: shadcn (UI SDK primitives in `packages/ui`), Geist + Geist Mono,
 neutral palette with one accent, light + dark (system default), dense-but-calm tables, monospace for ids/actions,
 consistent outcome colors (success=emerald, failure=red, denied=amber, partial=orange, unknown=slate,
 critical severity=red badge). Every async surface has skeleton, empty, and error states. Keyboard-first: ⌘K

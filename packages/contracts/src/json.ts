@@ -145,7 +145,7 @@ export function parseJsonExact(text: string): unknown {
 }
 
 // Control characters are exactly what JSON forbids unescaped inside strings.
-// biome-ignore lint/suspicious/noControlCharactersInRegex: JSON string grammar excludes U+0000–U+001F
+// oxlint-disable-next-line no-control-regex -- JSON string grammar excludes U+0000–U+001F
 const STRING_TOKEN = /"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y;
 const NUMBER_TOKEN = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 type Frame = { container: unknown[] | Record<string, unknown>; key: string };

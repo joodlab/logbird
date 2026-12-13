@@ -1,7 +1,7 @@
 import { insertEvents, read } from '@logbird/clickhouse';
 import { prisma } from '@logbird/database';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { Logbird } from '../../../packages/sdk/src/index';
+import { Logbird, type LogbirdError } from '../../../packages/sdk/src/index';
 import { clickhouse } from './clickhouse';
 import { type ImmutableFixture, immutableFixture } from './immutable-fixture';
 import { installIngestStorageFault } from './ingest-storage-fault-fixture';
@@ -111,7 +111,7 @@ it.each([3, 80])('drives the real in-process ingest app with %i poison events an
   responses.length = 0;
   bodies.length = 0;
   const dropped: string[] = [],
-    errors: Error[] = [];
+    errors: LogbirdError[] = [];
   const sdk = new Logbird({
     apiKey: 'fictional',
     endpoint: 'http://in-process.invalid',
@@ -156,7 +156,10 @@ it.each([3, 80])('drives the real in-process ingest app with %i poison events an
     expect(dropped).toHaveLength(badCount);
     expect(sdk.queueSize).toBe(0);
     expect(await fixture.count()).toBe(1000 - badCount);
-    expect(errors.every((error) => error.message.includes('events rejected by Logbird:'))).toBe(true);
+    // The final 202 may contain only healthy siblings. Report each nonempty rejection group once.
+    expect(errors.every((error) => error.code === 'events_rejected')).toBe(true);
+    expect(errors).toHaveLength(responses.length - 1 + Number(final.rejected.length > 0));
+    expect(errors.reduce((sum, error) => sum + (error.count ?? 0), 0)).toBe(badCount);
     await sdk.shutdown();
   }
   expect(dropped.every((id) => Number(id.slice(4)) < badCount)).toBe(true);

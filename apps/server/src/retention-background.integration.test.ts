@@ -307,7 +307,13 @@ it('cancels the run when a recovered write with its original receive clock lands
     betweenFences: async () => {
       // An abandoned claim from before the run, retried now: recovery replays it with its original receive clock.
       await f.pending(recovered, { expired: true, receivedAt: new Date(Date.now() - 120_000) });
-      expect((await f.post(recovered)).status).toBe(202);
+      // A failed flush throttles retries for one minute. Leave receipt timestamps on the database clock.
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61_000 });
+      try {
+        expect((await f.post(recovered)).status).toBe(202);
+      } finally {
+        vi.useRealTimers();
+      }
     },
   });
   expect(outcome).toBe('canceled');
@@ -427,10 +433,12 @@ it(
   async () => {
     await f.authorize();
     const foreign = `${f.project}-foreign`;
-    // 8,000 rows sleeping 0.35 ms each: at most 2.8 s even if every one of them lands in one block, whatever block size
-    // the store applies mutations in (30,000 rows was seen), so the held mutation stays under ClickHouse's 3 s
-    // background sleep cap and never fails and retries. The DELETE's normal pass over the table's parts keeps it pending
-    // for the assertions. Fewer than 10,000 rows, so this fixture is not a load run by itself.
+    // The test, not ClickHouse, decides when the held mutation ends (#392). 8,000 contiguous rows asking 2 ms each: any
+    // block holding more than 1,500 of them asks for over ClickHouse's 3 s sleep cap, which is refused before sleeping.
+    // So the background mutation fails and retries, staying pending however long the requests below take, until the
+    // test kills it by id (the completion signal) or the 90 s ceiling does. Readers are refused because the mutation
+    // cannot be applied on the fly (now() without the initiator settings), whatever its background state.
+    // Fewer than 10,000 rows, so this fixture is not a load run by itself.
     let heldId: string | undefined;
     let ceiling: ReturnType<typeof holdCeiling> | undefined;
     try {
@@ -443,7 +451,7 @@ it(
       // An operator's mutation with now() in its predicate, created without Logbird's initiator settings.
       await maintenanceClickhouse.command({
         query:
-          'ALTER TABLE events DELETE WHERE project_id = {fp:String} AND timestamp < now() AND if(project_id = {fp:String}, sleepEachRow(0.00035), 0) = 0',
+          'ALTER TABLE events DELETE WHERE project_id = {fp:String} AND timestamp < now() AND if(project_id = {fp:String}, sleepEachRow(0.002), 0) = 0',
         query_params: { fp: foreign },
         clickhouse_settings: {
           mutations_sync: '0',
@@ -463,6 +471,8 @@ it(
       expect((await f.post(event)).status).toBe(202);
       // A console read refuses clearly and retryably, never a 500 and never a plain-read fallback.
       const blocked = await f.management(`/api/projects/${f.project}/events?from=${new Date(Date.now() - 7 * DAY).toISOString()}`);
+      // Only the watchdog can have ended the hold before this read: report that, not a misleading 200.
+      if (ceiling.fired) throw new Error('The held foreign mutation passed its 90 s ceiling and was killed by id');
       expect(blocked.status).toBe(503);
       expect(blocked.headers.get('Retry-After')).toBe('30');
       expect((await blocked.json()).error).toMatchObject({
@@ -471,12 +481,11 @@ it(
       });
       // Readiness does not flip.
       expect((await f.management('/readyz')).status).toBe(200);
-      expect((await pendingProjectMutations(maintenanceClickhouse, foreign)).length).toBe(1);
-      while ((await pendingProjectMutations(maintenanceClickhouse, foreign)).length) {
-        if (ceiling.fired) throw new Error('The held foreign mutation passed its 90 s ceiling and was killed by id');
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      }
       if (ceiling.fired) throw new Error('The held foreign mutation passed its 90 s ceiling and was killed by id');
+      // The completion signal: end the hold now that every blocked-state assertion has run.
+      ceiling.clear();
+      await killHeld(foreign);
+      expect(await pendingProjectMutations(maintenanceClickhouse, foreign)).toEqual([]);
       const recovered = await f.management(`/api/projects/${f.project}/events?from=${new Date(Date.now() - 7 * DAY).toISOString()}`);
       expect(recovered.status).toBe(200);
       expect((await recovered.json()).data.map((e: { id: string }) => e.id)).toContain(event.id);

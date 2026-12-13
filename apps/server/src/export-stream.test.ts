@@ -67,7 +67,7 @@ it('records request-signal aborts and pre-stream query failures', async () => {
   await expect(reader.read()).rejects.toThrow('Export aborted');
   expect(receipt.mock.calls.map(([action]) => action)).toEqual(['export.requested', 'export.failed']);
   receipt.mockClear();
-  // biome-ignore lint/correctness/useYield: a query can reject before the generator yields its first chunk.
+  // oxlint-disable-next-line require-yield -- a query can reject before the generator yields its first chunk.
   async function* broken(): AsyncGenerator<string, void> {
     throw new Error('unavailable');
   }

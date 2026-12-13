@@ -2,13 +2,14 @@ import { Button } from '@logbird/ui/components/ui/button';
 import { Input } from '@logbird/ui/components/ui/input';
 import { Label } from '@logbird/ui/components/ui/label';
 import { useForm } from '@tanstack/react-form';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router';
-import { ArrowRightIcon, Loader2Icon } from 'lucide-react';
+import { ArrowRightIcon, Loader2Icon, LogOutIcon, MailIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { api } from '@/lib/api/client';
-import { authCall, authClient } from '@/lib/auth-client';
+import { keys, signupModeQuery } from '@/lib/api/queries';
+import { authCall, authClient, signOut } from '@/lib/auth-client';
 import { fieldErrorMessage } from '@/lib/forms';
 import { hasName } from '@/lib/user';
 
@@ -20,6 +21,8 @@ export const Route = createFileRoute('/_authed/onboarding/')({
     // Already in a workspace and not explicitly creating another one: continue with the project step.
     if (context.me.organizations.length > 0 && !search.another) throw redirect({ to: '/onboarding/project' });
   },
+  // Under a restricted sign-up policy only approved work emails may create workspaces (#355): know before rendering.
+  loader: ({ context }) => context.queryClient.prefetchQuery(signupModeQuery(context.me.user.id)),
   component: WorkspaceStep,
 });
 
@@ -41,6 +44,7 @@ function WorkspaceStep() {
   const queryClient = useQueryClient();
   const [serverError, setServerError] = useState<string | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
+  const signupMode = useQuery(signupModeQuery(me.user.id));
   // Pre-fill from the email domain only when nobody at that domain has a workspace or a pending invitation yet:
   // otherwise every acme.com teammate would create another "Acme" instead of joining the existing one.
   const suggestion = useQuery({
@@ -76,16 +80,19 @@ function WorkspaceStep() {
   useEffect(() => {
     if (!suggested || form.getFieldValue('name') !== '' || form.getFieldMeta('name')?.isDirty) return;
     form.setFieldValue('name', suggested, { dontUpdateMeta: true });
-    // Selected, so typing the real name replaces the guess in one go.
-    // The field is the only input on the page (autoFocus): focus it and select the guess once React has rendered it.
+    // A slow suggestion must not take focus back from someone who has already tabbed away.
     requestAnimationFrame(() => {
-      nameInput.current?.focus();
-      nameInput.current?.select();
+      const input = nameInput.current;
+      if (input && input === document.activeElement && input.value === suggested) {
+        input.select();
+      }
     });
   }, [suggested, form]);
 
+  if (signupMode.data?.canCreateWorkspace === false) return <NeedsInvitation />;
+
   return (
-    <div className="grid gap-10 md:grid-cols-[1fr_260px]">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_260px] md:items-start md:gap-10">
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-1.5">
           <h1 className="font-semibold text-2xl tracking-tight">Create your workspace</h1>
@@ -124,7 +131,9 @@ function WorkspaceStep() {
                   />
                   <p className="text-muted-foreground text-xs" id="workspace-help">
                     {message ? (
-                      <span className="text-destructive">{message}</span>
+                      <span className="text-destructive" role="alert">
+                        {message}
+                      </span>
                     ) : (
                       'Usually your company or team name. Teammates see it in their invitation.'
                     )}
@@ -138,7 +147,7 @@ function WorkspaceStep() {
               {serverError}
             </p>
           ) : null}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <form.Subscribe selector={(s) => [s.isSubmitting, s.canSubmit] as const}>
               {([submitting, canSubmit]) => (
                 <Button size="lg" disabled={submitting || !canSubmit} type="submit">
@@ -149,7 +158,7 @@ function WorkspaceStep() {
               )}
             </form.Subscribe>
             {me.organizations.length > 0 ? (
-              <Button nativeButton={false} render={<Link to="/" />} variant="ghost">
+              <Button render={<Link to="/" />} variant="ghost">
                 Cancel
               </Button>
             ) : null}
@@ -170,6 +179,56 @@ function WorkspaceStep() {
           </li>
         </ol>
       </aside>
+    </div>
+  );
+}
+
+/**
+ * Signed in, in no workspace (or asking for another one), and not allowed to create one: under a restricted sign-up
+ * policy only approved work emails create workspaces, so everyone else joins through an invitation (#355).
+ */
+function NeedsInvitation() {
+  const { me } = Route.useRouteContext();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const switchAccount = useMutation({
+    mutationFn: async () => {
+      await signOut();
+      queryClient.clear();
+      await queryClient.resetQueries({ queryKey: keys.me });
+      await navigate({ to: '/login' });
+    },
+  });
+
+  return (
+    <div className="flex max-w-lg flex-col gap-6" data-testid="onboarding-needs-invitation">
+      <div className="flex flex-col gap-1.5">
+        <h1 className="font-semibold text-2xl tracking-tight">Ask for an invitation</h1>
+        <p className="text-muted-foreground text-sm">
+          On this Logbird, only approved work emails can create a workspace. Ask an owner or admin of your team’s workspace to invite{' '}
+          <span className="font-medium text-foreground">{me.user.email}</span>, then open the link in the invitation email.
+        </p>
+      </div>
+      <p className="flex items-start gap-2 text-muted-foreground text-sm">
+        <MailIcon className="mt-0.5 size-4 shrink-0" />
+        An email invitation works for your address even when your email domain is not approved.
+      </p>
+      {switchAccount.isError ? (
+        <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-destructive text-sm" role="alert">
+          {switchAccount.error instanceof Error ? switchAccount.error.message : 'Sign-out failed. Retry shortly.'}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={switchAccount.isPending} onClick={() => switchAccount.mutate()} size="lg" variant="outline">
+          {switchAccount.isPending ? <Loader2Icon className="animate-spin" /> : <LogOutIcon />}
+          Use a different email
+        </Button>
+        {me.organizations.length > 0 ? (
+          <Button render={<Link to="/" />} variant="ghost">
+            Back to my workspace
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }

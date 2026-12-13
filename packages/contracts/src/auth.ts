@@ -15,3 +15,18 @@ export function signInCodeLifetimeLabel(seconds = SIGN_IN_CODE_TTL_SECONDS): str
   const minutes = Math.round(seconds / 60);
   return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 }
+
+/**
+ * How this instance admits new accounts (`AUTH_SIGNUP`): `open` lets the sign-in step create any account; under
+ * `restricted`, a new account needs an approved email domain, a pending email invitation, or an active invite link
+ * limited to its domain. Existing accounts can always sign in.
+ */
+export const signupModeSchema = z.enum(['open', 'restricted']);
+export type SignupMode = z.infer<typeof signupModeSchema>;
+
+/**
+ * `GET /api/signup-mode` (no session needed): the mode only, so the console can describe sign-up truthfully. It never
+ * names the approved domains. `canCreateWorkspace` is for the signed-in caller's own email (null when signed out).
+ */
+export const signupModeResponseSchema = z.object({ mode: signupModeSchema, canCreateWorkspace: z.boolean().nullable() });
+export type SignupModeResponse = z.infer<typeof signupModeResponseSchema>;

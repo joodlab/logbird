@@ -34,6 +34,11 @@ try {
 
 await loadGeoIp(env.GEOIP_DATABASE_PATH);
 
+// Declares what this server supports; the worker runs background retention only while every server seen does (#296).
+// Registered before serving, in order with the worker's destructive fence (#391).
+const heartbeat = startServerHeartbeat({ version: manifest.version });
+if (!(await heartbeat.admitted)) throw new Error('The API server was stopped before it was admitted to serve.');
+
 const server = serve({ fetch: app.fetch, port: env.PORT }, () =>
   console.log(JSON.stringify({ level: 'info', event: 'server.ready', port: env.PORT })),
 );
@@ -49,8 +54,6 @@ const auditDrainer = startAuditDrainer(ingest, async () => {
   await flushFailedSignIns();
 });
 const maintenanceReconciler = startDestructiveMaintenanceReconciler();
-// Declares what this server supports; the worker runs background retention only while every server seen does (#296).
-const heartbeat = startServerHeartbeat({ version: manifest.version });
 let stopping = false;
 function shutdown() {
   if (stopping) return;

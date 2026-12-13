@@ -1,17 +1,17 @@
 ---
 path: /
-module: apps/web/src/content/home.ts
+module: apps/www/src/content/home.ts
 ---
 
-Page text renders from `apps/web/src/content/home.ts` (the shared calls to action from `apps/web/src/content/shared.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/home.ts` (the shared calls to action from `apps/www/src/content/shared.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Home: brief
 
-**The words live in the module.** The page renders `apps/web/src/content/home.ts`. The shared calls to action, the header's
-GitHub link and the closing band render `apps/web/src/content/shared.ts`, and the illustration renders
-`apps/web/src/content/illustration.ts`. This file holds what the module can't: the job of each section, the proof behind
+**The words live in the module.** The page renders `apps/www/src/content/home.ts`. The shared calls to action, the header's
+GitHub link and the closing band render `apps/www/src/content/shared.ts`, and the illustration renders
+`apps/www/src/content/illustration.ts`. This file holds what the module can't: the job of each section, the proof behind
 every claim, the visuals and the owner notes. It doesn't restate page text. To change wording, edit the module and check
-the claim against the sources below in the same pull request. `apps/web/src/content/content-modules.test.ts` fails if
+the claim against the sources below in the same pull request. `apps/www/src/content/content-modules.test.ts` fails if
 prose comes back into the route file.
 
 ## The page's job

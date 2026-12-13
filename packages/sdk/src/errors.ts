@@ -73,9 +73,14 @@ const messages: Record<LogbirdErrorCode, string> = {
   redaction_identifier_rule: 'Logbird redaction rules match protected identifiers',
 };
 
+/** Stable ingest error codes the SDK passes on from a server's error body (#89). Never the server's message text. */
+export type LogbirdServerCode = 'ingest_pending' | 'ingest_unavailable';
+const serverCodes: ReadonlySet<string> = new Set<LogbirdServerCode>(['ingest_pending', 'ingest_unavailable']);
+
 export interface LogbirdErrorDetails {
   status?: number;
   count?: number;
+  serverCode?: LogbirdServerCode;
 }
 
 /** SDK failures carry a stable code and approved numeric metadata. */
@@ -83,6 +88,11 @@ export class LogbirdError extends Error {
   readonly code: LogbirdErrorCode;
   readonly status?: number;
   readonly count?: number;
+  /**
+   * The server's own error code, when its body named a known one (`ingest_pending`: rows still settling, retry later;
+   * `ingest_unavailable`: storage unavailable). The retained events stay queued for the next flush.
+   */
+  readonly serverCode?: LogbirdServerCode;
 
   constructor(code: LogbirdErrorCode, details: LogbirdErrorDetails = {}) {
     const status = Number.isInteger(details.status) && (details.status ?? 0) >= 100 && (details.status ?? 0) <= 599 ? details.status : undefined;
@@ -96,6 +106,8 @@ export class LogbirdError extends Error {
     this.code = safeCode;
     this.status = status;
     this.count = count;
+    const serverCode = details.serverCode;
+    if (typeof serverCode === 'string' && serverCodes.has(serverCode)) this.serverCode = serverCode;
   }
 }
 
@@ -107,9 +119,11 @@ export function safeDiagnostic(error: unknown, fallback: LogbirdErrorCode): Logb
       if (typeof code === 'string' && Object.hasOwn(messages, code)) {
         const status: unknown = Object.getOwnPropertyDescriptor(error, 'status')?.value;
         const count: unknown = Object.getOwnPropertyDescriptor(error, 'count')?.value;
+        const serverCode: unknown = Object.getOwnPropertyDescriptor(error, 'serverCode')?.value;
         return new LogbirdError(code as LogbirdErrorCode, {
           status: typeof status === 'number' ? status : undefined,
           count: typeof count === 'number' ? count : undefined,
+          serverCode: typeof serverCode === 'string' ? (serverCode as LogbirdServerCode) : undefined,
         });
       }
     }

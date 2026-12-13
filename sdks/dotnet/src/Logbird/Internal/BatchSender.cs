@@ -49,7 +49,7 @@ internal sealed class BatchSender
     private readonly TimeSpan _requestTimeout;
     // Prepares an event's drop report (null when nobody listens); it is posted inside the settlement, see State.TryReject.
     private readonly Func<QueuedEvent, DropReason, string?, string?, Action?> _drop;
-    private readonly Action<QueuedEvent, string> _warn;
+    private readonly Action<QueuedEvent, LogbirdIngestWarning> _warn;
     private readonly Action _progress;
 
     // Settling, counting and posting the drop report happen together (under the queue lock, see EventQueue.Settle), so a
@@ -74,7 +74,7 @@ internal sealed class BatchSender
         int maxRetries,
         TimeSpan requestTimeout,
         Func<QueuedEvent, DropReason, string?, string?, Action?> drop,
-        Action<QueuedEvent, string> warn,
+        Action<QueuedEvent, LogbirdIngestWarning> warn,
         Action progress,
         Action<Exception> report,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
@@ -284,11 +284,6 @@ internal sealed class BatchSender
                                     Reject(state, attempt, rejected);
                                 }
 
-                                if (root.TryGetProperty("warnings", out var warnings))
-                                {
-                                    Warn(state, attempt, warnings, unresolved: null);
-                                }
-
                                 // Each accepted id acknowledges one entry: two entries with the same id need two.
                                 var acknowledged = new Dictionary<string, int>(StringComparer.Ordinal);
                                 foreach (var acceptedId in ids.EnumerateArray())
@@ -300,7 +295,8 @@ internal sealed class BatchSender
                                     }
                                 }
 
-                                Credit(state, attempt, acknowledged, wire => true);
+                                root.TryGetProperty("warnings", out var warnings);
+                                Credit(state, attempt, acknowledged, wire => true, warnings);
                             }
                         }
                     }
@@ -342,11 +338,9 @@ internal sealed class BatchSender
 
                             if (hasDetails && CompleteDetails(batch, attempt, details, out var acceptedIds, out var unresolved))
                             {
-                                Warn(state, attempt, details.GetProperty("warnings"), unresolved);
-
                                 // Each accepted id settles one entry; a second entry with the same id stays unaccounted,
                                 // which makes the details incomplete and keeps the previous body.
-                                Credit(state, attempt, acceptedIds, wire => !unresolved.Contains(wire));
+                                Credit(state, attempt, acceptedIds, wire => !unresolved.Contains(wire), details.GetProperty("warnings"));
 
                                 // Every omitted position must be settled; otherwise malformed details keep the previous body.
                                 var allAccounted = true;
@@ -728,8 +722,9 @@ internal sealed class BatchSender
     /// credit the same acknowledgement to a second entry with that id; entries the response marks unresolved are
     /// excluded from both passes.
     /// </summary>
-    private static void Credit(State state, int[] attempt, Dictionary<string, int> acknowledgements, Func<int, bool> eligible)
+    private void Credit(State state, int[] attempt, Dictionary<string, int> acknowledgements, Func<int, bool> eligible, JsonElement warnings)
     {
+        var reports = ReadWarnings(state, attempt, warnings);
         for (var wire = 0; wire < attempt.Length; wire++)
         {
             var index = attempt[wire];
@@ -748,37 +743,63 @@ internal sealed class BatchSender
             if (eligible(wire) && !state.IsSettled(index) && acknowledgements.TryGetValue(key, out var times) && times > 0)
             {
                 acknowledgements[key] = times - 1;
-                state.Deliver(index);
+                if (reports is not null && reports.TryGetValue(index, out var entries))
+                {
+                    state.Deliver(index, () =>
+                    {
+                        foreach (var warning in entries)
+                        {
+                            _warn(state.Batch[index], warning);
+                        }
+                    });
+                }
+                else
+                {
+                    state.Deliver(index);
+                }
             }
         }
     }
 
     /// <summary>
-    /// Reports the server's per-event warnings (for example an adjusted timestamp).
-    /// Warnings for still-unresolved rows of a 503 are left for the attempt that settles them.
+    /// Parse outside the queue lock. Only a newly delivered row posts its warnings during settlement.
     /// </summary>
-    private void Warn(State state, int[] attempt, JsonElement warnings, HashSet<long>? unresolved)
+    private static Dictionary<int, List<LogbirdIngestWarning>>? ReadWarnings(State state, int[] attempt, JsonElement warnings)
     {
-        if (warnings.ValueKind != JsonValueKind.Array)
+        if (warnings.ValueKind != JsonValueKind.Array || warnings.GetArrayLength() == 0)
         {
-            return;
+            return null;
         }
 
+        var reports = new Dictionary<int, List<LogbirdIngestWarning>>();
         foreach (var warning in warnings.EnumerateArray())
         {
             if (warning.ValueKind != JsonValueKind.Object
                 || !warning.TryGetProperty("index", out var indexElement)
                 || !TryGetInteger(indexElement, out var wire)
                 || wire < 0 || wire >= attempt.Length
-                || unresolved?.Contains(wire) == true
                 || !warning.TryGetProperty("reason", out var reasonElement)
                 || reasonElement.ValueKind != JsonValueKind.String)
             {
                 continue;
             }
 
-            _warn(state.Batch[attempt[(int)wire]], Text(reasonElement));
+            var index = attempt[(int)wire];
+            var item = state.Batch[index];
+            var code = warning.TryGetProperty("code", out var value) && value.ValueKind == JsonValueKind.String ? Text(value) : null;
+            if (!reports.TryGetValue(index, out var entries))
+            {
+                reports[index] = entries = [];
+            }
+
+            entries.Add(new LogbirdIngestWarning(item.Id, index, Text(reasonElement), code,
+                Count("sent"), Count("indexed"), Count("limit"), Count("cut")));
+
+            int? Count(string field) => warning.TryGetProperty(field, out var count)
+                && TryGetInteger(count, out var n) && n is >= 0 and <= int.MaxValue ? (int)n : null;
         }
+
+        return reports;
     }
 
     /// <summary>Validates 503 details exactly like the TypeScript SDK; anything incomplete keeps the previous body.</summary>
@@ -1001,9 +1022,13 @@ internal sealed class BatchSender
             report?.Invoke();
         });
 
-        public void Deliver(int index)
+        public void Deliver(int index, Action? report = null)
         {
-            if (settle(Batch[index], () => onDelivered?.Invoke()))
+            if (settle(Batch[index], () =>
+            {
+                onDelivered?.Invoke();
+                report?.Invoke();
+            }))
             {
                 _delivered++;
                 _deliveredHere[index] = true;

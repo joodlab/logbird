@@ -10,4 +10,3 @@ export function FieldError({ errors }: { errors: unknown[] }) {
   }
   return <p className="text-destructive text-xs">{messages.join(', ')}</p>;
 }
-

@@ -168,7 +168,7 @@ export function unguardedReads(src: string, queries: readonly string[], jsx = tr
   const nodes = [...walk(tree)];
   const declarators = nodes.filter((n) => n.type === 'VariableDeclarator');
   // Options variables, in any order and through any number of steps (`base = factory()`, `opts = { ...base }`).
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false;
     for (const d of declarators) {
       const name = nameOf(d.id);

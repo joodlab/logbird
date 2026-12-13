@@ -16,9 +16,9 @@ import {
 } from '@logbird/contracts';
 import { attributeKey, coreField } from './query-catalog';
 
-export type TokenKind = 'field' | 'text' | 'phrase' | 'regex' | 'operator' | 'paren' | 'space';
+type TokenKind = 'field' | 'text' | 'phrase' | 'regex' | 'operator' | 'paren' | 'space';
 /** Shape of a field term's value (v2). */
-export type ValueKind = 'plain' | 'quoted' | 'regex' | 'range' | 'compare' | 'group';
+type ValueKind = 'plain' | 'quoted' | 'regex' | 'range' | 'compare' | 'group';
 
 export interface QueryToken {
   kind: TokenKind;
@@ -121,7 +121,7 @@ function joinColons(input: string, from: number, limit: number): number {
  * branches it sits in (so `a (b OR c)` and `a (b c)` differ), offsets left out. Null when `q` does not parse. Two
  * queries whose outside terms match differ only in the span between.
  */
-export function termsOutside(q: string, from: number, to: number): string | null {
+function termsOutside(q: string, from: number, to: number): string | null {
   const expression = editableExpression(q);
   if (!expression) return null;
   const parts: string[] = [];
@@ -154,7 +154,7 @@ const UNFINISHED = ['', ' x', 'x', ' x)', 'x)', '"', 'x"'];
  * after a space, so it can never fuse with what was inserted; a range template (`[ TO ]`) with both bounds filled.
  * Returns the text to check and the completed span in it.
  */
-export function completedForCheck(q: string, from: number, to: number, insert: string, caretOffset = insert.length) {
+function completedForCheck(q: string, from: number, to: number, insert: string, caretOffset = insert.length) {
   const at = Math.min(caretOffset, insert.length);
   const typed = `${insert.slice(0, at)} x${insert.slice(at)}`;
   // As it stands first: a query that already parses runs like that if the reader presses Enter now.
@@ -322,7 +322,7 @@ function serverFieldContaining(q: string, caret: number): Extract<QueryAtom, { k
 function readJoinedValue(raw: string): { value: string; wildcard: boolean } {
   let value = '';
   let wildcard = false;
-  for (let i = 0; i < raw.length; ) {
+  for (let i = 0; i < raw.length;) {
     // A bare part runs to the next colon with any quote inside it, as the server's bare run does (`ab"cd` is ab"cd).
     const end = raw[i] === '"' ? scanDelimited(raw, i, '"') : i + (/^[^:]*/.exec(raw.slice(i))?.[0].length ?? 0);
     const part = readQueryValue(raw.slice(i, end));
@@ -490,12 +490,6 @@ export function formatTerm(field: string, value: string, negated = false): strin
 }
 
 /**
- * A term that matches exactly `value`. `formatTerm` already does (a literal star is escaped, never a prefix search);
- * this name is kept for callers that ask for exactness explicitly.
- */
-export const formatExactTerm = formatTerm;
-
-/**
  * Recent parses by query text. A facet list asks "is this value included / excluded?" once per row and per state, each
  * walking the same query: one parse serves them all. The parse is never mutated, so sharing it is safe.
  */
@@ -590,7 +584,7 @@ function singleTerm(expression: QueryExpression): boolean {
   return expression.every((branch) => branch.length === 1);
 }
 
-function unwrapNot(atom: QueryAtom) {
+export function unwrapNot(atom: QueryAtom) {
   let node = atom;
   let negated = false;
   while (node.kind === 'not') {
@@ -737,11 +731,6 @@ export function toggleTerm(q: string, field: string, value: string, mode: 'inclu
     return hasTerm(q, field, value, false) ? removeTerm(q, field, value, false) : includeTerm(q, field, value);
   }
   return hasTerm(q, field, value, true) ? removeTerm(q, field, value, true) : excludeTerm(q, field, value);
-}
-
-/** The token under the caret. */
-export function tokenAt(q: string, caret: number): QueryToken | undefined {
-  return tokenize(q).find((t) => t.kind !== 'space' && caret >= t.start && caret <= t.end);
 }
 
 /** Map facet API field names back to query fields. */
@@ -1031,7 +1020,7 @@ export function queryCompletionAt(q: string, caret: number): QueryCompletion {
       // member however many spaces it holds, so a completion replaces all of it, never just the word under the caret.
       let s = caret;
       let e = caret;
-      for (let i = valueStart + 1; i < t.end; ) {
+      for (let i = valueStart + 1; i < t.end;) {
         if (/[\s()]/.test(q[i] ?? '')) {
           i += 1;
           continue;

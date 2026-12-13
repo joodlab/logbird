@@ -89,7 +89,8 @@ function VerifyStep() {
       <div className="flex flex-col gap-1.5">
         <h1 className="font-semibold text-2xl tracking-tight">Check your email</h1>
         <p className="text-muted-foreground text-sm">
-          Enter the 6-digit code we sent to <span className="font-medium text-foreground">{email}</span>. It expires in {signInCodeLifetimeLabel()}.
+          Enter the 6-digit code we sent to <bdi className="wrap-anywhere font-medium text-foreground">{email}</bdi>. It expires in{' '}
+          {signInCodeLifetimeLabel()}.
         </p>
       </div>
       <form
@@ -101,23 +102,27 @@ function VerifyStep() {
       >
         <div className="flex flex-col gap-2">
           <InputOTP
+            aria-busy={verifying}
             aria-describedby={error ? 'otp-error' : 'otp-help'}
             aria-invalid={Boolean(error) || undefined}
             aria-label="One-time code"
             autoFocus
             containerClassName={cn('justify-between', error && '[&_[data-slot=input-otp-slot]]:border-destructive/60')}
-            disabled={verifying}
             maxLength={OTP_LENGTH}
             onChange={(value) => {
+              if (verifying) {
+                return;
+              }
               setCode(value);
               if (error) setError(null);
             }}
             onComplete={verify}
+            readOnly={verifying}
             value={code}
           >
-            <InputOTPGroup className="w-full justify-between">
+            <InputOTPGroup className="w-full justify-between gap-1.5 sm:gap-2">
               {OTP_SLOTS.map((slot, i) => (
-                <InputOTPSlot className="size-12 text-lg" index={i} key={slot} />
+                <InputOTPSlot className="h-12 min-w-0 flex-1 max-w-12 text-lg" index={i} key={slot} />
               ))}
             </InputOTPGroup>
           </InputOTP>
@@ -137,7 +142,7 @@ function VerifyStep() {
           {verified ? 'Signed in' : verifying ? 'Verifying…' : 'Verify and sign in'}
         </Button>
       </form>
-      <div className="flex items-center justify-between text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <Link
           className="-my-2 inline-flex items-center gap-1 py-2 text-muted-foreground hover:text-foreground pointer-coarse:-my-3 pointer-coarse:py-3"
           search={{ redirect: target }}
@@ -147,7 +152,7 @@ function VerifyStep() {
           Use another email
         </Link>
         {/* Right-aligned and ticking every second: a reserved width keeps it (and its left edge) still. */}
-        <Button className="tabular-nums" disabled={resendIn > 0} loading={resending} onClick={resend} size="sm" variant="ghost">
+        <Button className="tabular-nums" disabled={resendIn > 0 || verifying} loading={resending} onClick={resend} size="sm" variant="ghost">
           <StableText reserve={['Resend code', 'Resend in 00s']}>{resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend code'}</StableText>
         </Button>
       </div>

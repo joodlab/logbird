@@ -33,13 +33,13 @@ output
 dogfood-output
 *.log
 
-# Runtime data and PII never enter a build context (apps/web waitlist submissions, any package's .data).
+# Runtime data and PII never enter a build context (apps/www waitlist submissions, any package's .data).
 **/.data
 **/.data/**
 **/waitlist*.jsonl
 # The marketing site is not part of any self-host image; its generated media and OG cards stay out too.
-apps/web/public/media
-apps/web/public/og
+apps/www/public/media
+apps/www/public/og
 
 examples/**
 !examples/**/package.json

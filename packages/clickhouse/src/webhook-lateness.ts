@@ -1,9 +1,6 @@
 import type { ClickHouseClient } from './client';
 import { read } from './queries';
 
-/** One past the largest webhook delivery window in hours (3,650 days); migration 011 caps late_hours here. */
-export const LATENESS_CAP_HOURS = 87_601;
-
 const chTime = (time: Date) => time.toISOString().replace('T', ' ').slice(0, -1);
 
 /**

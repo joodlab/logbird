@@ -19,9 +19,71 @@ function sorted(value: unknown): unknown {
     );
   return value;
 }
+const TO_JSON = Symbol('toJSON');
+const isContainer = (value: unknown): value is object => value !== null && typeof value === 'object' && !isRawJson(value);
+/** A leaf exactly as `JSON.stringify(sorted(leaf))` writes it; undefined for a function, a symbol or undefined. */
+const leafJson = (value: unknown): string | undefined =>
+  JSON.stringify(isRawJson(value) ? rawJsonNumber(canonicalDecimal(value.rawJSON) ?? value.rawJSON) : value);
+/** The key order `sorted()` ends with: code-unit order, then array-index keys moved first as an object stores them. */
+function sortedKeys(value: object) {
+  const keys = Object.keys(value).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return keys.some((key) => key.charCodeAt(0) >= 48 && key.charCodeAt(0) <= 57) ? Object.keys(Object.fromEntries(keys.map((key) => [key, 0]))) : keys;
+}
+type Frame = { node: object; keys: string[] | null; index: number; wrote: boolean };
+/**
+ * The text of `JSON.stringify(sorted(value))`, byte for byte, built with an explicit stack: nesting depth costs heap,
+ * never call stack, so a deeply nested event hashes instead of overflowing (#199). Both `sorted()` and
+ * `JSON.stringify` recurse per level. A circular value throws a TypeError (it overflowed the stack before).
+ */
+function canonicalJson(root: unknown): string | undefined {
+  if (!isContainer(root)) return leafJson(root);
+  const out: string[] = [];
+  const path = new Set<object>();
+  const stack: Frame[] = [];
+  const open = (node: object) => {
+    if (path.has(node)) throw new TypeError('Event identity cannot hash a circular value');
+    path.add(node);
+    const keys = Array.isArray(node) ? null : sortedKeys(node);
+    out.push(keys ? '{' : '[');
+    stack.push({ node, keys, index: 0, wrote: false });
+  };
+  open(root);
+  for (let frame = stack.at(-1); frame; frame = stack.at(-1)) {
+    const { node, keys } = frame;
+    const length = keys ? keys.length : (node as unknown[]).length;
+    if (frame.index >= length) {
+      out.push(keys ? '}' : ']');
+      path.delete(node);
+      stack.pop();
+      continue;
+    }
+    const key = keys ? (keys[frame.index] as string) : frame.index;
+    frame.index++;
+    const child = (node as Record<string | number, unknown>)[key];
+    // An own toJSON function is the one thing JSON.stringify would call on sorted() output: the recursive form decides.
+    if (key === 'toJSON' && typeof child === 'function') throw TO_JSON;
+    const text = isContainer(child) ? '' : (leafJson(child) ?? (keys ? undefined : 'null'));
+    if (text === undefined) continue; // JSON.stringify omits such a property; in an array it writes null.
+    if (frame.wrote) out.push(',');
+    frame.wrote = true;
+    if (keys) out.push(JSON.stringify(key), ':');
+    if (isContainer(child)) open(child);
+    else out.push(text);
+  }
+  return out.join('');
+}
+function canonicalText(value: unknown) {
+  try {
+    return canonicalJson(value);
+  } catch (error) {
+    if (error !== TO_JSON) throw error;
+    return JSON.stringify(sorted(value));
+  }
+}
 const digest = (value: unknown) =>
   createHash('sha256')
-    .update(JSON.stringify(sorted(value)))
+    // An undefined text (a bare function, symbol or undefined) fails in update(), as it always has.
+    .update(canonicalText(value) as string)
     .digest('hex');
 const iso = (value: string) => new Date(value.endsWith('Z') ? value : `${value.replace(' ', 'T')}Z`);
 // Frozen normalized fields from 3a1541f. Materialized and future search fields never enter the old digest.
@@ -98,8 +160,6 @@ export function retryFingerprint(input: unknown, projectId: string, receivedAt: 
   return legacyEventFingerprint(result.row);
 }
 export type EventIdentity = { fingerprint: string; legacyFingerprint: string; receivedAt: Date; eventAt: Date };
-export const matchesIdentity = (fingerprint: string, identity: EventIdentity) =>
-  fingerprint === (fingerprint.startsWith('v1:') ? identity.fingerprint : identity.legacyFingerprint);
 
 function identities(rows: EventRow[]) {
   return new Map(

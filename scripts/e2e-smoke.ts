@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import { createClickHouseClient } from '@logbird/clickhouse';
 import * as s from '@logbird/contracts';
@@ -69,7 +70,24 @@ try {
   s.entityProfileSchema.parse(await (await api(`${base}/entities/actor/smoke-user`)).json());
   s.fieldsResponseSchema.parse(await (await api(`${base}/fields`)).json());
   assert.match(await (await api(`${base}/export?format=csv`)).text(), /hotel.updated/);
-  assert.match((await api(`${base}/export?format=jsonl`)).headers.get('content-disposition') ?? '', /attachment/);
+  // The response ends before the audit receipt releases this project's admission.
+  // Observe that handoff before asking the same user for another export.
+  const waitForExportRelease = async () => {
+    const deadline = Date.now() + 15_000;
+    while (await prisma.exportLease.count({ where: { projectId: p.id } })) {
+      assert.ok(Date.now() < deadline, 'export admission released after download');
+      await delay(100);
+    }
+  };
+  await waitForExportRelease();
+  const jsonl = await api(`${base}/export?format=jsonl`);
+  assert.match(jsonl.headers.get('content-disposition') ?? '', /attachment/);
+  const exported = (await jsonl.text())
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.ok(exported.some((row) => row.action === 'hotel.updated'));
+  await waitForExportRelease();
   s.eventSchema.array().parse(await (await api(`${base}/live?since=${new Date(Date.now() - 60_000).toISOString()}`)).json());
   s.ingestResponseSchema.parse(await (await api(`${base}/test-event`, 'POST', {})).json());
   const read = s.createApiKeyResponseSchema.parse(await (await api(`${base}/keys`, 'POST', { name: 'Read', kind: 'read' })).json());
@@ -102,9 +120,18 @@ try {
   });
   assert.equal(mixed.status, 202);
   assert.equal(s.ingestResponseSchema.parse(await mixed.json()).rejected.length, 1);
+  // Per-event limits reject the offending row. Only whole-request limits return 413.
+  const oversized = await fetch(`${endpoint}/v1/events`, {
+    method: 'POST',
+    headers,
+    body: gzipSync(JSON.stringify({ action: 'limit', blob: 'x'.repeat(256 * 1024) })),
+  });
+  assert.equal(oversized.status, 202);
+  const result = s.ingestResponseSchema.parse(await oversized.json());
+  assert.equal(result.accepted, 0);
+  assert.deepEqual(result.rejected, [{ index: 0, code: 'invalid_event', reason: 'invalid_event: event exceeds 256 KB' }]);
   for (const body of [
     { events: Array.from({ length: 1001 }, () => ({ action: 'limit' })) },
-    { action: 'limit', blob: 'x'.repeat(256 * 1024) },
     { action: 'limit', blob: 'x'.repeat(5 * 1024 * 1024) },
   ]) {
     const r = await fetch(`${endpoint}/v1/events`, {
@@ -126,7 +153,7 @@ try {
     body: JSON.stringify({ retentionDays: 7 }),
   });
   assert.equal(refused.status, 422);
-  await api(base, 'PATCH', { retentionDays: 7, confirm: p.slug });
+  await api(base, 'PATCH', { description: 'Fictional smoke fixture', retentionDays: 7, confirm: p.slug });
   const run = await prisma.retentionRun.findFirstOrThrow({ where: { projectId: p.id }, orderBy: { startedAt: 'desc' } });
   assert.equal(run.status, 'completed');
   assert.equal(run.deletedEvents, 1);
@@ -142,8 +169,7 @@ try {
     ).json<{ n: string }>();
     assert.equal(Number(rows[0]?.n), 0);
   }
-  const activity = s.searchResponseSchema.parse(await (await api('/api/workspace/activity')).json());
-  for (const action of [
+  const expectedActions = [
     'organization.created',
     'member.invited',
     'member.role.changed',
@@ -157,11 +183,17 @@ try {
     'api_key.revoked',
     'saved_view.created',
     'saved_view.deleted',
-  ])
-    assert.ok(
-      activity.data.some((e) => e.action === action),
-      action,
-    );
+  ];
+  // Workspace events are delivered by the audit outbox after the management request returns.
+  const activityDeadline = Date.now() + 30_000;
+  for (;;) {
+    const activity = s.searchResponseSchema.parse(await (await api('/api/workspace/activity?limit=100')).json());
+    const seen = new Set(activity.data.map((event) => event.action));
+    const missing = expectedActions.filter((action) => !seen.has(action));
+    if (!missing.length) break;
+    assert.ok(Date.now() < activityDeadline, 'Missing workspace actions: ' + missing.join(', '));
+    await delay(500);
+  }
   console.log(
     'PASS OTP, org, SDK/off-standard/gzip/limits, query/detail/operation, all data schemas, exports, stats, retention counts/derived rebuild, activity, full purge',
   );

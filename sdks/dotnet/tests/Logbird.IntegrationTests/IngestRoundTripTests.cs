@@ -178,16 +178,13 @@ public class IngestRoundTripTests(ITestOutputHelper output)
         }
     }
 
-    [LiveFact]
+    [SkippableFact]
     public async Task Record_trails_match_a_target_type_and_id_together_for_any_text()
     {
         // record:<type>:<id> exists from 0.2.0 (#182), and the read client refuses to send a record trail to an older server.
+        Skip.IfNot(LiveServer.Configured, "A live Logbird project is required.");
         var version = await LiveServer.ServerVersionAsync();
-        if (version < new Version(0, 2, 0))
-        {
-            output.WriteLine($"server {version}: record trails need 0.2.0; skipped");
-            return;
-        }
+        Skip.If(version < new Version(0, 2, 0), $"Server {version}: record trails need 0.2.0.");
 
         var run = Guid.NewGuid().ToString("N").Substring(0, 8);
         var bs = '\\';
@@ -299,14 +296,16 @@ public class IngestRoundTripTests(ITestOutputHelper output)
         return node;
     }
 
-    [LiveFact]
+    [SkippableFact]
     public async Task Large_integers_and_decimals_round_trip_with_exact_digits()
     {
         // Servers before 0.2.0 round integers above 2^53 in the stored payload and attributes (issue #168, fixed by #184).
         // The bytes this SDK sends are exact (see RobustnessTests). The server-side checks run on 0.2.0 and later, or with
         // LOGBIRD_IT_EXACT_NUMBERS=1 against a server built from master before its version moves.
+        Skip.IfNot(LiveServer.Configured, "A live Logbird project is required.");
         var version = await LiveServer.ServerVersionAsync();
-        var serverKeepsDigits = version >= new Version(0, 2, 0) || Environment.GetEnvironmentVariable("LOGBIRD_IT_EXACT_NUMBERS") == "1";
+        Skip.If(version < new Version(0, 2, 0) && Environment.GetEnvironmentVariable("LOGBIRD_IT_EXACT_NUMBERS") != "1",
+            $"Server {version}: exact numbers need 0.2.0 or LOGBIRD_IT_EXACT_NUMBERS=1.");
         var id = LogbirdClient.NewEventId();
         await using (var client = new LogbirdClient(LiveServer.Options()))
         {
@@ -323,12 +322,6 @@ public class IngestRoundTripTests(ITestOutputHelper output)
         var raw = detail.Payload.GetProperty("metadata");
         output.WriteLine($"server {version}: payload snowflake={raw.GetProperty("snowflake").GetRawText()} amount={raw.GetProperty("amount").GetRawText()}; "
             + $"attributes snowflake={detail.Event.Attributes["metadata.snowflake"]} amount={detail.Event.Attributes["metadata.amount"]}");
-        if (!serverKeepsDigits)
-        {
-            output.WriteLine("server-side digit checks skipped: they need 0.2.0 (the exact-number fix); set LOGBIRD_IT_EXACT_NUMBERS=1 against a server from master");
-            return;
-        }
-
         Assert.Equal("1234567890123456789", raw.GetProperty("snowflake").GetRawText());
         Assert.Equal("12345678901234.567890123456", raw.GetProperty("amount").GetRawText());
         Assert.Equal("1234567890123456789", detail.Event.Attributes["metadata.snowflake"]);
@@ -506,7 +499,8 @@ public class IngestRoundTripTests(ITestOutputHelper output)
         }
 
         trackWatch.Stop();
-        var peakManaged = GC.GetTotalMemory(forceFullCollection: false);
+        var managed = GC.GetTotalMemory(forceFullCollection: false);
+        var queued = client.Stats.QueueLength;
         Assert.True(await client.FlushAsync(TimeSpan.FromMinutes(5)));
         watch.Stop();
         process.Refresh();
@@ -514,7 +508,7 @@ public class IngestRoundTripTests(ITestOutputHelper output)
         await client.DisposeAsync();
         output.WriteLine($"tracked {total} events in {trackWatch.ElapsedMilliseconds} ms ({total / trackWatch.Elapsed.TotalSeconds:N0} events/s on the calling thread, {trackWatch.Elapsed.TotalMilliseconds * 1000 / total:N1} us per Track)");
         output.WriteLine($"delivered all in {watch.ElapsedMilliseconds} ms ({total / watch.Elapsed.TotalSeconds:N0} events/s end to end)");
-        output.WriteLine($"managed heap: {before / 1048576.0:N1} MB before, {peakManaged / 1048576.0:N1} MB with the queue full; peak working set {process.PeakWorkingSet64 / 1048576.0:N1} MB");
+        output.WriteLine($"managed heap: {before / 1048576.0:N1} MB before, {managed / 1048576.0:N1} MB after tracking ({queued} queued); peak working set {process.PeakWorkingSet64 / 1048576.0:N1} MB");
         output.WriteLine(stats.ToString());
         Assert.Equal(total, stats.Delivered);
         using var reader = LiveServer.Reader();

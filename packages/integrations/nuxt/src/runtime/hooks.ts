@@ -1,4 +1,4 @@
-import type { EventGeo, EventInput } from '@logbird/sdk';
+import type { EventGeo, EventInput, LogbirdOptions } from '@logbird/sdk';
 import type { SearchInput } from '@logbird/sdk/read';
 import type { H3Event } from 'h3';
 export interface LogbirdHooks {
@@ -13,4 +13,6 @@ export interface LogbirdHooks {
   /** Fill `context.geo` from a trusted edge's headers, or compute it. Off by default; see `CaptureOptions.geo`. */
   geo?: 'cloudflare' | 'vercel' | ((event: H3Event) => EventGeo | undefined | Promise<EventGeo | undefined>);
   onError?: (error: Error) => void;
+  /** Receive non-fatal SDK diagnostics on the server. Silent by default. */
+  onWarning?: LogbirdOptions['onWarning'];
 }

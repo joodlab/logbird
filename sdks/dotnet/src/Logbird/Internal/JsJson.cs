@@ -396,7 +396,7 @@ internal static class JsJson
     /// JavaScript lists integer-like keys ("0", "7", "42", up to 2^32 - 2, without leading zeros) first, ascending,
     /// then the other keys in insertion order.
     /// </summary>
-    private static IEnumerable<KeyValuePair<string, JsonNode?>> JavaScriptOrder(JsonObject obj)
+    internal static IEnumerable<KeyValuePair<string, T>> JavaScriptOrder<T>(IEnumerable<KeyValuePair<string, T>> obj)
     {
         if (!obj.Any(pair => IsArrayIndex(pair.Key)))
         {

@@ -10,7 +10,7 @@ import {
 // Extra statements after the original failure, including the row-number canary and prefix writes.
 export const MAX_PARSE_ISOLATION_STATEMENTS = 64;
 export const MAX_PARSE_ISOLATION_MS = 10_000;
-export const MAX_PARSE_ISOLATION_BYTE_MULTIPLIER = 4;
+const MAX_PARSE_ISOLATION_BYTE_MULTIPLIER = 4;
 export const STORAGE_PARSE_REJECTION = 'invalid_event: Storage could not parse this event. Check event field types, Unicode and timestamps.';
 
 /** Every insert closes over the original lease; only proven-unwritten partitions may be split. */

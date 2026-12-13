@@ -1,7 +1,7 @@
 # Record integrity: options and a recommendation
 
 Status: proposal for the owner's decision, 2026-11-29. Nothing here is built. Until a phase below ships, Logbird
-claims no tamper evidence, and the marketing guards that enforce that (`apps/web/src/content/comparisons.ts` lists
+claims no tamper evidence, and the marketing guards that enforce that (`apps/www/src/content/comparisons.ts` lists
 "Tamper evidence: None"; the content tests reject "tamper", "immutable", "integrity" and "proof" near the export
 digest) stay as they are.
 

@@ -24,7 +24,7 @@ import type { RecentQuery } from '@/lib/recent-queries';
 import { type SqlCompletion, sqlCallAt, sqlCompletionAt, sqlLiteralBody } from '@/lib/sql-language';
 import { type Hint, queryHint, sqlHint } from './hints';
 
-export type SuggestionKind = 'key' | 'term' | 'value' | 'snippet' | 'column' | 'function' | 'keyword' | 'attr' | 'recent' | 'view' | 'fix';
+type SuggestionKind = 'key' | 'term' | 'value' | 'snippet' | 'column' | 'function' | 'keyword' | 'attr' | 'recent' | 'view' | 'fix';
 
 export interface Suggestion {
   id: string;
@@ -265,15 +265,17 @@ export function useCompletions({
   // Per field: the field's own answer for this word, else its last answer (any earlier word), else nothing. One field
   // answering first never clears the others' kept rows; a field whose lookup failed shows nothing from before.
   const lastAnswered = useRef<{ projectId: string; data: (SuggestResponse | undefined)[] }>({ projectId, data: [] });
-  if (lastAnswered.current.projectId !== projectId) lastAnswered.current = { projectId, data: [] };
-  const entityData = entityQueries.map((q, i) => (q.isError ? undefined : (q.data ?? (word ? lastAnswered.current.data[i] : undefined))));
+  // Another project's kept rows never show; the reset itself happens at commit (below), not during render.
+  const kept = lastAnswered.current.projectId === projectId ? lastAnswered.current.data : [];
+  const entityData = entityQueries.map((q, i) => (q.isError ? undefined : (q.data ?? (word ? kept[i] : undefined))));
   useEffect(() => {
+    if (lastAnswered.current.projectId !== projectId) lastAnswered.current = { projectId, data: [] };
     entityQueries.forEach((q, i) => {
       if (q.data && !q.isError) lastAnswered.current.data[i] = q.data;
     });
   });
   const entitiesPending = Boolean(word) && (debouncedWord !== word || entityQueries.some((q) => q.isFetching));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: entityData is a fresh array each render; its items are stable query results
+  // entityData is a fresh array each render; its items are stable query results
   const entities = useMemo(() => {
     const w = word.toLowerCase();
     if (!w) return [];

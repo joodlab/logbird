@@ -118,6 +118,27 @@ export const searchQuerySchema = rangeQuerySchema.extend({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   order: z.enum(['desc', 'asc']).default('desc'),
 });
+/** The most events one `/live` poll returns. */
+export const LIVE_POLL_MAX_LIMIT = 200;
+/**
+ * `GET /api/projects/:projectId/live` (polling tail): events with `receivedAt >= since`, newest arrivals first, ties by
+ * event id descending, each id once. A full answer may leave older arrivals out. To read them, send the last returned
+ * event's `receivedAt` and `id` back as `beforeReceivedAt` and `beforeId` with the same `since`, `q` and `lang`. The answer
+ * then holds only arrivals strictly before that pair in this order, so even many events that arrived in the same
+ * millisecond page without gaps (#76). Both or neither (422 validation_error otherwise).
+ */
+export const liveQuerySchema = rangeQuerySchema
+  .extend({
+    since: z.iso.datetime(),
+    limit: z.coerce.number().int().min(1).max(LIVE_POLL_MAX_LIMIT).default(50),
+    beforeReceivedAt: z.iso.datetime().optional(),
+    beforeId: z.string().min(1).max(256).optional(),
+  })
+  .refine((q) => (q.beforeReceivedAt === undefined) === (q.beforeId === undefined), {
+    message: 'Send beforeReceivedAt and beforeId together.',
+    path: ['beforeId'],
+  });
+export type LiveQuery = z.infer<typeof liveQuerySchema>;
 /** `lang` on /v1: only the query language (SQL mode is console-only). */
 const publicLang = z
   .literal('query')

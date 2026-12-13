@@ -4,7 +4,7 @@ description: Logbird Cloud will run the same open-source codebase for you. It is
 path: /cloud
 ---
 
-Page text renders from `apps/web/src/content/cloud.ts` (the plan cards from `apps/web/src/content/pricing.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/cloud.ts` (the plan cards from `apps/www/src/content/pricing.ts`); edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Cloud and pricing
 
@@ -45,7 +45,7 @@ Page text renders from `apps/web/src/content/cloud.ts` (the plan cards from `app
 - **eyebrow:** Pricing
 - **heading:** <pricing heading>
 - **body:** <pricing summary>
-  <!-- The pricing words come from apps/web/src/content/pricing.ts (`pricing.cloud`; brief and sources: pricing.md), so approval is a data-only change. Today: "Pricing isn't set yet." / "Self-hosting is free under the MIT licence. Logbird Cloud is free during early access (/legal/terms); its pricing after that will be published before billing starts." -->
+  <!-- The pricing words come from apps/www/src/content/pricing.ts (`pricing.cloud`; brief and sources: pricing.md), so approval is a data-only change. Today: "Pricing isn't set yet." / "Self-hosting is free under the MIT licence. Logbird Cloud is free during early access (/legal/terms); its pricing after that will be published before billing starts." -->
 - **cards (no prices, no limits):**
   1. **Self-host.** Free, MIT. Free and MIT-licensed. Every feature in the repository. You run it.
      CTA: Self-host it → `/self-hosting`

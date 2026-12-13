@@ -5,7 +5,7 @@ import hooks from '#logbird-hooks';
 import { attachAudit } from './capture';
 export default defineNitroPlugin((nitro) => {
   const config = useRuntimeConfig().logbird;
-  const client = new Logbird({ endpoint: config.endpoint, apiKey: config.ingestKey, onError: hooks.onError });
+  const client = new Logbird({ endpoint: config.endpoint, apiKey: config.ingestKey, onError: hooks.onError, onWarning: hooks.onWarning });
   nitro.hooks.hook('request', (event) => attachAudit(event, client, hooks));
   nitro.hooks.hook('afterResponse', (event) => {
     event.waitUntil((event.context.audit?.pending() ?? Promise.resolve()).then(() => client.flush()).catch((error) => report(hooks.onError, error)));

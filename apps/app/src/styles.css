@@ -1,4 +1,4 @@
-@import "@logbird/ui/globals.css";
+@import '@logbird/ui/globals.css';
 
 @source "./**/*.{ts,tsx}";
 

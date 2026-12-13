@@ -657,7 +657,7 @@ public sealed class LogbirdReadClient : IDisposable
     /// <summary>
     /// Iterates every matching event, requesting further pages as you go. Logbird's cursors are keyset-ordered and do not
     /// repeat; as a guard against a misbehaving server, the iteration stops with <see cref="LogbirdApiException"/>
-    /// (<c>pagination_stalled</c>) if a cursor repeats within the last 1,000 pages, and after
+    /// (<c>pagination_stalled</c>) if a cursor repeats within the last 1,000 pages or a longer cycle persists, and after
     /// <see cref="LogbirdReadOptions.MaxPages"/> pages (<c>page_limit</c>) when that limit is set and more pages remain.
     /// </summary>
     /// <param name="search">The search. Its <see cref="EventSearch.Cursor"/> is the starting point.</param>
@@ -671,7 +671,8 @@ public sealed class LogbirdReadClient : IDisposable
     {
         await EnsureServerSupportsAsync(search ?? new EventSearch(), cancellationToken).ConfigureAwait(false);
         var maxPages = _maxPages;
-        var pages = 0;
+        long pages = 0;
+        string? checkpoint = null;
         var current = search ?? new EventSearch();
         // A bounded window of recent cursors catches repeats and short cycles without growing with the result set.
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -687,13 +688,19 @@ public sealed class LogbirdReadClient : IDisposable
             var page = await SearchAsync(current, cancellationToken).ConfigureAwait(false);
             pages++;
 
-            // Check the next cursor before yielding, so a cursor cycle never yields the same page twice.
+            // Short repeats fail before yielding the page. For longer cycles, keep one cursor at powers of two:
+            // eventually the gap to the next checkpoint exceeds a full cycle (Brent's cycle detection).
             var next = page.NextCursor;
             if (!string.IsNullOrEmpty(next))
             {
-                if (!seen.Add(next!))
+                if (next == checkpoint || !seen.Add(next!))
                 {
                     throw new LogbirdApiException(null, "pagination_stalled", "Logbird returned a cursor it had already returned; the results are incomplete.");
+                }
+
+                if ((pages & (pages - 1)) == 0)
+                {
+                    checkpoint = next;
                 }
 
                 order.Enqueue(next!);

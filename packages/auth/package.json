@@ -6,8 +6,6 @@
   "type": "module",
   "exports": {
     ".": "./src/server.ts",
-    "./server": "./src/server.ts",
-    "./client": "./src/client.ts",
     "./signup-policy": "./src/signup-policy.ts"
   },
   "scripts": {
@@ -16,19 +14,15 @@
   },
   "dependencies": {
     "@t3-oss/env-core": "^0.13.11",
-    "zod": "^4.5.4",
+    "zod": "^4.6.7",
     "@logbird/contracts": "workspace:*",
     "@logbird/database": "workspace:*",
     "@logbird/email": "workspace:*",
-    "better-auth": "^1.7.27",
-    "react": "^19.3.1"
+    "better-auth": "^1.7.30"
   },
   "devDependencies": {
     "@logbird/tsconfig": "workspace:*",
-    "@types/node": "^22.20.1",
-    "typescript": "^7.0.2",
-    "tsx": "4.23.15",
-    "dotenv-cli": "^11.0.0",
-    "tsdown": "^0.23.7"
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2"
   }
 }

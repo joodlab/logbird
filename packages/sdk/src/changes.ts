@@ -11,7 +11,7 @@ const SNAPSHOT_DEPTH = 64;
  * graph of repeated references can stand for an exponential tree: past this budget the rest is `"[Truncated]"` and the
  * result reports `changes_truncated` with `incomplete: true`.
  */
-export const MAX_SNAPSHOT_NODES = 100_000;
+const MAX_SNAPSHOT_NODES = 100_000;
 
 // Read back by the client when the event is sent, so a cut reaches `onWarning`. Shared across SDK copies.
 const truncation = Symbol.for('@logbird/sdk/changes-truncated/v1');
@@ -231,7 +231,9 @@ export function changesBetween(before: object | null | undefined, after: object 
       (container(left, root) || left === undefined) &&
       (container(right, root) || right === undefined) &&
       (left !== undefined || right !== undefined) &&
-      (left === undefined || right === undefined || Array.isArray(left) === Array.isArray(right));
+      // A nested object <-> array change is one whole-value change. The root has no field of its own, so its keys are
+      // compared across object and array records (#437): `{ '0': 'old' }` -> `['new']` reports field `0`.
+      (root || left === undefined || right === undefined || Array.isArray(left) === Array.isArray(right));
     if (!descend) {
       if (!root && !equal(left, right)) emit(path, left, right);
       return;

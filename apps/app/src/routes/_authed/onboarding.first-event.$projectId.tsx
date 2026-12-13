@@ -12,7 +12,6 @@ import { skipFirstEvent } from '@/lib/onboarding';
 import { ensureActiveWorkspace, redirectIfWorkspaceLost } from '@/lib/session';
 
 export const Route = createFileRoute('/_authed/onboarding/first-event/$projectId')({
-  head: () => ({ meta: [{ title: 'Send your first event · Logbird' }] }),
   beforeLoad: async ({ context }) => {
     const me = await ensureActiveWorkspace(context.queryClient, context.me);
     // No workspace left (removed since this page was bookmarked): onboarding says which one, instead of Project not found.
@@ -31,6 +30,7 @@ export const Route = createFileRoute('/_authed/onboarding/first-event/$projectId
       throw error;
     }
   },
+  head: () => ({ meta: [{ title: 'Send your first event · Logbird' }] }),
   notFoundComponent: () => <NotFound description="This project does not exist in your workspace, or it was deleted." title="Project not found" />,
   component: FirstEventStep,
 });
@@ -44,7 +44,7 @@ function FirstEventStep() {
   // The earlier steps focus their input; this one has none, so move focus to the heading (not the body) and screen
   // readers announce where "Create project" landed.
   const heading = useRef<HTMLHeadingElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: focus again when the step is reused for another project
+  // focus again when the step is reused for another project
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [projectId]);
@@ -52,7 +52,7 @@ function FirstEventStep() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-1.5">
-        <h1 className="font-semibold text-2xl tracking-tight outline-none" ref={heading} tabIndex={-1}>
+        <h1 className="wrap-anywhere font-semibold text-2xl tracking-tight outline-none" ref={heading} tabIndex={-1}>
           Send your first event to {project.name}
         </h1>
         <p className="text-muted-foreground text-sm">

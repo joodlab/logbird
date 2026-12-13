@@ -110,10 +110,12 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
                       "description": "This page of events, in the requested `order`.",
                       "items": {
+                        "additionalProperties": false,
                         "properties": {
                           "action": {
                             "type": "string"
@@ -121,6 +123,7 @@
                           "actor": {
                             "anyOf": [
                               {
+                                "additionalProperties": false,
                                 "properties": {
                                   "email": {
                                     "type": "string"
@@ -162,6 +165,7 @@
                           },
                           "changes": {
                             "items": {
+                              "additionalProperties": false,
                               "properties": {
                                 "after": {
                                   "description": "Existing indexed text. Absent: empty string. Null: \"null\". String: its contents, without JSON quotes. Number: JSON number text that preserves numeric precision. Equivalent spellings may normalize (for example, 19.90 to 19.9 or 1e3 to 1000). Boolean: \"true\" or \"false\". JSON: compact JSON text for an object or array. Unpaired UTF-16 surrogates in indexed text are replaced with U+FFFD.",
@@ -212,10 +216,13 @@
                             "type": "number"
                           },
                           "context": {
+                            "additionalProperties": false,
                             "properties": {
                               "client": {
+                                "additionalProperties": false,
                                 "properties": {
                                   "browser": {
+                                    "additionalProperties": false,
                                     "properties": {
                                       "name": {
                                         "maxLength": 128,
@@ -234,6 +241,7 @@
                                     "type": "string"
                                   },
                                   "os": {
+                                    "additionalProperties": false,
                                     "properties": {
                                       "name": {
                                         "maxLength": 128,
@@ -250,6 +258,7 @@
                                 "type": "object"
                               },
                               "geo": {
+                                "additionalProperties": false,
                                 "properties": {
                                   "city": {
                                     "maxLength": 128,
@@ -304,6 +313,7 @@
                           "executor": {
                             "anyOf": [
                               {
+                                "additionalProperties": false,
                                 "properties": {
                                   "attempt": {
                                     "type": "number"
@@ -341,6 +351,7 @@
                           "impersonator": {
                             "anyOf": [
                               {
+                                "additionalProperties": false,
                                 "properties": {
                                   "id": {
                                     "type": "string"
@@ -386,6 +397,7 @@
                           },
                           "targets": {
                             "items": {
+                              "additionalProperties": false,
                               "properties": {
                                 "id": {
                                   "type": "string"
@@ -409,6 +421,7 @@
                           "tenant": {
                             "anyOf": [
                               {
+                                "additionalProperties": false,
                                 "properties": {
                                   "id": {
                                     "type": "string"
@@ -468,6 +481,7 @@
                       ]
                     },
                     "range": {
+                      "additionalProperties": false,
                       "description": "The time window this read applied: events with `range.from` <= `timestamp` < `range.to`. Without `from`, the server uses at most the 24 hours before `to`, so compare this with the window you meant. Absent from servers older than 0.4.1.",
                       "properties": {
                         "from": {
@@ -537,12 +551,42 @@
               }
             }
           },
-          "429": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
                   "properties": {
+                    "data": {},
                     "error": {
+                      "items": {},
+                      "type": "array"
+                    },
+                    "success": {
+                      "enum": [
+                        false
+                      ],
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -598,8 +642,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -702,6 +748,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "accepted": {
                       "maximum": 9007199254740991,
@@ -716,6 +763,7 @@
                     },
                     "rejected": {
                       "items": {
+                        "additionalProperties": false,
                         "properties": {
                           "code": {
                             "enum": [
@@ -865,7 +913,8 @@
                   "required": [
                     "accepted",
                     "ids",
-                    "rejected"
+                    "rejected",
+                    "warnings"
                   ],
                   "type": "object"
                 }
@@ -897,8 +946,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -954,8 +1005,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -1013,6 +1066,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "childCount": {
                       "maximum": 9007199254740991,
@@ -1020,6 +1074,7 @@
                       "type": "integer"
                     },
                     "event": {
+                      "additionalProperties": false,
                       "properties": {
                         "action": {
                           "type": "string"
@@ -1027,6 +1082,7 @@
                         "actor": {
                           "anyOf": [
                             {
+                              "additionalProperties": false,
                               "properties": {
                                 "email": {
                                   "type": "string"
@@ -1068,6 +1124,7 @@
                         },
                         "changes": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "after": {
                                 "description": "Existing indexed text. Absent: empty string. Null: \"null\". String: its contents, without JSON quotes. Number: JSON number text that preserves numeric precision. Equivalent spellings may normalize (for example, 19.90 to 19.9 or 1e3 to 1000). Boolean: \"true\" or \"false\". JSON: compact JSON text for an object or array. Unpaired UTF-16 surrogates in indexed text are replaced with U+FFFD.",
@@ -1118,10 +1175,13 @@
                           "type": "number"
                         },
                         "context": {
+                          "additionalProperties": false,
                           "properties": {
                             "client": {
+                              "additionalProperties": false,
                               "properties": {
                                 "browser": {
+                                  "additionalProperties": false,
                                   "properties": {
                                     "name": {
                                       "maxLength": 128,
@@ -1140,6 +1200,7 @@
                                   "type": "string"
                                 },
                                 "os": {
+                                  "additionalProperties": false,
                                   "properties": {
                                     "name": {
                                       "maxLength": 128,
@@ -1156,6 +1217,7 @@
                               "type": "object"
                             },
                             "geo": {
+                              "additionalProperties": false,
                               "properties": {
                                 "city": {
                                   "maxLength": 128,
@@ -1210,6 +1272,7 @@
                         "executor": {
                           "anyOf": [
                             {
+                              "additionalProperties": false,
                               "properties": {
                                 "attempt": {
                                   "type": "number"
@@ -1247,6 +1310,7 @@
                         "impersonator": {
                           "anyOf": [
                             {
+                              "additionalProperties": false,
                               "properties": {
                                 "id": {
                                   "type": "string"
@@ -1292,6 +1356,7 @@
                         },
                         "targets": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "id": {
                                 "type": "string"
@@ -1315,6 +1380,7 @@
                         "tenant": {
                           "anyOf": [
                             {
+                              "additionalProperties": false,
                               "properties": {
                                 "id": {
                                   "type": "string"
@@ -1371,6 +1437,7 @@
                     },
                     "parents": {
                       "items": {
+                        "additionalProperties": false,
                         "properties": {
                           "action": {
                             "type": "string"
@@ -1378,6 +1445,7 @@
                           "actor": {
                             "anyOf": [
                               {
+                                "additionalProperties": false,
                                 "properties": {
                                   "email": {
                                     "type": "string"
@@ -1419,6 +1487,7 @@
                           },
                           "changes": {
                             "items": {
+                              "additionalProperties": false,
                               "properties": {
                                 "after": {
                                   "description": "Existing indexed text. Absent: empty string. Null: \"null\". String: its contents, without JSON quotes. Number: JSON number text that preserves numeric precision. Equivalent spellings may normalize (for example, 19.90 to 19.9 or 1e3 to 1000). Boolean: \"true\" or \"false\". JSON: compact JSON text for an object or array. Unpaired UTF-16 surrogates in indexed text are replaced with U+FFFD.",
@@ -1469,10 +1538,13 @@
                             "type": "number"
                           },
                           "context": {
+                            "additionalProperties": false,
                             "properties": {
                               "client": {
+                                "additionalProperties": false,
                                 "properties": {
                                   "browser": {
+                                    "additionalProperties": false,
                                     "properties": {
                                       "name": {
                                         "maxLength": 128,
@@ -1491,6 +1563,7 @@
                                     "type": "string"
                                   },
                                   "os": {
+                                    "additionalProperties": false,
                                     "properties": {
                                       "name": {
                                         "maxLength": 128,
@@ -1507,6 +1580,7 @@
                                 "type": "object"
                               },
                               "geo": {
+                                "additionalProperties": false,
                                 "properties": {
                                   "city": {
                                     "maxLength": 128,
@@ -1561,6 +1635,7 @@
                           "executor": {
                             "anyOf": [
                               {
+                                "additionalProperties": false,
                                 "properties": {
                                   "attempt": {
                                     "type": "number"
@@ -1598,6 +1673,7 @@
                           "impersonator": {
                             "anyOf": [
                               {
+                                "additionalProperties": false,
                                 "properties": {
                                   "id": {
                                     "type": "string"
@@ -1643,6 +1719,7 @@
                           },
                           "targets": {
                             "items": {
+                              "additionalProperties": false,
                               "properties": {
                                 "id": {
                                   "type": "string"
@@ -1666,6 +1743,7 @@
                           "tenant": {
                             "anyOf": [
                               {
+                                "additionalProperties": false,
                                 "properties": {
                                   "id": {
                                     "type": "string"
@@ -1756,8 +1834,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -1813,8 +1893,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -1975,12 +2057,42 @@
               }
             }
           },
-          "429": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
                   "properties": {
+                    "data": {},
                     "error": {
+                      "items": {},
+                      "type": "array"
+                    },
+                    "success": {
+                      "enum": [
+                        false
+                      ],
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -2036,8 +2148,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -2283,6 +2397,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "by": {
                       "type": [
@@ -2299,6 +2414,7 @@
                       "type": "integer"
                     },
                     "range": {
+                      "additionalProperties": false,
                       "description": "The time window this read applied: events with `range.from` <= `timestamp` < `range.to`. Without `from`, the server uses at most the 24 hours before `to`, so compare this with the window you meant. Absent from servers older than 0.4.1.",
                       "properties": {
                         "from": {
@@ -2324,6 +2440,7 @@
                     },
                     "values": {
                       "items": {
+                        "additionalProperties": false,
                         "properties": {
                           "count": {
                             "maximum": 9007199254740991,
@@ -2332,6 +2449,7 @@
                           },
                           "groups": {
                             "items": {
+                              "additionalProperties": false,
                               "properties": {
                                 "count": {
                                   "maximum": 9007199254740991,
@@ -2408,12 +2526,42 @@
               }
             }
           },
-          "429": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
                   "properties": {
+                    "data": {},
                     "error": {
+                      "items": {},
+                      "type": "array"
+                    },
+                    "success": {
+                      "enum": [
+                        false
+                      ],
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -2469,8 +2617,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -2520,6 +2670,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "description": "How far back the caller can read. To read a whole history, search from `oldestEventAt` to `to` 2299-12-31T23:59:59.999Z, the end of the searchable range (an event can be dated up to one day after the server received it, so a `to` from your own clock can miss events), and do not take an empty answer before `oldestEventAt` as proof that nothing happened.",
                   "properties": {
                     "oldestEventAt": {
@@ -2578,8 +2729,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -2635,8 +2788,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -2779,6 +2934,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "expiresAt": {
                       "type": "string"
@@ -2889,12 +3045,42 @@
               }
             }
           },
-          "403": {
+          "400": {
             "content": {
               "application/json": {
                 "schema": {
                   "properties": {
+                    "data": {},
                     "error": {
+                      "items": {},
+                      "type": "array"
+                    },
+                    "success": {
+                      "enum": [
+                        false
+                      ],
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -2944,8 +3130,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"
@@ -3001,8 +3189,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "error": {
+                      "additionalProperties": false,
                       "properties": {
                         "code": {
                           "type": "string"

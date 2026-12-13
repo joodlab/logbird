@@ -8,7 +8,7 @@ import { splitTargetId, targetEntityId } from '@/lib/entities';
 import { andQuery, canonicalField, fieldTerms, hasTopLevelOr, removeTerm } from '@/lib/query-language';
 
 export type ViewLabel = NonNullable<SavedView['state']['labels']>[number];
-export type ViewLabelField = ViewLabel['field'];
+type ViewLabelField = ViewLabel['field'];
 type ViewLabelTerm = Pick<ViewLabel, 'field' | 'value'>;
 
 const FIELD_NAMES: Record<ViewLabelField, string> = {

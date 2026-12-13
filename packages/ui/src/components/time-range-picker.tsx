@@ -105,7 +105,7 @@ export function TimeRangePicker({
   const isPreset = presets.some((p) => p.value === value);
 
   // Reseed when the editor opens, when the range changes, and when the zone changes (the offset function can be shared).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: zone?.label names the zone that offsetMs belongs to.
+  // zone?.label names the zone that offsetMs belongs to.
   useEffect(() => {
     if (!open) return;
     const f = toWall(resolved.from, offsetMs);

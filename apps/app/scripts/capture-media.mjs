@@ -7,7 +7,7 @@ import { chromium } from '@playwright/test';
 import { signIn, watch } from './qa-shoot.mjs';
 
 // Reuse the site's declared media encoder without depending on its installation layout.
-const sharp = createRequire(new URL('../../web/package.json', import.meta.url))('sharp');
+const sharp = createRequire(new URL('../../www/package.json', import.meta.url))('sharp');
 const base = process.env.BASE_URL ?? 'http://localhost:4600';
 const fixture = JSON.parse(await readFile('.tmp/media-fixture.json', 'utf8'));
 const output = resolve(process.env.OUT_DIR ?? 'marketing/media/staydesk');
@@ -140,6 +140,10 @@ try {
       await shot(`tenant-${theme}`);
       // tenant-summary: the account's header, counts and "who did it" from this capture (docs/media/README.md).
       await crop(`tenant-${theme}`, `tenant-summary-${theme}`, { left: 250, top: 70, width: 1160, height: 425 });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await settle();
+      await shot(`phone-tenant-${theme}`);
+      await page.setViewportSize(view);
       await go('/actors');
       await page.locator('main a[href*="/actors/"]').first().click();
       await settle();
@@ -148,6 +152,10 @@ try {
       await shot(`setup-${theme}`);
       await go('/settings/retention');
       await shot(`retention-${theme}`);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await settle();
+      await shot(`phone-retention-${theme}`);
+      await page.setViewportSize(view);
       await go('/events?range=7d&q=attempt:>1');
       await page.locator('[data-index]').first().click();
       await settle();
@@ -157,7 +165,7 @@ try {
     }
 
     // The landing page's explorer: a visible query that shows people's actions rather than the scheduler's.
-    // marketing (apps/web) compiles the same query in its tests.
+    // marketing (apps/www) compiles the same query in its tests.
     const heroQuery = '-actor.type:system';
     // The phone hero sits above the fold on a phone, so it is captured at 2x (780 x 1688) for high-density screens.
     const phoneHero = await browser.newContext({

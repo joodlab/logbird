@@ -27,7 +27,10 @@ it('resumes an interrupted cutoff index delete after every expired raw row is al
     }
     return command(params);
   });
-  await expect(enforceProjectRetention(f.project)).rejects.toThrow('QA interruption');
+  await expect(enforceProjectRetention(f.project)).rejects.toMatchObject({
+    code: 'LOGBIRD_DELETE_UNVERIFIED',
+    cause: expect.objectContaining({ message: 'QA interruption between raw and index deletes' }),
+  });
   expect(await f.count()).toBe(0);
   expect((await read<{ n: number }>(clickhouse, 'SELECT count() n FROM event_ids WHERE project_id={p:String}', { p: f.project }))[0]?.n).toBe(1);
   vi.restoreAllMocks();

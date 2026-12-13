@@ -451,130 +451,135 @@ async function holdLockedEndpoints(ids: string[]) {
   };
 }
 
-it('claims every project within ceil(P / N) passes and each delivery within r * ceil(P / N) passes across seeded layouts', {
-  timeout: 900_000,
-}, async () => {
-  // The r * ceil(P / N) bound is asserted for each project's first RANKS claimable rows, which keeps the pass count bounded.
-  const RANKS = 4;
-  for (const seed of FAIRNESS_SEEDS) {
-    const random = seeded(seed);
-    const pick = (low: number, high: number) => low + Math.floor(random() * (high - low + 1));
-    const ids = Array.from({ length: pick(2, 4) }, (_, index) => `qa-webhook-fair-${runId}-${seed}-${index}`);
-    const slots = pick(1, 3);
-    const perEndpoint = pick(1, 2);
-    let unlockRows: () => Promise<void> = async () => undefined;
-    let unlockEndpoint: () => Promise<void> = async () => undefined;
-    try {
-      for (const id of ids) {
-        await prisma.organization.create({ data: { id, name: id, slug: id, createdAt: new Date() } });
-        await prisma.project.create({ data: { id, organizationId: id, name: id, slug: id } });
-      }
-      const { now } = await webhookCursorClock(prisma);
-      type Row = { id: string; eventId: string; project: string; endpointId: string; due: Date };
-      const rows: Row[] = [];
-      const endpoints: { id: string; project: string }[] = [];
-      for (const project of ids)
-        for (let e = pick(1, 3); e > 0; e--) {
-          const hook = await endpoint(project, `fair-${seed}-${endpoints.length}`);
-          endpoints.push({ id: hook.id, project });
+it(
+  'claims every project within ceil(P / N) passes and each delivery within r * ceil(P / N) passes across seeded layouts',
+  {
+    timeout: 900_000,
+  },
+  async () => {
+    // The r * ceil(P / N) bound is asserted for each project's first RANKS claimable rows, which keeps the pass count bounded.
+    const RANKS = 4;
+    for (const seed of FAIRNESS_SEEDS) {
+      const random = seeded(seed);
+      const pick = (low: number, high: number) => low + Math.floor(random() * (high - low + 1));
+      const ids = Array.from({ length: pick(2, 4) }, (_, index) => `qa-webhook-fair-${runId}-${seed}-${index}`);
+      const slots = pick(1, 3);
+      const perEndpoint = pick(1, 2);
+      let unlockRows: () => Promise<void> = async () => undefined;
+      let unlockEndpoint: () => Promise<void> = async () => undefined;
+      try {
+        for (const id of ids) {
+          await prisma.organization.create({ data: { id, name: id, slug: id, createdAt: new Date() } });
+          await prisma.project.create({ data: { id, organizationId: id, name: id, slug: id } });
         }
-      // One endpoint with an invalid stored scope (a legacy tenant with surrounding whitespace), not yet flagged.
-      const invalid = endpoints[pick(0, endpoints.length - 1)];
-      if (!invalid) throw new Error('No endpoint');
-      await prisma.webhookEndpoint.update({ where: { id: invalid.id }, data: { scopeTenantId: ' qa-invalid ' } });
-      const valid = endpoints.filter(({ id }) => id !== invalid.id);
-      // Deep locked prefix: more locked rows on one endpoint than a claim scans in one go, then one unlocked row.
-      const deep = random() < 0.6 ? valid[pick(0, valid.length - 1)] : undefined;
-      // Allowance pressure: a deep unlocked backlog on one endpoint.
-      const backlog = random() < 0.5 ? valid[pick(0, valid.length - 1)] : undefined;
-      const locked: Row[] = [];
-      const addRow = async (hook: { id: string; project: string }, due: Date) => {
-        const row = await ping(hook.id, `fair-${seed}-${rows.length}`, due);
-        const entry = { id: row.id, eventId: row.eventId, project: hook.project, endpointId: hook.id, due };
-        rows.push(entry);
-        return entry;
-      };
-      for (const hook of endpoints) {
-        if (hook === deep) {
-          const count = pick(33, 36);
-          for (let r = 0; r < count; r++) {
-            const entry = await addRow(hook, new Date(+now - 600_000 + r));
-            if (r < count - 1) locked.push(entry);
+        const { now } = await webhookCursorClock(prisma);
+        type Row = { id: string; eventId: string; project: string; endpointId: string; due: Date };
+        const rows: Row[] = [];
+        const endpoints: { id: string; project: string }[] = [];
+        for (const project of ids)
+          for (let e = pick(1, 3); e > 0; e--) {
+            const hook = await endpoint(project, `fair-${seed}-${endpoints.length}`);
+            endpoints.push({ id: hook.id, project });
           }
-          continue;
+        // One endpoint with an invalid stored scope (a legacy tenant with surrounding whitespace), not yet flagged.
+        const invalid = endpoints[pick(0, endpoints.length - 1)];
+        if (!invalid) throw new Error('No endpoint');
+        await prisma.webhookEndpoint.update({ where: { id: invalid.id }, data: { scopeTenantId: ' qa-invalid ' } });
+        const valid = endpoints.filter(({ id }) => id !== invalid.id);
+        // Deep locked prefix: more locked rows on one endpoint than a claim scans in one go, then one unlocked row.
+        const deep = random() < 0.6 ? valid[pick(0, valid.length - 1)] : undefined;
+        // Allowance pressure: a deep unlocked backlog on one endpoint.
+        const backlog = random() < 0.5 ? valid[pick(0, valid.length - 1)] : undefined;
+        const locked: Row[] = [];
+        const addRow = async (hook: { id: string; project: string }, due: Date) => {
+          const row = await ping(hook.id, `fair-${seed}-${rows.length}`, due);
+          const entry = { id: row.id, eventId: row.eventId, project: hook.project, endpointId: hook.id, due };
+          rows.push(entry);
+          return entry;
+        };
+        for (const hook of endpoints) {
+          if (hook === deep) {
+            const count = pick(33, 36);
+            for (let r = 0; r < count; r++) {
+              const entry = await addRow(hook, new Date(+now - 600_000 + r));
+              if (r < count - 1) locked.push(entry);
+            }
+            continue;
+          }
+          const count = hook === backlog ? pick(8, 12) : pick(1, 3);
+          for (let r = 0; r < count; r++) {
+            const entry = await addRow(hook, new Date(+now - 600_000 + pick(0, 500_000)));
+            if (hook !== backlog && random() < 0.3) locked.push(entry);
+          }
         }
-        const count = hook === backlog ? pick(8, 12) : pick(1, 3);
-        for (let r = 0; r < count; r++) {
-          const entry = await addRow(hook, new Date(+now - 600_000 + pick(0, 500_000)));
-          if (hook !== backlog && random() < 0.3) locked.push(entry);
+        if (locked.length) unlockRows = await holdLocked(locked.map(({ id }) => id));
+        // The invalid-scope endpoint's own row is held locked in some layouts.
+        const invalidLocked = random() < 0.5;
+        if (invalidLocked) unlockEndpoint = await holdLockedEndpoints([invalid.id]);
+        const claimable = rows
+          .filter((row) => row.endpointId !== invalid.id && !locked.includes(row))
+          .sort((a, b) => +a.due - +b.due || a.id.localeCompare(b.id));
+        // The first project keeps getting newer work between passes, on an endpoint that can take it.
+        const busy = valid.find(({ project, id }) => project === ids[0] && id !== deep?.id);
+        const competing = new Set([...claimable.map(({ project }) => project), ...(busy ? [busy.project] : [])]);
+        const bound = Math.ceil(competing.size / slots);
+        const rank = new Map<string, number>();
+        for (const project of competing)
+          for (const [index, row] of claimable.filter((candidate) => candidate.project === project).entries()) rank.set(row.id, index + 1);
+        const maxPasses = RANKS * bound;
+        const sentAt = new Map<string, number>();
+        const sentCount = (eventId: string) => received.filter(({ id }) => id === eventId).length;
+        const record = (pass: number) => {
+          for (const row of rows) if (!sentAt.has(row.id) && sentCount(row.eventId)) sentAt.set(row.id, pass);
+        };
+        const pass = async () => deliverWebhooks(ch, { ...options(), concurrency: slots, perEndpoint }, ids);
+        for (let n = 1; n <= maxPasses; n++) {
+          if (busy) await ping(busy.id, `fair-${seed}-newer-${n}`, (await webhookCursorClock(prisma)).now);
+          const started = performance.now();
+          await pass();
+          // No pass waits on a locked row or endpoint.
+          expect(performance.now() - started, `seed ${seed}: pass ${n} duration`).toBeLessThan(5000);
+          record(n);
         }
-      }
-      if (locked.length) unlockRows = await holdLocked(locked.map(({ id }) => id));
-      // The invalid-scope endpoint's own row is held locked in some layouts.
-      const invalidLocked = random() < 0.5;
-      if (invalidLocked) unlockEndpoint = await holdLockedEndpoints([invalid.id]);
-      const claimable = rows
-        .filter((row) => row.endpointId !== invalid.id && !locked.includes(row))
-        .sort((a, b) => +a.due - +b.due || a.id.localeCompare(b.id));
-      // The first project keeps getting newer work between passes, on an endpoint that can take it.
-      const busy = valid.find(({ project, id }) => project === ids[0] && id !== deep?.id);
-      const competing = new Set([...claimable.map(({ project }) => project), ...(busy ? [busy.project] : [])]);
-      const bound = Math.ceil(competing.size / slots);
-      const rank = new Map<string, number>();
-      for (const project of competing)
-        for (const [index, row] of claimable.filter((candidate) => candidate.project === project).entries()) rank.set(row.id, index + 1);
-      const maxPasses = RANKS * bound;
-      const sentAt = new Map<string, number>();
-      const sentCount = (eventId: string) => received.filter(({ id }) => id === eventId).length;
-      const record = (pass: number) => {
-        for (const row of rows) if (!sentAt.has(row.id) && sentCount(row.eventId)) sentAt.set(row.id, pass);
-      };
-      const pass = async () => deliverWebhooks(ch, { ...options(), concurrency: slots, perEndpoint }, ids);
-      for (let n = 1; n <= maxPasses; n++) {
-        if (busy) await ping(busy.id, `fair-${seed}-newer-${n}`, (await webhookCursorClock(prisma)).now);
-        const started = performance.now();
+        const layout = `P=${competing.size} N=${slots} A=${perEndpoint} bound=${bound} rows=${rows.length} locked=${locked.length} deep=${!!deep} backlog=${!!backlog} invalidLocked=${invalidLocked}`;
+        for (const row of claimable) {
+          const r = rank.get(row.id) ?? 1;
+          if (r > RANKS) continue;
+          expect(sentAt.get(row.id), `${layout}: ${row.eventId} (rank ${r}) within ${r * bound} passes`).toBeLessThanOrEqual(r * bound);
+        }
+        for (const project of new Set(claimable.map(({ project }) => project))) {
+          const first = Math.min(...rows.filter((row) => row.project === project).map((row) => sentAt.get(row.id) ?? Number.POSITIVE_INFINITY));
+          expect(first, `${layout}: project ${project} served within ${bound} passes`).toBeLessThanOrEqual(bound);
+        }
+        for (const row of locked) {
+          expect(sentCount(row.eventId), `${layout}: locked ${row.eventId} not sent`).toBe(0);
+          expect(await prisma.webhookDelivery.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ attemptNumber: 0 });
+        }
+        for (const row of rows) expect(sentCount(row.eventId), `${layout}: ${row.eventId} sent at most once`).toBeLessThanOrEqual(1);
+        const invalidRows = rows.filter((row) => row.endpointId === invalid.id);
+        for (const row of invalidRows) expect(sentCount(row.eventId)).toBe(0);
+        expect(
+          await prisma.webhookAttempt.count({ where: { delivery: { endpointId: invalid.id } } }),
+          `${layout}: slots spent on invalid scope`,
+        ).toBe(0);
+        // Once nothing holds the endpoint row, a pass records the scope hold.
+        await unlockEndpoint();
+        unlockEndpoint = async () => undefined;
         await pass();
-        // No pass waits on a locked row or endpoint.
-        expect(performance.now() - started, `seed ${seed}: pass ${n} duration`).toBeLessThan(5000);
-        record(n);
+        if (invalidRows.length)
+          expect(await prisma.webhookEndpoint.findUniqueOrThrow({ where: { id: invalid.id } }), `${layout}: invalid scope held`).toMatchObject({
+            scopeReviewRequired: true,
+          });
+      } catch (error) {
+        throw new Error(`Fairness seed ${seed} failed (replay: WEBHOOK_FAIRNESS_SEEDS=${seed}): ${error instanceof Error ? error.message : error}`);
+      } finally {
+        await unlockEndpoint();
+        await unlockRows();
+        await prisma.organization.deleteMany({ where: { id: { in: ids } } });
       }
-      const layout = `P=${competing.size} N=${slots} A=${perEndpoint} bound=${bound} rows=${rows.length} locked=${locked.length} deep=${!!deep} backlog=${!!backlog} invalidLocked=${invalidLocked}`;
-      for (const row of claimable) {
-        const r = rank.get(row.id) ?? 1;
-        if (r > RANKS) continue;
-        expect(sentAt.get(row.id), `${layout}: ${row.eventId} (rank ${r}) within ${r * bound} passes`).toBeLessThanOrEqual(r * bound);
-      }
-      for (const project of new Set(claimable.map(({ project }) => project))) {
-        const first = Math.min(...rows.filter((row) => row.project === project).map((row) => sentAt.get(row.id) ?? Number.POSITIVE_INFINITY));
-        expect(first, `${layout}: project ${project} served within ${bound} passes`).toBeLessThanOrEqual(bound);
-      }
-      for (const row of locked) {
-        expect(sentCount(row.eventId), `${layout}: locked ${row.eventId} not sent`).toBe(0);
-        expect(await prisma.webhookDelivery.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ attemptNumber: 0 });
-      }
-      for (const row of rows) expect(sentCount(row.eventId), `${layout}: ${row.eventId} sent at most once`).toBeLessThanOrEqual(1);
-      const invalidRows = rows.filter((row) => row.endpointId === invalid.id);
-      for (const row of invalidRows) expect(sentCount(row.eventId)).toBe(0);
-      expect(await prisma.webhookAttempt.count({ where: { delivery: { endpointId: invalid.id } } }), `${layout}: slots spent on invalid scope`).toBe(
-        0,
-      );
-      // Once nothing holds the endpoint row, a pass records the scope hold.
-      await unlockEndpoint();
-      unlockEndpoint = async () => undefined;
-      await pass();
-      if (invalidRows.length)
-        expect(await prisma.webhookEndpoint.findUniqueOrThrow({ where: { id: invalid.id } }), `${layout}: invalid scope held`).toMatchObject({
-          scopeReviewRequired: true,
-        });
-    } catch (error) {
-      throw new Error(`Fairness seed ${seed} failed (replay: WEBHOOK_FAIRNESS_SEEDS=${seed}): ${error instanceof Error ? error.message : error}`);
-    } finally {
-      await unlockEndpoint();
-      await unlockRows();
-      await prisma.organization.deleteMany({ where: { id: { in: ids } } });
     }
-  }
-});
+  },
+);
 
 it('claims a project that was never claimed before projects that were, even when their rows are older', { timeout: 60_000 }, async () => {
   const [, , , , , , , , , , , served = '', fresh = ''] = projects;

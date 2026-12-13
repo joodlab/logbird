@@ -1,5 +1,13 @@
 import { auth, authAuditContext, clearSessionCookies, setAuthAuditHandler } from '@logbird/auth';
-import { CursorError, foreignMutationPending, isPendingMutationBlockingReads, QueryError } from '@logbird/clickhouse';
+import {
+  CursorError,
+  foreignMutationPending,
+  isPendingMutationBlockingReads,
+  isStoreMemoryPressure,
+  QueryError,
+  STORE_OVERLOADED_RETRY_AFTER_SECONDS,
+  StoreOverloadedError,
+} from '@logbird/clickhouse';
 import { queryErrorDetailsSchema } from '@logbird/contracts';
 import { isWorkspaceNeedsOwnerError, Prisma, ProjectBusyError, prisma, WORKSPACE_NEEDS_OWNER } from '@logbird/database';
 import { failedRepairStatus } from '@logbird/worker/project-repair';
@@ -27,9 +35,11 @@ import { authorizeMutation } from './middlewares/require-role';
 import { doc, documentProjectAccess, routeDoc } from './openapi';
 import { auditDrainStatus } from './outbox-delivery';
 import { clientAddress, rateLimit } from './rate-limit';
+import { boundedProbe, isUp, redisPing } from './readiness';
 import { managementRoutes } from './routes';
 import { sessionMutationOrigin, sessionRoutes } from './session-routes';
 import { setupRoutes } from './setup-routes';
+import { signupModeRoutes } from './signup-mode-routes';
 import type { AppEnv } from './types';
 import { webhookRoutes } from './webhook-routes';
 
@@ -119,6 +129,11 @@ function storeMaintenanceBlocking(c: Context<AppEnv>) {
     503,
   );
 }
+/** ClickHouse as a whole ran out of memory (#353): the query is not at fault and succeeds once the store recovers. */
+function storeOverloaded(c: Context<AppEnv>) {
+  c.header('Retry-After', String(STORE_OVERLOADED_RETRY_AFTER_SECONDS));
+  return c.json({ error: { code: 'store_overloaded', message: 'The event store is temporarily out of memory. Retry in about 30 seconds.' } }, 503);
+}
 app.onError(async (error, c) => {
   if (error instanceof ProjectBusyError) {
     c.header('Retry-After', '1');
@@ -127,6 +142,8 @@ app.onError(async (error, c) => {
 
   // A malformed cursor, or one minted under another scope (#138).
   if (error instanceof CursorError) return c.json({ error: { code: 'validation_error', message: error.message } }, 422);
+  // Reads report server-wide memory pressure as StoreOverloadedError, never as a QueryError `limit`.
+  if (error instanceof StoreOverloadedError) return storeOverloaded(c);
   // A pending foreign mutation whose predicate fails when a read applies it surfaces as a resource limit (ClickHouse
   // reports, say, its sleep cap as TOO_SLOW): name the real cause instead of telling the caller to narrow the range.
   if (error instanceof QueryError && error.details.reason === 'limit' && (await foreignMutationPending(clickhouse).catch(() => false)))
@@ -168,6 +185,8 @@ app.onError(async (error, c) => {
     c.header('Retry-After', deleteFailure.retryAfter);
     return c.json(deleteFailure.body, deleteFailure.status);
   }
+  // The same memory pressure on a path that does not go through read(): still retryable, with Retry-After.
+  if (isStoreMemoryPressure(error)) return storeOverloaded(c);
   // A mutation created outside Logbird is pending and broke this read, either because ClickHouse cannot apply it on
   // the fly or because its predicate failed when the read applied it: say so (no fallback to plain reads, which could
   // show expired events or double-counted rollups while Logbird's own DELETEs finish).
@@ -249,39 +268,50 @@ app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
   return runAuth();
 });
 app.get('/livez', (c) => c.json({ status: 'ok' }));
-app.get('/readyz', async (c) => {
-  const checks = await Promise.allSettled([
-    prisma.$queryRaw`SELECT 1`,
+// Every probe answers within READINESS_TIMEOUT_MS and concurrent requests share one pending probe per dependency
+// (#171): an unreachable Redis used to leave /readyz hanging, with one more queued PING per request.
+const probes = {
+  postgres: boundedProbe(() => prisma.$queryRaw`SELECT 1`),
+  clickhousePing: boundedProbe(() =>
     clickhouse.ping().then((r) => {
       if (!r.success) throw new Error('Storage unavailable');
     }),
-    connection.ping(),
+  ),
+  clickhouseQuery: boundedProbe(() => clickhouse.query({ query: 'SELECT 1', format: 'JSONEachRow' }).then((r) => r.json())),
+  redis: boundedProbe(() => redisPing(connection)),
+  audit: boundedProbe(() => auditDrainStatus()),
+  repairs: boundedProbe(() => failedRepairStatus()),
+};
+app.get('/readyz', async (c) => {
+  const [postgres, ch, redis, audit, repairs] = await Promise.all([
+    isUp(probes.postgres),
+    isUp(probes.clickhousePing),
+    isUp(probes.redis),
+    probes.audit().catch(() => ({ unavailable: true })),
+    probes.repairs().catch(() => ({ unavailable: true })),
   ]);
-  const ready = checks.every((r) => r.status === 'fulfilled');
-  const [audit, repairs] = await Promise.all([
-    auditDrainStatus().catch(() => ({ unavailable: true })),
-    failedRepairStatus().catch(() => ({ unavailable: true })),
-  ]);
+  const ready = postgres && ch && redis;
   // Non-failing details: a fenced project needs operator attention, not removal of this replica from routing.
-  // Unauthenticated: the details carry only a cross-tenant count (no timestamps, never a project id).
-  return c.json({ status: ready ? 'ok' : 'degraded', audit, maintenance: { failedIngestRepairs: repairs } }, ready ? 200 : 503);
+  // Unauthenticated: the details carry only a cross-tenant count (no timestamps, never a project id), and `checks`
+  // names the dependency that is down, nothing about it.
+  return c.json(
+    { status: ready ? 'ok' : 'degraded', checks: { postgres, clickhouse: ch, redis }, audit, maintenance: { failedIngestRepairs: repairs } },
+    ready ? 200 : 503,
+  );
 });
 app.get(
   '/health',
   doc(
+    // The summary names the operation (system_postgres_and_clickhouse_readiness) in generated clients: keep it.
     'Postgres and ClickHouse readiness',
-    z.object({ status: z.enum(['ok', 'degraded']), postgres: z.boolean(), clickhouse: z.boolean() }),
+    z.object({ status: z.enum(['ok', 'degraded']), postgres: z.boolean(), clickhouse: z.boolean(), redis: z.boolean() }),
     200,
     'none',
   ),
   async (c) => {
-    const checks = await Promise.allSettled([
-      prisma.$queryRaw`SELECT 1`,
-      clickhouse.query({ query: 'SELECT 1', format: 'JSONEachRow' }).then((r) => r.json()),
-    ]);
-    const postgres = checks[0].status === 'fulfilled';
-    const ch = checks[1].status === 'fulfilled';
-    return c.json({ status: postgres && ch ? 'ok' : 'degraded', postgres, clickhouse: ch }, postgres && ch ? 200 : 503);
+    const [postgres, ch, redis] = await Promise.all([isUp(probes.postgres), isUp(probes.clickhouseQuery), isUp(probes.redis)]);
+    const ok = postgres && ch && redis;
+    return c.json({ status: ok ? 'ok' : 'degraded', postgres, clickhouse: ch, redis }, ok ? 200 : 503);
   },
 );
 app.use('/api/session/*', sessionMutationOrigin);
@@ -295,6 +325,7 @@ export const routes = app
   .route('/api', sessionRoutes)
   .route('/api', inviteLinkRoutes)
   .route('/api', invitationRoutes)
+  .route('/api', signupModeRoutes)
   .route('/api', setupRoutes)
   .route('/api', dataRoutes)
   .route('/api', managementRoutes)

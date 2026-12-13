@@ -1,13 +1,13 @@
 ---
 path: /use-cases/customer-audit-logs
-module: apps/web/src/content/use-cases/customer-audit-logs.ts
+module: apps/www/src/content/use-cases/customer-audit-logs.ts
 ---
 
-Page text renders from `apps/web/src/content/use-cases/customer-audit-logs.ts`; edit it there. This file is the brief: jobs, sources and owner notes.
+Page text renders from `apps/www/src/content/use-cases/customer-audit-logs.ts`; edit it there. This file is the brief: jobs, sources and owner notes.
 
 # Customer-facing audit logs: brief
 
-**The words live in the module.** The page renders `apps/web/src/content/use-cases/customer-audit-logs.ts` through the
+**The words live in the module.** The page renders `apps/www/src/content/use-cases/customer-audit-logs.ts` through the
 shared use-case layout (`components/marketing/use-case.tsx`), the same as the compliance evidence page. This file holds
 the page's job and the proof behind every claim.
 
