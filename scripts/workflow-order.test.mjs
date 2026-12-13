@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import test from 'node:test';
-import { checkoutOrderViolations, producesFiles, workflowFiles, workflowJobs } from './workflow-order.mjs';
+import { artifactHandoffs, artifactReadViolations, checkoutOrderViolations, producesFiles, workflowFiles, workflowJobs } from './workflow-order.mjs';
 
 const job = (steps) => `name: t\non: push\njobs:\n  publish:\n    runs-on: ubuntu-latest\n    steps:\n${steps}`;
 
@@ -338,22 +338,227 @@ test('aliases: moves nothing when the exact tag no longer points at the receipt'
   });
 });
 
-test('release jobs hand off the same architecture digests and image receipts', () => {
-  const jobs = new Map(releaseJobs().map(({ id, steps }) => [id, steps]));
-  const artifact = (job, action, ...fields) => {
-    const matches = jobs.get(job).filter((step) => {
-      const lines = step.split('\n').map((line) => line.trim());
-      return step.includes(`actions/${action}-artifact@`) && fields.every((field) => lines.includes(field));
-    });
-    assert.equal(matches.length, 1, `${job}: expected one ${action} for ${fields.join(', ')}`);
+// #418: the producer-consumer contract of the tag-only release jobs and the npm tarball workflow they call. Each read
+// is a file or folder a job uses after its downloads, spelled as the job's run step spells it (`text`, default `path`);
+// `external` marks one a script the job runs reads. artifactReadViolations also refuses a download no read covers.
+const HANDOFF_READS = [
+  { file: 'release.yml', job: 'images', path: 'digests/$arch.txt' },
+  { file: 'release.yml', job: 'images', path: 'previous/image-${{ matrix.role }}.txt' },
+  { file: 'release.yml', job: 'release', path: 'release-notes.md', text: '--notes-file release-notes.md' },
+  { file: 'release.yml', job: 'release', path: 'npm', text: 'verify npm "$VERSION"' },
+  { file: 'release.yml', job: 'release', path: 'receipts/image-$role.txt' },
+  { file: 'release.yml', job: 'aliases', path: 'image-${{ matrix.role }}.txt' },
+  { file: 'npm-tarballs.yml', job: 'consumer', path: 'tests/npm-consumer/.packages', external: true },
+  { file: 'npm-tarballs.yml', job: 'adapters', path: 'tests/npm-consumer-adapters/.packages', external: true },
+  { file: 'npm-tarballs.yml', job: 'release-install', path: '$RUNNER_TEMP/npm', text: '--packages="$RUNNER_TEMP/npm"' },
+  { file: 'npm-tarballs.yml', job: 'assets', path: 'npm', text: 'verify npm "$version"' },
+];
+
+const handoffWorkflows = (edit = {}) =>
+  ['release.yml', 'npm-tarballs.yml'].map((name) => {
+    const file = workflowFiles().find((path) => basename(path) === name);
+    const text = readFileSync(file, 'utf8').replaceAll('\r', '');
+    if (!edit[name]) return { file, text };
+    const [from, to] = edit[name];
+    assert.equal(text.split(from).length, 2, `${name} holds ${JSON.stringify(from)} exactly once`);
+    return { file, text: text.replace(from, to) };
+  });
+
+/** The hand-off and read violations of release.yml and npm-tarballs.yml, after an optional in-memory edit of one. */
+const handoffViolations = (edit) => {
+  const handoffs = artifactHandoffs(handoffWorkflows(edit));
+  return [...handoffs.violations, ...artifactReadViolations(handoffs, HANDOFF_READS)];
+};
+
+test('release.yml and npm-tarballs.yml hand off every artifact their consumers read', () => {
+  assert.deepEqual(handoffViolations(), []);
+  const { downloads } = artifactHandoffs(handoffWorkflows());
+  const landed = downloads.map((d) => `${d.job.id}: ${d.landed.map((l) => `${l.upload.job.id}/${l.upload.name} -> ${l.path}`).join(', ')}`);
+  assert.deepEqual(landed, [
+    'images: build/digest-<role>-<arch> -> digests/<arch>.txt',
+    'images: images/image-<role> -> previous/image-<role>.txt',
+    'release: preflight/release-notes -> release-notes.md',
+    'release: pack/npm-packages -> npm',
+    'release: images/image-<role> -> receipts/image-<role>.txt',
+    'aliases: images/image-<role> -> image-<role>.txt',
+    'consumer: pack/npm-packages -> tests/npm-consumer/.packages',
+    'adapters: pack/npm-packages -> tests/npm-consumer-adapters/.packages',
+    'release-install: pack/npm-packages -> $RUNNER_TEMP/npm',
+    'assets: pack/npm-packages -> npm',
+  ]);
+});
+
+test('the npm consumer projects read the downloaded tarballs from their .packages folders', () => {
+  const runner = readFileSync(join(workflowFiles()[0], '..', '..', '..', 'tests', 'npm-consumer', 'run.mjs'), 'utf8');
+  assert.match(runner, /const packed = join\(here, '\.packages'\);/u);
+  assert.match(runner, /dir: 'npm-consumer',/u);
+  assert.match(runner, /dir: 'npm-consumer-adapters',/u);
+  const tarballs = readFileSync(
+    workflowFiles().find((file) => basename(file) === 'npm-tarballs.yml'),
+    'utf8',
+  ).replaceAll('\r', '');
+  assert.match(tarballs, /run: node tests\/npm-consumer\/run\.mjs --skip-pack --hono=/u);
+  assert.match(tarballs, /run: node tests\/npm-consumer\/run\.mjs --project=adapters --skip-pack/u);
+});
+
+// Each spelling change below is made in memory only; the checked-in workflows are untouched.
+const MISSPELLINGS = [
+  [
+    'an upload name (build)',
+    'release.yml',
+    ['name: digest-${{ matrix.role }}', 'name: digests-${{ matrix.role }}'],
+    /pattern 'digest-<role>-\*', which no job it needs uploads/u,
+  ],
+  [
+    'a download pattern (images)',
+    'release.yml',
+    ['pattern: digest-${{ matrix.role }}-*', 'pattern: digest-${{ matrix.arch }}-*'],
+    /pattern 'digest-<arch>-\*', which no job/u,
+  ],
+  [
+    'a download path (images)',
+    'release.yml',
+    ['path: digests\n', 'path: digest\n'],
+    /job images: reads digests\/<arch>\.txt, which no download of the job supplies/u,
+  ],
+  [
+    'a file the consumer reads (images)',
+    'release.yml',
+    ['cat "digests/$arch.txt"', 'cat "digests/$arch.text"'],
+    /reads digests\/<arch>\.txt, but no run step after its download contains/u,
+  ],
+  [
+    'the uploaded digest file (build)',
+    'release.yml',
+    ['path: ${{ matrix.arch }}.txt', 'path: ${{ matrix.arch }}.digest'],
+    /job images: reads digests\/<arch>\.txt, which no download/u,
+  ],
+  [
+    'the written digest file (build)',
+    'release.yml',
+    ['> "${{ matrix.arch }}.txt"', '> "${{ matrix.arch }}.text"'],
+    /uploads '<arch>\.txt' as 'digest-<role>-<arch>', but no earlier step/u,
+  ],
+  [
+    'the receipt upload name (images)',
+    'release.yml',
+    ['          name: image-${{ matrix.role }}\n          path: image-', '          name: images-${{ matrix.role }}\n          path: image-'],
+    /job aliases: step \d+: downloads name 'image-<role>', which no job it needs uploads/u,
+  ],
+  [
+    'the receipts path (release)',
+    'release.yml',
+    ['path: receipts', 'path: receipt'],
+    /job release: reads receipts\/image-<role>\.txt, which no download/u,
+  ],
+  [
+    'the receipt the aliases read',
+    'release.yml',
+    ['cat "image-${{ matrix.role }}.txt"', 'cat "image-${{ matrix.role }}.text"'],
+    /job aliases: reads image-<role>\.txt, but no run step/u,
+  ],
+  [
+    'the release-notes upload name (preflight)',
+    'release.yml',
+    ['name: release-notes\n          path: release-notes.md', 'name: release-note\n          path: release-notes.md'],
+    /job release: step \d+: downloads name 'release-notes', which no job it needs uploads/u,
+  ],
+  [
+    'the release-notes download name (release)',
+    'release.yml',
+    ['name: release-notes\n      - uses', 'name: releasenotes\n      - uses'],
+    /downloads name 'releasenotes'/u,
+  ],
+  [
+    'the notes file the release reads',
+    'release.yml',
+    ['--notes-file release-notes.md', '--notes-file release_notes.md'],
+    /reads release-notes\.md, but no run step/u,
+  ],
+  [
+    'the npm-packages upload name (npm-tarballs pack)',
+    'npm-tarballs.yml',
+    [
+      'name: npm-packages\n          path: ${{ runner.temp }}/npm\n          if-no',
+      'name: npm-package\n          path: ${{ runner.temp }}/npm\n          if-no',
+    ],
+    /release\.yml: job release: step \d+: downloads name 'npm-packages', which no job it needs uploads/u,
+  ],
+  [
+    'the npm-packages download path (release)',
+    'release.yml',
+    ['path: npm\n', 'path: npms\n'],
+    /job release: reads npm, which no download of the job supplies/u,
+  ],
+  [
+    'the npm-packages upload path (npm-tarballs pack)',
+    'npm-tarballs.yml',
+    ['path: ${{ runner.temp }}/npm\n          if-no', 'path: ${{ runner.temp }}/nmp\n          if-no'],
+    /uploads '\$RUNNER_TEMP\/nmp' as 'npm-packages', but no earlier step/u,
+  ],
+  [
+    'the jobs the aliases need',
+    'release.yml',
+    ['needs: [preflight, release]\n', 'needs: [preflight]\n'],
+    /job aliases: step \d+: downloads name 'image-<role>', which no job it needs uploads/u,
+  ],
+];
+
+for (const [what, file, edit, expected] of MISSPELLINGS) {
+  test(`the hand-off contract refuses a misspelling of ${what}`, () => {
+    const violations = handoffViolations({ [file]: edit });
+    assert.ok(
+      violations.some((violation) => expected.test(violation)),
+      `expected ${expected} among:\n${violations.join('\n') || '(none)'}`,
+    );
+  });
+}
+
+test('artifactHandoffs reads needs lists, reusable workflows, unmerged patterns and the workspace path', () => {
+  const caller = {
+    file: 'caller.yml',
+    text: `on: push
+jobs:
+  pack:
+    uses: ./.github/workflows/called.yml
+  use:
+    needs:
+      - pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "tar-*"   # every tarball
+          path: \${{ github.workspace }}/in/
+      - run: ls in/tar-one/one.tgz
+`,
   };
-  artifact('build', 'upload', 'name: digest-${{ matrix.role }}-${{ matrix.arch }}', 'path: ${{ matrix.arch }}.txt');
-  artifact('images', 'download', 'pattern: digest-${{ matrix.role }}-*', 'path: digests', 'merge-multiple: true');
-  const receipt = 'name: image-${{ matrix.role }}';
-  artifact('images', 'upload', receipt, 'path: image-${{ matrix.role }}.txt');
-  artifact('images', 'download', receipt, 'path: previous');
-  artifact('release', 'download', 'pattern: image-*', 'path: receipts', 'merge-multiple: true');
-  assert.match(releaseStepScript('release', 'Assemble image receipt'), /receipts\/image-\$role\.txt/u);
-  artifact('aliases', 'download', receipt);
-  assert.match(releaseStepScript('aliases', 'Move the aliases to the published index'), /cat "image-server\.txt"/u);
+  const called = {
+    file: 'called.yml',
+    text: `on: workflow_call
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: touch out/one.tgz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tar-one
+          path: out/one.tgz
+`,
+  };
+  const handoffs = artifactHandoffs([caller, called]);
+  assert.deepEqual(handoffs.violations, []);
+  assert.deepEqual(
+    handoffs.downloads[0].landed.map((landed) => landed.path),
+    ['in/tar-one/one.tgz'],
+  );
+  assert.deepEqual(artifactReadViolations(handoffs, [{ file: 'caller.yml', job: 'use', path: 'in/tar-one/one.tgz' }]), []);
+  assert.match(artifactHandoffs([caller]).violations[0], /calls \.\/\.github\/workflows\/called\.yml, which is not among the workflows checked/u);
+});
+
+test('the command line checks the hand-offs of the repository workflows', () => {
+  const run = spawnSync(process.execPath, [join(workflowFiles()[0], '..', '..', '..', 'scripts', 'workflow-order.mjs')], { encoding: 'utf-8' });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /checkout order and artifact hand-offs: \d+ workflow files checked/u);
 });
