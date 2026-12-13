@@ -103,26 +103,21 @@ it('matches the recursive form at a depth both can still reach', () => {
   }
 });
 
-it.each([20_000, 200_000])('hashes an event nested %i levels deep without overflowing the stack (#199)', (depth) => {
-  for (const text of [nestedArrays(depth, '1'), nestedObjects(depth, '"x"'), nestedObjects(depth, '9007199254740993')]) {
-    const input = parseJsonExact(text);
-    const fingerprint = canonicalFingerprint(input, TIMESTAMP);
-    expect(fingerprint).toMatch(/^v1:[a-f0-9]{64}$/);
-    // Deterministic, and sensitive to the innermost value.
-    expect(canonicalFingerprint(parseJsonExact(text), TIMESTAMP)).toBe(fingerprint);
-    expect(
-      canonicalFingerprint(
-        parseJsonExact(
-          text
-            .replace(/1(\]+|\}+)$/, '2$1')
-            .replace('"x"', '"y"')
-            .replace('993}', '994}'),
-        ),
-        TIMESTAMP,
-      ),
-    ).not.toBe(fingerprint);
-  }
-});
+for (const depth of [20_000, 200_000]) {
+  it.each([
+    ['arrays', '1', '1'],
+    ['objects', '"x"', '"x"'],
+    ['exact numbers', '9007199254740993', '9007199254740993e0'],
+  ])(`hashes %s at ${depth} levels without overflowing the stack (#199)`, (shape, leaf, canonicalLeaf) => {
+    // Construct the expected bytes directly. Neither the recursive reference nor
+    // Node 22's JSON.stringify can serialize a tree this deep.
+    const arrays = shape === 'arrays';
+    const text = arrays ? nestedArrays(depth, leaf) : nestedObjects(depth, leaf);
+    const canonical = arrays ? text : '{"a":'.repeat(depth) + canonicalLeaf + ',"b":1}'.repeat(depth);
+    const expected = createHash('sha256').update(`{"input":${canonical},"timestamp":"${TIMESTAMP}"}`).digest('hex');
+    expect(canonicalFingerprint(parseJsonExact(text), TIMESTAMP)).toBe(`v1:${expected}`);
+  });
+}
 
 it('ignores key order at every level of a deep event', () => {
   const depth = 5000;
@@ -131,15 +126,21 @@ it('ignores key order at every level of a deep event', () => {
   expect(canonicalFingerprint(a, TIMESTAMP)).toBe(canonicalFingerprint(b, TIMESTAMP));
 });
 
-it('fingerprints a deep stored event end to end: normalize, then hash its stored payload', () => {
-  const depth = 5000;
-  const input = parseJsonExact(`{"id":"deep-1","action":"deep.event","metadata":{"deep":${nestedArrays(depth, '"leaf"')}}}`);
+const deepPayload = (depth: number, leaf: string) =>
+  `{"id":"deep-1","action":"deep.event","metadata":{"deep":${nestedArrays(depth, JSON.stringify(leaf))}}}`;
+
+it('fingerprints a normalized event at 1,000 levels on every supported Node version', () => {
+  const input = parseJsonExact(deepPayload(1000, 'leaf'));
   const result = normalizeEvent(input, { projectId: 'fictional', receivedAt: new Date(TIMESTAMP) });
   if (!result.ok) throw new Error(result.reason);
-  const stored = eventFingerprint(result.row);
+  expect(eventFingerprint(result.row)).toBe(retryFingerprint(input, 'fictional', new Date(TIMESTAMP), 'deep-1'));
+});
+
+it('matches retries of a stored 5,000-level event even on runtimes unable to stringify it', () => {
+  const payload = deepPayload(5000, 'leaf');
+  const stored = eventFingerprint({ payload, timestamp: TIMESTAMP });
   expect(stored).toMatch(/^v1:[a-f0-9]{64}$/);
-  // A retry of the same document matches its stored identity; a changed leaf does not.
-  expect(retryFingerprint(input, 'fictional', new Date(TIMESTAMP), 'deep-1')).toBe(stored);
-  const changed = parseJsonExact(`{"id":"deep-1","action":"deep.event","metadata":{"deep":${nestedArrays(depth, '"other"')}}}`);
+  expect(retryFingerprint(parseJsonExact(payload), 'fictional', new Date(TIMESTAMP), 'deep-1')).toBe(stored);
+  const changed = parseJsonExact(deepPayload(5000, 'other'));
   expect(retryFingerprint(changed, 'fictional', new Date(TIMESTAMP), 'deep-1')).not.toBe(stored);
 });
