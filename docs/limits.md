@@ -42,6 +42,15 @@ A cut is reported twice: in the ingest answer, and on the stored event.
   field names. `reason` says the same in words; neither holds event data. An event listed in `rejected[]` (for example
   a `duplicate_id_conflict`, which keeps the event stored before it) gets no cut warning. Warnings without a `code`
   (an unusable `occurredAt`, a numeric id) are unchanged.
+- **Project policy.** Public ingest also reports `{ index, reason, code }` for accepted events outside the current
+  retention window (`outside_retention`) or with a reserved `logbird-` source (`reserved_source`). The next retention
+  sweep can delete an already expired event. A reserved source does not advance setup. Neither warning rewrites the event.
+- **SDK callbacks.** TypeScript delivers server warnings through `onWarning` with `code: 'ingest_warning'` and the
+  server code in `ingestCode`. In .NET use `OnWarning` and read `Code`. Both include the event id, zero-based position
+  within the request that settled it, reason and any
+  reported counts. During a partial retry the callback runs only when the server acknowledges that event.
+  TypeScript limits pending notifications and bursts to 1,024 callbacks across diagnostics, including errors.
+  Check `skippedNotifications` after a large backfill for callbacks omitted by that limit.
 - **Stored event.** Reserved attributes hold the counts as decimal text: `logbird.truncated.targets` (targets sent),
   `logbird.truncated.changes` (changes sent), `logbird.truncated.changeFields` (field names cut). Compare them with
   `targets.length` and `changes.length` of the event. Find cut events with `attr.logbird.truncated.targets:*`,

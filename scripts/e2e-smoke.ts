@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
-import { createClickHouseClient } from '@logbird/clickhouse';
+import { createClickHouseClient, purgeProject } from '@logbird/clickhouse';
 import * as s from '@logbird/contracts';
-import { prisma } from '@logbird/database';
+import { prisma, withProjectLock } from '@logbird/database';
 import { Logbird } from '@logbird/sdk';
 import { client, endpoint, login } from './http';
 
@@ -190,8 +190,9 @@ try {
     const activity = s.searchResponseSchema.parse(await (await api('/api/workspace/activity?limit=100')).json());
     const seen = new Set(activity.data.map((event) => event.action));
     const missing = expectedActions.filter((action) => !seen.has(action));
-    if (!missing.length) break;
-    assert.ok(Date.now() < activityDeadline, 'Missing workspace actions: ' + missing.join(', '));
+    const pending = await prisma.auditOutbox.count({ where: { stream: `ws:${organizationId}`, deliveredAt: null, confirmedAt: { not: null } } });
+    if (!missing.length && !pending) break;
+    assert.ok(Date.now() < activityDeadline, `Missing workspace actions: ${missing.join(', ')}. Undelivered: ${pending}`);
     await delay(500);
   }
   console.log(
@@ -199,10 +200,13 @@ try {
   );
 } finally {
   if (organizationId) {
-    for (const project of await prisma.project.findMany({ where: { organizationId } }))
-      await (await import('@logbird/clickhouse')).purgeProject(ch, project.id);
-    await (await import('@logbird/clickhouse')).purgeProject(ch, `ws:${organizationId}`);
-    await prisma.organization.delete({ where: { id: organizationId } });
+    for (const project of await prisma.project.findMany({ where: { organizationId } })) await purgeProject(ch, project.id);
+    // Fixture teardown can also run after a failed assertion, with a delivery still in flight (#105).
+    const id = organizationId;
+    await withProjectLock(`ws:${id}`, async () => {
+      await prisma.organization.delete({ where: { id } });
+      await purgeProject(ch, `ws:${id}`);
+    });
   }
   await prisma.user.deleteMany({ where: { email: { in: [email, invitedEmail] } } });
   await ch.close();

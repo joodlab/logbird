@@ -240,13 +240,15 @@ async function claimPhase(
   }
 }
 
-/** Pure classification: the caller releases its claims if this phase throws. */
+type MatchedEvent = (candidate: IngestCandidate, eventAt: Date) => void;
+
 function classifyCandidates(
   projectId: string,
   candidates: IngestCandidate[],
   receipts: Map<string, IngestReceipt>,
   owned: Map<string, IngestReceipt>,
   fingerprintFor: (row: EventRow) => string,
+  onMatch?: MatchedEvent,
 ) {
   const ids: string[] = [],
     rejected: { index: number; reason: string; code: string }[] = [],
@@ -298,6 +300,7 @@ function classifyCandidates(
         rows.set(id, normalized.row);
       }
     }
+    onMatch?.(candidate, receipt.eventAt);
     ids.push(id);
   }
   return { ids, rejected, pending, rows: [...rows.values()] };
@@ -402,9 +405,16 @@ export async function insertImmutableEvents(
   organizationId: string,
   candidates: IngestCandidate[],
   supportsSubsetRetry = false,
-  onWarningChange?: AcceptanceWarning,
-  /** True only inside recoverProjectIngest's replay: the exclusive lock is held and staged retention was canceled. */
-  exclusiveReplay = false,
+  {
+    onWarningChange,
+    onMatch,
+    exclusiveReplay = false,
+  }: {
+    onWarningChange?: AcceptanceWarning;
+    onMatch?: MatchedEvent;
+    /** True only inside recoverProjectIngest's replay, with the exclusive lock held. */
+    exclusiveReplay?: boolean;
+  } = {},
 ) {
   if (!candidates.length) return { ids: [] as string[], rejected: [] as { index: number; reason: string; code: string }[] };
   // The wire payload and normalized rows are immutable within this attempt; hash each row once.
@@ -420,7 +430,7 @@ export async function insertImmutableEvents(
   const { owned, receipts, leaseExpiresAt } = await claimEvents(projectId, organizationId, candidates, fingerprint, onWarningChange, exclusiveReplay);
   let result: ReturnType<typeof classifyCandidates>;
   try {
-    result = classifyCandidates(projectId, candidates, receipts, owned, fingerprint);
+    result = classifyCandidates(projectId, candidates, receipts, owned, fingerprint, onMatch);
   } catch (error) {
     await releaseClaimsSafely(projectId, owned, error);
     throw error;

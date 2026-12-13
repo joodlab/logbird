@@ -98,7 +98,7 @@ it.runIf(process.env.CLICKHOUSE_URL)(
       expect(masked.impersonator?.name).toMatch(/^masked:[0-9a-f]{24}$/);
       // Facets: both land in the empty-id bucket (the console labels it "No support agent ID").
       const facet = facetResponseSchema.parse(await facets(ch, p, { from, to, field: 'impersonator', limit: 10 }));
-      expect(facet.values.find((v) => v.value === '')?.count).toBe(3);
+      expect(facet.values.find((v) => v.value === '')).toMatchObject({ count: 3, label: 'No support agent ID' });
       // Export carries the name with an empty id.
       const lines: { id: string; impersonator: unknown }[] = [];
       for await (const line of exportEvents(ch, p, { from, to, format: 'jsonl' })) lines.push(JSON.parse(line));

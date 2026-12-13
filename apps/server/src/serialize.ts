@@ -17,6 +17,7 @@ export const serializeProject = (project: Project) =>
   projectSchema.parse({
     ...project,
     createdAt: project.createdAt.toISOString(),
+    updatedAt: project.updatedAt.toISOString(),
     lastEventAt: null,
     eventsLast24h: 0,
   });

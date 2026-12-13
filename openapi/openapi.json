@@ -634,6 +634,11 @@
                           },
                           "slug": {
                             "type": "string"
+                          },
+                          "updatedAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -981,6 +986,11 @@
                         },
                         "slug": {
                           "type": "string"
+                        },
+                        "updatedAt": {
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -1310,6 +1320,11 @@
                     },
                     "slug": {
                       "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -1549,6 +1564,11 @@
                     },
                     "slug": {
                       "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -1741,6 +1761,14 @@
           {
             "in": "query",
             "name": "q",
+            "schema": {
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "id",
             "schema": {
               "maxLength": 1024,
               "type": "string"
@@ -3339,6 +3367,32 @@
                       "maximum": 9007199254740991,
                       "minimum": -9007199254740991,
                       "type": "integer"
+                    },
+                    "childFirstAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Earliest direct child timestamp in scope, excluding self-links. Null without children."
+                    },
+                    "childLastAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Latest direct child timestamp in scope, excluding self-links. Null without children."
                     },
                     "event": {
                       "additionalProperties": false,
@@ -10549,7 +10603,7 @@
                                 "type": "integer"
                               },
                               "reason": {
-                                "description": "What was adjusted, in words. Never contains event data.",
+                                "description": "What was adjusted or which project policy applies. Never contains event data.",
                                 "type": "string"
                               },
                               "sent": {
@@ -10595,7 +10649,7 @@
                                 "type": "integer"
                               },
                               "reason": {
-                                "description": "What was adjusted, in words. Never contains event data.",
+                                "description": "What was adjusted or which project policy applies. Never contains event data.",
                                 "type": "string"
                               }
                             },
@@ -10611,6 +10665,13 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "code": {
+                                "enum": [
+                                  "outside_retention",
+                                  "reserved_source"
+                                ],
+                                "type": "string"
+                              },
                               "index": {
                                 "description": "Position of the event in the request.",
                                 "maximum": 9007199254740991,
@@ -10618,7 +10679,28 @@
                                 "type": "integer"
                               },
                               "reason": {
-                                "description": "What was adjusted, in words. Never contains event data.",
+                                "description": "What was adjusted or which project policy applies. Never contains event data.",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "index",
+                              "reason",
+                              "code"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "index": {
+                                "description": "Position of the event in the request.",
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "reason": {
+                                "description": "What was adjusted or which project policy applies. Never contains event data.",
                                 "type": "string"
                               }
                             },
@@ -17570,7 +17652,7 @@
                                 "type": "integer"
                               },
                               "reason": {
-                                "description": "What was adjusted, in words. Never contains event data.",
+                                "description": "What was adjusted or which project policy applies. Never contains event data.",
                                 "type": "string"
                               },
                               "sent": {
@@ -17616,7 +17698,7 @@
                                 "type": "integer"
                               },
                               "reason": {
-                                "description": "What was adjusted, in words. Never contains event data.",
+                                "description": "What was adjusted or which project policy applies. Never contains event data.",
                                 "type": "string"
                               }
                             },
@@ -17632,6 +17714,13 @@
                           {
                             "additionalProperties": false,
                             "properties": {
+                              "code": {
+                                "enum": [
+                                  "outside_retention",
+                                  "reserved_source"
+                                ],
+                                "type": "string"
+                              },
                               "index": {
                                 "description": "Position of the event in the request.",
                                 "maximum": 9007199254740991,
@@ -17639,7 +17728,28 @@
                                 "type": "integer"
                               },
                               "reason": {
-                                "description": "What was adjusted, in words. Never contains event data.",
+                                "description": "What was adjusted or which project policy applies. Never contains event data.",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "index",
+                              "reason",
+                              "code"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "index": {
+                                "description": "Position of the event in the request.",
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "reason": {
+                                "description": "What was adjusted or which project policy applies. Never contains event data.",
                                 "type": "string"
                               }
                             },
@@ -17792,7 +17902,7 @@
     },
     "/v1/events/{eventId}": {
       "get": {
-        "description": "One event by id. No time window applies. Returns the event; its original `payload` (null under any field mask); `parents`, its nearest ancestors through `context.parentEventId`, furthest first, at most 100. The walk also stops at a parent that is not stored or is outside the reader's scope, at a cycle, and under the actor_email mask at a parent with tying stored versions, so the first entry is not necessarily the root. `childCount` is the number of events in scope that name it as their parent, across all stored history: to list them, search `parent:<id>` (quote the id by the query language rules in docs/query-language.md, so a `*` in it is not a wildcard) with `from` and `to` that cover them: a child can be dated up to 24 hours in the future. `operationSize` is the number of events in scope that share its `context.operationId`, itself included, across all stored history (0 without one). 404 not_found when the id is unknown or outside the reader's scope, or, under the actor_email mask, when its own stored versions tie the same way.",
+        "description": "One event by id. No time window applies. Returns the event; its original `payload` (null under any field mask); `parents`, its nearest ancestors through `context.parentEventId`, furthest first, at most 100. The walk also stops at a parent that is not stored or is outside the reader's scope, at a cycle, and under the actor_email mask at a parent with tying stored versions, so the first entry is not necessarily the root. `childCount` is the number of events in scope that name it as their parent, across all stored history: to list them, search `parent:<id>` (quote the id by the query language rules in docs/query-language.md, so a `*` in it is not a wildcard) with `from=childFirstAt` and `to` one millisecond after `childLastAt`. The bounds exclude self-links and are null when no other event in scope names this parent. `operationSize` is the number of events in scope that share its `context.operationId`, itself included, across all stored history (0 without one). 404 not_found when the id is unknown or outside the reader's scope, or, under the actor_email mask, when its own stored versions tie the same way.",
         "operationId": "public_event_detail",
         "parameters": [
           {
@@ -17816,6 +17926,32 @@
                       "maximum": 9007199254740991,
                       "minimum": -9007199254740991,
                       "type": "integer"
+                    },
+                    "childFirstAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Earliest direct child timestamp in scope, excluding self-links. Null without children."
+                    },
+                    "childLastAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Latest direct child timestamp in scope, excluding self-links. Null without children."
                     },
                     "event": {
                       "additionalProperties": false,

@@ -477,10 +477,15 @@ export async function getEvent(
     parent = r.parent_event_id;
   }
   const s = scopePredicate(scope);
+  // Preserve childCount's existing self-link semantics. The drawer excludes that link from both its count and search.
+  const child = 'parent_event_id={id:String} AND event_id!={id:String}';
   const counts = (
-    await read<{ children: number; size: number }>(
+    await read<{ children: number; size: number; firstChild: string | null; lastChild: string | null }>(
       ch,
-      `SELECT uniqExactIf(event_id,parent_event_id={id:String}) children,uniqExactIf(event_id,operation_id={op:String} AND operation_id!='') size FROM events WHERE project_id={p:String} AND (parent_event_id={id:String} OR operation_id={op:String}) AND (${s.sql})`,
+      `SELECT uniqExactIf(event_id,parent_event_id={id:String}) children,
+        minOrNullIf(timestamp, ${child}) firstChild, maxOrNullIf(timestamp, ${child}) lastChild,
+        uniqExactIf(event_id,operation_id={op:String} AND operation_id!='') size
+       FROM events WHERE project_id={p:String} AND (parent_event_id={id:String} OR (operation_id={op:String} AND operation_id!='')) AND (${s.sql})`,
       { p: projectId, id: eventId, op: row.operation_id, ...s.params },
     )
   )[0];
@@ -489,6 +494,8 @@ export async function getEvent(
     payload: parseJsonExact(row.payload),
     parents,
     childCount: Number(counts?.children ?? 0),
+    childFirstAt: counts?.firstChild ? iso(counts.firstChild) : null,
+    childLastAt: counts?.lastChild ? iso(counts.lastChild) : null,
     operationSize: Number(counts?.size ?? 0),
   };
 }
@@ -620,6 +627,11 @@ function facetLevel(field: string, n: number, sharedTargets = false, maskName = 
     const masked = maskName ? MASKED_NAME_COLUMNS[`${canonical}_name`] : undefined;
     label = masked?.text ?? `${canonical}_name`;
     if (masked) labelFlag = masked.flag;
+    if (canonical === 'impersonator') {
+      // An empty id groups unrelated name-only agents and events with no agent at all.
+      label = `if(impersonator_id='', 'No support agent ID', ${label})`;
+      if (masked) labelFlag = `if(impersonator_id='', 0, ${labelFlag})`;
+    }
   } else if (!col) {
     // Array-valued attributes are stored as JSON text ("[\"a\",\"b\"]"): count each element (#140). Strings unwrap;
     // other element types keep their JSON text. An empty array contributes no group.
@@ -906,7 +918,9 @@ export async function listEntities(ch: ClickHouseClient, p: string, q: EntityLis
   // A search ranks by match quality first (an exact id always leads, whatever the limit), then by the chosen sort.
   const search = Boolean(q.q);
   let after = '';
-  const params: Params = { p, kind: q.kind, q: q.q ?? '', type: q.type ?? '', limit: q.limit + 1 };
+  // An exact id reads one key of the rollup, whatever its type (an empty one cannot be asked for by `type`).
+  const exact = q.id === undefined ? '' : 'AND entity_id={id:String}';
+  const params: Params = { p, kind: q.kind, q: q.q ?? '', type: q.type ?? '', limit: q.limit + 1, ...(q.id === undefined ? {} : { id: q.id }) };
   if (q.cursor) {
     const [c1, c2, id, rank] = entityCursor(q.cursor, sort, search);
     Object.assign(params, { c1, c2, cid: id, cr: rank });
@@ -914,7 +928,7 @@ export async function listEntities(ch: ClickHouseClient, p: string, q: EntityLis
   }
   const rows = await read<Entity & { k1: string | number; k2: string | number; r: number }>(
     ch,
-    `SELECT *,tupleElement(k,1) k1,tupleElement(k,2) k2 FROM (SELECT *,tuple(${order.keys}) k,${search ? ENTITY_MATCH_RANK : '0'} r FROM (SELECT kind,entity_id id,anyLast(type) type,anyLast(name) name,min(first_seen) firstSeen,max(last_seen) lastSeen,sum(events) events FROM entities WHERE project_id={p:String} AND kind={kind:String} AND ${ENTITY_SEARCH_CANDIDATES} GROUP BY kind,id HAVING ${ENTITY_SEARCH_HAVING} AND ({type:String}='' OR type={type:String}))) ${after} ORDER BY r,k,id LIMIT {limit:UInt32}`,
+    `SELECT *,tupleElement(k,1) k1,tupleElement(k,2) k2 FROM (SELECT *,tuple(${order.keys}) k,${search ? ENTITY_MATCH_RANK : '0'} r FROM (SELECT kind,entity_id id,anyLast(type) type,anyLast(name) name,min(first_seen) firstSeen,max(last_seen) lastSeen,sum(events) events FROM entities WHERE project_id={p:String} AND kind={kind:String} ${exact} AND ${ENTITY_SEARCH_CANDIDATES} GROUP BY kind,id HAVING ${ENTITY_SEARCH_HAVING} AND ({type:String}='' OR type={type:String}))) ${after} ORDER BY r,k,id LIMIT {limit:UInt32}`,
     params,
     // Directory pages aggregate the whole kind; keep the guard roomy but bounded.
     isQueryClient(ch) ? 10 : 20,

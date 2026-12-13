@@ -282,10 +282,16 @@ it('settles deleted-workspace evidence as moot, including deletion during delive
     await prisma.organization.createMany({
       data: orgs.map((id) => ({ id, name: 'QA Deleted Workspace Delivery', slug: id, createdAt: new Date() })),
     });
-    await storeAuditEvent(streams[0] ?? '', { id: ids[0], action: 'organization.updated', description: secret });
-    await prisma.$transaction(async (tx) => {
-      await tx.organization.delete({ where: { id: orgs[0] } });
-      await storeAuditEvent(streams[0] ?? '', { id: ids[1], action: 'organization.deleted', description: secret }, tx);
+    const removed = streams[0] as string;
+    expect((await ingest(removed, { action: 'organization.created' })).accepted).toBe(1);
+    await storeAuditEvent(removed, { id: ids[0], action: 'organization.updated', description: secret });
+    // Simulate the smoke fixture's teardown before draining the staged event (#105).
+    await withProjectLock(removed, async () => {
+      await prisma.$transaction(async (tx) => {
+        await tx.organization.delete({ where: { id: orgs[0] } });
+        await storeAuditEvent(removed, { id: ids[1], action: 'organization.deleted', description: secret }, tx);
+      });
+      await purgeProject(clickhouse, removed);
     });
     await storeAuditEvent(streams[1] ?? '', { id: ids[2], action: 'organization.updated' });
     await storeAuditEvent(streams[2] ?? '', { id: ids[3], action: 'organization.updated', description: secret });
@@ -318,12 +324,14 @@ it('settles deleted-workspace evidence as moot, including deletion during delive
     expect(JSON.stringify(diagnostics)).not.toContain(secret);
     const healthyRows = await (
       await clickhouse.query({
-        query: 'SELECT count() n FROM events WHERE project_id={p:String}',
-        query_params: { p: streams[1] },
+        query:
+          'SELECT countIf(project_id={p:String}) n, countIf(project_id={gone:String}) reappeared FROM events WHERE project_id IN ({p:String},{gone:String})',
+        query_params: { p: streams[1], gone: removed },
         format: 'JSONEachRow',
       })
-    ).json<{ n: number }>();
+    ).json<{ n: number; reappeared: number }>();
     expect(Number(healthyRows[0]?.n)).toBe(1);
+    expect(Number(healthyRows[0]?.reappeared)).toBe(0);
   } finally {
     warnings.mockRestore();
     info.mockRestore();

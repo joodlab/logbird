@@ -203,26 +203,6 @@ export const eventQuery = (projectId: string, eventId: string) =>
     retry: shouldRetry,
   });
 
-/**
- * The oldest event the project still stores (its timestamp), or null when it holds none: one ascending search row over
- * every timestamp ingest can admit. Used to bound searches that must reach every stored match.
- */
-export const oldestStoredQuery = (projectId: string) =>
-  queryOptions({
-    queryKey: [...keys.project(projectId), 'oldest-stored'] as const,
-    queryFn: async ({ signal }) => {
-      const now = Date.now();
-      const page = await api.events.search(
-        projectId,
-        { from: new Date(now - 20 * 365 * 86_400_000).toISOString(), to: new Date(now + 2 * 86_400_000).toISOString(), order: 'asc', limit: 1 },
-        signal,
-      );
-      return page.data[0]?.timestamp ?? null;
-    },
-    staleTime: 5 * 60_000,
-    retry: shouldRetry,
-  });
-
 export const operationQuery = (projectId: string, operationId: string) =>
   queryOptions({
     queryKey: [...keys.project(projectId), 'operation', operationId] as const,
@@ -235,14 +215,16 @@ export const operationQuery = (projectId: string, operationId: string) =>
  * When an entity was first and last seen, from the directory's rollup: the default history window comes from it without
  * waiting for the profile's slower parts (#220). For a record whose type and id join into another's key the rollup's
  * window is the wider of the two, so it still covers every event of this record. Null when the directory does not list
- * exactly this id. No placeholder: an answer always belongs to this entity.
+ * exactly this id. No placeholder: an answer always belongs to this entity. The directory is asked for the id itself:
+ * a search for it can rank more than a page of busier records as high, and a record with an empty type (`:7`) has no
+ * type filter to set them apart (#285).
  */
 export const entitySeenQuery = (projectId: string, kind: EntityKind, entityId: string, type?: string) =>
   queryOptions({
     queryKey: [...keys.project(projectId), 'entity-seen', kind, entityId, type ?? null] as const,
     queryFn: async ({ signal }) => {
-      // The type filter keeps records whose bare id spells this composite id (`t0` + `page:7`) from crowding it out.
-      const page = await api.entities.list(projectId, { kind, q: entityId, type, limit: 20 }, signal);
+      const page = await api.entities.list(projectId, { kind, id: entityId, type, limit: 1 }, signal);
+      // A server from before the id filter ignores it and answers with the kind's busiest entity.
       const entity = page.data.find((e) => e.id === entityId);
       return entity ? { firstSeen: entity.firstSeen, lastSeen: entity.lastSeen } : null;
     },

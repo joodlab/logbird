@@ -3,18 +3,38 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { highlight } from '@logbird/ui/lib/highlight';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import { curlSnippet, dotnetSnippet, fetchSnippet, SDK_PUBLISHED, sdkInstall, sdkInstallComment, sdkSnippet } from './snippets';
+
+function curlEvent() {
+  const body = curlSnippet().match(/-d '([^']+)'/)?.[1];
+  assert(body, 'Missing curl request body');
+  return JSON.parse(body);
+}
 
 describe('the C# (.NET) first-event snippet', () => {
   it('posts the same event as curl with plain HttpClient, using the session key', () => {
     const code = dotnetSnippet('lb_ingest_example');
     expect(code).toContain('new("Bearer", "lb_ingest_example")');
-    expect(code).toContain('/v1/events');
-    for (const field of ['action = "hotel.policy.updated"', 'tenant = new { id = "biz_7"', 'field = "cancellationHours", before = 24, after = 48'])
-      expect(code).toContain(field);
-    // The same event as the curl tab.
-    expect(curlSnippet('k')).toContain('"cancellationHours", "before": 24, "after": 48');
+    expect(code).toContain('var id = Guid.NewGuid().ToString();');
+    const body = code.match(/PostAsJsonAsync\("[^"]+\/v1\/events", new\s+(\{[\s\S]*?\})\);/)?.[1];
+    assert(body, 'Missing C# request body');
+    // Map the snippet's anonymous objects and single-line arrays to JSON. Only the generated event id differs.
+    const event = curlEvent();
+    const json = body
+      .replace(/^\{\s*id,/, `{"id": ${JSON.stringify(event.id)},`)
+      .replace(/new\[\] \{ (.*) \}/g, '[$1]')
+      .replace(/new \{/g, '{')
+      .replace(/([,{]\s*)(\w+) = /g, '$1"$2": ')
+      .replace(/,\s*}$/, '}');
+    expect(JSON.parse(json)).toStrictEqual(event);
+  });
+  it('throws the rejection reason before reporting a 202 as stored', () => {
+    const [beforeSuccess, success] = dotnetSnippet().split('Console.WriteLine');
+    expect(success).toContain('Stored');
+    expect(beforeSuccess).toContain('await response.Content.ReadFromJsonAsync<IngestResult>()');
+    expect(beforeSuccess).toMatch(/if \(result!\.rejected\.Length > 0\)\s+throw new Exception\(/);
+    expect(beforeSuccess).toContain('result.rejected.Select(r => r.reason)');
   });
   it('reads the key from the environment when the session has none', () => {
     expect(dotnetSnippet()).toContain('Environment.GetEnvironmentVariable("LOGBIRD_INGEST_KEY")');
@@ -23,6 +43,15 @@ describe('the C# (.NET) first-event snippet', () => {
     const code = dotnetSnippet('k');
     expect(code).not.toMatch(/dotnet add|PackageReference|using Logbird/);
   });
+  it('distinguishes doubled quotes in verbatim C# from backslash escapes in ordinary strings', () => {
+    for (const text of ['@"C:\\logs\\"', '@"say ""hello"""', '"say \\"hello\\""']) {
+      expect(highlight(text + ';', 'csharp')).toEqual([
+        { type: 'string', text },
+        { type: 'punct', text: ';' },
+      ]);
+    }
+  });
+
   it('is highlighted as C#', () => {
     const tokens = highlight('var response = await http.PostAsJsonAsync("x", new { action = "a" });', 'csharp');
     expect(tokens.filter((t) => t.type === 'keyword').map((t) => t.text)).toEqual(['var', 'await', 'new']);
@@ -74,7 +103,7 @@ describe('the first-event snippets, executed', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer lb_ingest_test');
     const sent = JSON.parse(String(init.body));
     expect(typeof sent.id).toBe('string');
-    expect(sent.changes).toEqual([{ field: 'cancellationHours', before: 24, after: 48 }]);
+    expect(sent).toStrictEqual({ ...curlEvent(), id: sent.id });
     expect(log).toHaveBeenCalledWith('Stored', ['evt_1']);
     await expect(run(standIn(refused))).rejects.toThrow('Logbird rejected the event: invalid_event: action must be a string');
     await expect(run(standIn({ error: { code: 'unauthorized' } }, 401))).rejects.toThrow('Logbird answered 401');
@@ -116,8 +145,6 @@ describe('the first-event snippets, executed', () => {
     // Raw HTTP sends its own id; the curl comment shows the 202 body and the field to check.
     expect(curlSnippet('k')).toMatch(/"id": "evt_hotel_123_policy_1"/);
     expect(curlSnippet('k')).toMatch(/"rejected":\[\]/);
-    expect(dotnetSnippet('k')).toMatch(/var id = Guid\.NewGuid\(\)\.ToString\(\);/);
-    expect(dotnetSnippet('k')).toMatch(/result!\.rejected\.Length > 0/);
   });
 
   it('SDK: a shutdown that rejects is caught and reported, never thrown', async () => {

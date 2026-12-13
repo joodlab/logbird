@@ -88,6 +88,11 @@ and plus 24 hours. Because only `action` is required, an unusable value (unparse
 `attributes['logbird.occurredAt.rejected']`, and the ingest response reports it in `warnings[]` (additive field).
 Omitted values use receive time.
 
+Public ingest warns with `outside_retention` when the resolved event time precedes the project's retention cutoff at
+acceptance. On retry the stored event time is compared with the current cutoff. A source beginning with `logbird-`
+gets `reserved_source` because it does not count toward setup. Both warnings leave the event intact and are returned
+only for settled events, including settled siblings in a partial response. Internal test and sample events are exempt.
+
 ```jsonc
 {
   "id": "01J…",                     // stable event id; retries resend identical content. Generated when absent.
@@ -465,6 +470,9 @@ outcome counts are zero. Requests exceeding 10000 buckets are rejected. Without 
 UTC multiples of their size, so ≥ 1h buckets start on whole hours (24h → 15m, 7d → 3h, 30d → 6h).
 
 `GET /api/projects/:projectId/entities?kind=…&sort=events|lastSeen|name` lists a directory.
+Optional `id` narrows the result to an exact directory id, including a record with an empty type such as `:7`.
+It combines with `type` and `q`. Project list, detail, create and update responses include the ISO `updatedAt`
+timestamp so the console can show the most recent project name during a rename.
 `events` (default) is most active first, ties broken by most recently seen; `lastSeen` is most
 recent first; `name` is A→Z (unnamed entities by id). With `q`, entities whose id or name contains
 it or resembles it are listed best match first: the id exactly as typed, the same id in another
@@ -546,7 +554,7 @@ Full guide: [scoped read access](scoped-read-access.md); token format and secret
   scope or expiry (409 `key_restricted`).
 - **Enforcement:** `scopePredicate` (`packages/clickhouse/src/scope.ts`) is ANDed outside the compiled `q` in
   `where()`, so search, totals, facets and export pages share it; detail tests it on the canonical stored row, stops
-  the parent chain at the first out-of-scope parent and scopes child/operation counts. The target matches type and id
+  the parent chain at the first out-of-scope parent and scopes child/operation counts. Event detail also returns `childFirstAt` and `childLastAt` from the same scoped aggregation. These exclude self-links and are null without direct children. The drawer searches from the first child through one millisecond past the last (exclusive). The target matches type and id
   on the same array position. Scoped reads never use rollups. Search cursors carry a project+scope fingerprint and are
   refused (422 `validation_error`) under any other scope, including unscoped. A scope names **stored** ids (checked on
   columns, never the payload); scope ids must be in stored form (≤ 250 code units, no surrounding whitespace, no

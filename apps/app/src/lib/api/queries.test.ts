@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { eventsInfiniteQuery, keepPreviousInProject, keys } from './queries';
+import { QueryClient } from '@tanstack/react-query';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const { list } = vi.hoisted(() => ({ list: vi.fn() }));
+vi.mock('@/lib/api/client', () => ({ api: { entities: { list } } }));
+
+import { entitySeenQuery, eventsInfiniteQuery, keepPreviousInProject, keys } from './queries';
 
 describe('keepPreviousInProject', () => {
   const previous = { pages: [{ data: [{ id: 'evt_from_a' }] }] };
@@ -21,5 +26,25 @@ describe('keepPreviousInProject', () => {
     const placeholder = options.placeholderData as unknown as (p: unknown, q?: { queryKey: readonly unknown[] }) => unknown;
     expect(placeholder(previous, { queryKey: eventsInfiniteQuery('proj_a', '24h', '').queryKey })).toBeUndefined();
     expect(placeholder(previous, { queryKey: eventsInfiniteQuery('proj_b', '7d', '').queryKey })).toBe(previous);
+  });
+});
+
+describe('entitySeenQuery (#285)', () => {
+  const seen = { firstSeen: '2026-01-01T00:00:00.000Z', lastSeen: '2026-01-02T00:00:00.000Z' };
+  const row = (id: string, type: string) => ({ kind: 'target' as const, id, type, name: '', events: 2, ...seen });
+  const read = (id: string, type?: string) => new QueryClient().fetchQuery({ ...entitySeenQuery('proj_a', 'target', id, type), retry: false });
+  afterEach(() => list.mockReset());
+
+  it('asks the directory for the exact id, so an empty-type record needs no type filter', async () => {
+    list.mockResolvedValue({ data: [row(':7', '')], nextCursor: null });
+    expect(await read(':7', '')).toEqual(seen);
+    expect(list).toHaveBeenCalledWith('proj_a', { kind: 'target', id: ':7', type: '', limit: 1 }, expect.anything());
+  });
+
+  it('is null when the directory does not list the id, or answers with another entity', async () => {
+    list.mockResolvedValue({ data: [], nextCursor: null });
+    expect(await read(':7', '')).toBeNull();
+    list.mockResolvedValue({ data: [row('page::7', 'page')], nextCursor: null });
+    expect(await read(':7', '')).toBeNull();
   });
 });

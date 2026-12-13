@@ -26,13 +26,13 @@ const searchSchema = z.object({
 export const Route = createFileRoute('/_authed/_workspace/p/$projectId/events')({
   validateSearch: searchSchema,
   staticData: { crumb: 'Explorer', range: true },
-  // The explorer searches the trimmed query (scopedQuery): prefetch exactly that, so a padded saved query loads once.
-  loaderDeps: ({ search }) => ({ q: (search.q ?? '').trim(), lang: search.lang ?? 'query', range: search.range, view: search.view }),
+  // Unscoped Explorer searches the submitted text verbatim. Prefetch under the same keys, including whitespace.
+  loaderDeps: ({ search }) => ({ q: search.q ?? '', lang: search.lang ?? 'query', range: search.range, view: search.view }),
   loader: async ({ context, params, deps }) => {
     if (deps.view && deps.lang === 'query') {
       const views = await context.queryClient.ensureQueryData(viewsQuery(params.projectId));
       const view = views.find((entry) => entry.id === deps.view);
-      if (view?.legacyQuery?.trim() === deps.q) {
+      if (view?.legacyQuery?.trim() === deps.q.trim()) {
         throw redirect({ to: '/p/$projectId/events', params, search: (prev) => ({ ...prev, q: view.state.q }), replace: true });
       }
     }

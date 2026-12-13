@@ -45,11 +45,11 @@ let root: Root;
 let host: HTMLDivElement;
 let client: QueryClient;
 /** The bar showing `value`, the query that ran (from the URL, say). */
-const render = (value: string) =>
+const render = (value: string, lang: 'query' | 'sql' = 'query') =>
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
-        <QueryInput lang="query" onSubmit={submit} projectId="qa-keys" range="24h" value={value} />
+        <QueryInput lang={lang} onSubmit={submit} projectId="qa-keys" range="24h" value={value} />
       </QueryClientProvider>,
     ),
   );
@@ -117,6 +117,20 @@ afterEach(() => {
   host.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+it.each([
+  { lang: 'query', value: '/a\rb/:' + 'x'.repeat(4090) },
+  { lang: 'sql', value: "action = '\r" + 'x'.repeat(4084) + "'" },
+] as const)('warns and resubmits the original $lang when escaping a carriage return would exceed the limit', ({ lang, value }) => {
+  render(value, lang);
+  const warning = host.querySelector('output');
+  expect(warning?.textContent).toContain('carriage returns');
+  expect(textarea().getAttribute('aria-describedby')?.split(' ')).toContain(warning?.id);
+  press('Enter');
+  expect(submit).toHaveBeenCalledExactlyOnceWith(value, lang);
+  type('short');
+  expect(host.querySelector('output')).toBeNull();
 });
 
 it('Enter takes only the row chosen with the arrows: once the pointer highlights another, Enter runs the text', async () => {

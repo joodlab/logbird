@@ -300,7 +300,9 @@ it.each([
   vi.mocked(findIngestReceipts).mockResolvedValue([ready] as never);
   vi.mocked(claimIngestReceipts).mockResolvedValue([]);
   const candidates = [{ index: 0, input, row: { ...normalized.row } }];
-  const result = await insertImmutableEvents('qa296-unit', 'qa296-org', candidates, false, undefined, exclusive).catch((error: unknown) => error);
+  const result = await insertImmutableEvents('qa296-unit', 'qa296-org', candidates, false, { exclusiveReplay: exclusive }).catch(
+    (error: unknown) => error,
+  );
   expect(vi.mocked(takeOverIngestReceipts).mock.calls).toEqual(takeOvers ? [['qa296-unit', ['ready-1']]] : []);
   // Not taken over (or nothing returned by the takeover): the id stays pending, so its retry replays it exclusively.
   expect(result).toMatchObject({ status: 503, code: 'ingest_pending' });
