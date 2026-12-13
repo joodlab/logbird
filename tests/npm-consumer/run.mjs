@@ -199,6 +199,9 @@ if (project.run) {
   run(process.execPath, [tsc7, '-p', 'tsconfig.json']);
   run(process.execPath, [join(here, 'out', 'main.js')]);
   run(process.execPath, [join(here, 'out', 'prisma.js')]);
+  // The app now resolves its own copy. Hono still resolves the SDK in the consumer's outer node_modules (#399).
+  cpSync(join(here, 'node_modules/@logbird/sdk'), join(here, 'out/node_modules/@logbird/sdk'), { recursive: true });
+  run(process.execPath, [join(here, 'out', 'main.js'), import.meta.resolve('@logbird/sdk')]);
 }
 
 // 5. Public API reports, from the installed declarations: compared with api/, or written there with --update-api.

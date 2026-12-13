@@ -90,6 +90,9 @@ export interface EventDetail {
   parents: AuditEvent[];
   /** How many events (in the reader's scope) name this one as their parent. */
   childCount: number;
+  /** Earliest and latest direct children in scope, excluding self-links. Null for no children, absent on older servers. */
+  childFirstAt?: string | null;
+  childLastAt?: string | null;
   /** How many events (in the reader's scope) share its `context.operationId`, itself included. */
   operationSize: number;
 }
@@ -716,6 +719,7 @@ export async function readAuditEvent(options: ReadOptions, id: string, signal?: 
       !Array.isArray(detail.parents) ||
       !detail.parents.every(isStoredEvent) ||
       !isCount(detail.childCount) ||
+      !validChildSpan(detail) ||
       !isCount(detail.operationSize) ||
       !Object.hasOwn(detail, 'payload')
     )
@@ -725,6 +729,12 @@ export async function readAuditEvent(options: ReadOptions, id: string, signal?: 
   return boundedRead<EventDetail | null>(options, url, signal, accept, null, exactJson);
 }
 const isCount = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
+
+function validChildSpan(detail: Partial<EventDetail>): boolean {
+  if (!Object.hasOwn(detail, 'childFirstAt') && !Object.hasOwn(detail, 'childLastAt')) return true;
+  const { childFirstAt: first, childLastAt: last } = detail;
+  return (first === null && last === null) || (instant(first) && instant(last) && first <= last);
+}
 
 /** How far back a reader's history reaches, from `GET /v1/project`. */
 export interface HistoryHorizon {

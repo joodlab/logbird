@@ -3,7 +3,7 @@ import { getCaptureQueue } from './capture-queue';
 import { LogbirdError, safeDiagnostic } from './errors';
 import { checkEventBounds, stringifyEvent } from './event-bounds';
 import { type EntityId, type EventClient, type EventGeo, type EventInput, type Logbird, uuidv7 } from './index';
-import type { LogbirdWarning } from './party-warnings';
+import { INDEXED_TARGETS, type LogbirdWarning } from './party-warnings';
 export interface AuditCarrier {
   operationId: string;
   requestId?: string;
@@ -111,6 +111,26 @@ export function report(onError: CaptureOptions<unknown>['onError'], error: unkno
       .then(() => onError(safeDiagnostic(error, 'capture_failed')))
       .catch(() => undefined);
 }
+type OnError = CaptureOptions<unknown>['onError'];
+type ReportOptions = Pick<CaptureOptions<unknown>, 'client' | 'onError'>;
+/** `onError` may be an application getter: one that throws leaves the failure unreported, it never fails the capture. */
+function readOnError(options: Pick<ReportOptions, 'onError'>): OnError {
+  try {
+    return options.onError;
+  } catch {
+    return undefined;
+  }
+}
+/** `report` for options whose `client` or `onError` getter may throw. */
+function reportFrom(options: ReportOptions, error: unknown, refusedAction?: string): void {
+  let client: Logbird | undefined;
+  try {
+    client = options.client;
+  } catch {
+    // Reported through onError alone.
+  }
+  report(readOnError(options), error, client, refusedAction);
+}
 /**
  * Captures the request's correlation once and returns the request-scoped `audit` function. The operation and request
  * ids follow `useOperationHeader` and `useRequestIdHeader`. The trace id comes from a well-formed inbound `traceparent`
@@ -149,8 +169,19 @@ async function requestAudit<C>(options: CaptureOptions<C>, context: C, request: 
     preset = typeof geo === 'string' ? geo : undefined;
   } catch {
     // A throwing option getter never fails the request.
-    report(options.onError, new LogbirdError('capture_failed'), options.client);
+    reportFrom(options, new LogbirdError('capture_failed'));
   }
+  // Inbound correlation headers are used only when the application opts in (#321): any caller can send them. Only
+  // `true` opts in, so a value wired from an environment variable (the string 'false') fails closed, as does a getter
+  // that throws.
+  const optsIn = (option: 'useOperationHeader' | 'useRequestIdHeader') => {
+    try {
+      return options[option] === true;
+    } catch {
+      reportFrom(options, new LogbirdError('capture_failed'));
+      return false;
+    }
+  };
   // A pinned tree keeps one operation id for the request and its events, whatever the resolver answers later. The
   // options object itself is passed on untouched: inherited resolvers and getters keep working, read lazily.
   const audit = capture(
@@ -160,10 +191,8 @@ async function requestAudit<C>(options: CaptureOptions<C>, context: C, request: 
       action: '',
       executor: { type: 'api' },
       context: compact({
-        // Inbound correlation headers are used only when the application opts in (#321): any caller can send them. Only
-        // `true` opts in, so a value wired from an environment variable (the string 'false') fails closed.
-        operationId: pins?.operationId ?? (options.useOperationHeader === true ? header('x-logbird-operation') : undefined) ?? uuidv7(),
-        requestId: (options.useRequestIdHeader === true ? header('x-request-id') : undefined) ?? uuidv7(),
+        operationId: pins?.operationId ?? (optsIn('useOperationHeader') ? header('x-logbird-operation') : undefined) ?? uuidv7(),
+        requestId: (optsIn('useRequestIdHeader') ? header('x-request-id') : undefined) ?? uuidv7(),
         // W3C Trace Context, as in the ASP.NET Core integration: version ff is forbidden, an all-zero trace or parent id is
         // invalid.
         traceId: trace && trace[1] !== 'ff' && trace[2] !== '0'.repeat(32) && trace[3] !== '0'.repeat(16) ? trace[2] : undefined,
@@ -287,11 +316,25 @@ function applyScope(scope: AuditScope, event: Partial<EventInput>): Partial<Even
   return out;
 }
 function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput, operationPinned = false): Audit {
-  const queue = getCaptureQueue(options.client);
+  let client: Logbird | undefined;
+  let clientRead = false;
+  try {
+    client = options.client;
+    clientRead = true;
+  } catch {
+    // A throwing `client` getter never fails the request: the audit still answers, and records nothing.
+    report(readOnError(options), new LogbirdError('capture_failed'));
+  }
+  const queue = clientRead ? getCaptureQueue(client as Logbird) : undefined;
   const local = new Set<Promise<unknown>>();
   let scope: AuditScope = {};
   let recorded = 0;
-  const warn = (warning: LogbirdWarning) => queue.warn?.(warning);
+  const warn = (warning: LogbirdWarning) => queue?.warn?.(warning);
+  const notify = (error: LogbirdError) => {
+    const onError = readOnError(options);
+    if (queue) queue.notify(onError, error);
+    else report(onError, error);
+  };
   function register<T>(promise: Promise<T>): Promise<T> {
     local.add(promise);
     const remove = () => {
@@ -305,24 +348,45 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
     const fields = carrierOnly
       ? (['actor', 'impersonator', 'tenant', 'requestId', 'operationId'] as const)
       : (['actor', 'impersonator', 'tenant', 'executor', 'ip', 'requestId', 'operationId', 'geo'] as const);
+    type Field = (typeof fields)[number];
+    const holder = (field: Field, of: Partial<EventInput>): Record<string, unknown> | undefined =>
+      field === 'ip' || field === 'requestId' || field === 'operationId' || field === 'geo' ? of.context : of;
+    const failed = (field: Field) => {
+      delete holder(field, merged)?.[field];
+      notify(new LogbirdError('capture_resolver_failed'));
+    };
+    const resolvers: [Field, Resolver<C, unknown>][] = [];
+    for (const field of fields) {
+      const overrides = holder(field, event);
+      if (overrides && Object.hasOwn(overrides, field)) continue;
+      if (field === 'operationId' && operationPinned) continue;
+      try {
+        // Read here, inside the try: an option getter that throws is reported like a failing resolver.
+        // A geo preset is a string, read from the headers once in createAudit.
+        const resolver = options[field] as Resolver<C, unknown> | string | undefined;
+        if (typeof resolver === 'function') resolvers.push([field, resolver]);
+      } catch {
+        failed(field);
+      }
+    }
+    if (!carrierOnly) {
+      // No resolver runs for an event `track` is sure to refuse as too large (#399). Measured without what may still
+      // shrink (the values the resolvers replace, and geo, which is cleaned below), so it never exceeds what `track`
+      // measures.
+      const known: EventInput = { ...merged, context: { ...merged.context } };
+      for (const [field] of resolvers) delete holder(field, known)?.[field];
+      delete known.context?.geo;
+      checkEventBounds(known);
+    }
     await Promise.all(
-      fields.map(async (field) => {
-        const inContext = field === 'ip' || field === 'requestId' || field === 'operationId' || field === 'geo';
-        const overrides = inContext ? event.context : event;
-        if (overrides && Object.hasOwn(overrides, field)) return;
-        if (field === 'operationId' && operationPinned) return;
-        const target = inContext ? merged.context! : merged;
+      resolvers.map(async ([field, resolver]) => {
         try {
-          // Read here, inside the try: an option getter that throws is reported like a failing resolver.
-          // A geo preset is a string, read from the headers once in createAudit.
-          const resolver = options[field] as Resolver<C, unknown> | string | undefined;
-          if (typeof resolver !== 'function') return;
           const value = await resolver(context);
           // Missing correlation (and geo) resolvers retain the request's fallback.
-          if (value !== undefined || (field !== 'requestId' && field !== 'operationId' && field !== 'geo')) target[field] = value;
+          const target = holder(field, merged);
+          if (target && (value !== undefined || (field !== 'requestId' && field !== 'operationId' && field !== 'geo'))) target[field] = value;
         } catch {
-          delete target[field];
-          queue.notify(options.onError, new LogbirdError('capture_resolver_failed'));
+          failed(field);
         }
       }),
     );
@@ -346,7 +410,7 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
     }
     const id = typeof supplied === 'string' && supplied.trim() ? supplied : uuidv7();
     const timestamp = new Date().toISOString();
-    const task = queue.defer(
+    const task = queue?.defer(
       { action, id },
       async () => {
         if (invalidId) throw new LogbirdError('capture_failed');
@@ -365,7 +429,7 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
           occurredAt: typeof occurredAt === 'string' || typeof occurredAt === 'number' ? occurredAt : timestamp,
         });
       },
-      (error) => queue.notify(options.onError, error),
+      notify,
     );
     if (task) register(task);
     return id;
@@ -430,7 +494,7 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
       if (new TextEncoder().encode(JSON.stringify(next)).length > SCOPE_BYTES) throw new LogbirdError('capture_failed');
       scope = next;
     } catch {
-      queue.notify(options.onError, new LogbirdError('capture_failed'));
+      notify(new LogbirdError('capture_failed'));
     }
   };
   Object.defineProperty(audit, auditWarn, { value: warn });
@@ -470,7 +534,7 @@ export function jobAudit(options: JobAuditOptions): Audit {
 }
 export async function shutdown(options: Pick<CaptureOptions<unknown>, 'client' | 'onError'>): Promise<void> {
   await options.client.shutdown().catch((error) => {
-    report(options.onError, error, options.client);
+    reportFrom(options, error);
     throw error;
   });
 }
@@ -601,7 +665,7 @@ export async function captureRequest<C>(
     }
   } catch {
     tracked = false;
-    report(options.onError, new LogbirdError('capture_failed'), options.client);
+    reportFrom(options, new LogbirdError('capture_failed'));
   }
   let pins: RequestPins | undefined;
   if (tracked && asParent) {
@@ -611,7 +675,7 @@ export async function captureRequest<C>(
       skipped = skip?.(context) === true;
     } catch {
       skipped = true;
-      report(options.onError, new LogbirdError('capture_failed'), options.client, action);
+      reportFrom(options, new LogbirdError('capture_failed'), action);
     }
     if (skipped) tracked = false;
     else {
@@ -634,7 +698,7 @@ export async function captureRequest<C>(
           }
         }
       } catch {
-        report(options.onError, new LogbirdError('capture_resolver_failed'), options.client);
+        reportFrom(options, new LogbirdError('capture_resolver_failed'));
       }
     }
   }
@@ -666,7 +730,7 @@ export async function captureRequest<C>(
           },
         });
       } catch {
-        report(options.onError, new LogbirdError('capture_failed'), options.client, action);
+        reportFrom(options, new LogbirdError('capture_failed'), action);
       }
     },
   };
@@ -762,7 +826,10 @@ export function typedAudit<D extends Record<string, ActionDefinition>>(
     }
     const definition = actions.definitions[action] as ActionDefinition;
     const targets = event?.targets;
-    const present = new Set(Array.isArray(targets) ? targets.map((target) => target?.type) : []);
+    const present = new Set<unknown>();
+    if (Array.isArray(targets)) {
+      for (let index = 0; index < Math.min(targets.length, INDEXED_TARGETS); index++) present.add(targets[index]?.type);
+    }
     const missing = (definition.targets ?? []).filter((type) => !present.has(type));
     if (missing.length) warn({ code: 'action_targets_missing', field: 'targets', action, missing });
     if (definition.targets || definition.optionalTargets) {

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Logbird } from './index';
-import { createAudit, jobAudit, shutdown } from './integration';
+import { captureRequest, createAudit, jobAudit, shutdown } from './integration';
 
 afterEach(() => vi.useRealTimers());
 function fixture() {
@@ -138,8 +138,9 @@ it('allows an explicit carrier impersonator override or omission', async () => {
   expect(await audit.carrier({ impersonator: { id: 'other-support' } })).toMatchObject({ impersonator: { id: 'other-support' } });
   expect(await audit.carrier({ impersonator: undefined })).not.toHaveProperty('impersonator');
 });
-it('shutdown starts immediately and waits for pending resolutions within its budget', async () => {
-  const { client, track } = fixture();
+it('disabled shutdown releases pending captures without waiting for a resolver', async () => {
+  const client = new Logbird({ enabled: false, shutdownTimeoutMs: 0 });
+  const track = vi.spyOn(client, 'track');
   let finish!: (actor: { id: string }) => void;
   const options = {
     client,
@@ -148,16 +149,28 @@ it('shutdown starts immediately and waits for pending resolutions within its bud
         finish = resolve;
       }),
   };
-  const close = vi.spyOn(client, 'shutdown');
   const audit = await createAudit(options, {}, new Request('http://host'));
   audit('pending');
-  const closing = shutdown(options);
-  await Promise.resolve();
-  expect(close).toHaveBeenCalledOnce();
+  await shutdown(options);
+  await audit.pending();
   finish({ id: 'late' });
-  await closing;
-  expect(track).toHaveBeenCalledOnce();
-  expect(close).toHaveBeenCalledOnce();
+  await Promise.resolve();
+  expect(track).not.toHaveBeenCalled();
+  expect(client.droppedByReason).toEqual({});
+});
+
+it('keeps the shutdown error when reading the error handler fails', async () => {
+  const { client } = fixture();
+  const failure = new Error('shutdown failed');
+  vi.spyOn(client, 'shutdown').mockRejectedValue(failure);
+  await expect(
+    shutdown({
+      client,
+      get onError(): never {
+        throw new Error('unreadable');
+      },
+    }),
+  ).rejects.toBe(failure);
 });
 
 it('registers against a client created by a separate instance of the SDK module', async () => {
@@ -280,4 +293,121 @@ it('uses a correlation header whole or not at all: 256 characters are kept, 257 
     expect(context?.operationId).toMatch(uuidv7);
     expect(context?.requestId).not.toBe(context?.operationId);
   }
+});
+
+// --- #399 the size check before the resolvers, and option getters that throw ---
+
+const MIB = 1024 * 1024;
+const throwingGetter = <T extends object>(target: T, key: string): T =>
+  Object.defineProperty(target, key, {
+    enumerable: true,
+    get() {
+      throw new Error('fixture-option-getter');
+    },
+  });
+
+it('refuses an action two characters under 1 MiB before running a resolver (#399)', async () => {
+  const client = new Logbird({ endpoint: 'http://unused', apiKey: 'fake' });
+  const actor = vi.fn();
+  const onError = vi.fn();
+  const audit = await createAudit({ client, actor, onError }, {}, new Request('http://host'));
+  audit('a'.repeat(MIB - 2));
+  await audit.pending();
+  expect(actor).not.toHaveBeenCalled();
+  expect(client.droppedByReason).toEqual({ input_too_large: 1 });
+  await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+  expect(onError.mock.calls[0]?.[0]).toMatchObject({ code: 'input_too_large' });
+  await client.shutdown();
+});
+
+it('runs the resolvers exactly when the event is not refused as input_too_large, at every size around the limit (#399)', async () => {
+  const client = new Logbird({ endpoint: 'http://unused', apiKey: 'fake' });
+  const actor = vi.fn();
+  const audit = await createAudit({ client, actor, tenant: () => undefined }, {}, new Request('http://host'));
+  let refused = 0;
+  // The envelope (ids, executor, occurredAt) is well under 400 bytes, so the limit falls inside this range.
+  for (let length = MIB - 400; length < MIB; length += 3) {
+    audit('a'.repeat(length), { metadata: { note: 'fixture' } });
+    await audit.pending();
+    const now = client.droppedByReason.input_too_large ?? 0;
+    // Either the size check refused it and no resolver ran, or the resolvers ran and nothing later called it too large
+    // an input (at this size `track` drops it as `too_large`, the 256 KiB event limit).
+    expect(actor.mock.calls.length, `action of ${length} characters`).toBe(now === refused ? 1 : 0);
+    actor.mockClear();
+    refused = now;
+  }
+  expect(refused).toBeGreaterThan(0);
+  expect(client.droppedByReason.too_large).toBeGreaterThan(0);
+  await client.shutdown();
+});
+
+it('still resolves and records an ordinary event next to a large one', async () => {
+  const { client, track } = fixture();
+  const actor = vi.fn(() => ({ id: 'user' }));
+  const executor = vi.fn(() => ({ type: 'api', id: 'resolved' }));
+  const audit = await createAudit({ client, actor, executor, geo: () => ({ country: 'TN' }) }, {}, new Request('http://host'));
+  audit('ordinary', { metadata: { note: 'b'.repeat(200 * 1024) }, context: { ip: '203.0.113.7' } });
+  await audit.pending();
+  expect(track.mock.calls[0]?.[0]).toMatchObject({
+    action: 'ordinary',
+    actor: { id: 'user' },
+    executor: { type: 'api', id: 'resolved' },
+    context: { ip: '203.0.113.7', geo: { country: 'TN' } },
+  });
+});
+
+it('a throwing client getter never rejects captureRequest: the audit answers and records nothing (#399)', async () => {
+  const onError = vi.fn();
+  const actor = vi.fn();
+  const options = throwingGetter({ actor, onError } as unknown as Parameters<typeof captureRequest>[0], 'client');
+  const request = new Request('http://host', { method: 'POST' });
+  const { audit, finish } = await captureRequest(options, {}, request, { asParent: true });
+  expect(audit('fixture.audit')).toMatch(/^[0-9a-f-]{36}$/);
+  audit.set({ tenant: { id: 'tenant' } });
+  await audit.pending();
+  expect(await audit.carrier()).toMatchObject({ tenant: { id: 'tenant' }, operationId: expect.any(String) });
+  expect(() => finish(() => ({ path: '/', status: 200 }))).not.toThrow();
+  expect(actor).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+  for (const [error] of onError.mock.calls) {
+    expect(error).toMatchObject({ code: 'capture_failed' });
+    expect(JSON.stringify(error)).not.toContain('fixture-option-getter');
+  }
+});
+
+it('a throwing header option getter fails closed and never rejects captureRequest (#399)', async () => {
+  const uuidv7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const headers = { 'x-request-id': 'req_from_client', 'x-logbird-operation': 'op_from_client' };
+  for (const [broken, working, kept] of [
+    ['useOperationHeader', 'useRequestIdHeader', 'requestId'],
+    ['useRequestIdHeader', 'useOperationHeader', 'operationId'],
+  ] as const) {
+    const { client, track } = fixture();
+    const onError = vi.fn();
+    const options = throwingGetter({ client, onError, [working]: true }, broken);
+    const { audit, finish } = await captureRequest(options, {}, new Request('http://host', { method: 'POST', headers }), {});
+    audit('fixture.audit');
+    finish(() => ({ path: '/', status: 200 }));
+    await audit.pending();
+    expect(track).toHaveBeenCalledTimes(2);
+    const context = track.mock.calls[0]?.[0].context;
+    expect(context?.[kept]).toBe(kept === 'requestId' ? 'req_from_client' : 'op_from_client');
+    expect(context?.[kept === 'requestId' ? 'operationId' : 'requestId']).toMatch(uuidv7);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+    expect(onError.mock.calls[0]?.[0]).toMatchObject({ code: 'capture_failed' });
+  }
+});
+
+it('a throwing onError getter never rejects captureRequest or a later capture failure (#399)', async () => {
+  const { client, track } = fixture();
+  const options = { client, actor: () => Promise.reject(new Error('fixture-resolver')) };
+  for (const key of ['onError', 'useOperationHeader', 'useRequestIdHeader', 'geo']) throwingGetter(options, key);
+  const autoTrack = throwingGetter({}, 'methods');
+  const { audit, finish } = await captureRequest(options, {}, new Request('http://host', { method: 'POST' }), autoTrack);
+  audit('fixture.audit');
+  expect(() => audit.set({ metadata: { count: 1n } as never })).not.toThrow();
+  expect(() => finish(() => ({ path: '/', status: 200 }))).not.toThrow();
+  await audit.pending();
+  expect(track).toHaveBeenCalledOnce();
+  expect(track.mock.calls[0]?.[0]).toMatchObject({ action: 'fixture.audit' });
 });

@@ -108,6 +108,9 @@ export type ChangeValueKind = 'absent' | 'null' | 'string' | 'number' | 'boolean
 // @public
 export interface EventDetail {
     childCount: number;
+    childFirstAt?: string | null;
+    // (undocumented)
+    childLastAt?: string | null;
     // (undocumented)
     event: AuditEvent;
     operationSize: number;

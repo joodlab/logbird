@@ -322,6 +322,37 @@ it('sets manual redirects on both authenticated requests', async () => {
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
+it('does not retry an opaque browser redirect, but retains a network failure with the same zero status', async () => {
+  const onError = vi.fn();
+  const onDrop = vi.fn();
+  const sdk = client({ onError, onDrop });
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(Response.error())
+    .mockResolvedValueOnce(Object.defineProperty(Response.error(), 'type', { value: 'opaqueredirect' }));
+  vi.stubGlobal('fetch', fetcher);
+  sdk.track({ action: 'test.audit' });
+  await expect(sdk.flush()).rejects.toMatchObject({ code: 'ingest_request_failed' });
+  expect(sdk.queueSize).toBe(1);
+  await sdk.shutdown();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: 'ingest_redirect', status: undefined }));
+  expect(onDrop).toHaveBeenCalledWith(expect.anything(), { reason: 'http_error', mayBeStored: true });
+  expect(sdk.queueSize).toBe(0);
+});
+
+it('warns only for an overlong target type or more than 64 targets', async () => {
+  const onWarning = vi.fn();
+  const sdk = client({ onWarning });
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => acknowledgement(init));
+  const targets = Array.from({ length: 64 }, (_, id) => ({ id, type: 't'.repeat(64) }));
+  sdk.track({ action: 'exact', targets });
+  sdk.track({ action: 'excess', targets: [...targets, { id: 64, type: 't'.repeat(65) }] });
+  sdk.track({ action: 'long', targets: [{ id: 0, type: 't'.repeat(65) }] });
+  await sdk.shutdown();
+  expect(onWarning.mock.calls.map(([warning]) => warning.field)).toEqual(['targets', 'targets[0].type']);
+});
+
 it('warns with the party field only and preserves the original wire identifier', async () => {
   const onWarning = vi.fn();
   const fetcher = vi.fn(async (_url: string, init: RequestInit) => acknowledgement(init));

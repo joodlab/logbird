@@ -16,6 +16,29 @@ export interface LogbirdOptions extends CaptureOptions<Context> {
    */
   autoTrack?: AutoTrackOptions<Context>;
 }
+/**
+ * Reports a capture problem without throwing. `onError` and `client` may be application getters: one that throws must
+ * not fail the request, replace what the handler threw, or reject the promise handed to `waitUntil`.
+ */
+function reportSafely(options: LogbirdOptions, error: unknown): void {
+  let onError: LogbirdOptions['onError'];
+  let client: LogbirdOptions['client'] | undefined;
+  try {
+    onError = options.onError;
+  } catch {
+    // Reported through the client alone.
+  }
+  try {
+    client = options.client;
+  } catch {
+    // Reported through onError alone.
+  }
+  try {
+    report(onError, error, client);
+  } catch {
+    // An incompatible client leaves no route to report through.
+  }
+}
 export function logbird(options: LogbirdOptions): MiddlewareHandler<{ Variables: AuditVariables }> & { shutdown: () => Promise<void> } {
   const middleware: MiddlewareHandler<{ Variables: AuditVariables }> = async (c, next) => {
     let autoTrack: AutoTrackOptions<Context> | undefined;
@@ -23,7 +46,7 @@ export function logbird(options: LogbirdOptions): MiddlewareHandler<{ Variables:
       autoTrack = options.autoTrack;
     } catch {
       // A throwing option never fails the request: it is reported and the request is not tracked.
-      report(options.onError, new LogbirdError('capture_failed'), options.client);
+      reportSafely(options, new LogbirdError('capture_failed'));
     }
     const { audit, finish } = await captureRequest(options, c, c.req.raw, autoTrack);
     c.set('audit', audit);
@@ -45,7 +68,7 @@ export function logbird(options: LogbirdOptions): MiddlewareHandler<{ Variables:
           return { path: c.req.path, status: c.res.status, error: c.error, threw: c.error !== undefined };
         });
       } catch {
-        report(options.onError, new LogbirdError('capture_failed'), options.client);
+        reportSafely(options, new LogbirdError('capture_failed'));
       }
       // Hono throws when no execution context exists on Node.
       let execution: { waitUntil: (promise: Promise<unknown>) => void } | undefined;
@@ -54,13 +77,18 @@ export function logbird(options: LogbirdOptions): MiddlewareHandler<{ Variables:
       } catch {
         /* Node host owns shutdown */
       }
-      if (execution)
-        execution.waitUntil(
-          audit
-            .pending()
-            .then(() => options.client.flush())
-            .catch((error) => report(options.onError, error, options.client)),
-        );
+      if (execution) {
+        const delivery = audit
+          .pending()
+          .then(() => options.client.flush())
+          .catch((error) => reportSafely(options, error));
+        try {
+          execution.waitUntil(delivery);
+        } catch (error) {
+          // A host whose waitUntil refuses the promise still answers the request; delivery continues unawaited.
+          reportSafely(options, error);
+        }
+      }
     }
   };
   return Object.assign(middleware, { shutdown: () => shutdown(options) });

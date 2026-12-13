@@ -1,3 +1,4 @@
+import { EVENT_LIMITS } from '@logbird/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { defineActions, type EventInput, Logbird } from './index';
 import { captureRequest, createAudit, jobAudit, summarizeError, typedAudit } from './integration';
@@ -287,6 +288,21 @@ it('in development a typed audit warns at runtime and still sends the event', as
     { code: 'action_targets_missing', field: 'targets', action: 'booking.cancelled', missing: ['booking'] },
     { code: 'action_targets_unexpected', field: 'targets', action: 'booking.cancelled', unexpected: ['guest'] },
     { code: 'action_changes_missing', field: 'changes', action: 'room.rate_changed' },
+  ]);
+});
+
+it('checks only indexed targets in the catalogue and reports an excess once (#437)', async () => {
+  const { client, onWarning, events } = acknowledged();
+  const audit = typedAudit(await createAudit({ client }, {}, new Request('http://host')), actions, { validate: true });
+  const targets = Array.from({ length: EVENT_LIMITS.targets }, (_, id) => ({ type: 'hotel' as const, id }));
+  const loose = audit as unknown as (action: string, event: Partial<EventInput>) => string;
+  loose('room.rate_changed', { targets: [...targets, { type: 'room', id: ' outside ' }], changes: [{ field: 'rate' }] });
+  await audit.pending();
+  await client.shutdown();
+  expect(events()[0]?.targets).toHaveLength(EVENT_LIMITS.targets + 1);
+  expect(onWarning.mock.calls.map(([warning]) => warning)).toEqual([
+    { code: 'action_targets_missing', field: 'targets', action: 'room.rate_changed', missing: ['room'] },
+    { code: 'party_id_normalization', field: 'targets' },
   ]);
 });
 

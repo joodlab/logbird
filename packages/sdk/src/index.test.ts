@@ -98,13 +98,8 @@ it('settles accepted ids using the same trimming as the server', async () => {
 
 it('converges inside one send with 80 leading bad rows, default maxRetries and cached byte-identical events', async () => {
   vi.useFakeTimers();
-  const bodies: string[] = [];
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
-    bodies.push(String(init.body));
-    const headers = new Headers(init.headers);
-    expect(headers.get('Logbird-Retry')).toBe('subset');
-    expect(headers.get('X-Logbird-SDK')).toBe(`typescript/${version}`);
     const events = JSON.parse(String(init.body)).events as { id: string }[];
     const rejected = events.flatMap((event, index) => (event.id.startsWith('bad-') && index < 2 ? [{ index, reason: event.id }] : []));
     if (!rejected.length) return acceptedResponse(_url, init);
@@ -132,14 +127,24 @@ it('converges inside one send with 80 leading bad rows, default maxRetries and c
   }));
   const serialized = events.map((event) => JSON.stringify(event));
   for (const event of events) sdk.track(event);
+  const ids = new Set(events.map((event) => event.id));
   const stringify = vi.spyOn(JSON, 'stringify');
-  const flushing = sdk.flush();
-  await vi.advanceTimersByTimeAsync(100);
-  await flushing;
-  // Track cached the bytes; sending and retrying never serialize an event again.
-  for (const event of events)
-    expect(stringify.mock.calls.filter(([value]) => value && typeof value === 'object' && 'id' in value && value.id === event.id)).toHaveLength(0);
-  stringify.mockRestore();
+  try {
+    const flushing = sdk.flush();
+    await vi.advanceTimersByTimeAsync(100);
+    await flushing;
+    // Track cached the bytes; sending and retrying never serialize an event again.
+    expect(stringify.mock.calls.filter(([value]) => value && typeof value === 'object' && 'id' in value && ids.has(value.id))).toEqual([]);
+  } finally {
+    stringify.mockRestore();
+  }
+  // Assertions inside fetch would turn a missing header into a retryable transport failure.
+  const bodies = fetcher.mock.calls.map(([, init]) => {
+    const headers = new Headers(init.headers);
+    expect(headers.get('Logbird-Retry')).toBe('subset');
+    expect(headers.get('X-Logbird-SDK')).toBe(`typescript/${version}`);
+    return String(init.body);
+  });
   expect(bodies).toEqual(Array.from({ length: 41 }, (_, attempt) => `{"events":[${serialized.slice(attempt * 2).join(',')}]}`));
   expect(onDrop.mock.calls.map(([event]) => event.id)).toEqual(events.slice(0, 80).map((event) => event.id));
   expect(onError.mock.calls.map(([error]) => error.message)).toEqual(Array.from({ length: 40 }, () => '2 events rejected by Logbird'));

@@ -1,11 +1,12 @@
-import { stringifyEvent } from './event-bounds';
 import type { EventInput } from './index';
 import type { LogbirdWarning } from './party-warnings';
 
 /** Changes the server indexes per event. Must equal @logbird/contracts EVENT_LIMITS.changes (verified by changes.test.ts). */
 export const MAX_CHANGES = 256;
-/** Nesting a value is copied to; deeper content is recorded as `"[Truncated]"`. */
+/** Nesting a value is copied to; deeper content is recorded as `"[Truncated]"` and compared by its JSON. */
 const SNAPSHOT_DEPTH = 64;
+/** Longest JSON kept to compare content past the copy depth (the client's input limit); longer never compares equal. */
+const MAX_FINGERPRINT_LENGTH = 1024 * 1024;
 /**
  * Values copied per call, both records together. Shared references are copied once per place they appear, so a small
  * graph of repeated references can stand for an exponential tree: past this budget the rest is `"[Truncated]"` and the
@@ -40,8 +41,8 @@ export interface ChangesOptions {
 export type EventChange = NonNullable<EventInput['changes']>[number];
 
 /**
- * Stands for content that could not be copied. A cycle compares equal to a cycle at the same place; content past the
- * copy depth compares by its JSON when that can be computed, and an unreadable value never compares equal.
+ * Stands for content that could not be copied. A cycle compares equal to a cycle, and an unreadable value to an
+ * unreadable value, at the same place. Content past the copy depth compares by its JSON when that can be computed.
  */
 class Marker {
   constructor(
@@ -50,6 +51,7 @@ class Marker {
   ) {}
 }
 const CIRCULAR = new Marker('[Circular]');
+const UNREADABLE_VALUE = new Marker('[Unreadable]');
 /** What `read` returns for a property whose getter threw. */
 const UNREADABLE = Symbol('unreadable');
 function read(source: object, key: string | number): unknown {
@@ -61,36 +63,78 @@ function read(source: object, key: string | number): unknown {
 }
 type Snapshot = null | boolean | number | string | Marker | Snapshot[] | { [key: string]: Snapshot };
 
-type Pattern = string[];
-const compile = (patterns: readonly string[] | undefined): Pattern[] | undefined =>
-  Array.isArray(patterns)
-    ? patterns.filter((pattern) => typeof pattern === 'string' && pattern !== '').map((pattern) => pattern.split('.'))
-    : undefined;
+/** An own member, so a `__proto__` key reads its value and never the prototype. */
+const own = (container: object, key: string): Snapshot | undefined =>
+  Object.hasOwn(container, key) ? (container as Record<string, Snapshot>)[key] : undefined;
 
-function segmentMatches(pattern: string, segment: string): boolean {
-  if (pattern === '*') return true;
-  if (!pattern.includes('*')) return pattern === segment;
-  const source = pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'));
-  return new RegExp(`^${source.join('.*')}$`).test(segment);
-}
-
-/** Whether the pattern matches the path or one of its ancestors (so everything under a match is covered). */
-function coversPath(pattern: Pattern, path: string[], p = 0, s = 0): boolean {
-  if (p === pattern.length) return true;
-  if (pattern[p] === '**') {
-    for (let skip = s; skip <= path.length; skip++) if (coversPath(pattern, path, p + 1, skip)) return true;
-    return false;
+/**
+ * What JSON writes for a value: `toJSON(key)` applied, a BigInt as decimal text, a non-finite number as null, and
+ * `undefined` for what JSON leaves out. `key` is what JSON.stringify passes: the property name, an array index as text,
+ * `''` for the record itself.
+ */
+function jsonValue(raw: unknown, key: string): unknown {
+  let value = raw;
+  if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
+    const toJSON = (value as { toJSON?: unknown }).toJSON;
+    if (typeof toJSON === 'function') value = toJSON.call(value, key);
   }
-  if (s === path.length) return false;
-  return segmentMatches(pattern[p] as string, path[s] as string) && coversPath(pattern, path, p + 1, s + 1);
+  if (typeof value === 'bigint') return value.toString();
+  if (value === undefined || typeof value === 'function' || typeof value === 'symbol') return undefined;
+  if (typeof value === 'number' && !Number.isFinite(value)) return null;
+  return value;
 }
 
-/** Whether some longer path under `path` could still match the pattern (so the copy must go down). */
-function leadsTo(pattern: Pattern, path: string[], p = 0, s = 0): boolean {
-  if (s === path.length) return p < pattern.length;
-  if (p === pattern.length) return false;
-  if (pattern[p] === '**') return true;
-  return segmentMatches(pattern[p] as string, path[s] as string) && leadsTo(pattern, path, p + 1, s + 1);
+interface Pattern {
+  part: string | RegExp;
+  next: Pattern | undefined;
+}
+type Selection = Set<Pattern> | 'all';
+interface Filters {
+  ignore: Set<Pattern>;
+  only: Selection;
+}
+
+function compile(patterns: readonly string[]): Set<Pattern> {
+  const result = new Set<Pattern>();
+  for (const pattern of patterns) {
+    if (typeof pattern !== 'string' || !pattern) continue;
+    let next: Pattern | undefined;
+    for (const part of pattern.split('.').reverse()) {
+      if (part === '**' && next?.part === '**') continue;
+      const wildcard = part !== '*' && part !== '**' && part.includes('*');
+      const matcher = wildcard ? new RegExp('^' + part.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*') + '$') : part;
+      next = { part: matcher, next };
+    }
+    if (next) result.add(next);
+  }
+  return result;
+}
+
+/** Carry pattern suffixes down the tree. A globstar can consume this key or let the next part match it. */
+function advance(selection: Selection, key: string): Selection {
+  if (selection === 'all' || !selection.size) return selection;
+  const remaining = new Set<Pattern>();
+  for (const pattern of selection) {
+    let current = pattern;
+    if (pattern.part === '**') {
+      if (!pattern.next) return 'all';
+      remaining.add(pattern);
+      current = pattern.next;
+    }
+    const { part, next } = current;
+    if (part instanceof RegExp ? !part.test(key) : part !== '*' && part !== key) continue;
+    if (!next || (next.part === '**' && !next.next)) return 'all';
+    remaining.add(next);
+  }
+  return remaining;
+}
+
+function childFilters(filters: Filters, key: string): Filters | undefined {
+  if (!filters.ignore.size && filters.only === 'all') return filters;
+  const ignore = advance(filters.ignore, key);
+  if (ignore === 'all') return undefined;
+  const only = advance(filters.only, key);
+  if (only === 'all' || only.size) return { ignore, only };
 }
 
 const isRecord = (value: Snapshot | undefined): value is { [key: string]: Snapshot } =>
@@ -111,12 +155,21 @@ function equal(a: Snapshot | undefined, b: Snapshot | undefined): boolean {
   return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && equal(a[key], b[key]));
 }
 
-/** The JSON value a snapshot stands for: markers become their text. */
-function output(value: Snapshot | undefined): unknown {
-  if (value instanceof Marker) return value.text;
-  if (Array.isArray(value)) return value.map(output);
-  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, output(item)]));
+/** Comparison fingerprints may cover private data. Keep them local even when the two markers look identical. */
+function output(value: Snapshot | undefined, side?: 'before' | 'after'): unknown {
+  if (value instanceof Marker) return side && value.fingerprint !== undefined ? `[Truncated ${side}]` : value.text;
+  if (Array.isArray(value)) return value.map((item) => output(item, side));
+  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, output(item, side)]));
   return value;
+}
+
+/** Whether two output values read the same, so only content recorded as `"[Truncated]"` tells them apart. */
+function readsTheSame(left: unknown, right: unknown): boolean {
+  try {
+    return JSON.stringify(left) === JSON.stringify(right);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -129,7 +182,14 @@ function output(value: Snapshot | undefined): unknown {
  * one side is recorded without `before` (added) or `after` (removed), an empty object or array included. A missing
  * record (`undefined`, `null` or a non-object) counts as empty, so `changesBetween(undefined, created)` lists what was
  * set; an array record is compared by index. A cycle is recorded as `"[Circular]"`, content nested deeper than 64
- * levels as `"[Truncated]"`, and a property whose getter throws as `"[Unreadable]"`; none of them throws.
+ * levels as `"[Truncated]"`, and a property whose getter throws as `"[Unreadable]"`; none of them throws. Deeper content
+ * is compared by its JSON, with `ignore` and `only` applied and left-out properties unread; when a change differs only
+ * there, the markers read `"[Truncated before]"` and `"[Truncated after]"`. Two unreadable values at the
+ * same place compare equal.
+ *
+ * `toJSON` receives the key JSON.stringify passes: the property name, an array item's index as text, and `''` for each
+ * record itself. Sent elsewhere in an event, the same object gets the key it has there (`metadata`, say), never the dot
+ * path, so a `toJSON` that depends on its key can give a different value here.
  *
  * The values are sent like any event field: the client's redaction rules apply when the event is sent. Leave out what
  * must never be stored with `ignore`.
@@ -141,69 +201,130 @@ export function changesBetween(before: object | null | undefined, after: object 
   const byIndex = options.arrays === 'index';
   const maxDepth = Number.isInteger(options.maxDepth) && (options.maxDepth as number) > 0 ? (options.maxDepth as number) : 5;
   const limit = Number.isInteger(options.limit) && (options.limit as number) >= 0 ? Math.min(options.limit as number, MAX_CHANGES) : MAX_CHANGES;
-  const ignore = compile(options.ignore) ?? [];
-  const only = compile(options.only);
+  const filters: Filters = {
+    ignore: compile(Array.isArray(options.ignore) ? options.ignore : []),
+    only: Array.isArray(options.only) ? compile(options.only) : 'all',
+  };
   const changes: EventChange[] = [];
   let count = 0;
-
-  const ignored = (path: string[]) => path.length > 0 && ignore.some((pattern) => coversPath(pattern, path));
-  const selected = (path: string[]) => !only || (path.length > 0 && only.some((pattern) => coversPath(pattern, path)));
-  const onTheWay = (path: string[]) => only?.some((pattern) => leadsTo(pattern, path)) === true;
-
-  /** A pruned, owned copy of the value at `path`; `undefined` when absent or left out. */
   let nodes = 0;
   let incomplete = false;
-  const snapshot = (raw: unknown, path: string[], ancestors: object[], key: string): Snapshot | undefined => {
+
+  /**
+   * The JSON of content past the copy depth, pruned and marked as a copy would be, so equal JSON means equal content.
+   * Iterative, so any depth compares; `undefined` once the copy budget or MAX_FINGERPRINT_LENGTH runs out.
+   */
+  const fingerprint = (value: object, initial: Filters, ancestors: readonly object[]): string | undefined => {
+    interface Frame {
+      filters: Filters;
+      value: object;
+      keys: string[] | undefined;
+      index: number;
+      first: boolean;
+    }
+    const frames: Frame[] = [];
+    const open = new Set<object>(ancestors);
+    const parts: string[] = [];
+    let length = 0;
+    const write = (text: string) => {
+      parts.push(text);
+      length += text.length;
+      return length <= MAX_FINGERPRINT_LENGTH;
+    };
+    const enter = (container: object, active: Filters) => {
+      open.add(container);
+      const keys = Array.isArray(container) ? undefined : Object.keys(container);
+      frames.push({ filters: active, value: container, keys, index: 0, first: true });
+      return write(keys ? '{' : '[');
+    };
+    const resolve = (raw: unknown, key: string, active: Filters): unknown => {
+      if (raw === UNREADABLE) return UNREADABLE_VALUE;
+      try {
+        const item = jsonValue(raw, key);
+        if (item === null || typeof item !== 'object') return active.only === 'all' ? item : undefined;
+        return open.has(item) ? CIRCULAR : item;
+      } catch {
+        return UNREADABLE_VALUE;
+      }
+    };
+    try {
+      if (!enter(value, initial)) return undefined;
+      while (frames.length > 0) {
+        const frame = frames.at(-1) as Frame;
+        if (frame.index >= (frame.keys ?? (frame.value as unknown[])).length) {
+          frames.pop();
+          open.delete(frame.value);
+          if (!write(frame.keys ? '}' : ']')) return undefined;
+          continue;
+        }
+        const key = frame.keys ? (frame.keys[frame.index] as string) : String(frame.index);
+        frame.index++;
+        const child = childFilters(frame.filters, key);
+        let item: unknown;
+        if (child) {
+          if (++nodes > MAX_SNAPSHOT_NODES) {
+            incomplete = true;
+            return undefined;
+          }
+          item = resolve(read(frame.value, key), key, child);
+        }
+        if (item === undefined && frame.keys) continue;
+        const prefix = (frame.first ? '' : ',') + (frame.keys ? `${JSON.stringify(key)}:` : '');
+        frame.first = false;
+        // Unquoted sentinels cannot collide with a user's literal "[Circular]" or "[Unreadable]" string.
+        if (item instanceof Marker) {
+          if (!write(prefix + item.text)) return undefined;
+          continue;
+        }
+        if (child && item !== null && typeof item === 'object') {
+          if (!(write(prefix) && enter(item, child))) return undefined;
+          continue;
+        }
+        // A left-out array item keeps its place, as null.
+        if (!write(prefix + (JSON.stringify(item) ?? 'null'))) return undefined;
+      }
+      return parts.join('');
+    } catch {
+      // A hostile container (a throwing proxy): never equal.
+      return undefined;
+    }
+  };
+
+  /** A pruned, owned copy of the value at `path`; `undefined` when absent or left out. */
+  const snapshot = (raw: unknown, active: Filters, ancestors: object[], key: string): Snapshot | undefined => {
     if (++nodes > MAX_SNAPSHOT_NODES) {
       incomplete = true;
       // No fingerprint: content past the budget never compares equal, so no change is hidden.
       return new Marker('[Truncated]');
     }
-    if (raw === UNREADABLE) return new Marker('[Unreadable]');
+    if (raw === UNREADABLE) return UNREADABLE_VALUE;
     try {
-      let value = raw;
-      if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
-        const toJSON = (value as { toJSON?: unknown }).toJSON;
-        if (typeof toJSON === 'function') value = toJSON.call(value, key);
-      }
-      if (typeof value === 'bigint') value = value.toString();
-      if (value === undefined || typeof value === 'function' || typeof value === 'symbol') return undefined;
-      if (typeof value === 'number' && !Number.isFinite(value)) value = null;
+      const value = jsonValue(raw, key);
+      if (value === undefined) return undefined;
       if (value === null || typeof value !== 'object') {
         // A leaf on the way to an `only` path is not itself selected.
-        return selected(path) ? (value as Snapshot) : undefined;
+        return active.only === 'all' ? (value as Snapshot) : undefined;
       }
       if (ancestors.includes(value)) return CIRCULAR;
-      if (ancestors.length >= SNAPSHOT_DEPTH) {
-        let fingerprint: string | undefined;
-        try {
-          fingerprint = stringifyEvent(value);
-        } catch {
-          // Too deep or too large to compare: never equal.
-        }
-        return new Marker('[Truncated]', fingerprint);
-      }
+      if (ancestors.length >= SNAPSHOT_DEPTH) return new Marker('[Truncated]', fingerprint(value, active, ancestors));
       ancestors.push(value);
       try {
         if (Array.isArray(value)) {
           const out: Snapshot[] = [];
           for (let index = 0; index < value.length; index++) {
-            const childPath = [...path, String(index)];
+            const child = childFilters(active, String(index));
             // A left-out item keeps its place, as null.
-            out.push(
-              ignored(childPath) || (!selected(childPath) && !onTheWay(childPath))
-                ? null
-                : (snapshot(read(value, index), childPath, ancestors, String(index)) ?? null),
-            );
+            out.push(child ? (snapshot(read(value, index), child, ancestors, String(index)) ?? null) : null);
           }
           return out;
         }
-        const out: { [key: string]: Snapshot } = {};
+        // No prototype, so an own `__proto__` key is kept as a field.
+        const out: { [key: string]: Snapshot } = Object.create(null);
         for (const name of Object.keys(value)) {
-          const childPath = [...path, name];
+          const child = childFilters(active, name);
           // Never read a left-out property: its getter does not run.
-          if (ignored(childPath) || (!selected(childPath) && !onTheWay(childPath))) continue;
-          const item = snapshot(read(value, name), childPath, ancestors, name);
+          if (!child) continue;
+          const item = snapshot(read(value, name), child, ancestors, name);
           if (item !== undefined) out[name] = item;
         }
         return out;
@@ -211,7 +332,7 @@ export function changesBetween(before: object | null | undefined, after: object 
         ancestors.pop();
       }
     } catch {
-      return new Marker('[Unreadable]');
+      return UNREADABLE_VALUE;
     }
   };
 
@@ -219,8 +340,14 @@ export function changesBetween(before: object | null | undefined, after: object 
     count++;
     if (changes.length >= limit) return;
     const change: EventChange = { field: path.join('.') };
-    if (left !== undefined) change.before = output(left);
-    if (right !== undefined) change.after = output(right);
+    let shownBefore = output(left);
+    let shownAfter = output(right);
+    if (left !== undefined && right !== undefined && readsTheSame(shownBefore, shownAfter)) {
+      shownBefore = output(left, 'before');
+      shownAfter = output(right, 'after');
+    }
+    if (left !== undefined) change.before = shownBefore;
+    if (right !== undefined) change.after = shownAfter;
     changes.push(change);
   };
   const container = (value: Snapshot | undefined, root: boolean) => isRecord(value) || ((byIndex || root) && Array.isArray(value));
@@ -242,14 +369,14 @@ export function changesBetween(before: object | null | undefined, after: object 
     const r = (right ?? (Array.isArray(left) ? [] : {})) as Record<string, Snapshot>;
     // An added or removed empty object or array is a change of its own.
     if (!root && (left === undefined || right === undefined) && Object.keys(l).length + Object.keys(r).length === 0) {
-      if (selected(path)) emit(path, left, right);
+      if (path.reduce<Selection>(advance, filters.only) === 'all') emit(path, left, right);
       return;
     }
     const keys = [...Object.keys(l), ...Object.keys(r).filter((key) => !Object.hasOwn(l, key))];
-    for (const key of keys) diff(l[key], r[key], [...path, key]);
+    for (const key of keys) diff(own(l, key), own(r, key), [...path, key]);
   };
   const record = (value: unknown) => {
-    const copy = snapshot(value, [], [], '');
+    const copy = snapshot(value, filters, [], '');
     // A missing or non-object record counts as empty.
     return copy !== null && typeof copy === 'object' && !(copy instanceof Marker) ? copy : {};
   };

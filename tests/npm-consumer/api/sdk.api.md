@@ -242,6 +242,7 @@ export interface LogbirdIngestWarning {
     eventId: string;
     // (undocumented)
     field: 'targets' | 'changes' | 'event';
+    index: number;
     indexed?: number;
     ingestCode?: string;
     limit?: number;

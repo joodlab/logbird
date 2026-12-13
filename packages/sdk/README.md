@@ -88,7 +88,9 @@ batch, retries and the queued tail.
 If delivery fails or takes too long, shutdown reports each remaining event as a
 `shutdown` drop and rejects. Always await shutdown in the host's lifecycle.
 
-Pass plain JSON data with own enumerable fields to `track()`. Call `flush()`
+Pass plain JSON data with own enumerable fields to `track()`. Even with `preserveId`, inherited and
+non-enumerable ids are omitted and receive a fresh id. The 256 KiB limit applies both before and after
+repairing an id replaced by a top-level `toJSON`. Call `flush()`
 and `shutdown()` from the host lifecycle outside `beforeSend`, `onDrop` and
 `onError`. An event still inside `beforeSend` when shutdown starts can be
 refused and counted as a `shutdown` drop.
@@ -100,7 +102,9 @@ and background request and backoff timers are unreferenced. An explicit flush
 or shutdown keeps the active delivery timers referenced while it waits.
 
 Ingest and read requests use manual redirect handling. Configure the endpoint
-as the serving origin. A redirect produces a status-only error. Ingest
+as the serving origin. A redirect stops delivery of the batch and reports `ingest_redirect` with
+the HTTP status when available. A browser's opaque redirect hides the status. A network failure
+without a redirect remains retryable. Ingest
 acknowledgements are limited to 4 MiB and read pages to 64 MiB. The SDK cancels
 unused or oversized bodies. An unreadable or oversized acknowledgement leaves
 the covered events eligible for retry. Reads validate the returned event shape
@@ -340,10 +344,10 @@ event's changes come from a `changesBetween` that found more than it kept; and
 `action_unknown`, `action_targets_missing` (with `missing`),
 `action_targets_unexpected` (with `unexpected`) or `action_changes_missing` from a
 validating `typedAudit`; and `geo_invalid` when a `context.geo` field the server
-would refuse was left out of a captured event. When the server stores an event
-but adjusts how it is indexed, `onWarning` receives `ingest_warning` with the
-stored `eventId`, the server's `ingestCode` (`targets_truncated`,
-`changes_truncated`, `change_fields_truncated`, or a later code), the counts the
+would refuse was left out of a captured event. For each server warning, `onWarning`
+receives `ingest_warning` with the stored `eventId`, the zero-based `index` within
+the request that settled it, the server's `ingestCode` (`targets_truncated`,
+`changes_truncated`, `change_fields_truncated`, `outside_retention`, `reserved_source`, or a later code), the counts the
 server sent (`sent`, `indexed`, `limit`, `cut`) and its `reason`; `field` is
 `targets`, `changes` or `event`. It is reported once, by the delivery attempt
 that settles the event. Otherwise the SDK sends the values
@@ -660,9 +664,19 @@ non-object record counts as empty. `ignore` and `only` take dot-path patterns wh
 index included, or part of one) and `**` any number: `ignore: ['updatedAt', '*.etag', 'lines.*.note']`. A literal
 key containing a dot is not escaped: `a.b` names both the key `"a.b"` and `b` inside `a`. Cycles become
 `"[Circular]"`, content nested deeper than 64 levels `"[Truncated]"`, a throwing getter `"[Unreadable]"`; none throws.
-It returns at most 256 changes (`limit` can lower it); a longer diff is cut and the client warns `changes_truncated`
-when the event is sent. It copies at most 100,000 values per call (shared references count once per place); past that
+Two unreadable values at the same place compare equal. Content deeper than 64 levels is still compared by its JSON, with
+`ignore` and `only` applied. When only that deeper content differs, the markers read `"[Truncated before]"` and
+`"[Truncated after]"`. The comparison stays local. `toJSON` gets the property name, an array index as text, and `''` for
+each record. Elsewhere in an event the same object gets the key it has there (such as `metadata`), never the dot path,
+so a `toJSON` that depends on its key can record a different value in `changes`. It returns at most 256 changes (`limit` can lower it); a longer diff is cut and the client warns `changes_truncated`
+when the event is sent. It visits at most 100,000 values per call, including deeper content visited only for
+comparison. Shared references count once per place. Past that
 the rest is `"[Truncated]"` and the warning has `incomplete: true`. Client redaction applies to the values like any other field.
+
+Array slots containing `undefined` compare as `null` and still count toward array length. Convert Maps and Sets
+to entries or arrays before comparing them, since ordinary JSON serialization sees both as empty objects.
+An empty `changes` array still records the action. To record only edits, call `audit` only when `changes.length`
+is positive. The event size limit includes both sides of each change.
 
 `defineActions({...})` declares an application's actions once (copied and frozen; a declared `targets` list names at
 least one type). `typedAudit(audit, actions)` from `@logbird/sdk/integration` makes TypeScript refuse:
@@ -676,7 +690,9 @@ The compiler cannot see whether each declared target type is present or whether 
 (default: `NODE_ENV` set and not `production`) a runtime check reports those, and undeclared target types and unknown
 actions from untyped callers, through `onWarning` (`action_targets_missing`, `action_changes_missing`,
 `action_targets_unexpected`, `action_unknown`); the event is sent either way. `actions.list()` returns every entry for
-generated docs; `typedAudit(...).untyped` is the plain audit.
+generated docs; `typedAudit(...).untyped` is the plain audit. The validator checks the first 64 targets, matching
+the server's index. Declare a separate catalogue object with `as const` to preserve literal target types.
+If TypeScript expects two arguments, pass the event object with the required targets or changes.
 
 ```ts
 const actions = defineActions({ 'booking.cancelled': { targets: ['booking'] }, 'room.rate_changed': { targets: ['room'], changes: true } });
@@ -686,7 +702,8 @@ typed('booking.cancelled', { targets: [{ type: 'booking', id: 'bk_1042' }] });
 
 `captureRequest(options, hostContext, request, autoTrack?)` is what the Hono adapter's `autoTrack` uses; other adapters
 can use it the same way. `finish(() => ({ path, status?, error?, threw? }))` sends `http.<method>` with `metadata`
-`{ path, status?, durationMs, events, error? }`; the callback runs only for a tracked request. `events` counts the
+`{ path, status?, durationMs, events, error? }`; the callback runs only for a tracked request. `durationMs` ends
+when the handler returns and excludes time spent streaming the response afterwards. `events` counts the
 request's `audit()` calls; `error` is `summarizeError(error)`: `name`, and `code` when they look like identifiers
 (`/^[A-Za-z0-9_.:-]{1,64}$/`, never the message or stack), an HTTP `status`, and the message (256 characters) only with
 `includeErrorMessage`. The request event is never a child of another event. With `asParent: true` the request event's
