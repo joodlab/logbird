@@ -442,12 +442,17 @@ it(
     let heldId: string | undefined;
     let ceiling: ReturnType<typeof holdCeiling> | undefined;
     try {
-      await insertEvents(
-        clickhouse,
-        Array.from({ length: 8000 }, (_, k) =>
-          f.row({ id: `foreign-${k}`, action: 'qa.foreign', occurredAt: new Date(Date.now() - DAY).toISOString() }),
-        ).map((row) => ({ ...row, project_id: foreign })),
-      );
+      // Put an event for the reader in the same part as the foreign rows. Otherwise ClickHouse can prune
+      // that part and safely return only the rows inserted after the mutation, even while it is pending.
+      const occurredAt = new Date(Date.now() - DAY).toISOString();
+      const prior = f.row({ id: 'before-mutation', action: 'qa.prior', occurredAt });
+      await insertEvents(clickhouse, [
+        prior,
+        ...Array.from({ length: 8000 }, (_, k) => ({
+          ...f.row({ id: `foreign-${k}`, action: 'qa.foreign', occurredAt }),
+          project_id: foreign,
+        })),
+      ]);
       // An operator's mutation with now() in its predicate, created without Logbird's initiator settings.
       await maintenanceClickhouse.command({
         query:
@@ -462,8 +467,8 @@ it(
         } as never,
       });
       const [held] = await pendingProjectMutations(maintenanceClickhouse, foreign);
-      expect(held).toBeDefined();
-      heldId = held?.mutationId;
+      if (!held) throw new Error('Expected a pending foreign mutation on events');
+      heldId = held.mutationId;
       ceiling = holdCeiling(foreign);
       // Ingest is never refused: a new event and an exact retry (which goes through the identity lookups) both land.
       const event = liveEvent(7000);
@@ -471,8 +476,8 @@ it(
       expect((await f.post(event)).status).toBe(202);
       // A console read refuses clearly and retryably, never a 500 and never a plain-read fallback.
       const blocked = await f.management(`/api/projects/${f.project}/events?from=${new Date(Date.now() - 7 * DAY).toISOString()}`);
-      // Only the watchdog can have ended the hold before this read: report that, not a misleading 200.
       if (ceiling.fired) throw new Error('The held foreign mutation passed its 90 s ceiling and was killed by id');
+      expect(await stillPending('events', heldId)).toBe(true);
       expect(blocked.status).toBe(503);
       expect(blocked.headers.get('Retry-After')).toBe('30');
       expect((await blocked.json()).error).toMatchObject({
@@ -488,7 +493,7 @@ it(
       expect(await pendingProjectMutations(maintenanceClickhouse, foreign)).toEqual([]);
       const recovered = await f.management(`/api/projects/${f.project}/events?from=${new Date(Date.now() - 7 * DAY).toISOString()}`);
       expect(recovered.status).toBe(200);
-      expect((await recovered.json()).data.map((e: { id: string }) => e.id)).toContain(event.id);
+      expect((await recovered.json()).data.map((e: { id: string }) => e.id)).toEqual([event.id, prior.event_id]);
     } finally {
       // Never leave the held mutation behind, even when an assertion failed: it would hold other mutations on its part.
       ceiling?.clear();

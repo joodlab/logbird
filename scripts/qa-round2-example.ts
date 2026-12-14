@@ -64,7 +64,7 @@ try {
   assert(rows.some((e) => e.action === 'good'));
   assert(rows.some((e) => e.action === 'later'));
   assert(!rows.some((e) => e.action === 'poison'));
-  console.log('R2-10 Hono POST /demo -> Executors Demo API; R2-1 real SDK poison dropped, good and later stored, queue=0');
+  console.log('Hono POST /demo -> Executors Demo API; real SDK poison dropped, good and later stored, queue=0');
 } finally {
   child.kill();
   await purgeProject(ch, project.id);

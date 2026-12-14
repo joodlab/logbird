@@ -61,7 +61,7 @@ describe('eventRowLabel', () => {
     expect(label).not.toContain('by Vera Validator,');
   });
 
-  it('does not repeat the actor when the generated sentence already names them (n1)', () => {
+  it('does not repeat the actor when the generated sentence already names them', () => {
     const label = eventRowLabel(
       event({ actor: vera, impersonator: { type: 'user', id: 'usr_sam', name: 'Sam Support' } as AuditEvent['impersonator'] }),
       now,

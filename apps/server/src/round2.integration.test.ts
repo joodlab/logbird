@@ -7,7 +7,7 @@ import { app } from './app';
 import { clickhouse } from './clickhouse';
 import { generateApiKey } from './keys';
 
-it('R2-1/2/6/7/10: real HTTP ingest, timestamp readback, exact retention and public schema', async () => {
+it('real HTTP ingest, timestamp readback, exact retention and public schema', async () => {
   const id = randomUUID();
   const org = await prisma.organization.create({ data: { id, name: 'Round two fictional', slug: id, createdAt: new Date() } });
   const project = await prisma.project.create({ data: { organizationId: org.id, name: 'Round two', slug: id, retentionDays: 3650 } });
@@ -61,7 +61,7 @@ it('R2-1/2/6/7/10: real HTTP ingest, timestamp readback, exact retention and pub
     const run = await prisma.retentionRun.findFirstOrThrow({ where: { projectId: project.id }, orderBy: { startedAt: 'desc' } });
     expect(run.status).toBe('completed');
     expect(run.deletedEvents).toBe(0);
-    console.log(`R2-2 no-op retention ${Date.now() - started}ms`);
+    console.log(`no-op retention ${Date.now() - started}ms`);
     // Expiry inside a minute: surviving row shares all entity/key aggregates.
     const cutoff = new Date(Math.floor(now / 60_000) * 60_000 + 30_000);
     const events = [-1000, 1000, 61_000].map((offset, i) =>
@@ -118,7 +118,7 @@ it('R2-1/2/6/7/10: real HTTP ingest, timestamp readback, exact retention and pub
       })
     ).json<{ n: number }>();
     expect(Number(rollup[0]?.n)).toBe(Number(raw[0]?.n));
-    console.log('R2-1/6/7/10 accepted=9 warnings=6 rejected=0 all IDs readable; R2-2 raw/minute/entity counts exact');
+    console.log('accepted=9 warnings=6 rejected=0 all IDs readable; raw/minute/entity counts exact');
   } finally {
     await purgeProject(clickhouse, project.id);
     await prisma.organization.delete({ where: { id: org.id } });

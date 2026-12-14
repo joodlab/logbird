@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 describe('publications', () => {
-  it('keeps the changelog and blog unready, and prerenders no post, until the owner publishes something', async () => {
+  it('keeps the changelog and blog unready, and prerenders no post, until maintainers publish something', async () => {
     const { siteMap, discovery, released } = await withPublications();
     expect(siteMap.getPage('/changelog').ready).toBe(false);
     expect(siteMap.getPage('/blog').ready).toBe(false);

@@ -13,12 +13,12 @@ describe('presence facet, query language', () => {
     expect(q('impersonator:support_1', 'support_1', 'include')).toBe('');
   });
 
-  it('including an agent while support is hidden shows that agent (M1)', () => {
+  it('including an agent while support is hidden shows that agent', () => {
     expect(q('-impersonator:*', 'support_1', 'include')).toBe('impersonator:support_1');
     expect(q('outcome:failure -impersonator:*', 'support_1', 'include')).toBe('outcome:failure impersonator:support_1');
   });
 
-  it('hiding support drops every agent term (M1)', () => {
+  it('hiding support drops every agent term', () => {
     expect(q('impersonator:support_1', null, 'exclude')).toBe('-impersonator:*');
     expect(q('impersonator:* -impersonator:support_2', null, 'exclude')).toBe('-impersonator:*');
     expect(q('action:x impersonator:support_1 -impersonator:support_2', null, 'exclude')).toBe('action:x -impersonator:*');
@@ -102,12 +102,12 @@ describe('presence facet, SQL', () => {
     expect(sql('', 'support_1', 'include')).toBe("impersonator_id = 'support_1'");
   });
 
-  it('including an agent while support is hidden shows that agent (M1)', () => {
+  it('including an agent while support is hidden shows that agent', () => {
     expect(sql("impersonator_id = ''", 'support_1', 'include')).toBe("impersonator_id = 'support_1'");
     expect(sql("outcome = 'failure' AND impersonator_id = ''", 'support_1', 'include')).toBe("outcome = 'failure' AND impersonator_id = 'support_1'");
   });
 
-  it('hiding support drops every agent predicate (M1)', () => {
+  it('hiding support drops every agent predicate', () => {
     expect(sql("impersonator_id = 'support_1'", null, 'exclude')).toBe("impersonator_id = ''");
     expect(sql("impersonator_id != '' AND impersonator_id != 'support_2'", null, 'exclude')).toBe("impersonator_id = ''");
   });
@@ -146,7 +146,7 @@ describe('presence facet, SQL', () => {
 });
 
 describe('presence filter across OR and groups', () => {
-  it('constrains a whole top-level OR when toggled from the sidebar (M1)', () => {
+  it('constrains a whole top-level OR when toggled from the sidebar', () => {
     expect(q('outcome:failure OR outcome:denied', null, 'include')).toBe('(outcome:failure OR outcome:denied) impersonator:*');
     expect(q('outcome:failure OR outcome:denied', null, 'exclude')).toBe('(outcome:failure OR outcome:denied) -impersonator:*');
     expect(q('outcome:failure OR outcome:denied', 'support_1', 'include')).toBe('(outcome:failure OR outcome:denied) impersonator:support_1');
@@ -154,7 +154,7 @@ describe('presence filter across OR and groups', () => {
     expect(q('(outcome:failure OR outcome:denied) impersonator:*', null, 'include')).toBe('(outcome:failure OR outcome:denied)');
   });
 
-  it('counts with a presence filter that constrains the whole query (M1)', () => {
+  it('counts with a presence filter that constrains the whole query', () => {
     expect(withPresence('outcome:failure OR outcome:denied', F)).toBe('(outcome:failure OR outcome:denied) impersonator:*');
     // An existing impersonator:* under an OR does not constrain everything.
     expect(withPresence('outcome:failure OR impersonator:*', F)).toBe('(outcome:failure OR impersonator:*) impersonator:*');
@@ -164,7 +164,7 @@ describe('presence filter across OR and groups', () => {
     );
   });
 
-  it('replaces a hand-written value group with the presence group (m2)', () => {
+  it('replaces a hand-written value group with the presence group', () => {
     expect(q('impersonator:(support_1 OR support_2)', null, 'exclude')).toBe('-impersonator:*');
     expect(q('impersonator:(support_1 OR support_2)', 'support_3', 'include')).toBe('impersonator:support_3');
     expect(q('-impersonator:(support_1 OR support_2)', null, 'include')).toBe('-impersonator:(support_1 OR support_2) impersonator:*');
@@ -172,7 +172,7 @@ describe('presence filter across OR and groups', () => {
     expect(q('(impersonator:support_1 OR impersonator:support_2) action:x', null, 'exclude')).toBe('action:x -impersonator:*');
   });
 
-  it('reads redundant parentheses in SQL as the same predicate (m2)', () => {
+  it('reads redundant parentheses in SQL as the same predicate', () => {
     expect(sql("(impersonator_id = 'support_1')", null, 'exclude')).toBe("impersonator_id = ''");
     expect(sql("((impersonator_id != ''))", null, 'include')).toBe('');
     expect(parsePresenceSql("(impersonator_id = 'a' OR impersonator_id = 'b')", 'impersonator_id')).toBeNull();

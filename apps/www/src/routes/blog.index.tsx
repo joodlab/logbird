@@ -7,7 +7,7 @@ import { pageHead } from '../lib/seo';
 
 export const Route = createFileRoute('/blog/')({ head: () => pageHead('/blog'), component: BlogIndex });
 
-// Words: content/blog.ts. Posts come from publications.ts, added only once the owner publishes them. This file is layout
+// Words: content/blog.ts. Posts come from publications.ts, added only once maintainers publish them. This file is layout
 // only (content-modules.test.ts).
 function BlogIndex() {
   const { hero } = blog;

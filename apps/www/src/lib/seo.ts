@@ -60,7 +60,7 @@ export function pageMeta({
 function ld(data: Record<string, unknown>) {
   return { type: 'application/ld+json', children: JSON.stringify({ '@context': 'https://schema.org', ...data }).replaceAll('<', '\\u003c') };
 }
-/** Only when the publisher's legal name is set (WEB_ORG_NAME, pending the owner); otherwise no company is named. */
+/** Only when the publisher's legal name is set (WEB_ORG_NAME, which maintainers set); otherwise no company is named. */
 export const organizationLd = () =>
   ORG_NAME
     ? ld({

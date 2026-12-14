@@ -37,7 +37,7 @@ export const openSource = {
   license: {
     barTitle: 'LICENSE',
     name: 'MIT License',
-    /** The copyright line names the publisher, which is pending the owner (WEB_ORG_NAME); quoted only once set. */
+    /** The copyright line names the publisher, which maintainers set (WEB_ORG_NAME); quoted only once set. */
     copyright: ORG_NAME ? `Copyright (c) 2026 ${ORG_NAME}` : undefined,
     excerpt: 'Permission is hereby granted, free of charge, to any person obtaining a copy of this software…',
     freedoms: ['Read it', 'Run it', 'Change it', 'Ship it in your product'],
