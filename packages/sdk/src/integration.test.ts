@@ -1,3 +1,5 @@
+import { getEventListeners } from 'node:events';
+import { getCaptureQueue } from './capture-queue';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Logbird } from './index';
 import { captureRequest, createAudit, jobAudit, shutdown } from './integration';
@@ -175,8 +177,20 @@ it('disabled shutdown stops pending() waiting for a carrier whose resolver never
   expect(settled).not.toHaveBeenCalled();
 });
 
-it('still waits for a pending carrier before an enabled client shuts down', async () => {
+it('removes shutdown listeners as disabled carriers finish', async () => {
   const { client } = fixture();
+  const release = getCaptureQueue(client).released;
+  if (!release) throw new Error('Missing disabled shutdown signal');
+  const audit = await createAudit({ client }, {}, new Request('http://host'));
+  for (let i = 0; i < 20; i++) await audit.carrier();
+  await audit.pending();
+  expect(getEventListeners(release, 'abort')).toHaveLength(0);
+  await client.shutdown();
+});
+
+it('still waits for a pending carrier before an enabled client shuts down', async () => {
+  const client = new Logbird({ endpoint: 'http://unused', apiKey: 'fake' });
+  expect(getCaptureQueue(client).released).toBeUndefined();
   let finish!: (actor: { id: string }) => void;
   const audit = await createAudit(
     {
@@ -197,6 +211,7 @@ it('still waits for a pending carrier before an enabled client shuts down', asyn
   finish({ id: 'late' });
   await pending;
   await expect(carrier).resolves.toMatchObject({ actor: { id: 'late' } });
+  await client.shutdown();
 });
 
 it('keeps the shutdown error when reading the error handler fails', async () => {

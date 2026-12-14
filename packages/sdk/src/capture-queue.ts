@@ -8,11 +8,8 @@ interface CaptureQueue {
   refuse(identity: EventInput): void;
   /** Absent on a client from an older SDK copy. */
   warn?(warning: LogbirdWarning): void;
-  /**
-   * Settles when a disabled client has shut down. Nothing it holds is delivered, so a carrier resolver that never
-   * settles no longer keeps `audit.pending()` waiting. Absent on a client from an older SDK copy.
-   */
-  released?: Promise<void>;
+  /** Only a disabled client can stop waiting for unfinished carriers at shutdown. */
+  released?: AbortSignal;
 }
 
 // The client and its adapter can resolve the same SDK version from different installed copies.
