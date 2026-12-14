@@ -23,20 +23,18 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
 - **id:** `quickstart`
 - **eyebrow:** SDK quickstart
 - **heading:** Install, create a client, track an event.
-- **body:** The SDK's capture entry point has no dependencies. It runs on Node 22+ and in modern runtimes with Fetch and Web Crypto. It
+- **body:** The SDK's capture entry point has no dependencies. It runs on Node 20 or later and in modern runtimes with Fetch and Web Crypto. It
   batches events, retries failures and gives each event an id and a timestamp if you don't.
   <!-- source: packages/sdk/README.md -->
-- **install (labelled "From source (not on npm yet)", shown once `WEB_GITHUB_PUBLIC=true`):**
+- **install (labelled "Install from npm", shown in every build: the registry is public whatever `WEB_GITHUB_PUBLIC` says):**
 
   ```sh
-  git clone --branch v<latest release> <WEB_GITHUB_URL>.git ../logbird
-  pnpm -C ../logbird install
-  pnpm add @logbird/sdk@link:../logbird/packages/sdk
+  pnpm add @logbird/sdk
   ```
 
-  Small print: "The packages aren't on npm yet. The SDK exports TypeScript: run it with tsx or a bundler such as Vite
-  or esbuild." While the repository is private: "The packages aren't on npm yet."
-  <!-- source: packages/sdk/README.md (source install); npm registry 404 for @logbird/sdk on 2026-11-22 -->
+  No version number: the registry's current one is installed. Small print: "ES modules only: there is no CommonJS
+  build."
+  <!-- source: packages/sdk/package.json (`engines.node` `>=20`, `type: module`, import-only `publishConfig.exports`); @logbird/sdk verified public on npm by the maintainer, 2026-12-14 -->
 - **code sample:**
 
   ```ts
@@ -217,12 +215,22 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
     // In your shutdown handler: await capture.shutdown();
     ```
 
+- **package list (each entry ends with its npm command and Node floor; Hono is listed as well as shown in the tab):**
+  - **Hono** (`@logbird/hono`): middleware that adds `c.var.audit` to each request; `autoTrack` also records
+    `POST`, `PUT`, `PATCH` and `DELETE` requests. `pnpm add @logbird/sdk @logbird/hono` · Node 20 or later.
   - **TanStack Start** (`@logbird/tanstack-start`): request middleware plus function middleware; call
     `context.audit(...)` inside server functions. Includes `readAuditTrail` and `trailQuery` for history routes.
+    `pnpm add @logbird/sdk @logbird/tanstack-start` · Node 22.12 or later.
   - **Vue** (`@logbird/vue`): `useAuditTrail` and a headless `AuditTimeline` that read history through *your*
-    authenticated backend, with loading, error, refresh and load-more states.
+    authenticated backend, with loading, error, refresh and load-more states. `pnpm add @logbird/vue` · Node 20 or
+    later.
   - **Nuxt** (`@logbird/nuxt`): a Nitro plugin adds `event.context.audit`. A built-in history route denies every
-    request until your `authorize(event, query)` hook returns a trusted query.
+    request until your `authorize(event, query)` hook returns a trusted query. `pnpm add @logbird/sdk @logbird/nuxt` ·
+    Node 20.19 or later in 20.x, or 22.12 or later.
+- **small print under the list:** "All four are on npm, ES modules only." The server integrations are installed beside
+  `@logbird/sdk` because the application imports from it (the `Logbird` client; `trailQuery` in a Nuxt hooks file).
+  Node floors are each package's `engines.node`; no version numbers and no peer ranges on the page.
+  <!-- source: packages/integrations/{hono,tanstack-start,vue,nuxt}/package.json (`engines.node`, `type: module`); all four verified public on npm by the maintainer, 2026-12-14. @logbird/prisma is not on npm and is not mentioned. -->
 - **limit line:** There are no Express, Next.js, Laravel or Django integrations. Use the TypeScript SDK or plain HTTP from
   those stacks. <!-- source: docs/integrations.md (intro). Not on docs/roadmap.md, so not called planned. -->
 - **visual:** code sample

@@ -1,10 +1,5 @@
-import { CLONE_URL, SELF_HOST_VERSION } from '../lib/selfhost';
-import { byRepo, SITE } from './site';
-
-/** The working install until the packages are on npm (packages/sdk/README.md): link the SDK from a checkout of the release. */
-const sourceInstall = `git clone ${SELF_HOST_VERSION ? `--branch v${SELF_HOST_VERSION} ` : ''}${CLONE_URL} ../logbird
-pnpm -C ../logbird install
-pnpm add @logbird/sdk@link:../logbird/packages/sdk`;
+/** The install from npm, with no version number: the registry's current one is installed. */
+const install = 'pnpm add @logbird/sdk';
 
 const quickstart = `import { Logbird, redact } from '@logbird/sdk';
 
@@ -190,7 +185,7 @@ const limits: [string, string][] = [
  * and packages/integrations READMEs. Inline marks: `code` and **bold** (components/marketing/rich.tsx).
  */
 export const developers = {
-  samples: { sourceInstall, quickstart, http, smallest, worked, hono, workers, read, webhookReceiver },
+  samples: { install, quickstart, http, smallest, worked, hono, workers, read, webhookReceiver },
   hero: {
     eyebrow: 'Developers',
     title: 'Add an audit log in an afternoon. Keep it for years.',
@@ -217,7 +212,7 @@ export const developers = {
   quickstart: {
     eyebrow: 'SDK quickstart',
     title: 'Install, create a client, track an event.',
-    body: "The SDK's capture entry point has no dependencies. It runs on Node 22+ and in modern runtimes with Fetch and Web Crypto. It batches events, retries failures and gives each event an id and a timestamp if you don't.",
+    body: "The SDK's capture entry point has no dependencies. It runs on Node 20 or later and in modern runtimes with Fetch and Web Crypto. It batches events, retries failures and gives each event an id and a timestamp if you don't.",
     bullets: [
       '`track(event)` never throws and never waits for the network.',
       "`flush()` and `shutdown()` can reject, for example when retryable delivery (network, `429`, `5xx`) runs out of retries or the send deadline passes. Unsettled events are queued again, as far as the queue's capacity allows. Permanent rejections arrive through `onError` and `onDrop` instead.",
@@ -226,12 +221,9 @@ export const developers = {
     ],
     limit:
       '**Redaction:** The tagged quickstart uses `beforeSend: redact()` to replace common secret values before sending. SDK builds with client redaction apply the secret-key rules by default and support `addKeys` and `keepPaths` for your own policy. When you switch to client redaction, remove the hook before relying on `keepPaths` because the hook masks values first.',
-    sourceInstallTitle: 'From source (not on npm yet)',
+    installTitle: 'Install from npm',
     quickstartTitle: 'server.ts',
-    npmNote: byRepo(SITE, {
-      public: "The packages aren't on npm yet. The SDK exports TypeScript: run it with tsx or a bundler such as Vite or esbuild.",
-      private: "The packages aren't on npm yet.",
-    }),
+    installNote: 'ES modules only: there is no CommonJS build.',
   },
   http: {
     eyebrow: 'No SDK? Use HTTP.',
@@ -273,20 +265,33 @@ export const developers = {
     limit: 'There are no Express, Next.js, Laravel or Django integrations. Use the TypeScript SDK or plain HTTP from those stacks.',
     tabLabel: 'Hono',
     body: 'First-party packages for Hono, TanStack Start, Vue and Nuxt. On the server, the Hono, TanStack Start and Nuxt packages give you an `audit(action, partialEvent)` function per request. It resolves the actor, tenant, request id and operation id when you call it, so identity set by a per-route auth guard is still picked up. `audit()` returns the event id straight away and never waits for delivery.',
+    /**
+     * `install` is the npm command and the Node floor from the package's `engines.node`. The server integrations are
+     * installed beside `@logbird/sdk` because the application imports from it: the client, or `trailQuery` in Nuxt.
+     */
     packages: [
+      {
+        name: 'Hono `@logbird/hono`',
+        body: 'Middleware that adds `c.var.audit` to each request. `autoTrack` also records `POST`, `PUT`, `PATCH` and `DELETE` requests.',
+        install: '`pnpm add @logbird/sdk @logbird/hono` · Node 20 or later',
+      },
       {
         name: 'TanStack Start `@logbird/tanstack-start`',
         body: 'Request middleware plus function middleware; call `context.audit(...)` inside server functions. Includes `readAuditTrail` and `trailQuery` for history routes.',
+        install: '`pnpm add @logbird/sdk @logbird/tanstack-start` · Node 22.12 or later',
       },
       {
         name: 'Vue `@logbird/vue`',
         body: '`useAuditTrail` and a headless `AuditTimeline` that read history through your authenticated backend, with loading, error, refresh and load-more states.',
+        install: '`pnpm add @logbird/vue` · Node 20 or later',
       },
       {
         name: 'Nuxt `@logbird/nuxt`',
         body: 'A Nitro plugin adds `event.context.audit`. A built-in history route denies every request until your `authorize(event, query)` hook returns a trusted query.',
+        install: '`pnpm add @logbird/sdk @logbird/nuxt` · Node 20.19 or later in 20.x, or 22.12 or later',
       },
     ],
+    installNote: 'All four are on npm, ES modules only.',
   },
   workers: {
     eyebrow: 'Workers and jobs',
