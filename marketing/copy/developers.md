@@ -13,8 +13,8 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
 - **id:** `intro`
 - **eyebrow:** Developers
 - **heading (H1):** Add an audit log in an afternoon. Keep it for years.
-- **body:** Send events over HTTP or with the TypeScript SDK. Only `action` is required, so you can start with one line
-  and fill in the envelope as you go. This page covers the SDK, the envelope, workers, delivery guarantees and limits.
+- **body:** Send events with the TypeScript SDK, the .NET SDK or plain HTTP. Only `action` is required, so you can start with one line
+  and fill in the envelope as you go. This page covers both SDKs, the envelope, workers, delivery guarantees and limits.
 - **cta:** Quickstart ↓ `#quickstart` · Self-host a server → `/self-hosting`
 - **visual:** none
 
@@ -23,17 +23,24 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
 - **id:** `quickstart`
 - **eyebrow:** SDK quickstart
 - **heading:** Install, create a client, track an event.
-- **body:** The SDK's capture entry point has no dependencies. It runs on Node 20 or later and in modern runtimes with Fetch and Web Crypto. It
+- **body:** The TypeScript SDK's capture entry point has no dependencies. It runs on Node 20 or later and in modern runtimes with Fetch and Web Crypto. It
   batches events, retries failures and gives each event an id and a timestamp if you don't.
   <!-- source: packages/sdk/README.md -->
-- **install (labelled "Install from npm", shown in every build: the registry is public whatever `WEB_GITHUB_PUBLIC` says):**
+- **Install commands** appear in every build under “TypeScript · npm” and “.NET · NuGet”. The .NET command is
+  `dotnet add package Logbird`. For ASP.NET Core, the note gives `dotnet add package Logbird.AspNetCore`.
 
   ```sh
   pnpm add @logbird/sdk
   ```
 
-  No version number: the registry's current one is installed. Small print: "The SDK ships as ES modules. Use import in your application."
+  Both commands install the registry's current version. The note explains that the TypeScript SDK ships as ES modules.
   <!-- source: packages/sdk/package.json (`engines.node` `>=20`, `type: module`, import-only `publishConfig.exports`); @logbird/sdk verified public on npm by the maintainer, 2026-12-14 -->
+- **code tabs:** TypeScript (below) and .NET (`dotnetQuickstart` in `apps/www/src/content/developers.ts`). Both record
+  the same booking cancellation. Compile the C# sample against
+  `sdks/dotnet` after edits. Hold until both packages are verified on nuget.org.
+- **.NET note:** Explain the core package targets, how `Track` and `FlushAsync()` handle delivery, the difference between
+  drop counters and best-effort callbacks, and the delivery budget at shutdown.
+  <!-- source: sdks/dotnet/README.md, sdks/dotnet/src/Logbird/LogbirdClient.cs, sdks/dotnet/src/Logbird.AspNetCore/README.md -->
 - **code sample:**
 
   ```ts
@@ -68,7 +75,7 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
   ```
 
 - **bullets:**
-  - `track(event)` never throws and never waits for the network.
+  - In TypeScript, `track(event)` never throws and never waits for the network.
   - `flush()` and `shutdown()` can reject, for example when retryable delivery (network, `429`, `5xx`) runs out of
     retries or the send deadline passes. Unsettled events are queued again, as far as the queue's capacity allows.
     Permanent rejections arrive through `onError` and `onDrop` instead.
@@ -76,7 +83,7 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
   - Call `shutdown()` from your host's own exit hook. The SDK installs no process handlers.
   - Keep ingest keys on the server. Never ship one in a browser bundle.
   <!-- source: packages/sdk/README.md; docs/integrations.md §Design -->
-- **side note ("Redaction"):** **Redaction:** The tagged quickstart uses `beforeSend: redact()` to replace common secret values before sending.
+- **side note ("Redaction"):** **Redaction:** The tagged TypeScript quickstart uses `beforeSend: redact()` to replace common secret values before sending.
   SDK builds with client redaction apply the secret-key rules by default and support `addKeys` and `keepPaths` for your own policy.
   When you switch to client redaction, remove the hook before relying on `keepPaths` because the hook masks values first.
   <!-- source: packages/sdk/README.md §Host context options -->
