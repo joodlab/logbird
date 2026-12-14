@@ -282,8 +282,9 @@ else console.log(detail.parents.map((parent) => parent.id), detail.childCount, d
 
 ### .NET
 
-Until `SearchAllAsync` checks each page's `Range` (issue #408), use a checked `SearchAsync` loop like this one, which
-compares each page's `Range` with the window it sent, requires a null final cursor and refuses a repeated one.
+`SearchAllAsync` pins the first reported window and refuses a different one on later pages. It accepts pages
+without a reported window for compatibility with older servers. When every page must confirm the requested
+window, use this `SearchAsync` loop. It also requires a null final cursor and refuses a repeated one.
 
 ```csharp
 using System.Globalization;
