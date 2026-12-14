@@ -1,3 +1,5 @@
+import { getEventListeners } from 'node:events';
+import { getCaptureQueue } from './capture-queue';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Logbird } from './index';
 import { captureRequest, createAudit, jobAudit, shutdown } from './integration';
@@ -157,6 +159,59 @@ it('disabled shutdown releases pending captures without waiting for a resolver',
   await Promise.resolve();
   expect(track).not.toHaveBeenCalled();
   expect(client.droppedByReason).toEqual({});
+});
+
+it('disabled shutdown stops pending() waiting for a carrier whose resolver never settles', async () => {
+  const client = new Logbird({ enabled: false, shutdownTimeoutMs: 0 });
+  const options = { client, actor: () => new Promise<{ id: string }>(() => undefined) };
+  const audit = await createAudit(options, {}, new Request('http://host'));
+  const before = audit.carrier();
+  await shutdown(options);
+  await audit.pending();
+  const after = audit.carrier();
+  await audit.pending();
+  // The carriers themselves still belong to the caller's resolver.
+  const settled = vi.fn();
+  void Promise.race([before, after]).then(settled, settled);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(settled).not.toHaveBeenCalled();
+});
+
+it('removes shutdown listeners as disabled carriers finish', async () => {
+  const { client } = fixture();
+  const release = getCaptureQueue(client).released;
+  if (!release) throw new Error('Missing disabled shutdown signal');
+  const audit = await createAudit({ client }, {}, new Request('http://host'));
+  for (let i = 0; i < 20; i++) await audit.carrier();
+  await audit.pending();
+  expect(getEventListeners(release, 'abort')).toHaveLength(0);
+  await client.shutdown();
+});
+
+it('still waits for a pending carrier before an enabled client shuts down', async () => {
+  const client = new Logbird({ endpoint: 'http://unused', apiKey: 'fake' });
+  expect(getCaptureQueue(client).released).toBeUndefined();
+  let finish!: (actor: { id: string }) => void;
+  const audit = await createAudit(
+    {
+      client,
+      actor: () =>
+        new Promise<{ id: string }>((resolve) => {
+          finish = resolve;
+        }),
+    },
+    {},
+    new Request('http://host'),
+  );
+  const carrier = audit.carrier();
+  const done = vi.fn();
+  const pending = audit.pending().then(done);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(done).not.toHaveBeenCalled();
+  finish({ id: 'late' });
+  await pending;
+  await expect(carrier).resolves.toMatchObject({ actor: { id: 'late' } });
+  await client.shutdown();
 });
 
 it('keeps the shutdown error when reading the error handler fails', async () => {

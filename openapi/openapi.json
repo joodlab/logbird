@@ -14241,6 +14241,40 @@
                 "schema": {
                   "anyOf": [
                     {
+                      "additionalProperties": false,
+                      "properties": {
+                        "error": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "webhook_disabled",
+                                "webhook_invalid_scope",
+                                "webhook_filter_review_required",
+                                "webhook_delivery_pending"
+                              ],
+                              "not": {
+                                "const": "project_in_other_workspace"
+                              },
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "error"
+                      ],
+                      "type": "object"
+                    },
+                    {
                       "description": "The project is in another workspace you are a member of (details name it). Switch the active workspace to open it. A project in a workspace you are not a member of returns 404 not_found, like a project that does not exist.",
                       "properties": {
                         "error": {
@@ -14312,7 +14346,7 @@
                 }
               }
             },
-            "description": "The project is in another workspace you are a member of (details name it): switch the active workspace to open it. Other conflicts use the general error shape."
+            "description": "The current webhook or delivery state prevents queuing. Or: The project is in another workspace you are a member of (details name it): switch the active workspace to open it. Other conflicts use the general error shape."
           },
           "503": {
             "content": {
@@ -14744,6 +14778,39 @@
                 "schema": {
                   "anyOf": [
                     {
+                      "additionalProperties": false,
+                      "properties": {
+                        "error": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "webhook_disabled",
+                                "webhook_invalid_scope",
+                                "webhook_filter_review_required"
+                              ],
+                              "not": {
+                                "const": "project_in_other_workspace"
+                              },
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "error"
+                      ],
+                      "type": "object"
+                    },
+                    {
                       "description": "The project is in another workspace you are a member of (details name it). Switch the active workspace to open it. A project in a workspace you are not a member of returns 404 not_found, like a project that does not exist.",
                       "properties": {
                         "error": {
@@ -14815,7 +14882,7 @@
                 }
               }
             },
-            "description": "The project is in another workspace you are a member of (details name it): switch the active workspace to open it. Other conflicts use the general error shape."
+            "description": "The current webhook or delivery state prevents queuing. Or: The project is in another workspace you are a member of (details name it): switch the active workspace to open it. Other conflicts use the general error shape."
           },
           "503": {
             "content": {

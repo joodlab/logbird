@@ -327,7 +327,7 @@ it('saves a PATCH and reports an unknown late count while the lateness read fail
   }
 });
 
-it('returns a retryable 503 for PATCH, disable and rotation during a locked dispatch', async () => {
+it('returns a retryable 503 for PATCH, disable, delete and rotation during a locked dispatch', async () => {
   const { endpoint } = await create();
   const path = `${base()}/${endpoint.id}`;
   const dispatch = deferred<void>();
@@ -345,6 +345,7 @@ it('returns a retryable 503 for PATCH, disable and rotation during a locked disp
     for (const [route, method, body] of [
       [path, 'PATCH', { description: 'qa-new-description' }],
       [path, 'PATCH', { enabled: false }],
+      [path, 'DELETE', undefined],
       [`${path}/rotate-secret`, 'POST', { overlapSeconds: 0 }],
     ] as const) {
       const response = await request(route, method, body);
@@ -756,6 +757,19 @@ it('advances discovery while HTTP ingest keeps arriving behind a slow admitted w
     wrapped.mockRestore();
     await fixture.cleanup();
   }
+});
+
+it('documents the queue conflicts separately for test and resend', async () => {
+  const { paths } = await (await app.request('/openapi.json')).json();
+  const codes = (path: string) => {
+    const conflict = paths[`/api/projects/{projectId}/webhooks/{id}/${path}`].post.responses['409'];
+    return conflict.content['application/json'].schema.anyOf.flatMap(
+      (branch: { properties: { error: { properties: { code: { enum?: string[] } } } } }) => branch.properties.error.properties.code.enum ?? [],
+    );
+  };
+  const blocked = ['webhook_disabled', 'webhook_invalid_scope', 'webhook_filter_review_required'];
+  expect(codes('test')).toEqual(blocked);
+  expect(codes('deliveries/{deliveryId}/resend')).toEqual([...blocked, 'webhook_delivery_pending']);
 });
 
 it('documents and returns a retryable lookup error on create and update while another workspace can save', async () => {

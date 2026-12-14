@@ -367,6 +367,7 @@ export class Logbird {
       warn: (warning) => {
         if (snapshot.enabled !== false) this.notify(this.options.onWarning, warning);
       },
+      released: snapshot.enabled === false ? this.stop.signal : undefined,
     });
     if (snapshot.redaction !== false) {
       this.serializeRedacted = createRedactor(snapshot.redaction, (error) => this.report(error));
@@ -843,6 +844,7 @@ export class Logbird {
     if (this.options.enabled === false) {
       for (const capture of this.preparing) capture.finish();
       this.preparing.clear();
+      this.stop.abort();
       return;
     }
     this.shutdownDeadline = monotonicNow() + this.shutdownTimeout;

@@ -731,7 +731,9 @@ per second. A separate worker-wide cap defaults to 16 concurrent sends.
 Internal lookup failures, including deadlines reached before starting an HTTP request, are recorded as
 `lookup_failed` and retry within the same window without counting toward endpoint disablement.
 Once the window expires, the delivery is marked failed before another attempt can start.
-HTTP 410 disables immediately with `gone_410`. An endpoint also disables with
+HTTP 410 disables immediately with `gone_410`, even if the description changed during delivery.
+Changing the URL or disabling and re-enabling the endpoint invalidates earlier responses,
+including when the URL changes back. An endpoint also disables with
 `consecutive_failures` after 50 consecutive failed deliveries by default or
 24 hours of failures without a success. Auto-disable records `webhook.disabled`
 in workspace activity and queues email to owners and admins. Pending disable notices survive delivery-log

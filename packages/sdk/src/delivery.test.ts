@@ -346,6 +346,30 @@ it('preserves only own enumerable input ids and still checks the serialized size
   expect(sdk.droppedByReason).toEqual({ too_large: 1 });
 });
 
+it('applies the final wire-size check after a top-level toJSON id is replaced by the preserved id', async () => {
+  const delivered: EventInput[] = [];
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    const events = JSON.parse(String(init.body)).events as EventInput[];
+    delivered.push(...events);
+    return accepted(...events.map((item) => String(item.id)));
+  });
+  const sdk = client();
+  const base = JSON.stringify({ action: 'test.audit', id: 'a', metadata: { pad: '' } }).length;
+  // 'original' is 7 bytes longer than 'a': the first event is exactly 256 KiB on the wire, the second one byte more.
+  const replaced = (extra: number) => {
+    const pad = 'x'.repeat(256 * 1024 - base - 7 + extra);
+    return { ...event('original'), toJSON: () => ({ action: 'test.audit', id: 'a', metadata: { pad } }) };
+  };
+  sdk.track(replaced(0), { preserveId: true });
+  sdk.track(replaced(1), { preserveId: true });
+  // A toJSON that swaps in an oversized id is refused before the id is repaired.
+  sdk.track({ ...event('original'), toJSON: () => event('x'.repeat(256 * 1024)) }, { preserveId: true });
+  await sdk.shutdown();
+  expect(delivered.map((item) => item.id)).toEqual(['original']);
+  expect(new TextEncoder().encode(JSON.stringify(delivered[0])).length).toBe(256 * 1024);
+  expect(sdk.droppedByReason).toEqual({ too_large: 2 });
+});
+
 it('drains an enabled client after its pending actor resolves during shutdown', async () => {
   let finish!: (actor: { id: string }) => void;
   const sdk = client();
