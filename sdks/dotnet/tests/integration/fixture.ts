@@ -13,7 +13,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { closeSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs';
-import { prisma, withProjectLock } from '@logbird/database';
+import { closeProjectLocks, prisma, withProjectLock } from '@logbird/database';
 import {
   clickhouse,
   maintenanceClickhouse,
@@ -22,8 +22,8 @@ import {
   settleProjectInserts,
   stopMaintenance,
 } from '../../../../apps/server/src/clickhouse';
-import { beginDestructiveMaintenance, reconcileDestructiveMaintenance } from '../../../../apps/server/src/destructive-maintenance';
 import { generateApiKey } from '../../../../apps/server/src/keys';
+import { beginDestructiveMaintenance, reconcileDestructiveMaintenance } from '../../../../apps/worker/src/destructive-maintenance';
 
 const [command, envFile, endpointArgument] = process.argv.slice(2);
 if (!envFile || (command !== 'create' && command !== 'delete')) throw new Error('usage: fixture.ts create|delete <env-file> [endpoint]');
@@ -88,7 +88,7 @@ async function remove() {
     await stopMaintenance(projectId);
     await settleProjectInserts(projectId);
     await purgeProjectEvents(projectId, { settled: true });
-    await reconcileDestructiveMaintenance(projectId);
+    await reconcileDestructiveMaintenance(maintenanceClickhouse, projectId);
     await prisma.project.delete({ where: { id: projectId, organizationId: orgId } });
   });
   // A single conditional statement: if anything else was added to the workspace, it stays with its data.
@@ -127,6 +127,6 @@ try {
     await remove();
   }
 } finally {
-  await Promise.allSettled([clickhouse.close(), maintenanceClickhouse.close(), queryClickhouse.close()]);
+  await Promise.allSettled([clickhouse.close(), maintenanceClickhouse.close(), queryClickhouse?.close(), closeProjectLocks()]);
   await prisma.$disconnect();
 }

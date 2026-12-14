@@ -5,9 +5,9 @@ type Settlement = 'open' | 'committed' | 'uncertain' | 'rolled-back';
 interface Entry {
   emit: (uncertain: boolean) => void;
   index: number;
-  executed: boolean;
 }
 interface Frame {
+  owner: TransactionContext;
   enclosing?: Frame;
   kind: 'itx' | 'batch';
   id?: string | number;
@@ -23,6 +23,8 @@ interface Frame {
 type Location = { kind: 'root' | 'unknown' } | { kind: 'transaction'; frame: Frame; index: number };
 
 const transactions = new AsyncLocalStorage<Frame[]>();
+// A separate registry per installation keeps equal Prisma IDs on different clients isolated.
+export type TransactionContext = Map<string, Set<Frame>>;
 const transactionId = Symbol.for('prisma.client.transaction.id');
 const transactionScope = Symbol.for('prisma.client.transaction.scope_context');
 
@@ -37,7 +39,7 @@ function interactiveId(client: object): string | undefined {
   }
 }
 
-export function locateTransaction(query: object): Location {
+export function locateTransaction(owner: TransactionContext, query: object): Location {
   try {
     const internal: unknown = Reflect.get(query, '__internalParams');
     if (!(internal && typeof internal === 'object' && 'transaction' in internal)) return { kind: 'unknown' };
@@ -47,12 +49,17 @@ export function locateTransaction(query: object): Location {
     if (tx && typeof tx === 'object') {
       const { kind, id, index } = tx as Record<string, unknown>;
       if (kind === 'itx' && typeof id === 'string') {
-        const frame = frames.find((current) => current.kind === 'itx' && current.id === id);
+        let frame = frames.find((current) => current.owner === owner && current.kind === 'itx' && current.id === id);
+        // A pre-existing AsyncResource can lose the callback scope. Never guess between savepoints.
+        if (!frame) {
+          const active = owner.get(id);
+          if (active?.size === 1) [frame] = active;
+        }
         if (frame) return { kind: 'transaction', frame, index: 0 };
       }
       if (kind === 'batch' && typeof id === 'number' && Number.isSafeInteger(id) && typeof index === 'number' && Number.isSafeInteger(index)) {
         const [frame] = frames;
-        if (frame?.kind === 'batch' && (frame.id === undefined || frame.id === id)) {
+        if (frame?.owner === owner && frame.kind === 'batch' && (frame.id === undefined || frame.id === id)) {
           frame.id = id;
           return { kind: 'transaction', frame, index };
         }
@@ -75,8 +82,8 @@ export function statementFailed(location: Location): void {
 
 const rejectedBatchCodes = new Set(['P2002', 'P2003', 'P2025', 'P2034']);
 
-export function observeEngineRejection(params: unknown, error: unknown): void {
-  const location = locateTransaction({ __internalParams: params });
+export function observeEngineRejection(owner: TransactionContext, params: unknown, error: unknown): void {
+  const location = locateTransaction(owner, { __internalParams: params });
   if (location.kind !== 'transaction' || location.frame.kind !== 'batch') return;
   try {
     // The terminal engine returned a database rejection, which differs from a
@@ -109,7 +116,6 @@ export function observeRawControl(location: Location, operation: string, args: u
 
 function deliver(frame: Frame, entry: Entry): void {
   if (frame.settlement === 'rolled-back') return;
-  if (frame.kind === 'batch' && frame.settlement === 'uncertain' && !entry.executed) return;
   if (frame.settlement === 'open') {
     frame.events.push(entry);
     return;
@@ -122,21 +128,31 @@ function deliver(frame: Frame, entry: Entry): void {
   }
 }
 
-export function enqueue(location: Location, emit: Entry['emit'], executed: boolean): void {
-  if (location.kind === 'transaction') deliver(location.frame, { emit, executed, index: location.index });
+export function enqueue(location: Location, emit: Entry['emit']): void {
+  if (location.kind === 'transaction') deliver(location.frame, { emit, index: location.index });
   else emit(location.kind === 'unknown');
 }
 
 function settle(frame: Frame, outcome: Settlement): void {
+  if (typeof frame.id === 'string') {
+    const active = frame.owner.get(frame.id);
+    active?.delete(frame);
+    if (active?.size === 0) frame.owner.delete(frame.id);
+  }
   frame.settlement = outcome;
   const events = frame.events.splice(0).sort((a, b) => a.index - b.index);
   for (const event of events) deliver(frame, event);
 }
 
-export function wrapTransaction(transaction: Transaction, observe: (client: object) => void): Transaction {
+export function wrapTransaction(
+  owner: TransactionContext,
+  transaction: Transaction,
+  observe: (client: object, owner: TransactionContext) => void,
+): Transaction {
   return async function (input, options) {
     const parents = transactions.getStore() ?? [];
     const newFrame = (kind: Frame['kind']): Frame => ({
+      owner,
       kind,
       settlement: 'open',
       events: [],
@@ -167,9 +183,12 @@ export function wrapTransaction(transaction: Transaction, observe: (client: obje
       frame.id = interactiveId(tx);
       if (frame.id !== undefined) {
         frame.client = tx;
-        frame.enclosing = parents.find((parent) => parent.kind === 'itx' && parent.id === frame.id);
+        frame.enclosing = parents.find((parent) => parent.owner === owner && parent.kind === 'itx' && parent.id === frame.id);
+        const active = owner.get(frame.id) ?? new Set<Frame>();
+        active.add(frame);
+        owner.set(frame.id, active);
       }
-      observe(tx);
+      observe(tx, owner);
       // Observe lazy Prisma promises within this attempt's context.
       const result = await transactions.run([frame, ...parents], async () => input(tx));
       frame.callbackReturned = true;

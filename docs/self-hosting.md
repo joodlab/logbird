@@ -110,25 +110,76 @@ URL-encode special characters in manual connection URLs. Generated hex values ne
 
 Download the City or Country MMDB from your MaxMind account under the applicable license. For GeoLite2, see
 [MaxMind's download instructions](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/) and the
-[GeoLite2 End User License Agreement](https://www.maxmind.com/en/geolite2/eula). Keep the file current and restart
-the server after replacing it. Logbird opens the file once at startup and logs a warning if it cannot open it.
+[GeoLite2 End User License Agreement](https://www.maxmind.com/en/geolite2/eula). Supply the extracted `.mmdb`
+file, not the downloaded archive. Logbird opens the file once at startup, so restart the server after replacing it.
 
-For source development, set `GEOIP_DATABASE_PATH` to the path on the host. For Docker Compose, add a local
-override for the server and include it with your usual Compose files. Uncomment and adapt the example mount
-and environment entry when enabling the lookup.
+Only the server performs lookups. The worker, migrate and app services need neither the file nor the variable.
+
+### Source development
+
+Set `GEOIP_DATABASE_PATH` in `.env` to the path on the host and restart the server.
+
+### Docker Compose
+
+The committed Compose files don't pass `GEOIP_DATABASE_PATH` to any container, so setting it in `.env` alone has
+no effect. Put the database next to the Compose files and save a server-only override as `docker-compose.geoip.yml`:
 
 ```yaml
 services:
   server:
-    # volumes:
-    #   - ./GeoLite2-City.mmdb:/geoip/database.mmdb:ro
-    # environment:
-    #   GEOIP_DATABASE_PATH: /geoip/database.mmdb
+    volumes:
+      - ./GeoLite2-City.mmdb:/geoip/database.mmdb:ro
+    environment:
+      GEOIP_DATABASE_PATH: /geoip/database.mmdb
 ```
 
+Add the override to every later command, after your other Compose files, then recreate the server and read its
+startup lines:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.geoip.yml up -d --no-build server
+docker compose -f docker-compose.yml -f docker-compose.geoip.yml logs server | grep enrichment.geo
+```
+
+A source install keeps its build override too: `-f docker-compose.yml -f docker-compose.build.yml -f docker-compose.geoip.yml`.
+The host file must exist before the container starts and be readable by the image's `node` user (`chmod 644`).
+To update the database, replace the host file and run `docker compose ... restart server`.
+
+### Coolify
+
+Coolify loads one Compose definition, so use the same approach as its
+[source build override](coolify.md#build-from-source): list the override as a second Compose path if your Coolify
+version supports that, otherwise add the `volumes` entry and the `GEOIP_DATABASE_PATH` line to the `server` service
+in the loaded Compose content, keeping its existing environment. Mount an absolute path on the destination server
+(for example `/opt/logbird/GeoLite2-City.mmdb:/geoip/database.mmdb:ro`), because a relative path points into the
+copy of the repository that a deployment replaces. Place the file on that server first, then redeploy and check
+the server's runtime logs. Adding the variable under Environment Variables is not enough: the Compose definition
+doesn't reference it, and the file still needs the mount. These steps have not been exercised on a Coolify host.
+
+### Startup diagnostics
+
+The server writes one JSON line when it loads the database, and nothing when `GEOIP_DATABASE_PATH` is empty. No
+`enrichment.geo_*` line after you configured a path means the variable didn't reach the server process.
+
+| Line | Meaning | What to do |
+| --- | --- | --- |
+| `enrichment.geo_loaded` | Lookup is on. `databaseType` and `builtAt` (the database build date) identify the file in use | Nothing |
+| `enrichment.geo_stale` | Lookup is on, but the database was built more than 30 days ago | Replace the file and restart the server |
+| `enrichment.geo_disabled`, `reason: missing` | No file at that path inside the server process | Check the path and the mount |
+| `enrichment.geo_disabled`, `reason: unreadable` | The path exists but can't be read; `code` holds the system error. `EISDIR` means Docker created a directory because the host file was absent when the container started | Fix permissions, or remove the directory, place the file and recreate the server |
+| `enrichment.geo_disabled`, `reason: corrupt` | The file isn't a valid MMDB database, for example a `.tar.gz` archive or a partial download | Download and extract it again |
+| `enrichment.geo_disabled`, `reason: unsupported` | A valid MMDB of another kind, named in `databaseType` (for example ASN) | Supply a City or Country edition |
+
+A database that fails to load never stops the server: events are accepted and stored without a location. The
+staleness line is advisory, checked only at startup, and concerns accuracy as addresses are reassigned.
+
+### What gets filled
+
 The City edition can supply country, region and city. The Country edition supplies country. Lookup uses the IP
-inside the event and skips private, loopback and other special-use addresses. Existing events keep their stored
-values. Follow your retention and access policies for the location data you collect.
+inside the event and skips private, loopback and other special-use addresses. Lookup runs once, when an event is
+first stored. There is no backfill: events stored before the database was loaded, or while it failed to load, keep
+empty location fields, and replacing the database doesn't change events already stored. Follow your retention and
+access policies for the location data you collect.
 
 ## SMTP and first login
 

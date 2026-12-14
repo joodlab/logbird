@@ -282,8 +282,10 @@ describe('queryCompletionAt', () => {
   });
 
   it('turns Lucene _exists_:field into a field picker for the whole term', () => {
-    expect(queryCompletionAt('_exists_:ten', 12)).toEqual({ kind: 'exists', prefix: 'ten', from: 0, to: 12 });
-    expect(queryCompletionAt('x -_exists_:imp', 15)).toEqual({ kind: 'exists', prefix: 'imp', from: 3, to: 15 });
+    expect(queryCompletionAt('_exists_:ten', 12)).toEqual({ kind: 'exists', field: 'ten', prefix: 'ten', from: 0, to: 12 });
+    expect(queryCompletionAt('x -_exists_:imp', 15)).toEqual({ kind: 'exists', field: 'imp', prefix: 'imp', from: 3, to: 15 });
+    // The presence field is decoded, as the server reads it.
+    expect(queryCompletionAt('_exists_:"changes.to"', 21)).toMatchObject({ kind: 'exists', field: 'changes.to' });
   });
 });
 

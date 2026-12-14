@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: [
+      'src/event-enrichment.test.ts',
+      'src/geoip-diagnostics.test.ts',
       'src/export-stream.test.ts',
       'src/export-lifecycle.test.ts',
       'src/export-outcomes.test.ts',

@@ -254,6 +254,9 @@ Logbird.ExportQuery.Query.get -> string?
 Logbird.ExportQuery.Query.init -> void
 Logbird.ExportQuery.To.get -> System.DateTimeOffset?
 Logbird.ExportQuery.To.init -> void
+Logbird.ExportResult
+Logbird.ExportResult.BytesWritten.get -> long
+Logbird.ExportResult.Range.get -> Logbird.EventRange?
 Logbird.FacetGroup
 Logbird.FacetGroup.Count.get -> long
 Logbird.FacetGroup.Count.init -> void
@@ -390,6 +393,7 @@ Logbird.LogbirdOptions.Source.set -> void
 Logbird.LogbirdReadClient
 Logbird.LogbirdReadClient.Dispose() -> void
 Logbird.LogbirdReadClient.ExportAsync(Logbird.ExportQuery! query, System.IO.Stream! destination, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<long>!
+Logbird.LogbirdReadClient.ExportWithRangeAsync(Logbird.ExportQuery! query, System.IO.Stream! destination, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Logbird.ExportResult!>!
 Logbird.LogbirdReadClient.FacetsAsync(Logbird.FacetQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Logbird.FacetResult!>!
 Logbird.LogbirdReadClient.GetEventAsync(string! eventId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Logbird.EventDetail?>!
 Logbird.LogbirdReadClient.GetHistoryHorizonAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Logbird.HistoryHorizon!>!

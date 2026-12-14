@@ -1,6 +1,6 @@
 import { normalizeEvent } from '@logbird/clickhouse';
 import { expect, it } from 'vitest';
-import { enrichEvent } from './event-enrichment';
+import { enrichEvent, loadGeoIp } from './event-enrichment';
 
 const chrome = ' AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const normalized = (context: object) => {
@@ -8,6 +8,27 @@ const normalized = (context: object) => {
   if (!result.ok) throw new Error(result.reason);
   return result.row;
 };
+
+it.each([
+  ['Mozilla/5.0 (compatible; AhrefsBot/7.0; +https://example.test)', true],
+  ['SemrushBot/7~bl', true],
+  ['Googlebot/2.1', true],
+  ['bingbot/2.0', true],
+  ['MyAhrefsBot/1.0', false],
+  ['Mozilla/5.0 (Linux; Android 12; SemrushBotPhone)', false],
+  ['RobotVacuum/1.0', false],
+] as const)('recognizes named crawler tokens in %s', (userAgent, expected) => {
+  const row = normalized({ userAgent });
+  enrichEvent(row);
+  expect(row.client_device === 'bot').toBe(expected);
+});
+
+it.runIf(process.env.LOGBIRD_TEST_CITY_MMDB)('enriches public IPs using the pinned MaxMind City test file', async () => {
+  await loadGeoIp(process.env.LOGBIRD_TEST_CITY_MMDB);
+  const row = normalized({ ip: '81.2.69.142' });
+  enrichEvent(row);
+  expect(row).toMatchObject({ geo_country: 'GB', geo_region: 'England', geo_city: 'London' });
+});
 
 it.each([
   ['Macintosh; Intel Mac OS X 10_15_7', 'macOS'],

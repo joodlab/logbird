@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type {
   AppliedRange,
   AuditEvent,
+  ConsoleEventDetail,
   Entity,
   EntityKind,
   EntityMetadata,
@@ -23,6 +24,7 @@ import type {
   SearchResponse,
 } from '@logbird/contracts';
 import {
+  CHILD_PREVIEW_LIMIT,
   DEFAULT_RANGE_MS,
   EXPORT_SCHEMA_VERSION,
   parseJsonExact,
@@ -45,12 +47,14 @@ import {
 import type { ClickHouseClient } from './client';
 import { boundTenant, CLICKHOUSE_PLAIN_READ, isQueryClient, isStoreMemoryPressure, StoreOverloadedError } from './client';
 import { CSV_COLUMNS, csvEvent } from './export';
+import { coreFieldScan, OCCURRED_AT_SUPPLIED } from './fields';
 import { projectMaintenance } from './maintenance-tag';
 import type { EventRow, StoredEventRow } from './normalize';
 import { columns, compileQuery, QueryError, recordTargetPredicate } from './query';
 import { rollupSql } from './rollup-sql';
 import { CursorError, cursorBinding, scopePredicate } from './scope';
 import { freezeSqlClock, sqlSyntaxError, validateSql } from './sql-guard';
+import { STORE_TIME_LIMITS, withinStoreLimits } from './timestamp';
 
 const sqlExpression = Symbol('sqlExpression');
 async function filter(ch: ClickHouseClient, q: { q?: string; lang?: string }, now?: number) {
@@ -178,8 +182,6 @@ export function timeRange(q: RangeQuery, now = Date.now()): AppliedRange {
   if (clamped.from >= clamped.to) throw new Error('Invalid time range');
   return { from: new Date(clamped.from).toISOString(), to: new Date(clamped.to).toISOString() };
 }
-/** What a DateTime64(3) column can hold: 1900-01-01 to 2299-12-31 (UTC). */
-const STORE_TIME_LIMITS = { min: Date.UTC(1900, 0, 1), max: Date.UTC(2299, 11, 31, 23, 59, 59, 999) } as const;
 const clampToStore = (ms: number) => Math.min(STORE_TIME_LIMITS.max, Math.max(STORE_TIME_LIMITS.min, ms));
 export async function where(ch: ClickHouseClient, projectId: string, q: RangeQuery, compiled?: CompiledFilter, scope?: ReadScope | null) {
   const c = compiled ?? (await filter(ch, q));
@@ -273,7 +275,8 @@ function cursor(s: string, projectId: string, scope?: ReadScope | null): [string
     const a: unknown = JSON.parse(Buffer.from(s, 'base64url').toString());
     // A cursor only pages within the project and scope that minted it: another project, unscoped ↔ scoped and
     // scope A ↔ scope B are rejected, and so is a malformed position (it would otherwise fail later as a 500 or be
-    // silently normalized, e.g. February 30).
+    // silently normalized, e.g. February 30). A position outside what the store holds is refused too: no stored event
+    // lies there, so no cursor the server minted carries one, and ClickHouse would read it as another instant (#408).
     const binds = Array.isArray(a) && (a.length === 3 ? a[2] === bound : a.length === 2 && !scope);
     if (binds && a.every((v) => typeof v === 'string')) {
       const [ts, id] = a as [string, string];
@@ -281,6 +284,7 @@ function cursor(s: string, projectId: string, scope?: ReadScope | null): [string
       if (
         /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(ts) &&
         Number.isFinite(date.getTime()) &&
+        withinStoreLimits(date.getTime()) &&
         date.toISOString() === ts &&
         id &&
         id.length <= 1024
@@ -499,6 +503,22 @@ export async function getEvent(
     operationSize: Number(counts?.size ?? 0),
   };
 }
+/** Project members only. Scoped readers use getEvent, without this unrestricted preview. */
+export async function getConsoleEvent(ch: ClickHouseClient, projectId: string, eventId: string): Promise<ConsoleEventDetail | null> {
+  const detail = await getEvent(ch, projectId, eventId);
+  if (!detail) return null;
+  if (!detail.childFirstAt || !detail.childLastAt) return { ...detail, childPreview: [] };
+  const rows = await read<{ id: string; timestamp: string; action: string; outcome: string; description: string }>(
+    ch,
+    `SELECT event_id AS id,timestamp,action,outcome,description FROM events
+      WHERE project_id={p:String} AND parent_event_id={id:String} AND event_id!={id:String}
+        AND timestamp BETWEEN {from:DateTime64(3, 'UTC')} AND {to:DateTime64(3, 'UTC')}
+      ORDER BY timestamp,event_id,action,outcome,description LIMIT 1 BY event_id LIMIT ${CHILD_PREVIEW_LIMIT}`,
+    { p: projectId, id: eventId, from: detail.childFirstAt, to: detail.childLastAt },
+  );
+  return { ...detail, childPreview: rows.map((r) => ({ ...r, timestamp: iso(r.timestamp) })) };
+}
+
 export async function liveEvents(
   ch: ClickHouseClient,
   p: string,
@@ -574,25 +594,27 @@ function sharedArrays(field: string, by: string): SharedArrays | undefined {
   return { join: `ARRAY JOIN arrayZip(${a},${b}) AS facet_changes`, changeRef: (column) => `facet_changes.${column === a ? 1 : 2}` };
 }
 /**
- * How the second facet level selects its parents. Query parameters travel in the URL, so the exact values go as before
- * unless their parameter would exceed what ClickHouse accepts: `http_max_field_value_size` (128 KiB by default, the
- * decoded value) and `http_max_uri_size` (1 MiB, the encoded URL); large multipart fields are refused too. A change
- * value can be 200 KB. Then the parents travel as MD5 digests, compared in SQL, and rows are matched back by exact value.
+ * Stay below ClickHouse's 128 KiB decoded field limit. Form encoding expands each byte at most threefold,
+ * so a fitting parameter including its name also fits the 512 KiB URL allowance.
  */
 const PARENTS_VALUE_BUDGET = 127 * 1024;
-const PARENTS_URL_BUDGET = 512 * 1024;
-/** A string as @clickhouse/client writes it inside an Array(String) parameter: quoted, with these five escapes. */
-const ESCAPES: Record<string, string> = { '\t': '\\t', '\n': '\\n', '\r': '\\r', "'": "\\'", '\\': '\\\\' };
-const paramLiteral = (text: string) => `'${text.replace(/[\t\n\r'\\]/g, (c) => ESCAPES[c] ?? c)}'`;
-/** The `param_<name>` value the driver would send for `texts` (UTF-8 bytes) and its form-encoded URL entry (bytes). */
-export function parentParamSize(name: string, texts: string[]) {
-  const value = `[${texts.map(paramLiteral).join(',')}]`;
-  return { valueBytes: Buffer.byteLength(value), urlBytes: new URLSearchParams({ [`param_${name}`]: value }).toString().length };
+/** Count @clickhouse/client's Array(String) framing and escapes without serializing oversized parents. */
+export function parentParamFits(texts: readonly string[]) {
+  let bytes = 2 + Math.max(0, texts.length - 1); // Brackets and commas.
+  const escapes = /[\t\n\r'\\]/g;
+  for (const text of texts) {
+    bytes += 2 + Buffer.byteLength(text); // Quotes and unescaped UTF-8.
+    if (bytes > PARENTS_VALUE_BUDGET) return false;
+    while (escapes.test(text)) {
+      bytes++;
+      if (bytes > PARENTS_VALUE_BUDGET) return false;
+    }
+  }
+  return true;
 }
 function parentFilter(texts: string[], expr: string, name: string) {
-  const size = parentParamSize(name, texts);
-  if (size.valueBytes <= PARENTS_VALUE_BUDGET && size.urlBytes <= PARENTS_URL_BUDGET)
-    return { sql: `${expr} IN {${name}:Array(String)}`, params: { [name]: texts } };
+  if (parentParamFits(texts)) return { sql: `${expr} IN {${name}:Array(String)}`, params: { [name]: texts } };
+  // Digests narrow the SQL result. Both facet paths still match each row by its exact parent key.
   const digests = texts.map((t) => createHash('md5').update(t, 'utf8').digest('hex'));
   return { sql: `lower(hex(MD5(${expr}))) IN {${name}Digests:Array(String)}`, params: { [`${name}Digests`]: digests } };
 }
@@ -1069,42 +1091,54 @@ export async function entityProfile(
   return { entity, series, topActions, outcomes: Object.fromEntries(outcomes.values.map((v) => [v.value, v.count])), related };
 }
 export async function listFields(ch: ClickHouseClient, p: string, q: RangeQuery): Promise<z.infer<typeof fieldsResponseSchema>> {
-  const w = await where(ch, p, q),
-    m = await metrics(ch, p, q);
-  const attrs = await read<{ key: string; n: number; distinct: number; samples: string[]; last: string }>(
-    ch,
-    `SELECT k key,count() n,uniq(attributes[k]) distinct,groupUniqArray(5)(attributes[k]) samples,max(timestamp) last FROM events ARRAY JOIN mapKeys(attributes) AS k WHERE ${w.sql} GROUP BY k`,
-    w.params,
-  );
+  const w = await where(ch, p, q);
+  const scan = coreFieldScan();
+  type Share = { total: number; n: number; distinct: number; samples: string[]; last: string | null };
+  type CoreScan = { total: number; avgConformance: number; linked: number } & Record<`n${number}` | `d${number}`, number> &
+    Record<`s${number}`, string[]> &
+    Record<`l${number}`, string | null>;
+  const [attrs, core, occurredAt] = await Promise.all([
+    read<{ key: string; n: number; distinct: number; samples: string[]; last: string }>(
+      ch,
+      `SELECT k key,count() n,uniq(attributes[k]) distinct,groupUniqArray(5)(attributes[k]) samples,max(timestamp) last FROM events ARRAY JOIN mapKeys(attributes) AS k WHERE ${w.sql} GROUP BY k`,
+      w.params,
+    ),
+    // One scan for every core field (#336), so their shares describe the same events: `operation` and `request` can be
+    // compared, and events arriving meanwhile never push a share past this scan's own total (`count()`).
+    read<CoreScan>(
+      ch,
+      `SELECT count() total,if(count()=0,0,avg(conformance)) avgConformance,
+      countIf(operation_id!='' OR request_id!='') linked,${scan.select} FROM events WHERE ${w.sql}`,
+      w.params,
+    ),
+    // occurredAt is measured from the stored payload (#380), the only column this page parses. It has its own shorter
+    // budget and its own total: when the range is too large to measure in time, the row is left out (not measured)
+    // and the rest of the page is unaffected.
+    read<Share>(
+      ch,
+      `SELECT count() total,countIf(lb_supplied) n,uniqIf(timestamp,lb_supplied) distinct,groupUniqArrayIf(5)(toString(timestamp),lb_supplied) samples,maxOrNullIf(timestamp,lb_supplied) last FROM (SELECT timestamp,${OCCURRED_AT_SUPPLIED} lb_supplied FROM events WHERE ${w.sql})`,
+      w.params,
+      5,
+    ).catch((error: unknown) => {
+      if (error instanceof QueryError && error.details.reason === 'limit') return [];
+      throw error;
+    }),
+  ]);
+  const c = core[0];
+  const total = Number(c?.total ?? 0);
   const data: z.infer<typeof fieldsResponseSchema>['data'] = attrs.map((r) => ({
     key: `attr.${r.key}`,
     kind: 'attribute',
-    coverage: Number(r.n) / Math.max(1, m.events),
+    coverage: Number(r.n) / Math.max(1, total),
     distinctApprox: Number(r.distinct),
     samples: r.samples,
     lastSeen: iso(r.last),
   }));
-  for (const [key, col] of Object.entries(columns)) {
-    // Of the array columns only `target` (target_ids) is reported: "At least one record it touched" is a recommended
-    // envelope field. An event carries it when it has a non-empty target id, exactly what the `target:*` filter matches.
-    const array = QUERY_FIELDS.find((f) => f.column === col)?.type === 'array';
-    if ((array && key !== 'target') || key === 'env') continue;
-    // Query fields added later are not reported here, so this page keeps its cost (one aggregate per reported field).
-    if (key === 'impersonator.name' || key === 'impersonator.id') continue;
-    const value = `toString(${col})`;
-    const ids = `arrayFilter(x -> x!='', ${col})`;
-    // Each row's share is over its own query's total (`count()`, as in metrics()), so events arriving between two
-    // queries never push a share past what that query saw.
-    const select = array
-      ? `count() total,countIf(notEmpty(${ids})) n,uniqArray(${ids}) distinct,groupUniqArrayArray(5)(${ids}) samples,maxOrNullIf(timestamp,notEmpty(${ids})) last`
-      : `count() total,countIf(${value}!='') n,uniqIf(${col},${value}!='') distinct,groupUniqArrayIf(5)(${value},${value}!='') samples,maxOrNullIf(timestamp,${value}!='') last`;
-    const r = (
-      await read<{ total: number; n: number; distinct: number; samples: string[]; last: string | null }>(
-        ch,
-        `SELECT ${select} FROM events WHERE ${w.sql}`,
-        w.params,
-      )
-    )[0];
+  for (const { key, slot } of scan.keys) {
+    const r: Share | undefined =
+      slot === null
+        ? occurredAt[0]
+        : c && { total, n: c[`n${slot}`] ?? 0, distinct: c[`d${slot}`] ?? 0, samples: c[`s${slot}`] ?? [], last: c[`l${slot}`] ?? null };
     if (r)
       data.push({
         key,
@@ -1115,7 +1149,12 @@ export async function listFields(ch: ClickHouseClient, p: string, q: RangeQuery)
         lastSeen: r.last ? iso(r.last) : null,
       });
   }
-  return { data, avgConformance: m.avgConformance };
+  return {
+    data,
+    avgConformance: Number(c?.avgConformance ?? 0),
+    eventCount: total,
+    operationOrRequestCoverage: Number(c?.linked ?? 0) / Math.max(1, total),
+  };
 }
 export async function operationEvents(ch: ClickHouseClient, p: string, operationId: string) {
   return (

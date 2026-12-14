@@ -474,6 +474,26 @@ public sealed class ExportQuery
     }
 }
 
+/// <summary>What an export wrote, and the time window the server applied to it.</summary>
+public sealed class ExportResult
+{
+    internal ExportResult(long bytesWritten, EventRange? range)
+    {
+        BytesWritten = bytesWritten;
+        Range = range;
+    }
+
+    /// <summary>The number of bytes written to the destination.</summary>
+    public long BytesWritten { get; }
+
+    /// <summary>
+    /// The time window the export covers, or <see langword="null"/> when the server does not say (older servers).
+    /// Without <see cref="ExportQuery.From"/> the server exports at most the 24 hours before the end, so compare this
+    /// with the window you meant before you treat the file as a complete history.
+    /// </summary>
+    public EventRange? Range { get; }
+}
+
 /// <summary>
 /// The fields <c>GET /v1/facets</c> accepts (contracts <c>facetFieldSchema</c>). The list is compared with the
 /// contracts' <c>FACETABLE_FIELDS</c> by a golden file (<c>tests/cross-sdk/facet-fields.ts</c>).

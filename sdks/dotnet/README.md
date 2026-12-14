@@ -221,7 +221,10 @@ or unexpected target types, and missing changes at runtime through `OnError` as 
 These checks leave delivery intact. Read `Definitions` to generate documentation.
 
 The read client's `StoredEvent.Context` exposes optional `Client` (browser, OS and device) and `Geo` (country,
-region and city) returned by the server. Trusted-edge header presets are provided by Logbird.AspNetCore.
+region and city) returned by the server, on search results, an event detail and its parents. Each is `null` when the
+event has none, and so is every member the server left out: `e.Context.Client?.Browser?.Name`,
+`e.Context.Client?.Os?.Version`, `e.Context.Client?.Device`, `e.Context.Geo?.Country`. A scope masked with `Ip` has no
+`Geo`, and one masked with `UserAgent` has no `Client`. Trusted-edge header presets are provided by Logbird.AspNetCore.
 [ASP.NET Core recipes](https://github.com/joodlab/logbird/tree/master/sdks/dotnet/src/Logbird.AspNetCore)
 
 ## Failures, drops and shutdown
@@ -582,6 +585,22 @@ against a misbehaving server, the client stops with `LogbirdApiException` (`pagi
 its last 1,000 pages. A persistent longer cycle is also detected, though some pages may already have repeated.
 You can bound every iteration with `LogbirdReadOptions.MaxPages` (code `page_limit` when more pages remain).
 
+Every page of one `SearchAllAsync` iteration reads the same time window. The first page states the window the server
+applied (`EventPage.Range`), and the client sends it as `from` and `to` on every later page. A cursor carries no window,
+so without this a search that leaves out `From` or `To` would get the server's default window resolved again on each
+page, against a later clock, and an ascending read could skip events near the start of the first window. If a later
+page reports another window than the first, the iteration stops with `window_unverified`. Three limits remain:
+
+- A server that states no window (older servers) is read as before, with only your own bounds on every page. Give both
+  `From` and `To` when you read one.
+- A fixed window is not a snapshot. An event stored after you started, dated behind your position, is not on the later
+  pages.
+- An event id stored at two timestamps (older conflicting writes) can be returned twice in one iteration. Drop repeated
+  ids yourself if that matters to you.
+
+When you page with `SearchAsync` yourself, do the same: send the first page's `Range` as `From` and `To` with each
+`NextCursor`.
+
 `ForTrail` builds the same query as the TypeScript SDK's `trailQuery`. With `targetType`, it matches a target of exactly
 that type and id together (the `record:` query field); with only `targetId`, any target with that id. Every value is
 quoted, and quotes, backslashes, `*` and line breaks are matched literally, so a value can never widen the search. A
@@ -638,6 +657,19 @@ await scoped.ExportAsync(new ExportQuery(ExportFormat.Csv), file);
   is written. A download that fails part way throws `unreachable` and leaves a partial file. An exception from your
   stream itself (for example a full disk) reaches you unchanged, never as a network failure; one caused by your
   cancellation is reported as the cancellation.
+- `ExportAsync` returns the number of bytes written. `ExportWithRangeAsync` does the same export and returns an
+  `ExportResult`: `BytesWritten`, and `Range`, the time window the server applied (from its `X-Logbird-Range-From` and
+  `X-Logbird-Range-To` response headers). Without `From` the server exports at most the 24 hours before the end, so
+  compare `Range` with the window you meant before you treat the file as a complete history. `Range` is `null` when the
+  server sends neither header (older servers). A window the client cannot read (one header without the other, a
+  repeated header, a value that is not a UTC instant, or a start that is not before the end) throws `invalid_response`
+  and writes nothing.
+
+```csharp
+var export = await scoped.ExportWithRangeAsync(
+    new ExportQuery(ExportFormat.Csv) { From = DateTimeOffset.UtcNow.AddDays(-30) }, file);
+Console.WriteLine($"{export.BytesWritten} bytes covering {export.Range?.From} to {export.Range?.To}");
+```
 
 ## Verify webhooks
 

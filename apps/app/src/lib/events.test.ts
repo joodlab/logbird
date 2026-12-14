@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   actorLabel,
   causedCount,
-  directChildren,
+  childPreview,
   distinctParties,
   eventSentence,
   humanizeNoun,
@@ -324,28 +324,63 @@ it.each([
   expect(eventSentence(event({ action, description, actor: vera, targets: [{ type: 'project', id: 'p', name: 'QA Store' }] }))).toBe(description);
 });
 
-describe('directChildren', () => {
-  const at = (id: string, ts: string, parent?: string) =>
-    event({ id, timestamp: ts, context: { operationId: 'op_1', parentEventId: parent ?? '', requestId: '', traceId: '', ip: '', userAgent: '' } });
+describe('childPreview', () => {
+  const first = '2026-11-05T10:00:00.000Z';
+  const last = '2026-11-05T10:00:01.999Z';
+  const child = (id: string, description = '') => ({ id, timestamp: first, description, outcome: 'success' as const, action: 'invoice.sent' });
+  const detail = {
+    event: event({ id: 'root' }),
+    parents: [],
+    payload: null,
+    operationSize: 0,
+    childCount: 2,
+    childFirstAt: first,
+    childLastAt: last,
+  };
 
-  it('keeps only events whose parent is the given event, oldest first', () => {
-    const events = [
-      at('root', '2026-11-05T10:00:00.000Z'),
-      at('b', '2026-11-05T10:00:02.000Z', 'root'),
-      at('grandchild', '2026-11-05T10:00:03.000Z', 'b'),
-      at('a', '2026-11-05T10:00:01.000Z', 'root'),
-      at('sibling', '2026-11-05T10:00:01.500Z'),
-    ];
-    expect(directChildren(events, 'root').map((e) => e.id)).toEqual(['a', 'b']);
+  it('shows projected rows without an operation, preserving order and falling back to the action for blank descriptions', () => {
+    const preview = childPreview({ ...detail, childPreview: [child('a', '  Sent an invoice  '), child('b', '  ')] });
+    expect(preview.shown).toEqual([
+      { id: 'a', timestamp: first, label: 'Sent an invoice', outcome: 'success' },
+      { id: 'b', timestamp: first, label: 'invoice.sent', outcome: 'success' },
+    ]);
+    expect(preview.total).toBe(2);
+    expect(preview.search).toBeUndefined();
   });
 
-  it('orders same-millisecond children by id and ignores a self-reference', () => {
-    const events = [
-      at('y', '2026-11-05T10:00:01.000Z', 'root'),
-      at('x', '2026-11-05T10:00:01.000Z', 'root'),
-      at('root', '2026-11-05T10:00:00.000Z', 'root'),
-    ];
-    expect(directChildren(events, 'root').map((e) => e.id)).toEqual(['x', 'y']);
+  it('links to all children over the full span, including rows beyond the five shown', () => {
+    const preview = childPreview({ ...detail, childCount: 9, childPreview: ['a', 'b', 'c', 'd', 'e'].map((id) => child(id)) });
+    expect(preview.shown).toHaveLength(5);
+    expect(preview.total).toBe(9);
+    expect(preview.search).toEqual({ q: 'parent:root', range: '2026-11-05T10:00:00.000Z..2026-11-05T10:00:02.000Z' });
+  });
+
+  it('still offers the explorer on older servers without a preview or bounds', () => {
+    expect(childPreview(detail).search).toEqual({ q: 'parent:root', range: '2026-11-05T10:00:00.000Z..2026-11-05T10:00:02.000Z' });
+    expect(childPreview({ ...detail, childCount: 1, childFirstAt: null, childLastAt: null })).toEqual({
+      total: 1,
+      shown: [],
+      search: { q: 'parent:root', range: 'all' },
+    });
+  });
+
+  it('keeps the count authoritative and does not narrow a search to bounds that miss a visible row', () => {
+    const preview = childPreview({ ...detail, childCount: 1, childPreview: [child('first'), child('extra')] });
+    expect(preview.shown.map((row) => row.id)).toEqual(['first']);
+    expect(preview.total).toBe(1);
+    expect(preview.search?.q).toBe('parent:root');
+    const outside = { ...child('other'), timestamp: '2026-11-05T10:00:02.000Z' };
+    expect(childPreview({ ...detail, childCount: 1, childPreview: [child('first'), outside] }).search?.range).toBe('all');
+    expect(childPreview({ ...detail, childPreview: [outside] }).search).toEqual({ q: 'parent:root', range: 'all' });
+  });
+
+  it('excludes a self-link from the rows, count, and explorer filter', () => {
+    const self = event({ id: 'root', context: { ...detail.event.context, parentEventId: 'root' } });
+    const preview = childPreview({ ...detail, event: self, childCount: 3, childPreview: [child('root'), child('other')] });
+    expect(preview.total).toBe(2);
+    expect(preview.shown.map((row) => row.id)).toEqual(['other']);
+    expect(preview.search?.q).toBe('parent:root -id:root');
+    expect(childPreview({ ...detail, event: self, childCount: 1 })).toEqual({ total: 0, shown: [], search: undefined });
   });
 });
 
@@ -359,16 +394,6 @@ describe('causedCount', () => {
   it('does not count an event that names itself as its parent', () => {
     expect(causedCount({ childCount: 1 }, { id: 'self', context: ctx('self') })).toBe(0);
     expect(causedCount({ childCount: 4 }, { id: 'self', context: ctx('self') })).toBe(3);
-  });
-});
-
-describe('directChildren de-duplication', () => {
-  it('counts an id stored at two timestamps once, at its earliest time', () => {
-    const child = (ts: string) =>
-      event({ id: 'c1', timestamp: ts, context: { operationId: 'op', parentEventId: 'root', requestId: '', traceId: '', ip: '', userAgent: '' } });
-    expect(directChildren([child('2026-11-05T10:00:02.000Z'), child('2026-11-05T10:00:01.000Z')], 'root').map((e) => e.timestamp)).toEqual([
-      '2026-11-05T10:00:01.000Z',
-    ]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { formatRecordTerm, quoteQueryValue } from '@logbird/contracts';
 import { describe, expect, it } from 'vitest';
 import { normalizeEvent } from './normalize';
-import { compileQuery, parseQuery, QueryError } from './query';
+import { compileQuery, parseQuery, QueryError, WEBHOOK_FILTER } from './query';
 
 const literalValues = ['a\tb', 'a\nb', 'a\rb', '"', '\\', ':', 'a b', ' surrounded ', '*', '(', ')', 'OR', 'العربية', '🦜'];
 
@@ -302,6 +302,49 @@ describe('server follow-ups', () => {
     expect(Object.values(compileQuery('occurredAt:>now-7d/d', now).params)).toEqual(['2026-10-29T00:00:00.000Z']);
     for (const unit of ['s', 'm', 'h', 'd', 'w']) expect(compileQuery(`occurredAt:>now-1${unit}`, now).sql).not.toContain('now');
     expect(() => compileQuery('occurredAt:>now-1y')).toThrow();
+  });
+  it('#408: refuses a date term outside what the store holds instead of letting ClickHouse read another instant', () => {
+    const now = Date.parse('2026-11-05T12:34:56Z');
+    const refused = (q: string) => {
+      try {
+        compileQuery(q, now);
+      } catch (error) {
+        expect(error, q).toBeInstanceOf(QueryError);
+        expect((error as QueryError).details.reason, q).toBe('type');
+        expect((error as QueryError).message, q).toContain('between 1900-01-01T00:00:00.000Z and 2299-12-31T23:59:59.999Z');
+        return;
+      }
+      throw new Error(`${q} compiled`);
+    };
+    for (const q of [
+      'occurredAt:>=0000-01-01',
+      'occurredAt:<1899-12-31T23:59:59.999Z',
+      'occurredAt:>2300-01-01',
+      'receivedAt:<=9999-12-31',
+      // An offset can move a calendar date inside the limits to an instant outside them.
+      'occurredAt:>=1900-01-01T00:30:00+01:00',
+      'occurredAt:[0000-01-01 TO 2026-01-01]',
+      'occurredAt:[2026-01-01 TO 2300-01-01}',
+      'occurredAt:(0001-01-01 OR 2026-01-01)',
+      // Undeclared attributes compared with a date are parsed as DateTime64 too.
+      'attr.renewedAt:>0000-01-01',
+      // Relative times resolve against the clock, then meet the same limits.
+      'occurredAt:>now-10000w',
+    ])
+      refused(q);
+    // Both limits themselves, and open bounds, are accepted.
+    for (const q of [
+      'occurredAt:>=1900-01-01',
+      'occurredAt:<=2299-12-31T23:59:59.999Z',
+      'occurredAt:[1900-01-01 TO 2299-12-31]',
+      'occurredAt:[* TO 2026-01-01]',
+      'attr.renewedAt:>1900-01-01',
+      'occurredAt:>now-100w',
+    ])
+      expect(() => compileQuery(q, now), q).not.toThrow();
+    // A webhook's relative time is measured from each arrival in SQL; its offset keeps its own cap.
+    expect(() => compileQuery('receivedAt:>now-5000d', now, WEBHOOK_FILTER)).not.toThrow();
+    expect(() => compileQuery('occurredAt:>0000-01-01', now, WEBHOOK_FILTER)).toThrow(QueryError);
   });
   it.each([
     ['actor = user', 'actor:user'],

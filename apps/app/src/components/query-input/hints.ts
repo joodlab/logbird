@@ -30,6 +30,17 @@ function join(codes: string[], sep = ' '): HintPart[] {
   return codes.flatMap((x, i) => (i ? [sep, c(x)] : [c(x)]));
 }
 
+function refusedFieldHint(field: string): Hint | null {
+  const label = `${field} · not a field`;
+  if (isUnknownChangesKey(field))
+    return {
+      label,
+      parts: ['Use ', c('changes.field'), ', ', c('changes.before'), ' or ', c('changes.after'), ' · a literal attribute is ', c(`attr.${field}`)],
+    };
+  const hint = unknownQueryFieldHint(field);
+  return hint ? { label, parts: [hint] } : null;
+}
+
 export function queryHint(context: QueryCompletion, draft: string, caret: number, fixes: QueryFix[]): Hint {
   const fix = fixes.find((f) => caret >= f.start && caret <= f.end);
   if (fix) {
@@ -39,24 +50,11 @@ export function queryHint(context: QueryCompletion, draft: string, caret: number
       tone: 'warn',
     };
   }
-  // A refused changes.* key: whatever the value syntax (plain, range or regex), the term is refused, so say that first.
-  if ((context.kind === 'value' || context.kind === 'range' || context.kind === 'regex') && isUnknownChangesKey(context.field))
-    return {
-      label: `${context.field} · not a field`,
-      parts: [
-        'Use ',
-        c('changes.field'),
-        ', ',
-        c('changes.before'),
-        ' or ',
-        c('changes.after'),
-        ' · a literal attribute is ',
-        c(`attr.${context.field}`),
-      ],
-    };
-  if (context.kind === 'value' || context.kind === 'range' || context.kind === 'regex') {
-    const hint = unknownQueryFieldHint(context.field);
-    if (hint) return { label: `${context.field} · not a field`, parts: [hint] };
+  // A refused field (`changes.to`, `client.browserVersion`): whatever the value syntax (plain, range, regex or an
+  // `_exists_` presence test), the term is refused, so say that first.
+  if (context.kind === 'value' || context.kind === 'range' || context.kind === 'regex' || context.kind === 'exists') {
+    const refused = refusedFieldHint(context.field);
+    if (refused) return refused;
   }
   switch (context.kind) {
     case 'key': {

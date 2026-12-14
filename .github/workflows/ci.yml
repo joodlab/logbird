@@ -13,6 +13,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  prisma:
+    name: Prisma ${{ matrix.major }} on PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        major: [6, 7]
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: logbird
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U ci -d logbird" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/logbird
+      LOGBIRD_PRISMA_TEST_MAJOR: ${{ matrix.major }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.23.5'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Generate the test client outside the adapter
+        run: |
+          mkdir -p .tmp/prisma
+          cp packages/integrations/prisma/test/schema.prisma .tmp/prisma/
+          if [ "$LOGBIRD_PRISMA_TEST_MAJOR" = 7 ]; then
+            pnpm --filter @logbird/database generate --schema "$GITHUB_WORKSPACE/.tmp/prisma/schema.prisma"
+            echo 'LOGBIRD_PRISMA_TEST_CLIENT=.tmp/prisma/generated/client.ts' >> "$GITHUB_ENV"
+          else
+            echo '{"name":"logbird-prisma-test","private":true}' > .tmp/prisma/package.json
+            npm install --prefix .tmp/prisma --no-audit --no-fund --ignore-scripts prisma@6.19.3 @prisma/client@6.19.3
+            sed -i 's/"prisma-client"/"prisma-client-js"/; /provider = "postgresql"/a\  url = env("DATABASE_URL")' .tmp/prisma/schema.prisma
+            node .tmp/prisma/node_modules/prisma/build/index.js generate --schema .tmp/prisma/schema.prisma
+            echo 'LOGBIRD_PRISMA_TEST_CLIENT=.tmp/prisma/generated/index.js' >> "$GITHUB_ENV"
+          fi
+      - run: node --import tsx --test packages/integrations/prisma/test/postgres.mjs
+
   quality:
     name: Quality
     runs-on: ubuntu-latest
@@ -31,8 +76,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm check
+      - name: Fetch the pinned MaxMind City test database
+        # MaxMind-DB test data, https://github.com/maxmind/MaxMind-DB/blob/b01eaf5e62593e193c0028e6ee01601f1d092b05/LICENSE-MIT
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/maxmind/MaxMind-DB/b01eaf5e62593e193c0028e6ee01601f1d092b05/test-data/GeoIP2-City-Test.mmdb -o city.mmdb
+          echo '1394af009121820d43b620fea19fc4b6f09141698091c00f70f225a982389035  city.mmdb' | sha256sum --check
       - run: pnpm test:unit
         env:
+          LOGBIRD_TEST_CITY_MMDB: ${{ runner.temp }}/city.mmdb
           # The query bar's corpus test runs in its own job (query-corpus.yml), only when query code changes.
           LOGBIRD_QUERY_CORPUS: skip
       - name: OpenAPI export matches the contracts

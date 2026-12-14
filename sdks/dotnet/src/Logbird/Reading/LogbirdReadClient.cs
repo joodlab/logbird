@@ -465,6 +465,77 @@ public sealed class LogbirdReadClient : IDisposable
     /// before it. A destination failure caused by your cancellation is reported as the cancellation.
     /// </remarks>
     public async Task<long> ExportAsync(ExportQuery query, System.IO.Stream destination, CancellationToken cancellationToken = default)
+        => (await ExportCoreAsync(query, destination, readRange: false, cancellationToken).ConfigureAwait(false)).BytesWritten;
+
+    /// <summary>
+    /// <see cref="ExportAsync"/>, also returning the time window the server applied to the export (its
+    /// <c>X-Logbird-Range-From</c> and <c>X-Logbird-Range-To</c> response headers). Without
+    /// <see cref="ExportQuery.From"/> the server exports at most the 24 hours before the end, so compare
+    /// <see cref="ExportResult.Range"/> with the window you meant before you treat the file as a complete history.
+    /// Everything else (what is exported, the timeout, cancellation, your destination's failures) is as
+    /// <see cref="ExportAsync"/> describes. Logbird 0.2.0 and later; the window is stated by servers that also state
+    /// <see cref="EventPage.Range"/>.
+    /// </summary>
+    /// <param name="query">The format, query and range.</param>
+    /// <param name="destination">Where to write the file. Not disposed.</param>
+    /// <param name="cancellationToken">Cancels the export.</param>
+    /// <returns>
+    /// The number of bytes written and the applied window; the window is <see langword="null"/> when the server sent
+    /// neither header (older servers).
+    /// </returns>
+    /// <exception cref="LogbirdApiException">
+    /// As <see cref="ExportAsync"/>. Also <c>invalid_response</c>, with nothing written, when the server states a window
+    /// this SDK cannot read: only one of the two headers, a repeated header, a value that is not a UTC instant such as
+    /// <c>2026-11-21T08:00:00.000Z</c>, or a start that is not before the end.
+    /// </exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public Task<ExportResult> ExportWithRangeAsync(ExportQuery query, System.IO.Stream destination, CancellationToken cancellationToken = default)
+        => ExportCoreAsync(query, destination, readRange: true, cancellationToken);
+
+    /// <summary>The server's header for the start of the window an export applied (contracts <c>RANGE_FROM_HEADER</c>).</summary>
+    internal const string RangeFromHeader = "X-Logbird-Range-From";
+
+    /// <summary>The server's header for the end of the window an export applied (contracts <c>RANGE_TO_HEADER</c>).</summary>
+    internal const string RangeToHeader = "X-Logbird-Range-To";
+
+    /// <summary>
+    /// The window an export's headers state: <see langword="null"/> when neither header is present, and a
+    /// <see langword="false"/> result when they state something that is not a window.
+    /// </summary>
+    private static bool TryReadRange(HttpResponseMessage response, out EventRange? range)
+    {
+        range = null;
+        var hasFrom = response.Headers.TryGetValues(RangeFromHeader, out var fromValues);
+        var hasTo = response.Headers.TryGetValues(RangeToHeader, out var toValues);
+        if (!hasFrom && !hasTo)
+        {
+            return true;
+        }
+
+        if (!hasFrom || !hasTo || !Only(fromValues!, out var from) || !Only(toValues!, out var to)
+            || !ResponseShape.TryInstant(from, out var start) || !ResponseShape.TryInstant(to, out var end) || start >= end)
+        {
+            return false;
+        }
+
+        range = new EventRange { From = from!, To = to! };
+        return true;
+
+        static bool Only(IEnumerable<string> values, out string? only)
+        {
+            only = null;
+            var count = 0;
+            foreach (var value in values)
+            {
+                only = value;
+                count++;
+            }
+
+            return count == 1;
+        }
+    }
+
+    private async Task<ExportResult> ExportCoreAsync(ExportQuery query, System.IO.Stream destination, bool readRange, CancellationToken cancellationToken)
     {
         Guard.NotNull(query, nameof(query));
         Guard.NotNull(destination, nameof(destination));
@@ -547,6 +618,13 @@ public sealed class LogbirdReadClient : IDisposable
                 throw new LogbirdApiException(response.StatusCode, "invalid_response", "Logbird answered the export with a content type other than " + expected + "; nothing was written.");
             }
 
+            // The window is read before anything is written, so no file is left behind with a window nobody can state.
+            EventRange? range = null;
+            if (readRange && !TryReadRange(response, out range))
+            {
+                throw new LogbirdApiException(response.StatusCode, "invalid_response", "Logbird answered the export with a time window this SDK cannot read; nothing was written.");
+            }
+
             // Cancelling disposes the response, which ends a body read the stream itself would not cancel (as on
             // .NET Framework): HttpClient's streams fail or end a pending read once disposed, so the caller's token ends
             // a stalled download. A custom handler's body that does neither holds the read until it returns.
@@ -577,7 +655,7 @@ public sealed class LogbirdReadClient : IDisposable
                     // Cancelling disposes the response, and some streams then report a clean end: a download cut short by
                     // cancellation must never be reported as complete.
                     cancellationToken.ThrowIfCancellationRequested();
-                    return total;
+                    return new ExportResult(total, range);
                 }
                 finally
                 {
@@ -660,11 +738,28 @@ public sealed class LogbirdReadClient : IDisposable
     /// (<c>pagination_stalled</c>) if a cursor repeats within the last 1,000 pages or a longer cycle persists, and after
     /// <see cref="LogbirdReadOptions.MaxPages"/> pages (<c>page_limit</c>) when that limit is set and more pages remain.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every page reads one time window: the one the first page reports (<see cref="EventPage.Range"/>) is sent as
+    /// <c>from</c> and <c>to</c> on every later page. A cursor carries no window, so without this a search that leaves out
+    /// <see cref="EventSearch.From"/> or <see cref="EventSearch.To"/> would have the server resolve its default window
+    /// again on each page, against a later clock, and events near the start of the first window could be skipped. If a
+    /// later page reports another window than the first, the iteration stops with <c>window_unverified</c>. A server that
+    /// reports no window (older servers) is read as before: with your own bounds on every page, and its default window
+    /// resolved again per page for a bound you left out, so give both bounds when you read such a server.
+    /// </para>
+    /// <para>
+    /// A fixed window is not a snapshot: an event stored after you started, dated behind your position, is not on the
+    /// later pages. An event id stored at two timestamps (older conflicting writes) can be returned twice in one
+    /// iteration; this method does not drop repeats.
+    /// </para>
+    /// </remarks>
     /// <param name="search">The search. Its <see cref="EventSearch.Cursor"/> is the starting point.</param>
     /// <param name="cancellationToken">Cancels the iteration.</param>
     /// <exception cref="LogbirdApiException">
     /// The server answered an error, could not be reached in time (<c>unreachable</c>), answered something this SDK
-    /// cannot read (<c>invalid_response</c>), or the page limit was reached.
+    /// cannot read (<c>invalid_response</c>), a later page reported another time window than the first
+    /// (<c>window_unverified</c>), or the page limit was reached.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public async IAsyncEnumerable<StoredEvent> SearchAllAsync(EventSearch? search = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -674,6 +769,7 @@ public sealed class LogbirdReadClient : IDisposable
         long pages = 0;
         string? checkpoint = null;
         var current = search ?? new EventSearch();
+        EventRange? pinned = null;
         // A bounded window of recent cursors catches repeats and short cycles without growing with the result set.
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var order = new Queue<string>();
@@ -687,6 +783,18 @@ public sealed class LogbirdReadClient : IDisposable
         {
             var page = await SearchAsync(current, cancellationToken).ConfigureAwait(false);
             pages++;
+
+            // The window the first page applied is the window of the whole iteration. A later page that reports another
+            // one did not read it (a page without a window, from an older server in a mixed deployment, was still sent
+            // the pinned bounds and is read as it is).
+            if (pinned is null)
+            {
+                pinned = page.Range;
+            }
+            else if (page.Range is { } reported && (reported.From != pinned.From || reported.To != pinned.To))
+            {
+                throw new LogbirdApiException(null, "window_unverified", "Logbird read a later page in another time window than the first; the results are incomplete.");
+            }
 
             // Short repeats fail before yielding the page. For longer cycles, keep one cursor at powers of two:
             // eventually the gap to the next checkpoint exceeds a full cycle (Brent's cycle detection).
@@ -725,7 +833,13 @@ public sealed class LogbirdReadClient : IDisposable
                 throw new LogbirdApiException(null, "page_limit", "The page limit was reached before the last page; the results are incomplete.");
             }
 
-            current = current with { Cursor = next };
+            // The reported bounds are the server's own text (checked as instants when the page was read), so they
+            // format back to exactly what it sent.
+            current = pinned is not null
+                && ResponseShape.TryInstant(pinned.From, out var from)
+                && ResponseShape.TryInstant(pinned.To, out var to)
+                ? current with { Cursor = next, From = from, To = to }
+                : current with { Cursor = next };
         }
     }
 
