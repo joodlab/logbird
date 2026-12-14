@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { queryCompletionAt } from '@/lib/query-language';
+import { lintQuery } from '@/lib/query-lint';
 import { queryHint, sqlHint } from './hints';
 import { ageLabel, groupStable, matchScore, type Suggestion } from './use-completions';
 
@@ -46,6 +48,25 @@ describe('hint row', () => {
     ).toBe('occurredAt · date (UTC)');
     expect(queryHint({ kind: 'key', prefix: '', from: 16, to: 16, afterTerm: true }, 'outcome:failure ', 16, []).label).toBe('Next term');
     expect(text(queryHint({ kind: 'range', field: 'attempt' }, 'attempt:[1', 10, []))).toContain('{a TO b}');
+  });
+
+  it('names the real fields for an _exists_ test on a refused name, plain or quoted (#413)', () => {
+    for (const q of ['_exists_:changes.to', '_exists_:"changes.to"', '-_exists_:changes.to']) {
+      const fixes = lintQuery(q, () => true);
+      // `changes.to:*` is refused too, so no conversion is offered…
+      expect(fixes).toEqual([]);
+      const h = queryHint(queryCompletionAt(q, q.length), q, q.length, fixes);
+      // …and the hint says the field is not one, instead of the generic presence help.
+      expect(h.label).toBe('changes.to · not a field');
+      expect(text(h)).toContain('changes.before');
+    }
+    const enrichment = '_exists_:client.browserVersion';
+    expect(lintQuery(enrichment, () => true)).toEqual([]);
+    expect(queryHint(queryCompletionAt(enrichment, enrichment.length), enrichment, enrichment.length, []).label).toBe(
+      'client.browserVersion · not a field',
+    );
+    // A real field still converts.
+    expect(lintQuery('_exists_:changes.before', () => true)[0]).toMatchObject({ replacement: 'changes.before:*' });
   });
 
   it('puts a conversion first when the caret is on one', () => {

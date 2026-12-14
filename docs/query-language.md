@@ -71,6 +71,19 @@ Units are s/m/h/d/w; + and - offsets are supported, optionally followed by `/d`
 (round down to UTC midnight, e.g. now-7d/d). A compilation uses one clock instant;
 resolved dates are parameters. `NOT _exists_:field` means missing.
 
+A date term must name an instant the store can hold: 1900-01-01T00:00:00.000Z to 2299-12-31T23:59:59.999Z, both
+included. A term outside these limits, written as a date (`occurredAt:>=0000-01-01`, `receivedAt:<2300-01-01`), with an
+offset that moves it across a limit (`occurredAt:>=1900-01-01T00:30:00+01:00`), as a relative time
+(`occurredAt:>now-10000w`), in a range or group, or compared with an attribute (`attr.renewedAt:>0000-01-01`), is refused
+with `invalid_query` (reason `type`), pointing at the term. It is not moved onto the nearest limit as `from` and `to`
+are: ClickHouse reads such an instant as a different one (year 0000 as 1970), and no stored `timestamp` or `receivedAt`
+lies outside the limits, so spell the intent with the limit itself (`occurredAt:>=1900-01-01`). Webhook filters refuse
+the same dates; their relative times are measured from each arrival and keep their own cap of about 100 years.
+
+A search cursor holds the `timestamp` and event id of the last event on its page, so its position is always inside
+these limits. A cursor whose position is outside them, like any cursor the server did not issue for this project and
+scope, is refused with `validation_error` (`Invalid cursor`).
+
 ## Change values and the impersonator name
 
 `changes.field`, `changes.before` and `changes.after` search the event's `changes` list: `changes.after:PUBLISHED`
@@ -142,6 +155,10 @@ Use `client.device:*` to find events with a device or `-client.device:bot` to om
 open and includes desktop, mobile, tablet, tv, bot and unknown.
 
 `geo.country:FR`, `geo.region:"Île-de-France"`, and `geo.city:Paris` match the stored location.
+Use uppercase country codes. Lowercase sender values such as `fr` are not normalized into a country code.
+Use `geo.country:""` for an empty country and `geo.country:*` for a known one. To separate cities with the same
+name, facet on `field=geo.city&by=geo.country`. A backend HTTP client may supply only a library name in its
+user agent. The drawer can display that name even when `client.browser` is empty.
 All six fields work in queries, webhook filters, SQL mode and facets, including as the grouping field `by`.
 Browser and OS versions in the returned context are as reported by the user agent, with known frozen OS
 versions omitted. Versions are reserved and cannot be filtered. Other unknown `client.*` and `geo.*`

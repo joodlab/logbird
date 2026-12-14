@@ -211,7 +211,7 @@ async function requestAudit<C>(options: CaptureOptions<C>, context: C, request: 
 const GEO_TEXT = 128;
 /**
  * The geo fields the server accepts (country: two upper-case letters; region and city: text up to 128 characters).
- * Anything else is dropped with a `geo_invalid` warning, so one bad field never makes the server refuse the event.
+ * Keep producer extensions and drop only invalid known fields with a `geo_invalid` warning.
  */
 function cleanGeo(value: unknown, warn: (warning: LogbirdWarning) => void): EventGeo | undefined {
   if (value === undefined) return undefined;
@@ -219,15 +219,15 @@ function cleanGeo(value: unknown, warn: (warning: LogbirdWarning) => void): Even
     warn({ code: 'geo_invalid', field: 'context.geo' });
     return undefined;
   }
-  const source = value as Record<string, unknown>;
-  const out: EventGeo = {};
-  const country = source.country;
-  if (typeof country === 'string' && COUNTRY.test(country)) out.country = country;
-  else if (country !== undefined) warn({ code: 'geo_invalid', field: 'context.geo.country' });
-  for (const field of ['region', 'city'] as const) {
-    const text = source[field];
-    if (typeof text === 'string' && text.length <= GEO_TEXT) out[field] = text;
-    else if (text !== undefined) warn({ code: 'geo_invalid', field: `context.geo.${field}` });
+  checkEventBounds(value);
+  const out: EventGeo = { ...value };
+  // A custom serializer must not replace the validated fields when the event is sent.
+  if (typeof out.toJSON === 'function') delete out.toJSON;
+  for (const field of ['country', 'region', 'city'] as const) {
+    const text = out[field];
+    if (typeof text === 'string' && (field === 'country' ? COUNTRY.test(text) : text.length <= GEO_TEXT)) continue;
+    if (text !== undefined) warn({ code: 'geo_invalid', field: `context.geo.${field}` });
+    delete out[field];
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -381,7 +381,12 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
     await Promise.all(
       resolvers.map(async ([field, resolver]) => {
         try {
-          const value = await resolver(context);
+          let value = await resolver(context);
+          // A provider result may include precise coordinates and IPs. Only explicit event/scope data opts into extensions.
+          if (field === 'geo' && value && typeof value === 'object' && !Array.isArray(value)) {
+            const { country, region, city } = value as EventGeo;
+            value = { country, region, city };
+          }
           // Missing correlation (and geo) resolvers retain the request's fallback.
           const target = holder(field, merged);
           if (target && (value !== undefined || (field !== 'requestId' && field !== 'operationId' && field !== 'geo'))) target[field] = value;

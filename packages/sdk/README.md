@@ -719,6 +719,8 @@ alpha-2). `'cloudflare'` reads `cf-ipcountry` and ignores `XX` and `T1`; `'verce
 `x-vercel-ip-country-region` and `x-vercel-ip-city` (URL-decoded, used whole up to 128 characters). Off by default.
 Whatever its source (preset, resolver, `set()` or the event), a geo field the server would refuse (a country that is not
 two upper-case letters, a region or city over 128 characters) is left out with a `geo_invalid` warning.
+Geo resolvers contribute only `country`, `region` and `city`. Explicit event and scope objects can also carry
+producer fields such as `context.geo.siteCode`. These become searchable attributes, so send only the intended fields.
 Turn a preset on only when that edge is the only way in: any other caller can send these headers. The SDK does not
 parse `userAgent`; `context.client` (browser, OS, device) is derived on the server, which never overwrites a value you
 sent.

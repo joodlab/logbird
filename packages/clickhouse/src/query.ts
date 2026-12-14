@@ -14,6 +14,7 @@ import {
 
 import { re2Problem } from './re2';
 import { pairedTargetSql } from './target-pair';
+import { withinStoreLimits } from './timestamp';
 
 export { QueryError } from '@logbird/contracts';
 export const columns: Record<string, string> = Object.fromEntries(
@@ -118,6 +119,12 @@ function compile(q: string, now: number, tokens?: ParsedQueryToken[], options: C
           (d.toISOString().slice(0, 10) !== raw.slice(0, 10) && raw.length === 10)
         )
           fail('type', token.start, token.end, `${field} is a date; use YYYY-MM-DD or ISO-8601`);
+        // ClickHouse reads an instant past what DateTime64 holds as a different one (year 0000 as 1970), so the term
+        // would select other events than the ones written. No stored event lies outside these limits: refuse the term
+        // instead of moving it, so `occurredAt:<0000-01-01` is not silently turned into a different question (#408).
+        // A webhook's relative time is measured from each arrival in SQL and its offset is capped above instead.
+        if (!relativeSql && !withinStoreLimits(d.getTime()))
+          fail('type', token.start, token.end, `${field} must be between 1900-01-01T00:00:00.000Z and 2299-12-31T23:59:59.999Z`);
         if (!col) expr = `parseDateTime64BestEffortOrNull(${expr},3,'UTC')`;
         return `${expr} ${operator} ${relativeSql ?? `parseDateTime64BestEffort(${bind(d.toISOString())},3,'UTC')`}`;
       }

@@ -638,7 +638,13 @@ export const fieldInfoSchema = z.object({
   samples: z.array(z.string()).max(5),
   lastSeen: z.string().nullable(),
 });
-export const fieldsResponseSchema = z.object({ data: z.array(fieldInfoSchema), avgConformance: z.number() });
+export const fieldsResponseSchema = z.object({
+  data: z.array(fieldInfoSchema),
+  avgConformance: z.number(),
+  // Older servers had no range summary and reported stored time for occurredAt.
+  eventCount: z.number().int().nonnegative().optional(),
+  operationOrRequestCoverage: z.number().min(0).max(1).optional(),
+});
 
 export const meResponseSchema = z.object({
   user: z.object({ id: z.string(), name: z.string(), email: z.string(), image: z.string().nullable() }),

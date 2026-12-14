@@ -558,8 +558,8 @@ export const dataRoutes = new Hono<AppEnv>()
   .get('/projects/:projectId/events', doc('Search events', s.searchResponseSchema), query(s.searchQuerySchema), async (c) =>
     c.json(s.searchResponseSchema.parse(await ch.searchEvents(queryClient(c.req.valid('query')), c.get('project').id, c.req.valid('query')))),
   )
-  .get('/projects/:projectId/events/:eventId', doc('Event detail', s.eventDetailSchema), async (c) =>
-    c.json(s.eventDetailSchema.parse(found(await ch.getEvent(clickhouse, c.get('project').id, c.req.param('eventId'))))),
+  .get('/projects/:projectId/events/:eventId', doc('Event detail', s.consoleEventDetailSchema), async (c) =>
+    c.json(s.consoleEventDetailSchema.parse(found(await ch.getConsoleEvent(clickhouse, c.get('project').id, c.req.param('eventId'))))),
   )
   .get('/projects/:projectId/live', doc('Live events', z.array(s.eventSchema)), query(s.liveQuerySchema), async (c) =>
     c.json(z.array(s.eventSchema).parse(await ch.liveEvents(queryClient(c.req.valid('query')), c.get('project').id, c.req.valid('query')))),

@@ -262,7 +262,7 @@ function serverValueCompletion(q: string, caret: number, atom: Extract<QueryAtom
   });
   const v = atom.value;
   // `_exists_:field`: the whole presence term, as the server reads it (never part of a neighbouring group).
-  if (v.kind === 'presence') return { kind: 'exists', prefix: q.slice(atom.valueStart, caret), from: atom.start, to: atom.end };
+  if (v.kind === 'presence') return { kind: 'exists', field, prefix: q.slice(atom.valueStart, caret), from: atom.start, to: atom.end };
   if (v.kind === 'range') return caret <= atom.valueStart ? value('', atom.valueStart, atom.end) : { kind: 'range', field };
   if (v.kind === 'compare') {
     if (caret < atom.valueStart + v.op.length) return value('', atom.valueStart, atom.end);
@@ -910,8 +910,11 @@ export type QueryCompletion =
    * precedes the word, so boolean operators make sense here.
    */
   | { kind: 'key'; prefix: string; from: number; to: number; afterTerm: boolean }
-  /** Lucene `_exists_:field`: complete field names and rewrite the whole term to `field:*`. */
-  | { kind: 'exists'; prefix: string; from: number; to: number }
+  /**
+   * Lucene `_exists_:field`: complete field names and rewrite the whole term to `field:*`. `field` is the presence
+   * field as the server reads it (quotes decoded).
+   */
+  | { kind: 'exists'; field: string; prefix: string; from: number; to: number }
   /**
    * Completing the value of `field:`. Replace [from, to) with the (quoted if needed) value.
    * `inGroup`: inside `field:( … )`; `afterMember`: a member precedes the caret there (offer OR).
@@ -988,7 +991,7 @@ export function queryCompletionAt(q: string, caret: number): QueryCompletion {
   const field = t.field ?? '';
   const colon = q.indexOf(':', t.keyEnd ?? keyStart + field.length);
   if (caret <= colon) return key(keyStart, colon + 1);
-  if (field === '_exists_') return { kind: 'exists', prefix: q.slice(valueStart, caret), from: keyStart, to: t.end };
+  if (field === '_exists_') return { kind: 'exists', field: t.value ?? '', prefix: q.slice(valueStart, caret), from: keyStart, to: t.end };
   const value = (prefix: string, from: number, to: number, extra: Partial<Extract<QueryCompletion, { kind: 'value' }>> = {}): QueryCompletion => ({
     kind: 'value',
     field,

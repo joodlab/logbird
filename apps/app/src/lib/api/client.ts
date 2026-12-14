@@ -12,7 +12,7 @@ import {
   entityListResponseSchema,
   entityMetadataSchema,
   entityProfileSchema,
-  eventDetailSchema,
+  consoleEventDetailSchema,
   eventSchema,
   exportStatusSchema,
   facetResponseSchema,
@@ -251,7 +251,7 @@ export const api = {
     search: (projectId: string, query: RangeParams & { cursor?: string; limit?: number; order?: 'asc' | 'desc' }, signal?: AbortSignal) =>
       request(searchResponseSchema, 'GET', pathFor(routes.events.search.path, { projectId }), { query: { ...query }, signal }),
     get: (projectId: string, eventId: string, signal?: AbortSignal) =>
-      request(eventDetailSchema, 'GET', pathFor(routes.events.get.path, { projectId, eventId }), { signal }),
+      request(consoleEventDetailSchema, 'GET', pathFor(routes.events.get.path, { projectId, eventId }), { signal }),
     /** Events with `receivedAt >= since`, newest arrivals first (polling tail); `beforeReceivedAt` + `beforeId` page older arrivals. */
     live: (
       projectId: string,

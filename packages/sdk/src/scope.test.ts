@@ -95,6 +95,31 @@ it('jobAudit has set() too', async () => {
   await client.shutdown();
 });
 
+it('preserves explicit producer extensions but only takes known fields from a geo resolver', async () => {
+  const { client } = acknowledged();
+  const context = {
+    client: { browser: { channel: 'beta' }, os: { build: '7' }, device: 'tv', features: ['hdr'] },
+    geo: { country: 'TN', siteCode: 'office-2' },
+  } satisfies EventInput['context'];
+  client.track({ action: 'direct', context });
+  const audit = await createAudit(
+    { client, geo: () => ({ country: 'TN', latitude: 1, longitude: 2, ip: '192.0.2.1' }) },
+    {},
+    new Request('http://host'),
+  );
+  audit('resolved');
+  audit.set({ context });
+  audit('scoped');
+  audit('own', { context: { geo: { siteCode: 'own', region: 'x'.repeat(129), toJSON: () => ({ country: 'invalid' }) } } });
+  await audit.pending();
+  await client.shutdown();
+  const sent = Object.fromEntries(sentEvents().map((event) => [event.action, event.context]));
+  expect(sent.direct).toEqual(context);
+  expect(sent.resolved?.geo).toEqual({ country: 'TN' });
+  expect(sent.scoped).toMatchObject(context);
+  expect(sent.own?.geo).toEqual({ siteCode: 'own' });
+});
+
 it('reads edge geo headers only for the named preset', async () => {
   const { client, events } = fixture();
   const headers = {

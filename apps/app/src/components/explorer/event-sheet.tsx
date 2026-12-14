@@ -1,4 +1,4 @@
-import { type AuditEvent, type EventDetail, encodeRecordPair, formatRecordTerm } from '@logbird/contracts';
+import { type AuditEvent, type ConsoleEventDetail, type EventDetail, encodeRecordPair, formatRecordTerm } from '@logbird/contracts';
 import { OutcomeBadge, OutcomeDot, SeverityBadge, TypePill } from '@logbird/ui/components/badges';
 import { CopyButton, CopyValue } from '@logbird/ui/components/copy-button';
 import { EntityAvatar, EntityChip } from '@logbird/ui/components/entity-chip';
@@ -15,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@logbird/ui/components/
 import { useCopy } from '@logbird/ui/hooks/use-copy';
 import { SUPPORT_SURFACE } from '@logbird/ui/lib/tones';
 import { cn } from '@logbird/ui/lib/utils';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import {
   ArrowRightIcon,
@@ -39,13 +39,12 @@ import { SupportAgentLink } from '@/components/impersonation';
 import { NotRecorded } from '@/components/not-recorded';
 import { Timestamp } from '@/components/timestamp';
 import { ApiRequestError } from '@/lib/api/errors';
-import { eventQuery, operationQuery } from '@/lib/api/queries';
+import { eventQuery } from '@/lib/api/queries';
 import { CHANGE_VALUE_WRAP, changeFieldLabel } from '@/lib/change-values';
 import { targetEntityId, typeIcon } from '@/lib/entities';
 import {
   actorAttributeHint,
-  causedCount,
-  directChildren,
+  childPreview,
   eventSentence,
   outcomeWasSent,
   parentActor,
@@ -55,11 +54,11 @@ import {
 } from '@/lib/events';
 import { formatDuration, formatNumber, formatTimeMs } from '@/lib/format';
 import { ingestCuts } from '@/lib/ingest-cuts';
-import { andQuery, formatTerm } from '@/lib/query-language';
-import { childRange } from '@/lib/range';
+import { formatTerm } from '@/lib/query-language';
 import { eventCurl } from '@/lib/snippets';
 import { useConsoleZone } from '@/lib/time-zone';
 import { ChangeValue } from './change-value';
+import { clientLine, listedAttributes, locationLine } from './event-enrichment';
 
 interface EventSheetProps {
   projectId?: string;
@@ -110,8 +109,6 @@ export function EventSheet({
             detail={detail.data}
             detailError={detail.isError ? detail.error : null}
             detailLoading={fetchDetail && detail.isPending}
-            detailFetching={detail.isFetching}
-            detailUpdatedAt={detail.dataUpdatedAt}
             event={e}
             onFilter={onFilter}
             onNext={onNext}
@@ -249,124 +246,41 @@ function TargetList({ targets, projectId, onFilter }: { targets: AuditEvent['tar
   );
 }
 
-/** The drawer lists at most this many direct children; the operation page shows the full tree. */
-const CHILD_PREVIEW = 5;
-/** Above this many events the drawer does not load the whole operation just to list children. */
-const CHILD_LOOKUP_MAX_OPERATION = 1000;
-
 /** Indent per causation level, capped so a deep chain stays readable in a narrow drawer. */
 const causationIndent = (depth: number) => Math.min(depth, 6) * 14;
 
-interface Children {
-  range: string;
-  /** How many events this event caused: the stored count, or more when a fresher operation already shows more. */
-  total: number;
-  /** The two reads disagree and are being rechecked: show neither the count nor the rows until they settle. */
-  disputed: boolean;
-  /** Up to CHILD_PREVIEW direct children, oldest first (empty when they could not be read from the operation). */
-  shown: AuditEvent[];
-  loading: boolean;
-}
-
-/**
- * Direct children of an event (events whose `context.parentEventId` is this event). The count comes from the event
- * detail (every stored child, in any operation); the list is read from the event's operation, which the operation
- * page shares through the cache. The operation's rows are a subset of the count (children elsewhere are reached by
- * "View all"), so fewer rows than the count is normal. Only more rows than the count means one cached side is stale:
- * then the older side is refreshed, once per side for that disagreement, after which the larger number stands.
- */
-function useChildren(
-  detail: EventDetail | undefined,
-  detailSync: { updatedAt: number; fetching: boolean },
-  e: AuditEvent,
-  projectId: string | undefined,
-): Children {
-  const operationId = e.context.operationId;
-  const lookup = Boolean(projectId && detail && operationId) && (detail?.operationSize ?? Number.POSITIVE_INFINITY) <= CHILD_LOOKUP_MAX_OPERATION;
-  const op = useQuery({ ...operationQuery(projectId ?? '', operationId ?? ''), enabled: lookup });
-  const queryClient = useQueryClient();
-  const tried = useRef(new Set<string>());
-  const counted = detail ? causedCount(detail, e) : 0;
-  // A disabled or failed query may still hold older cached data: only a successful lookup counts.
-  const children = lookup && op.isSuccess ? directChildren(op.data, e.id) : [];
-  const mismatch = `${e.id}:${counted}:${children.length}`;
-  const exceeds = lookup && op.isSuccess && children.length > counted;
-  // While a recheck is under way (a disagreement was seen, or a refresh was sent and its answer is still in flight),
-  // neither side may be trusted yet.
-  const settling = (exceeds || tried.current.size > 0) && (op.isFetching || detailSync.fetching);
-  let refresh: 'detail' | 'operation' | null = null;
-  if (exceeds && !settling) {
-    const older = op.dataUpdatedAt >= detailSync.updatedAt ? 'detail' : 'operation';
-    const other = older === 'detail' ? 'operation' : 'detail';
-    if (!tried.current.has(`${mismatch}:${older}`)) refresh = older;
-    else if (!tried.current.has(`${mismatch}:${other}`)) refresh = other;
-  }
-  // Attempts belong to one disagreement: once settled reads agree again (or another event opens), start afresh.
-  const consistent = lookup && op.isSuccess && !op.isFetching && !detailSync.fetching && !exceeds;
-  useEffect(() => {
-    if (consistent) tried.current.clear();
-  }, [consistent]);
-  // the event id is the trigger, not a value read inside.
-  useEffect(() => {
-    tried.current.clear();
-  }, [e.id]);
-  useEffect(() => {
-    if (!(refresh && projectId)) return;
-    tried.current.add(`${mismatch}:${refresh}`);
-    const queryKey = refresh === 'detail' ? eventQuery(projectId, e.id).queryKey : operationQuery(projectId, operationId ?? '').queryKey;
-    queryClient.invalidateQueries({ queryKey });
-  }, [refresh, mismatch, queryClient, projectId, e.id, operationId]);
-  const accepted = lookup && op.isSuccess && !refresh && !settling;
-  return {
-    disputed: Boolean(refresh) || settling,
-    range: childRange(exceeds ? undefined : detail, children),
-    total: accepted ? Math.max(counted, children.length) : counted,
-    shown: accepted ? children.slice(0, CHILD_PREVIEW) : [],
-    loading: lookup && (op.isPending || Boolean(refresh) || settling),
-  };
-}
-
-function ChildEvents({ caused: c, event: e, projectId, indent }: { caused: Children; event: AuditEvent; projectId: string; indent: number }) {
-  const { total, shown, loading } = c;
-  const needsLink = !loading && total > shown.length;
+function ChildEvents({
+  preview: { total, shown, search },
+  projectId,
+  indent,
+}: {
+  preview: ReturnType<typeof childPreview>;
+  projectId: string;
+  indent: number;
+}) {
   return (
     <>
-      {loading ? (
-        <li aria-live="polite" className="py-[3px]" style={{ paddingInlineStart: indent }}>
-          <span className="sr-only">Loading the events this event caused</span>
-          <span aria-hidden className="flex flex-col gap-1.5">
-            {Array.from({ length: Math.min(total, CHILD_PREVIEW) }, (_, i) => (
-              // fixed-length skeleton rows.
-              <Skeleton className="h-4 w-3/4" key={i} />
-            ))}
-          </span>
+      {shown.map((child) => (
+        <li className="flex items-center gap-2 text-[13px]" key={child.id} style={{ paddingInlineStart: indent }}>
+          <OutcomeDot outcome={child.outcome} />
+          <Link
+            className="min-w-0 truncate py-[3px] hover:underline"
+            params={{ projectId }}
+            search={(prev) => ({ ...prev, ev: child.id })}
+            to="/p/$projectId/events"
+          >
+            <span className="sr-only">{child.outcome}: </span>
+            <bdi dir="auto">{child.label}</bdi>
+          </Link>
+          <Timestamp className="shrink-0 font-mono text-[11px] text-muted-foreground" format="ms" iso={child.timestamp} />
         </li>
-      ) : (
-        shown.map((child) => (
-          <li className="flex items-center gap-2 text-[13px]" key={child.id} style={{ paddingInlineStart: indent }}>
-            <OutcomeDot outcome={child.outcome} />
-            <Link
-              className="min-w-0 truncate py-[3px] hover:underline"
-              params={{ projectId }}
-              search={(prev) => ({ ...prev, ev: child.id })}
-              to="/p/$projectId/events"
-            >
-              <span className="sr-only">{child.outcome}: </span>
-              <bdi dir="auto">{eventSentence(child)}</bdi>
-            </Link>
-            <Timestamp className="shrink-0 font-mono text-[11px] text-muted-foreground" format="ms" iso={child.timestamp} />
-          </li>
-        ))
-      )}
-      {needsLink ? (
+      ))}
+      {search ? (
         <li className="flex items-center gap-2 pt-1 text-xs" style={{ paddingInlineStart: indent }}>
           <Link
             className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
             params={{ projectId }}
-            search={{
-              range: c.range,
-              q: andQuery(formatTerm('parent', e.id), e.context.parentEventId === e.id ? formatTerm('id', e.id, true) : ''),
-            }}
+            search={search}
             to="/p/$projectId/events"
           >
             {shown.length > 0 ? `View all ${total}` : `View the ${total} event${total === 1 ? '' : 's'} it caused`} in the explorer
@@ -386,7 +300,7 @@ function FilterButton({ term, onFilter }: { term: string; onFilter?: (term: stri
         render={
           <Button
             aria-label={`Filter by ${term}`}
-            className="text-muted-foreground opacity-0 group-hover/kv:opacity-100 focus-visible:opacity-100"
+            className="text-muted-foreground opacity-0 group-hover/kv:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
             onClick={() => onFilter(term)}
             size="icon-xs"
             variant="ghost"
@@ -489,7 +403,7 @@ function KV({
 }) {
   if (!value) return null;
   return (
-    <div className="group/kv grid min-h-7 grid-cols-[120px_1fr_auto] items-center gap-3 text-[13px]">
+    <div className="group/kv grid min-h-7 grid-cols-[minmax(80px,28%)_minmax(0,1fr)_auto] items-center gap-2 text-[13px] sm:grid-cols-[120px_1fr_auto] sm:gap-3">
       <dt className="truncate text-muted-foreground">{label}</dt>
       {/* The filter action belongs to the value: inside the dd (a <dl> group may only hold dt/dd), laid out as the third
           grid column through display: contents. */}
@@ -595,8 +509,6 @@ function EventDetailBody({
   event: e,
   detail,
   detailLoading,
-  detailUpdatedAt,
-  detailFetching,
   detailError,
   projectId,
   onPrev,
@@ -605,11 +517,8 @@ function EventDetailBody({
   onRetry,
 }: {
   event: AuditEvent;
-  detail: EventDetail | undefined;
+  detail: ConsoleEventDetail | undefined;
   detailLoading: boolean;
-  /** When the detail was fetched, and whether it is refetching: the child list is reconciled against it. */
-  detailUpdatedAt: number;
-  detailFetching: boolean;
   detailError: unknown;
   projectId?: string;
   onPrev?: () => void;
@@ -626,17 +535,12 @@ function EventDetailBody({
   const sharePath = projectId
     ? router.buildLocation({ to: '/p/$projectId/events', params: { projectId }, search: { q: formatTerm('id', e.id), ev: e.id } }).href
     : '';
-  const attributes = Object.entries(e.attributes).sort(([a], [b]) => a.localeCompare(b));
   const ctx = e.context;
-  const client = [
-    [ctx.client?.browser?.name, ctx.client?.browser?.version].filter(Boolean).join(' '),
-    [ctx.client?.os?.name, ctx.client?.os?.version].filter(Boolean).join(' '),
-    ctx.client?.device,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-  const location = [ctx.geo?.country, ctx.geo?.region, ctx.geo?.city].filter(Boolean).join(' · ');
-  const caused = useChildren(detail, { updatedAt: detailUpdatedAt, fetching: detailFetching }, e, projectId);
+  const client = clientLine(ctx);
+  const location = locationLine(ctx);
+  // Sender-sent client and location attributes that the Client and Location rows already show are not listed again.
+  const { entries: attributes, hidden: attributesShownAbove } = listedAttributes(e.attributes, ctx);
+  const caused = detail && childPreview(detail);
   const depth = detail?.parents.length ?? 0;
   // Shown only when the raw payload below shows the payload (no error) and it confirms the counts.
   const cuts = ingestCuts(e, detailError ? undefined : detail?.payload);
@@ -863,7 +767,7 @@ function EventDetailBody({
           </Section>
         ) : null}
 
-        {ctx.parentEventId || ctx.operationId || caused.total > 0 || caused.disputed ? (
+        {ctx.parentEventId || ctx.operationId || caused?.total ? (
           <Section title="Causation">
             {detailLoading ? (
               <Skeleton className="h-8 w-full" />
@@ -893,17 +797,13 @@ function EventDetailBody({
                 <li className="flex items-center gap-2 font-medium text-[13px]" style={{ paddingInlineStart: causationIndent(depth) }}>
                   <OutcomeDot outcome={e.outcome} />
                   <span className="min-w-0 truncate">This event</span>
-                  {caused.disputed ? (
-                    <span className="shrink-0 font-normal text-muted-foreground text-xs">checking what it caused…</span>
-                  ) : caused.total > 0 ? (
+                  {caused?.total ? (
                     <span className="shrink-0 font-normal text-muted-foreground text-xs">
                       caused {caused.total} event{caused.total === 1 ? '' : 's'}
                     </span>
                   ) : null}
                 </li>
-                {(caused.total > 0 || caused.disputed) && projectId ? (
-                  <ChildEvents caused={caused} event={e} indent={causationIndent(depth + 1)} projectId={projectId} />
-                ) : null}
+                {caused?.total && projectId ? <ChildEvents preview={caused} indent={causationIndent(depth + 1)} projectId={projectId} /> : null}
                 {ctx.parentEventId === e.id ? (
                   <li className="text-muted-foreground text-xs">This event names itself as its parent, so it has no parent to show.</li>
                 ) : ctx.parentEventId && detailError ? (
@@ -930,8 +830,8 @@ function EventDetailBody({
             <KV label="Trace" onFilter={onFilter} term={formatTerm('trace', ctx.traceId)} value={ctx.traceId} />
             <KV label="IP" value={ctx.ip} />
             <KV label="User agent" mono={false} value={ctx.userAgent} />
-            <KV label="Client" mono={false} value={client} wrap />
-            <KV label="Location" mono={false} value={location} wrap />
+            <KV label="Client" mono={false} onFilter={onFilter} term={client.term} value={client.value} wrap />
+            <KV label="Location" mono={false} onFilter={onFilter} term={location.term} value={location.value} wrap />
             {/* "1 m 1 s after", not "61002 ms after": the delay reads at a glance, and the exact milliseconds follow it in
                 plain text for keyboard, touch and screen-reader users alike. */}
             <KV copy={false} label="Received" mono={false} value={receivedLine(e)} />
@@ -947,6 +847,12 @@ function EventDetailBody({
                 <KV key={k} label={k} onFilter={onFilter} term={formatTerm(`attr.${k}`, v)} value={v} />
               ))}
             </dl>
+            {attributesShownAbove > 0 ? (
+              <p className="text-muted-foreground text-xs">
+                {attributesShownAbove === 1 ? '1 client or location attribute is' : `${attributesShownAbove} client and location attributes are`}{' '}
+                shown under Client and Location above; the raw payload below has the event as sent.
+              </p>
+            ) : null}
           </Section>
         ) : null}
 

@@ -2,7 +2,7 @@ import { compileQuery } from '@logbird/clickhouse';
 import { formatRecordTerm } from '@logbird/contracts';
 import { expect, it } from 'vitest';
 import { hasTerm, removeTerm, toggleTerm } from '@/lib/query-language';
-import { recordPairValues } from './facet-sidebar';
+import { recordPairValues } from './facet-operations';
 
 it('lists one Record facet row per (type, id), so two records sharing an id never merge', () => {
   const rows = recordPairValues([

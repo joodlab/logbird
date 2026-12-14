@@ -127,6 +127,10 @@ const eventGeoSchema = z.object({
   city: z.string().max(128).optional(),
 });
 
+// Producer extensions belong to the input. The normalized read models above expose only the indexed fields.
+const softwareInput = z.looseObject(clientSoftwareSchema.shape).optional();
+const clientInputSchema = z.looseObject({ ...eventClientSchema.shape, browser: softwareInput, os: softwareInput });
+
 export const contextInputSchema = z.looseObject({
   operationId: id.optional(),
   parentEventId: id.optional(),
@@ -134,8 +138,8 @@ export const contextInputSchema = z.looseObject({
   traceId: id.optional(),
   ip: z.string().max(64).optional(),
   userAgent: z.string().max(1024).optional(),
-  client: eventClientSchema.optional(),
-  geo: eventGeoSchema.optional(),
+  client: clientInputSchema.optional(),
+  geo: z.looseObject(eventGeoSchema.shape).optional(),
 });
 
 /** What clients send. Loose on purpose: unknown keys are accepted and stored. */
@@ -319,3 +323,13 @@ export const eventDetailSchema = z.object({
   operationSize: z.number().int(), // events sharing context.operationId
 });
 export type EventDetail = z.infer<typeof eventDetailSchema>;
+
+// Only the console drawer needs a preview. Keep the public event and scoped-read responses unchanged.
+export const CHILD_PREVIEW_LIMIT = 5;
+export const consoleEventDetailSchema = eventDetailSchema.extend({
+  childPreview: z
+    .array(eventSchema.pick({ id: true, timestamp: true, action: true, outcome: true, description: true }))
+    .max(CHILD_PREVIEW_LIMIT)
+    .optional(),
+});
+export type ConsoleEventDetail = z.infer<typeof consoleEventDetailSchema>;

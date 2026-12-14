@@ -557,7 +557,9 @@ Full guide: [scoped read access](scoped-read-access.md); token format and secret
   `where()`, so search, totals, facets and export pages share it; detail tests it on the canonical stored row, stops
   the parent chain at the first out-of-scope parent and scopes child/operation counts. Event detail also returns
   `childFirstAt` and `childLastAt` from the same scoped aggregation. These exclude self-links and are null without
-  other children. The drawer excludes the event itself and searches through the last child millisecond inclusive.
+  other children. Console detail also supplies `childPreview` with the first five distinct direct children across
+  operations, oldest first, using only ID, timestamp, action, outcome and description. A leaf needs no preview query.
+  The drawer excludes the event itself and searches through the last child millisecond inclusive.
   `childCount` includes a self-link. To list all counted events in that case, include the event's own timestamp
   in the bounds, using it for both endpoints if the bounds are null, then add 1 ms for the exclusive end.
   The target matches type and id
@@ -696,6 +698,8 @@ Each POST body is the public event shape returned in `/v1/events/:id`'s
 `event`. It is built from stored event columns, which preserve exact attribute
 text such as large numeric identifiers supplied as strings. The body excludes the original document and applies the
 [scoped-read field masks](scoped-read-access.md#masks) when configured, including on retry and resend.
+When available and permitted, `context.client` includes browser and OS name/version pairs and the device
+category, and `context.geo` includes country, region and city. Extra producer fields appear under `attributes`.
 The worker signs the exact bytes with the Standard Webhooks headers
 `webhook-id`, `webhook-timestamp` (Unix seconds), and `webhook-signature`.
 New event deliveries use an opaque `lb1_`-prefixed header ID for the stored occurrence. A reused event ID
@@ -936,8 +940,11 @@ User journeys (each must work end-to-end against the real server):
 7. **Saved views**: save current explorer state, list in sidebar, share by URL ("Copy link" on each card and on the
    open-view banner). Entity pages save "<name> — <range>" in one click (with Undo); views show entity terms by name
    ("Tenant: Bayt Al Rimal") from their stored labels.
-8. **Fields** (`/p/$projectId/fields`): discovered core + attribute fields with coverage bars and samples;
-   conformance explainer linking to the recommended envelope docs.
+8. **Fields** (`/p/$projectId/fields`) shows discovered fields, samples and conformance across the selected range.
+   The fields response includes `eventCount` and `operationOrRequestCoverage`, counting each event with either ID once.
+   The `occurredAt` row measures usable event times supplied in the payload. The `timestamp` row includes receive-time
+   fallbacks. If the payload scan exceeds its query budget, the server omits `occurredAt` and the console shows it
+   as unmeasured. Older servers omit both summary fields and report stored time for `occurredAt`.
 9. **Settings**: project general (name, description, slug), **retention** (select from options; lowering opens a
    destructive confirm dialog requiring the slug, explains permanent deletion; shows last purge + oldest event),
    **API keys** (create dialog → secret shown once with copy + snippet; an uncopied secret is never lost to Escape or
