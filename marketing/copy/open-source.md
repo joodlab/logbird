@@ -57,11 +57,11 @@ Page text renders from `apps/www/src/content/open-source.ts`; edit it there. Thi
 - **id:** `contributing`
 - **eyebrow:** Contributing
 - **heading:** How to contribute.
-- **body:** Contributions follow `CONTRIBUTING.md`. <!-- private build: "Once the repository is public, contributions follow…" --> In short: Node 22.18+ and pnpm,
+- **body:** Contributions follow `CONTRIBUTING.md`. <!-- private build: "Once the repository is public, contributions follow…" --> In short: the Node and pnpm versions in `package.json`,
   focused branches, Conventional Commits, and pull requests that explain what changed, why, and how it was verified.
   UI changes include screenshots. Tests use fictional data only. Maintainers merge.
   <!-- source: CONTRIBUTING.md; AGENTS.md -->
-- **checklist (from the body):** Node 22.18+ and pnpm · Focused branches and Conventional Commits · Pull requests that
+- **checklist (from the body):** The Node and pnpm versions in package.json · Focused branches and Conventional Commits · Pull requests that
   explain what changed, why, and how it was verified · Screenshots for UI changes · Fictional data only in tests ·
   Maintainers merge.
 - **bullets:**
@@ -99,11 +99,11 @@ Page text renders from `apps/www/src/content/open-source.ts`; edit it there. Thi
 - **eyebrow:** Versions
 - **heading:** Where the project is today.
 - **body:** The supported line is `<supported line>`, and the latest release is `<latest release>`,
-  with Docker images on GHCR for amd64 and arm64. The SDK and the integrations share the platform's version. They
-  aren't on npm yet: use them from source. <!-- private repository: "They aren't on npm yet." With no release in the
+  with Docker images on GHCR for amd64 and arm64. The SDK and the integrations share the platform's version. `@logbird/sdk`, `@logbird/hono`, `@logbird/vue`, `@logbird/nuxt` and `@logbird/tanstack-start` are on npm.
+  <!-- the same sentence in the public and the private build. With no release in the
   list, the first sentence is "Nothing has been released yet." and the images cell shows "—". -->
-  <!-- source: the release list (apps/www/src/lib/releases.ts, `supportedLine` and `latestRelease`); packages/*/package.json share the platform version; npm registry 404 for @logbird/sdk on 2026-11-22 -->
+  <!-- source: the release list (apps/www/src/lib/releases.ts, `supportedLine` and `latestRelease`); packages/*/package.json share the platform version; the five packages verified public on npm by the maintainer, 2026-12-14 (@logbird/prisma and the .NET packages are not published) -->
 - **facts panel:** Supported line — `<supported line>` · Latest release — `<latest release>` · Docker images — GHCR · npm packages —
-  Not yet.
+  5.
 - **cta:** Read the changelog → `/changelog`
 - **visual:** none

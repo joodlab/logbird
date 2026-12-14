@@ -42,16 +42,14 @@ Webhooks
 API reference
 SDK quickstart
 Install, create a client, track an event.
-The SDK's capture entry point has no dependencies. It runs on Node 22+ and in modern runtimes with Fetch and Web Crypto. It batches events, retries failures and gives each event an id and a timestamp if you don't.
+The SDK's capture entry point has no dependencies. It runs on Node 20 or later and in modern runtimes with Fetch and Web Crypto. It batches events, retries failures and gives each event an id and a timestamp if you don't.
 track(event) never throws and never waits for the network.
 flush() and shutdown() can reject, for example when retryable delivery (network, 429, 5xx) runs out of retries or the send deadline passes. Unsettled events are queued again, as far as the queue's capacity allows. Permanent rejections arrive through onError and onDrop instead.
 Call shutdown() from your host's own exit hook. The SDK installs no process handlers.
 Keep ingest keys on the server. Never ship one in a browser bundle.
 Redaction: The tagged quickstart uses beforeSend: redact() to replace common secret values before sending. SDK builds with client redaction apply the secret-key rules by default and support addKeys and keepPaths for your own policy. When you switch to client redaction, remove the hook before relying on keepPaths because the hook masks values first.
-From source (not on npm yet)
-pre| git clone --branch v0.2.1 https://github.com/example-org/logbird.git ../logbird
-pre| pnpm -C ../logbird install
-pre| pnpm add @logbird/sdk@link:../logbird/packages/sdk
+Install from npm
+pre| pnpm add @logbird/sdk
 server.ts
 pre| import { Logbird, redact } from '@logbird/sdk';
 pre|
@@ -81,7 +79,7 @@ pre| // Permanent rejections don't reject flush(): they arrive through onError a
 pre| await client.flush().catch((error) => console.error('audit delivery pending', error));
 pre| // On exit: stop accepting events and drain the queue. Can reject like flush().
 pre| await client.shutdown().catch((error) => console.error('audit events left undelivered', error));
-The packages aren't on npm yet. The SDK exports TypeScript: run it with tsx or a bundler such as Vite or esbuild.
+The SDK ships as ES modules. Use import in your application.
 No SDK? Use HTTP.
 One request, one to a thousand events.
 POST /v1/events accepts one event, a JSON array, or { "events": [...] }. Authenticate with an ingest key. A 202 lists the stored event IDs in ids and rejected events in rejected.
@@ -179,13 +177,22 @@ pre| ]
 Integrations
 Middleware for the stacks we run.
 First-party packages for Hono, TanStack Start, Vue and Nuxt. On the server, the Hono, TanStack Start and Nuxt packages give you an audit(action, partialEvent) function per request. It resolves the actor, tenant, request id and operation id when you call it, so identity set by a per-route auth guard is still picked up. audit() returns the event id straight away and never waits for delivery.
+Hono @logbird/hono
+Middleware that adds c.var.audit to each request. autoTrack also records POST, PUT, PATCH and DELETE requests.
+Hono 4.12.3 or later in 4.x · Node 20 or later
 TanStack Start @logbird/tanstack-start
 Request middleware plus function middleware; call context.audit(...) inside server functions. Includes readAuditTrail and trailQuery for history routes.
+pnpm add @logbird/sdk @logbird/tanstack-start · Node 22.12 or later
 Vue @logbird/vue
 useAuditTrail and a headless AuditTimeline that read history through your authenticated backend, with loading, error, refresh and load-more states.
+pnpm add @logbird/vue · Node 20 or later
 Nuxt @logbird/nuxt
 A Nitro plugin adds event.context.audit. A built-in history route denies every request until your authorize(event, query) hook returns a trusted query.
+pnpm add @logbird/sdk @logbird/nuxt · Node 20.19 or later in 20.x, or 22.12 or later
+All four integrations ship as ES modules on npm. Your framework may require a newer Node version.
 There are no Express, Next.js, Laravel or Django integrations. Use the TypeScript SDK or plain HTTP from those stacks.
+Install for Hono
+pre| pnpm add @logbird/sdk @logbird/hono
 Hono
 pre| import { Hono } from 'hono';
 pre| import { Logbird } from '@logbird/sdk';
@@ -350,6 +357,7 @@ Self-host it → /self-hosting
 
 controls:
 [shell: header — see _shell.txt]
+button type="button" aria-label="Copy code"
 button type="button" aria-label="Copy code"
 button type="button" aria-label="Copy code"
 button type="button" aria-label="Copy code"

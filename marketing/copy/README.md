@@ -140,7 +140,7 @@ can be added when it lands, each with its source.
 
 ## Self-host CTA rule
 
-The repository is public and release images are on GHCR; the npm packages aren't published yet. While
+The repository is public and release images are on GHCR; the SDK and its four integrations are on npm. While
 `WEB_GITHUB_PUBLIC` is false the site must not offer a clone/compose quickstart or say "Self-host … today":
 
 - Secondary CTA: **"Self-host when the source opens"** → `/contact?interest=self-host` (the waitlist, self-host preselected).
@@ -189,8 +189,10 @@ These variants are **not** used anywhere on the site. The owner may approve them
   `WEB_CONTACT_EMAIL`, with no default. The engineer keeps the domain in one config value (`apps/www/src/env.ts`).
 - **Public repository (decided).** The repository is public; copy that depends on it follows `WEB_GITHUB_PUBLIC` (see the
   self-host CTA rule above).
-- **npm packages.** `@logbird/sdk` and the integrations are not on npm yet (registry returned 404 on 2026-11-07;
-  `docs/roadmap.md` P0-3). The public build shows the source install, labelled "From source (not on npm yet)".
+- **npm packages (decided).** Five packages are on npm: `@logbird/sdk`, `@logbird/hono`, `@logbird/vue`,
+  `@logbird/nuxt` and `@logbird/tanstack-start` (verified public by the maintainer, 2026-12-14). Every build shows the
+  npm install, with no version number, "ES modules only" and each package's Node floor from its `engines.node`.
+  `@logbird/prisma` is not on npm: no install command and no mention until it is.
 - **Docs links.** Pages link to repository docs (for example `docs/concepts.md`). Those links resolve once the
   repository is public or a docs site exists. Until then, the engineer can hide them or point them at `/developers`.
 - **Security contact.** `SECURITY.md` sends reports through GitHub private vulnerability reporting, with a fallback
