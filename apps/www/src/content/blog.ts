@@ -1,7 +1,7 @@
 import { isReady } from '../lib/site-map';
 
 /**
- * Words of /blog. Brief: marketing/copy/blog.md. Posts come from lib/publications.ts, added only once the owner publishes
+ * Words of /blog. Brief: marketing/copy/blog.md. Posts come from lib/publications.ts, added only once maintainers publish
  * them; a post's own frame is content/blog-post.ts (kept apart so the post route doesn't share this module).
  */
 export const blog = {

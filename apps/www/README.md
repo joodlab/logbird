@@ -13,7 +13,7 @@ its snapshot diff with any wording change. How to update the snapshots, and what
 ## Commands
 
 Use Node 22.22.3+ (22.x), 24.15+ (24.x) or 26+ and pnpm 12.29.0. The development server uses port **4620**.
-Keep machine-specific resource limits and coordination rules in gitignored `AGENTS.local.md`.
+Keep machine-specific settings out of the repository; a gitignored `AGENTS.local.md` can hold them ([AGENTS.md](../../AGENTS.md)).
 
 ```sh
 pnpm --filter @logbird/www typecheck

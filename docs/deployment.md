@@ -1,6 +1,7 @@
 # First production test
 
-For the hosted-cloud architecture decision, Kubernetes manifests and release gates, see
+The hosting decision is recorded in [decisions](decisions.md#hosting-coolify-behind-cloudflare-after-open-sourcing).
+The Kubernetes manifests and release gates of the alternative path are in
 [cloud operations](cloud-operations.md). Recovery procedures live in
 [backup and disaster recovery](backup-disaster-recovery.md); operational monitoring and sender setup
 are in [alerts and status](alerts-status.md) and [transactional email](transactional-email.md).

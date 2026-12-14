@@ -34,7 +34,7 @@ Page text renders from `apps/www/src/content/about.ts`; edit it there. This file
 - **body:** Logbird is being integrated with a hotel-booking SaaS, our first design partner. Integration feedback helps
   inform the roadmap.
   <!-- site: rendered from DESIGN_PARTNER_LINE (apps/www/src/lib/copy-flags.ts), shared with the home page -->
-  <!-- source: docs/roadmap.md intro. Named variant is owner-gated: see README.md § Owner-gated copy -->
+  <!-- source: maintainer-supplied; docs/roadmap.md does not mention it. Named variant is owner-gated: see README.md § Owner-gated copy -->
 - **visual:** none
 
 ## principles
@@ -53,7 +53,7 @@ Page text renders from `apps/www/src/content/about.ts`; edit it there. This file
      warning, and project retention still applies.
   4. **Retention means deletion.** Expired events are deleted for good.
   5. **We audit ourselves.** Logbird records its own management actions in your workspace's activity stream.
-  <!-- source: docs/SPEC.md §1; docs/roadmap.md ("Product decisions stay fixed") -->
+  <!-- source: docs/SPEC.md §1; docs/roadmap.md intro ("The product principles remain") -->
 - **visual:** none
 
 ## name
