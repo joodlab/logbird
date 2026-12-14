@@ -313,11 +313,12 @@ export function logbirdPrisma(options: LogbirdPrismaOptions): <Client extends { 
       let readClient = observed ? beforeClient(location, client) : undefined;
       try {
         if (!isBulk(operation)) {
-          const scalar = delegate(readClient ?? client, model).fields;
+          // Prisma's fields proxy can report own descriptors for absent keys. Enumerate as in validateModel.
+          const scalar = Object.keys(delegate(readClient ?? client, model).fields);
           // Shared lists apply to whichever fields exist on this model. Never put a missing key in a strict select.
-          if (policy.capture === 'full') fields = Object.keys(scalar).filter((field) => allowed(policy, field));
+          if (policy.capture === 'full') fields = scalar.filter((field) => allowed(policy, field));
           if (!configured) {
-            const missing = keysFor(policy).find((key) => !Object.hasOwn(scalar, key));
+            const missing = keysFor(policy).find((key) => !scalar.includes(key));
             if (missing) throw new Error(`Logbird Prisma ${model} has no scalar field "${missing}"`);
           }
         }

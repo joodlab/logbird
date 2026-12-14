@@ -16,7 +16,14 @@ function fixture(overrides: Partial<LogbirdPrismaOptions> = {}) {
     note: 'private',
     secret: 'secret',
   }));
-  const booking = { name: 'Booking', fields: { id: {}, room: {}, note: {}, secret: {} }, findUnique };
+  // Prisma's fields proxy reports a descriptor even for absent names. Only ownKeys enumerates the model.
+  const fields = new Proxy(
+    { id: {}, room: {}, note: {}, secret: {} },
+    {
+      getOwnPropertyDescriptor: () => ({ configurable: true, enumerable: true }),
+    },
+  );
+  const booking = { name: 'Booking', fields, findUnique };
   const transactionBooking = { ...booking, findUnique: vi.fn(findUnique) };
   const tx = { booking: transactionBooking, [txId]: 'interactive' };
   type Hook = (params: object) => Promise<unknown>;
