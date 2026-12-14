@@ -12,6 +12,7 @@
 
 ### Upgrade notes
 
+- Apply the additive [webhook migration](docs/self-hosting.md#webhook-delivery-on-upgrade) before starting the API and worker. A late 410 can no longer disable a re-enabled webhook. Leave the revision column and trigger in place on rollback.
 - Deploy the server before the console so the project timestamps, sign-up mode and new history fields are available. Follow the [self-host upgrade order](docs/self-hosting.md#upgrades-and-backups).
 - Review any saved webhook filters with literal dates outside 1900–2299. The server now rejects these dates and holds invalid filters for review.
 - Both `/health` and `/readyz` report Redis outages as degraded. Use `/livez` for process liveness.
