@@ -66,6 +66,26 @@ function uncertain(event) {
   assert.equal(event?.outcome, 'unknown');
 }
 
+test('a missing default key skips the strict before-read and lets the transaction commit', async () => {
+  const errors = [];
+  const db = base.$extends(
+    logbirdPrisma({
+      ...options,
+      models: {},
+      defaultCapture: { capture: 'full', primaryKey: 'missing' },
+      readBefore: true,
+      onError: (error) => errors.push(error),
+    }),
+  );
+  await base.record.create({ data: data('original') });
+  await db.$transaction((tx) => tx.record.update({ where: { id: 'original' }, data: { label: 'edited' } }));
+  assert.equal((await base.record.findUniqueOrThrow({ where: { id: 'original' } })).label, 'edited');
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /Record.*missing/);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].metadata.target, 'unknown');
+});
+
 test('downgrades a resolved interactive transaction after a caught SQL error', async () => {
   const db = base.$extends(logbirdPrisma(options));
   await db.$transaction(async (tx) => {

@@ -146,13 +146,17 @@ internal static class ResponseShape
         instant = default;
         return value.TryGetProperty(name, out var member)
             && member.ValueKind == JsonValueKind.String
-            && DateTimeOffset.TryParseExact(
-                member.GetString(),
-                "yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out instant);
+            && TryInstant(member.GetString(), out instant);
     }
+
+    /// <summary>Reads text as a UTC instant in the server's form, <c>2026-11-21T08:00:00.000Z</c>, and nothing else.</summary>
+    internal static bool TryInstant(string? text, out DateTimeOffset instant)
+        => DateTimeOffset.TryParseExact(
+            text,
+            "yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out instant);
 
     private static bool ArrayOf(JsonElement value, string name, Func<JsonElement, bool> item)
         => value.TryGetProperty(name, out var member) && member.ValueKind == JsonValueKind.Array && All(member, item);

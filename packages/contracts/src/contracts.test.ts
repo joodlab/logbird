@@ -6,6 +6,8 @@ import {
   createApiKeySchema,
   createSavedViewSchema,
   entityListQuerySchema,
+  eventInputSchema,
+  eventSchema,
   facetQuerySchema,
   liveQuerySchema,
   rollApiKeySchema,
@@ -16,6 +18,20 @@ import {
 
 it('keeps the device vocabulary open', () => {
   expect(contextInputSchema.parse({ client: { device: 'future-device' } }).client?.device).toBe('future-device');
+});
+
+it('keeps producer extensions on ingest and projects only normalized enrichment fields on reads', () => {
+  const context = {
+    client: { browser: { name: 'Example', channel: 'beta' }, os: { version: '14', build: 7 }, device: 'tv', features: ['hdr'] },
+    geo: { country: 'TN', siteCode: 'office-2' },
+  };
+  expect(eventInputSchema.parse({ action: 'app.opened', context }).context).toEqual(context);
+  expect(eventSchema.shape.context.pick({ client: true, geo: true }).parse(context)).toEqual({
+    client: { browser: { name: 'Example' }, os: { version: '14' }, device: 'tv' },
+    geo: { country: 'TN' },
+  });
+  expect(contextInputSchema.safeParse({ client: { browser: { version: 42 } } }).success).toBe(false);
+  expect(contextInputSchema.safeParse({ geo: { country: 'TUN' } }).success).toBe(false);
 });
 
 it('lists a directory by an exact id, an empty-type record included (#285)', () => {

@@ -21,10 +21,10 @@ variable is passed to `endpoint`; the SDK does not read it automatically.
 
 ### Install the SDK
 
-Install a published version from npm, for example `pnpm add @logbird/sdk@0.5.0`.
-Version 0.5.0 is available on npm for the SDK, Hono, Vue, Nuxt and TanStack Start.
-`@logbird/prisma` is currently unpublished. Check the registry for each package
-and version. Use matching versions of the SDK and adapter.
+Check npm for both the SDK and the adapter you use. For example, run
+`pnpm view @logbird/sdk versions` and `pnpm view @logbird/prisma versions`
+for Prisma. If both packages list the same release, replace `X.Y.Z` with that
+version in `pnpm add @logbird/sdk@X.Y.Z @logbird/prisma@X.Y.Z`.
 
 For versions unavailable on npm, use the matching GitHub Release assets.
 The assets include `logbird-sdk-X.Y.Z.tgz`, `logbird-hono-X.Y.Z.tgz`,
@@ -68,7 +68,7 @@ install from that folder until it passes. Commit `vendor/logbird/` with your pro
 build then installs the same bytes every time and never depends on GitHub being reachable.
 
 **2. Depend on the files.** `@logbird/hono` (like every integration) depends on
-`@logbird/sdk` at exactly its own version, which no registry serves yet. An override
+`@logbird/sdk` at exactly its own version. An override
 points that dependency at the same tarball, so your code and the integration share one SDK.
 In `package.json`, next to your application's own `hono` (4.12.3 or later in 4.x; the
 install check uses exactly this manifest with hono 4.13.21):

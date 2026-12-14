@@ -196,7 +196,7 @@ it('change values and the impersonator name are query fields; unknown changes.* 
         // A 150 KB value: a second facet level must not send it back to ClickHouse as a URL parameter.
         changes: [{ field: 'body', before: 'v1', after: BIG_VALUE }],
       },
-      // A second 150 KB value with another field: together the two parents exceed the URL budget (digest path).
+      // A second 150 KB value with another field, also over the decoded parameter budget.
       { id: 'big2', occurredAt: ts(9), action: 'article.updated', tenant, actor, changes: [{ field: 'notes', before: 'v1', after: BIG_VALUE_2 }] },
       // An impersonator sent with a name and no id: found by impersonator.name, shown as no impersonator (documented).
       { id: 'n1', occurredAt: ts(10), action: 'article.viewed', tenant, actor, impersonator: { name: 'Nameless Support' } },
@@ -379,12 +379,25 @@ it('change values and the impersonator name are query fields; unknown changes.* 
     const literalSuggest = await suggest('attr.changes.to');
     expect(literalSuggest.status, await literalSuggest.clone().text()).toBe(200);
     expect((await literalSuggest.json()).values.map((v: { value: string }) => v.value)).toContain('PUBLISHED');
-    // The alias gets the same labels as the field, at both levels.
-    for (const bearer of [plain.secret, masked.secret]) {
+    const pseudonym = maskedEmail(projectId, 'rita@example.invalid', fieldMaskKey(env.BETTER_AUTH_SECRET), 'impersonator');
+    for (const [bearer, addressLabel] of [
+      [plain.secret, 'rita@example.invalid'],
+      [masked.secret, pseudonym],
+    ] as const) {
       const facet = async (query: Record<string, string>) =>
         facetResponseSchema.parse((await get(bearer, `/facets?${new URLSearchParams({ ...query, from, limit: '50' })}`)).body).values;
-      expect(await facet({ field: 'impersonator.id' })).toEqual(await facet({ field: 'impersonator' }));
-      expect(await facet({ field: 'action', by: 'impersonator.id' })).toEqual(await facet({ field: 'action', by: 'impersonator' }));
+      const byId = await facet({ field: 'impersonator.id' });
+      const byAction = await facet({ field: 'action', by: 'impersonator.id' });
+      expect(byId).toEqual(await facet({ field: 'impersonator' }));
+      expect(byAction).toEqual(await facet({ field: 'action', by: 'impersonator' }));
+      for (const rows of [byId, byAction.find((v) => v.value === 'article.updated')?.groups]) {
+        expect(rows?.find((v) => v.value === 'sup_rita')?.label).toBe('Rita Support');
+        expect(rows?.find((v) => v.value === 'sup_x')?.label).toBe(addressLabel);
+      }
+      // actor.id keeps the raw id at both levels even though the actor has a display name.
+      expect(await facet({ field: 'actor.id', by: 'actor.id' })).toMatchObject([
+        { value: 'u1', label: 'u1', groups: [{ value: 'u1', label: 'u1' }] },
+      ]);
     }
     // Name search and the event projection agree even when there is no stable id to link (#409).
     expect(await ids(plain.secret, 'impersonator.name:"Nameless Support"')).toEqual(['n1']);
@@ -412,7 +425,6 @@ it('change values and the impersonator name are query fields; unknown changes.* 
       // Unmasked, the same spellings are ordinary attribute lookups.
       expect((await get(plain.secret, path)).status, `unmasked ${path}`).toBe(200);
     }
-    const pseudonym = maskedEmail(projectId, 'rita@example.invalid', fieldMaskKey(env.BETTER_AUTH_SECRET), 'impersonator');
     const names = await get(masked.secret, `/facets?${new URLSearchParams({ field: 'impersonator.name', from })}`);
     expect(names.status, names.text).toBe(200);
     expect(names.text).not.toMatch(/rita@example/i);

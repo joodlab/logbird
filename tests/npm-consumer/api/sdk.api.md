@@ -75,21 +75,26 @@ export type EventChange = NonNullable<EventInput['changes']>[number];
 // @public
 export interface EventClient {
     // (undocumented)
+    [key: string]: unknown;
+    // (undocumented)
     browser?: {
         name?: string;
         version?: string;
+        [key: string]: unknown;
     };
-    // (undocumented)
-    device?: 'desktop' | 'mobile' | 'tablet' | 'bot' | 'unknown';
+    device?: string;
     // (undocumented)
     os?: {
         name?: string;
         version?: string;
+        [key: string]: unknown;
     };
 }
 
 // @public
 export interface EventGeo {
+    // (undocumented)
+    [key: string]: unknown;
     // (undocumented)
     city?: string;
     country?: string;

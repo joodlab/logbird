@@ -1,6 +1,8 @@
-import { type AuditEvent, supportsExactJson } from '@logbird/contracts';
+import { type AuditEvent, type ConsoleEventDetail, supportsExactJson } from '@logbird/contracts';
 import { changeValuePreview, REDACTED_CHANGE_VALUE } from './change-values';
 import { formatRetention } from './format';
+import { andQuery, formatTerm } from './query-language';
+import { childRange } from './range';
 
 const VERB_PAST: Record<string, string> = {
   created: 'created',
@@ -262,22 +264,31 @@ export function parentActor(parents: readonly Pick<AuditEvent, 'actor'>[]): NonN
  */
 export const roundsLargeNumbers = !supportsExactJson;
 
-/** Events directly caused by `eventId` (their `context.parentEventId`), oldest first. */
-export function directChildren(events: readonly AuditEvent[], eventId: string): AuditEvent[] {
-  // The operation endpoint returns one row per (timestamp, id): an id stored at two timestamps is still one child.
-  const seen = new Set<string>();
-  return events
-    .filter((c) => c.context.parentEventId === eventId && c.id !== eventId)
-    .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp) || a.id.localeCompare(b.id))
-    .filter((c) => !seen.has(c.id) && Boolean(seen.add(c.id)));
-}
-
 /**
  * How many other events name this one as their parent. The server counts every stored event with
  * `parentEventId = id`, which includes the event itself when it (wrongly) names itself as its parent.
  */
 export function causedCount(detail: { childCount: number }, e: Pick<AuditEvent, 'id' | 'context'>): number {
   return Math.max(0, detail.childCount - (e.context.parentEventId === e.id ? 1 : 0));
+}
+
+/** The detail carries the first children across all operations. Older servers only provide the count and optional span. */
+export function childPreview(detail: ConsoleEventDetail) {
+  const { event } = detail;
+  const total = causedCount(detail, event);
+  // A child can arrive between the count and the preview read. Keep the search link if we hide it.
+  const children = (detail.childPreview ?? []).filter((child) => child.id !== event.id);
+  const shown = children
+    .slice(0, total)
+    .map(({ id, timestamp, outcome, description, action }) => ({ id, timestamp, outcome, label: description.trim() || action }));
+  const search =
+    total > shown.length || children.length > shown.length
+      ? {
+          range: childRange(detail, children),
+          q: andQuery(formatTerm('parent', event.id), event.context.parentEventId === event.id ? formatTerm('id', event.id, true) : ''),
+        }
+      : undefined;
+  return { total, shown, search };
 }
 
 type Party = { id: string; type: string; name: string; email?: string };

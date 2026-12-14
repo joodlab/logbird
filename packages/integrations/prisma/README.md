@@ -5,6 +5,33 @@ Install `@logbird/prisma` and `@logbird/sdk` at the same version. For a version
 unavailable on npm, use its matching [GitHub Release tarballs](../../../docs/integrating-a-backend.md#install-the-sdk).
 Use a Node version supported by your Prisma client.
 
+Choose the setup for your Prisma version. For Prisma 7 with PostgreSQL,
+install `@prisma/adapter-pg` and use the client path from your generator's
+`output` setting.
+
+```ts
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from './generated/prisma/client';
+
+const base = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
+});
+```
+
+For Prisma 6 with the default `prisma-client-js` generator, use this instead.
+
+```ts
+import { PrismaClient } from '@prisma/client';
+
+const base = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL! });
+```
+
+Then extend `base`. Replace the example model and scalar field names with their
+exact names in `schema.prisma`, including capitalization. Use the Prisma names
+even when `@map` or `@@map` changes the database names. Installation checks
+explicitly configured models and the primary keys, included fields and excluded
+fields of captured models. A misspelling throws before the first write.
+
 ```ts
 import { logbirdPrisma } from '@logbird/prisma';
 import { Logbird } from '@logbird/sdk';
@@ -14,33 +41,38 @@ const client = new Logbird({
   apiKey: process.env.LOGBIRD_INGEST_KEY!,
 });
 
-// base is your generated PrismaClient, configured as usual.
 const db = base.$extends(
   logbirdPrisma({
     client,
     systemActor: { type: 'system', id: 'booking-service' },
+    defaultCapture: { capture: 'skip' },
     models: {
       Booking: { capture: 'full', fields: { include: ['status', 'roomId'] } },
       Guest: { capture: 'full', fields: { include: ['note'], values: 'names-only' } },
       Room: { capture: 'summary' },
       Session: { capture: 'skip' },
     },
-    onError: (error) => metrics.count('prisma.audit.capture_error', { kind: error.name }),
+    onError: (error) => console.error('Prisma audit capture failed', error.name),
   }),
 );
 ```
 
 Classify each model explicitly. Unclassified models warn once and use
-`defaultCapture`, which defaults to `{ capture: 'skip' }`. Setting
-`defaultCapture: { capture: 'full' }` explicitly enables field capture for
-unclassified models, including models added later. Use an allowlist of scalar
+`defaultCapture`, which defaults to `{ capture: 'skip' }`.
+**Only opt into `defaultCapture: { capture: 'full' }` if every unclassified
+model may expose its scalar values, including models added later.** Use an allowlist of scalar
 fields for `full`. `exclude` removes fields from changes, and
 `values: 'names-only'` records just the names of the selected fields.
 `summary` records the action and available row identity.
+Shared include and exclude lists apply to the scalar fields present on each unclassified model.
+If the default primary key is missing, the extension calls `onError`, skips the before-read
+and records the write with an unknown target when the key cannot be resolved.
 
 The target contains the primary key, including every component of a compound
 key. The default key is `id`. Set `primaryKey` to a single field name or an
 ordered array of field names. Compound IDs are JSON arrays in that order.
+For example, search for the compound ID `[1,"2026-12-01"]` in Explorer with
+`target:"[1,\"2026-12-01\"]"`.
 BigInt IDs are decimal strings. Construction rejects an `exclude` entry for a
 key or a `names-only` policy that selects a key. You can omit a key from a
 changes allowlist while still recording it in the target. Use `skip` for models
@@ -64,16 +96,20 @@ row targets and values. Nested writes, cascades and raw SQL writes such as
 
 ### Before values
 
-By default, creates emit returned scalar values, updates emit returned values for
-scalar fields named in `data`, and deletes use the deleted row as the before
-snapshot. `readBefore: true` adds one `findUnique` before each update, upsert or
-delete where a same-client read is available. Interactive transactions use their
-transaction client. Bulk writes and array transactions have no before queries.
+By default, creates emit returned scalar values including nulls. Updates emit
+returned values for scalar fields named in `data`, and deletes use the deleted
+row as the before snapshot. `readBefore: true` adds one `findUnique` for full updates and for
+both full and summary upserts where a same-client read is available. Each
+lookup adds a database round trip and extends the time spent inside an
+interactive transaction. Deletes and summary updates need no extra read.
+Interactive transactions use their transaction client. Bulk writes and array
+transactions have no before queries.
 An update with a before snapshot emits the actual differences among the returned
 fields. Snapshots can race with another writer at the database's default isolation
 level. A pre-read is also used to infer whether an upsert created or updated the
-row. Without a pre-read, an upsert uses the `updated` verb and
-`metadata.upsertBranch: 'unknown'`. Concurrent writers can change the inferred
+row. Without a pre-read, an upsert keeps the `updated` verb for compatibility,
+sets `metadata.upsertBranch: 'unknown'` and omits changes because either branch
+could have run. Concurrent writers can change the inferred
 branch between the read and write.
 
 If a before read fails inside a supported interactive transaction,
@@ -99,10 +135,17 @@ captures follow the settled outcome. With Prisma's native nested transaction
 API, releasing a savepoint forwards its events to the outer transaction.
 Additional query extensions on derived clients preserve capture. Install
 Logbird once per client chain. A second installation throws a setup error.
+Writes through an existing Node.js `AsyncResource` can still join an active
+interactive transaction when its ID identifies one frame on that client.
+Ambiguous IDs leave the outcome uncertain.
 
 A caught statement error can abort PostgreSQL even when Prisma resolves the
 outer promise. In that case, the extension emits the frame's observed writes
 with `outcome: 'unknown'` and `metadata.transaction: 'uncommitted-unknown'`.
+The marker is conservative. A caught Prisma `P2025` (record missing) can also
+trigger it when PostgreSQL commits the other writes. Search Explorer with
+`outcome:unknown metadata.transaction:uncommitted-unknown`. Outcome charts
+group these events under **Other**.
 Raw transaction control inside the frame, including manual savepoints,
 rollback and commit, is unsupported and marks affected events uncertain.
 Detection is conservative and may flag raw SQL text that resembles a
@@ -121,7 +164,8 @@ The adapter uses guarded Prisma runtime transaction IDs and engine request
 methods. Missing or unreadable transaction metadata disables the before-read
 and emits observed writes as uncertain. This includes batch promises passed to
 an unextended client. If the engine observer is unavailable, capture skips
-the before-read and can emit an uncertain event from a resolved query result.
+the before-read and emits uncertain events for resolved query results,
+including results from a batch that subsequently rejects.
 It cannot distinguish a post-query hook rejection from a rejected database
 request in that case. Hooks that defer or replace database execution and
 forcibly disconnected clients can also prevent observation. Use a database

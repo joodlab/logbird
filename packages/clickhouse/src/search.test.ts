@@ -196,8 +196,15 @@ it('#180: binds every new cursor to its project, keeps legacy two-part cursors f
     ['2026-11-07T10:00:00Z', 'x'], // no milliseconds: not a position this API issued
     ['not-a-date', 'x'],
     [at, ''], // empty id
+    // #408: outside what DateTime64 holds, ClickHouse would read another instant (year 0000 as 1970). No event lies there.
+    ['0000-01-01T00:00:00.000Z', 'x'],
+    ['1899-12-31T23:59:59.999Z', 'x'],
+    ['2300-01-01T00:00:00.000Z', 'x'],
   ])
     await expect(page('qa-cursor-a', Buffer.from(JSON.stringify(bad)).toString('base64url')), JSON.stringify(bad)).rejects.toThrow('Invalid cursor');
+  // Both store limits are positions a cursor may hold.
+  for (const edge of ['1900-01-01T00:00:00.000Z', '2299-12-31T23:59:59.999Z'])
+    await expect(page('qa-cursor-a', Buffer.from(JSON.stringify([edge, 'x'])).toString('base64url')), edge).resolves.toBeTruthy();
 });
 it('states the window its rows and count used, explicit or by default, from one clock', async () => {
   const explicit = client([], 0);

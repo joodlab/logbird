@@ -64,9 +64,11 @@ function retryAfterSeconds(headers: Headers): number | undefined {
 export type EntityId = string | number;
 /** The client software of a request, as `context.client`. */
 export interface EventClient {
-  browser?: { name?: string; version?: string };
-  os?: { name?: string; version?: string };
-  device?: 'desktop' | 'mobile' | 'tablet' | 'bot' | 'unknown';
+  browser?: { name?: string; version?: string; [key: string]: unknown };
+  os?: { name?: string; version?: string; [key: string]: unknown };
+  /** Open category. Known values include desktop, mobile, tablet, tv, bot and unknown. */
+  device?: string;
+  [key: string]: unknown;
 }
 /** Where a request came from, as `context.geo`. */
 export interface EventGeo {
@@ -74,6 +76,7 @@ export interface EventGeo {
   country?: string;
   region?: string;
   city?: string;
+  [key: string]: unknown;
 }
 /** Copied structural envelope: no runtime or workspace dependency in the published SDK. */
 export interface EventInput {

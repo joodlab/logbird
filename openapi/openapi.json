@@ -3394,6 +3394,38 @@
                       ],
                       "description": "Latest direct child timestamp in scope, excluding self-links. Null without children."
                     },
+                    "childPreview": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string"
+                          },
+                          "timestamp": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "timestamp",
+                          "action",
+                          "outcome",
+                          "description"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 5,
+                      "type": "array"
+                    },
                     "event": {
                       "additionalProperties": false,
                       "properties": {
@@ -5089,6 +5121,16 @@
                         "type": "object"
                       },
                       "type": "array"
+                    },
+                    "eventCount": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "operationOrRequestCoverage": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
                     }
                   },
                   "required": [

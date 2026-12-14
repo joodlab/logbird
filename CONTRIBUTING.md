@@ -46,6 +46,8 @@ Maintainers with existing services can use those instead of Compose. Use an isol
 | `pnpm check` / `pnpm fix` | Run Ultracite with Oxlint and Oxfmt, or apply available fixes |
 | `pnpm knip --dependencies` / `pnpm knip` | Check dependency declarations or review all unused files and exports |
 | `pnpm doctor --project apps/app,packages/ui,apps/www --scope full --no-telemetry` | Review React Doctor findings across the two frontends and shared controls |
+| `pnpm --filter @logbird/ui exec shadcn info` | Inspect the shared UI SDK preset and installed components |
+| `pnpm --filter @logbird/ui exec shadcn add button --dry-run` | Preview a registry component against the shared controls. Review local focus, keyboard and styling changes before applying it. |
 | `pnpm test` | Unit and service integration tests |
 | `pnpm build` | Build all packages and applications |
 | `pnpm openapi:export` / `pnpm openapi:check` | Regenerate `openapi/` from the running code / fail if the committed files differ |

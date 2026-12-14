@@ -69,6 +69,10 @@ The receipt also carries the export schema version.
 is the stored receive time of the selected event version, both ISO UTC strings. `job_attempt` is an integer; `conformance` is a score
 from 0 to 100. `targets`, `changes`, `context`, `attributes` are JSON cells. Other CSV fields are strings, with empty
 values for missing optional data. JSONL keeps structured objects/arrays and the contract's numeric types.
+JSONL and the CSV `context` cell include the normalized client and location when available.
+`context.client` can include browser and OS name/version pairs and a device category.
+`context.geo` can include country, region and city. The user-agent and IP masks also remove
+their respective derived objects. The original document in an evidence export retains the sender's values.
 In JSONL and the CSV `changes` cell, each change includes `beforeKind` and `afterKind` when known.
 The existing change text, CSV headers and export schema version stay the same.
 

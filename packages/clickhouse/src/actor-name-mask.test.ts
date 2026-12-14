@@ -12,7 +12,7 @@ import {
 } from './actor-name-mask';
 import type { ClickHouseClient } from './client';
 import { compileMaskedQuery } from './field-mask';
-import { facets, parentParamSize, searchEvents } from './queries';
+import { facets, parentParamFits, searchEvents } from './queries';
 import { compileQuery } from './query';
 
 // #333: under the actor_email mask, a reader cannot obtain the actor's address from the actor's own fields (email,
@@ -283,16 +283,33 @@ describe('facets under the actor_email mask', () => {
     );
   });
 
-  it('measures the parent parameter exactly as the driver writes and form-encodes it', () => {
-    // An apostrophe is written \\' (two bytes) and form-encoded %5C%27 (six); a space stays one byte and becomes '+'.
-    expect(parentParamSize('facetValues', ["'".repeat(1000)])).toEqual({
-      valueBytes: 2 + 2 + 2000,
-      urlBytes: 'param_facetValues='.length + 3 + 3 + 6000 + 3 + 3,
+  it('stops sizing as soon as an escaped parent exceeds the budget', () => {
+    const parents = ["'".repeat(66_000), 'unreachable'];
+    Object.defineProperty(parents, 1, {
+      get() {
+        throw new Error('read past the oversized parent');
+      },
     });
-    expect(parentParamSize('facetValues', [' '.repeat(1000)])).toEqual({
-      valueBytes: 2 + 2 + 1000,
-      urlBytes: 'param_facetValues='.length + 3 + 3 + 1000 + 3 + 3,
-    });
+    expect(parentParamFits(parents)).toBe(false);
+  });
+
+  const md5 = (text: string) => createHash('md5').update(text, 'utf8').digest('hex');
+  it.each([false, true])('sends exact parents at 127 KiB and digests one byte over (masked=%s)', async (masked) => {
+    // Two quoted strings, brackets and comma cost 7 bytes. Five escapes, é, 💡 and a space cost 17 more.
+    // Masked keys add the two-byte "0|" prefix to each parent.
+    const first = "\t\n\r'\\é💡 ";
+    const second = 'x'.repeat(127 * 1024 - 7 - 17 - (masked ? 4 : 0));
+    const name = masked ? 'facetKeys' : 'facetValues';
+    for (const extra of ['', 'x']) {
+      const parents = [first, second + extra];
+      const rows = parents.map((value) => ({ value, label: value, masked: 0, labf: 0, labt: value, count: 1, total: 2 }));
+      const { ch, query } = client([rows, []]);
+      await facets(ch, 'proj_1', { ...range, field: 'changes.after', by: 'changes.field', limit: 10 }, masked ? scope : undefined, undefined, key);
+      const params = calls(query)[1]?.query_params;
+      const keys = masked ? parents.map((value) => `0|${value}`) : parents;
+      expect(params?.[name]).toEqual(extra ? undefined : keys);
+      expect(params?.[`${name}Digests`]).toEqual(extra ? keys.map(md5) : undefined);
+    }
   });
 
   it('keeps parents exact up to the 127 KiB value budget and sends larger ones as digests', async () => {
@@ -310,7 +327,6 @@ describe('facets under the actor_email mask', () => {
   });
 
   it('keeps exact second-level parents in the URL unless they are large, then selects them by digest', async () => {
-    const md5 = (text: string) => createHash('md5').update(text, 'utf8').digest('hex');
     const medium = `x${'y'.repeat(2000)}`;
     const large = `z${'w'.repeat(300 * 1024)}`;
     // Masked path: a 2 KB parent stays an exact value; a 300 KB one travels as its digest.

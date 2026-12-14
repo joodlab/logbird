@@ -1,7 +1,16 @@
 import { parseQueryExpression } from '@logbird/contracts';
 import { describe, expect, it } from 'vitest';
 import { toggleTerm } from '@/lib/query-language';
-import { facetValueLabel } from './facet-sidebar';
+import { facetValueLabel, queryOps } from './facet-operations';
+
+it('counts and clears the same support terms when an alias is used', () => {
+  const support = queryOps('impersonator');
+  const q = 'impersonator.id:sam -impersonator:lee actor.id:sam';
+  expect(support.activeCount(q)).toBe(2);
+  expect(support.included(q, 'sam')).toBe(true);
+  expect(support.without(q)).toBe('actor.id:sam');
+  expect(queryOps('env').activeCount('environment:prod')).toBe(1);
+});
 
 describe('empty-id facet bucket (#333)', () => {
   it('reads "No actor ID" / "No executor ID", never the last name the bucket saw', () => {
