@@ -10,6 +10,12 @@ updates:
     ignore:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # Nuxt's Nitro 2 hooks use h3 1 events. Upgrade the runtime and adapter together in #425.
+      - dependency-name: 'h3'
+        update-types: ['version-update:semver-major']
+      # hono-openapi and the published adapter both require Hono 4.
+      - dependency-name: 'hono'
+        update-types: ['version-update:semver-major']
     open-pull-requests-limit: 5
   - package-ecosystem: github-actions
     directory: /
