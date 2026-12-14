@@ -139,6 +139,13 @@ export const webhookLookupBusySchema = z.object({
 export const webhookMutationBusySchema = z.object({
   error: z.object({ code: z.literal('webhook_mutation_busy'), message: z.string() }),
 });
+const queueConflictCodes = ['webhook_disabled', 'webhook_invalid_scope', 'webhook_filter_review_required'] as const;
+export const webhookTestConflictSchema = z.object({
+  error: z.object({ code: z.enum(queueConflictCodes), message: z.string() }),
+});
+export const webhookResendConflictSchema = z.object({
+  error: z.object({ code: z.enum([...queueConflictCodes, 'webhook_delivery_pending']), message: z.string() }),
+});
 export const webhookUrlOrMutationBusySchema = z.union([webhookLookupBusySchema, webhookMutationBusySchema]);
 export type WebhookEndpoint = z.infer<typeof webhookEndpointSchema>;
 

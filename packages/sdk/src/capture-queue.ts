@@ -8,6 +8,8 @@ interface CaptureQueue {
   refuse(identity: EventInput): void;
   /** Absent on a client from an older SDK copy. */
   warn?(warning: LogbirdWarning): void;
+  /** Only a disabled client can stop waiting for unfinished carriers at shutdown. */
+  released?: AbortSignal;
 }
 
 // The client and its adapter can resolve the same SDK version from different installed copies.

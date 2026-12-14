@@ -475,6 +475,11 @@ and reports a startup error if it cannot read them.
 
 ### Webhook delivery on upgrade
 
+Apply the Postgres migration `20261214160000_webhook_destination_revision` before starting the updated API or worker.
+The new counter starts at zero on existing endpoints. A database trigger advances it when the URL or enabled state changes,
+including writes from older servers. This prevents a late HTTP 410 from disabling a destination that was replaced or
+re-enabled. If rolling back the application, leave the column and trigger in place.
+
 When upgrading from a release without webhook delivery, stop all servers running the previous version before
 starting the new worker. The Compose upgrade above already stops `app`, `server` and `worker` before migration.
 Follow the equivalent stopped-server steps for [K3s](cloud-operations.md#fence-and-drain) and

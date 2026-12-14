@@ -335,12 +335,24 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
     if (queue) queue.notify(onError, error);
     else report(onError, error);
   };
-  function register<T>(promise: Promise<T>): Promise<T> {
-    local.add(promise);
+  function register<T>(promise: Promise<T>, release?: AbortSignal): Promise<T> {
+    // Keep the original carrier for the caller, but release pending() on disabled shutdown.
+    const held = release
+      ? new Promise<void>((done) => {
+          const finish = () => {
+            release.removeEventListener('abort', finish);
+            done();
+          };
+          void promise.then(finish, finish);
+          if (release.aborted) finish();
+          else release.addEventListener('abort', finish, { once: true });
+        })
+      : promise;
+    local.add(held);
     const remove = () => {
-      local.delete(promise);
+      local.delete(held);
     };
-    void promise.then(remove, remove);
+    void held.then(remove, remove);
     return promise;
   }
   async function resolve(event: Partial<EventInput>, carrierOnly = false): Promise<EventInput> {
@@ -472,7 +484,7 @@ function capture<C>(options: CaptureOptions<C>, context: C, envelope: EventInput
       throw new LogbirdError('capture_failed');
     }
   };
-  audit.carrier = (partial = {}) => register(prepareCarrier(partial));
+  audit.carrier = (partial = {}) => register(prepareCarrier(partial), queue?.released);
   audit.set = (partial) => {
     try {
       if (!partial || typeof partial !== 'object') return;

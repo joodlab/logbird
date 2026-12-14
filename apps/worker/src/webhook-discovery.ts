@@ -253,10 +253,10 @@ function permanentFilterError(error: unknown) {
   return PERMANENT_FILTER_ERRORS.has(String(code)) || PERMANENT_FILTER_ERRORS.has(String(type));
 }
 
-export async function scanWebhooks(ch: ClickHouseClient) {
-  await resolveEnrichmentFilterHolds();
+export async function scanWebhooks(ch: ClickHouseClient, projectId?: string) {
+  await resolveEnrichmentFilterHolds(projectId);
   const endpoints = await prisma.webhookEndpoint.findMany({
-    where: { enabled: true, cursorReviewRequired: false, filterReviewRequired: false },
+    where: { projectId, enabled: true, cursorReviewRequired: false, filterReviewRequired: false },
     orderBy: [{ scanAttemptedAt: { sort: 'asc', nulls: 'first' } }, { id: 'asc' }],
     take: 32,
   });

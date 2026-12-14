@@ -429,7 +429,9 @@ async function settle(
       const current = await tx.webhookEndpoint.count({
         where: { id: snapshot.id, enabled: true, updatedAt: snapshot.updatedAt, filterQuery: snapshot.filterQuery, ...scopeWhere(snapshot) },
       });
-      if (!current) return interruptClaim(tx, delivery);
+      // The mismatch was read under settings that no longer apply, and no request was made: remove the tentative attempt
+      // and its number, so the discarded read does not raise the delivery's attempt count.
+      if (!current) return interruptClaim(tx, delivery, 'unstarted');
     }
     const updated = await tx.webhookDelivery.updateMany({
       where: { id: delivery.id, status: 'pending', attemptNumber: delivery.attemptNumber, leaseUntil: delivery.leaseUntil },
@@ -451,7 +453,9 @@ async function settle(
       where: { id: delivery.endpointId },
       include: { project: { select: { id: true, organizationId: true, name: true } } },
     });
-    if (!endpoint.enabled || (snapshot && +endpoint.updatedAt !== +snapshot.updatedAt)) return;
+    if (!endpoint.enabled) return;
+    // A 410 applies across unrelated edits, but never after a URL change or a disable/re-enable.
+    if (snapshot && (gone ? endpoint.destinationRevision !== snapshot.destinationRevision : +endpoint.updatedAt !== +snapshot.updatedAt)) return;
     // At the deadline, count an endpoint failure only when this retry window actually saw a receiver failure
     // under the current configuration. Expiring an internal lookup failure must not disable an endpoint.
     if (!result) {
@@ -545,6 +549,7 @@ function sameDispatchSettings(current: WebhookEndpoint, snapshot: WebhookEndpoin
     !current.scopeReviewRequired &&
     !current.filterReviewRequired &&
     +current.updatedAt === +snapshot.updatedAt &&
+    current.destinationRevision === snapshot.destinationRevision &&
     current.url === snapshot.url &&
     current.filterQuery === snapshot.filterQuery &&
     current.scopeTenantId === snapshot.scopeTenantId &&
