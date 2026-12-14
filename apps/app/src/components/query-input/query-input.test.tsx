@@ -6,7 +6,6 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { toast } from 'sonner';
 import { expect, it, vi } from 'vitest';
-import { fieldsQuery, suggestQuery } from '@/lib/api/queries';
 import { QueryInput } from './query-input';
 
 // The default `toast(...)` is a spy (its methods stay real) so a test can press a toast's Undo.
@@ -15,6 +14,13 @@ vi.mock(import('sonner'), async (original) => {
   return { ...real, toast: Object.assign(vi.fn(real.toast), real.toast) };
 });
 vi.mock(import('@tanstack/react-router'), async (original) => ({ ...(await original()), useNavigate: () => vi.fn() }));
+// Editing opens the suggestion panel. Keep these keyboard and translation tests independent of a running API.
+vi.mock('@/lib/api/client', () => ({
+  api: {
+    fields: async () => ({ data: [], avgConformance: 0 }),
+    suggest: async (_project: string, { field }: { field: string }) => ({ field, values: [], complete: true }),
+  },
+}));
 
 it.each([
   {
@@ -81,8 +87,6 @@ it.each([
   document.body.append(host);
   const root = createRoot(host);
   const client = new QueryClient();
-  client.setQueryData(fieldsQuery('fictional', '24h').queryKey, { data: [], avgConformance: 0 });
-  client.setQueryData(suggestQuery('fictional', 'action', '').queryKey, { field: 'action', values: [], complete: true });
   const submit = vi.fn();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   try {

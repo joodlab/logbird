@@ -10,15 +10,15 @@
  *   WEB_APP_URL        console sign-in URL; unset hides "Sign in"   default unset (Cloud is waitlist-only)
  *   WEB_GITHUB_PUBLIC  "true" once the repository is public        default false
  *   WEB_GITHUB_URL     repository URL; required when public        default unset
- *   WEB_ORG_NAME       legal name for © and JSON-LD; maintainers set it  unset → "Logbird contributors", no Organization
+ *   WEB_ORG_NAME       legal name for © and JSON-LD  unset → "Logbird contributors", no Organization
  *   WEB_SECURITY_EMAIL vulnerability-report mailbox; NO default     unset → SECURITY.md's "request a private channel" wording
  *   WEB_CONTACT_EMAIL  general contact mailbox; NO default          unset → "use the form" wording
  *   WEB_PRIVACY_EMAIL  privacy-request mailbox; NO default          unset → the form's "A privacy request" topic (blocker)
- *   WEB_LEGAL_ADDRESS  the operator's postal address (legal pages)  unset → no address shown; maintainers set it
- *   WEB_GOVERNING_LAW  e.g. "the laws of <country>" (terms)          unset → neutral wording; maintainers set it
- *   WEB_HOSTING_PROVIDER  server provider and region (privacy)      unset → "our server provider"; maintainers set it
+ *   WEB_LEGAL_ADDRESS  the operator's postal address (legal pages)  unset → no address shown
+ *   WEB_GOVERNING_LAW  e.g. "the laws of <country>" (terms)          unset → neutral wording
+ *   WEB_HOSTING_PROVIDER  server provider and region (privacy)      unset → "our server provider"
  *   WEB_EMAIL_PROVIDER    email delivery provider (privacy)          unset → Postmark, Logbird Cloud's provider
- *   WEB_MAILBOX_PROVIDER  host of the team mailbox (privacy)         unset → "our mailbox provider"; maintainers set it
+ *   WEB_MAILBOX_PROVIDER  host of the team mailbox (privacy)         unset → "our mailbox provider"
  *   WEB_FORM_RETENTION_MONTHS  months the site keeps a form submission  default 24 (privacy policy and the cleanup)
  *   WEB_CHECKOUT_URL   Cloud checkout; used only once pricing is approved (content/pricing.ts)  default unset
  */
@@ -39,7 +39,7 @@ export interface SiteConfig {
   CHECKOUT_URL?: string;
   GITHUB_PUBLIC: boolean;
   GITHUB_URL?: string;
-  /** Maintainers set the publisher's legal name; until it is set the site names no company. */
+  /** Maintainers set the publisher's legal name here. Otherwise the site names no company. */
   ORG_NAME?: string;
   /**
    * Where researchers report vulnerabilities. No default: a guessed mailbox on a domain we don't control would send
@@ -53,15 +53,15 @@ export interface SiteConfig {
    * the contact form's "A privacy request" topic, which reaches the same team (release blocker until set).
    */
   PRIVACY_EMAIL?: string;
-  /** The operator's postal address for the legal pages, set by maintainers; unset, no address is printed. */
+  /** The operator's postal address for the legal pages. Omit to hide the address. */
   LEGAL_ADDRESS?: string;
-  /** The governing-law clause of the terms, e.g. "the laws of <country>". Maintainers set it. */
+  /** The governing-law clause of the terms, e.g. "the laws of <country>". */
   GOVERNING_LAW?: string;
-  /** The server provider and region named in the privacy policy, e.g. "<provider> (<country>)". Maintainers set it. */
+  /** The server provider and region named in the privacy policy, e.g. "<provider> (<country>)". */
   HOSTING_PROVIDER?: string;
   /** The email delivery provider named in the privacy policy; unset, Logbird Cloud's provider (Postmark). */
   EMAIL_PROVIDER?: string;
-  /** Who hosts the team mailbox that receives form submissions and emails. Maintainers set it. */
+  /** Who hosts the team mailbox that receives form submissions and emails. */
   MAILBOX_PROVIDER?: string;
   /**
    * How many months the site keeps a form submission: the privacy policy states it and the site's cleanup applies it

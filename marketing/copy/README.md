@@ -170,7 +170,7 @@ is approved for the site, where it is written in the page's module. Topics: `org
 These variants are **not** used anywhere on the site. The owner may approve them later.
 
 - **Design partner:** the site says "Logbird is being integrated with a hotel-booking SaaS, our first design partner."
-  Never say "in production" or "customer" until a maintainer confirms the rollout (`docs/roadmap.md` records none).
+  Never say "in production" or "customer" until a maintainer confirms the rollout.
   <!-- Name design partners only after they approve publication. -->
 - **Cloud clause in the positioning:** used only once Logbird Cloud accepts sign-ups.
   <!-- owner-gated: cloud-clause. "…and run it on your own servers or ours." (docs/brand.md) -->
