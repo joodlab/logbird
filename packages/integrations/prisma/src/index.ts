@@ -3,7 +3,16 @@ import { isDeepStrictEqual } from 'node:util';
 import type { EntityId, EventInput, Logbird } from '@logbird/sdk';
 import type { Audit } from '@logbird/sdk/integration';
 import { observeExecution, observeResult } from './execution';
-import { beforeClient, enqueue, locateTransaction, observeRawControl, statementFailed, type Transaction, wrapTransaction } from './transactions';
+import {
+  beforeClient,
+  enqueue,
+  locateTransaction,
+  observeRawControl,
+  statementFailed,
+  type Transaction,
+  type TransactionContext,
+  wrapTransaction,
+} from './transactions';
 
 export type PrismaRow = Readonly<Record<string, unknown>>;
 export type PrismaWrite =
@@ -55,6 +64,7 @@ interface Query {
 }
 
 interface Delegate {
+  name: string;
   fields: PrismaRow;
   findUnique(args: { where: PrismaRow; select: Record<string, boolean> }): PromiseLike<PrismaRow | null>;
 }
@@ -78,7 +88,7 @@ function isWrite(operation: string): operation is PrismaWrite {
 function delegate(client: object, model: string): Delegate {
   const name = model.charAt(0).toLowerCase() + model.slice(1);
   const modelDelegate = (client as Record<string, Delegate>)[name];
-  if (!modelDelegate) throw new Error(`Logbird Prisma could not find the ${model} delegate`);
+  if (modelDelegate?.name !== model) throw new Error(`Logbird Prisma could not find the ${model} delegate`);
   return modelDelegate;
 }
 
@@ -88,11 +98,24 @@ function keysFor(policy: PrismaCapture): readonly string[] {
 }
 
 function validateFields(model: string, policy: PrismaCapture): void {
-  for (const key of keysFor(policy)) {
+  const keys = keysFor(policy);
+  if (keys.length === 0 || new Set(keys).size !== keys.length) {
+    throw new Error(`Logbird Prisma ${model} requires a nonempty primary key with distinct components`);
+  }
+  for (const key of keys) {
     const fields = policy.fields;
     if (fields?.exclude?.includes(key) || (fields?.values === 'names-only' && (fields.include?.includes(key) ?? true))) {
       throw new Error(`Logbird Prisma field policy for ${model} cannot exclude or mask primary key component "${key}"`);
     }
+  }
+}
+
+function validateModel(client: object, model: string, policy: PrismaCapture): void {
+  const { fields } = delegate(client, model);
+  if (policy.capture === 'skip') return;
+  const names = Object.keys(fields);
+  for (const field of [...keysFor(policy), ...(policy.fields?.include ?? []), ...(policy.fields?.exclude ?? [])]) {
+    if (!names.includes(field)) throw new Error(`Logbird Prisma ${model} has no scalar field "${field}"`);
   }
 }
 
@@ -135,7 +158,7 @@ function jsonValue(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value, (_key, item: unknown) => (typeof item === 'bigint' ? String(item) : item)));
 }
 
-// TODO: Switch to the SDK's changesBetween once it is available.
+// Preserve one entry per scalar column, including JSON columns with nested data.
 function changes(
   fields: string[],
   namesOnly: boolean,
@@ -143,10 +166,10 @@ function changes(
   after: PrismaRow | undefined,
 ): NonNullable<EventInput['changes']> {
   return fields.flatMap((field) => {
+    if (namesOnly) return isDeepStrictEqual(before?.[field], after?.[field]) ? [] : [{ field }];
     const oldValue = jsonValue(before?.[field]);
     const newValue = jsonValue(after?.[field]);
     if (isDeepStrictEqual(oldValue, newValue)) return [];
-    if (namesOnly) return [{ field }];
     return [{ field, ...(oldValue === undefined ? {} : { before: oldValue }), ...(newValue === undefined ? {} : { after: newValue }) }];
   });
 }
@@ -183,11 +206,12 @@ function buildEvent(
   if (count === 0) return;
   const row = bulk ? undefined : (result as PrismaRow);
   const verb = operation === 'upsert' && before === null ? 'created' : verbs[operation];
+  const unknownBranch = operation === 'upsert' && before === undefined;
   const metadata: NonNullable<EventInput['metadata']> = {
     model,
     operation,
     ...(bulk ? { count } : {}),
-    ...(operation === 'upsert' && before === undefined ? { upsertBranch: 'unknown' } : {}),
+    ...(unknownBranch ? { upsertBranch: 'unknown' } : {}),
   };
   const event: EventInput = {
     action: options.action?.(model, verb, operation) ?? defaultAction(model, verb),
@@ -202,7 +226,7 @@ function buildEvent(
   const id = rowId(keys, row) ?? fallbackId(keys, operation, args);
   if (id === undefined) metadata.target = 'unknown';
   else event.targets = [{ type: model, id }];
-  if (policy.capture === 'full') {
+  if (policy.capture === 'full' && !unknownBranch) {
     const deleted = verb === 'deleted';
     const oldRow = deleted ? row : before && id !== undefined && rowId(keys, before) === id ? before : undefined;
     const data = operation === 'upsert' ? args.update : args.data;
@@ -222,12 +246,14 @@ export function logbirdPrisma(options: LogbirdPrismaOptions): <Client extends { 
 
   return (client) => {
     if (Reflect.get(client, installedKey)) throw new Error('Logbird Prisma is already installed on this client');
+    for (const [model, policy] of Object.entries(options.models)) validateModel(client, model, policy);
     const extend = client.$extends;
+    const owner: TransactionContext = new Map();
     const transaction = (client as typeof client & { $transaction: Transaction }).$transaction;
 
     async function capture(query: Query): Promise<unknown> {
       const { model, operation, args } = query;
-      const location = locateTransaction(query);
+      const location = locateTransaction(owner, query);
       observeRawControl(location, operation, args);
       const execute = async () => {
         try {
@@ -254,48 +280,53 @@ export function logbirdPrisma(options: LogbirdPrismaOptions): <Client extends { 
       const runInWrite = AsyncLocalStorage.snapshot();
       let fields: string[] = [];
       let before: PrismaRow | null | undefined;
-      const prepare = (result: unknown, executionArgs: unknown, executed: boolean) => {
+      const prepare = (result: unknown, executionArgs: unknown) => {
         try {
           const effectiveArgs = executionArgs && typeof executionArgs === 'object' ? (executionArgs as Query['args']) : args;
           const event = buildEvent(options, policy, model, operation, effectiveArgs, result, before, fields);
           if (!event) return;
           if (scope?.parentEventId !== undefined) event.context = { parentEventId: scope.parentEventId };
           return (hookRejected: boolean) => {
-            enqueue(
-              location,
-              (uncertain) =>
-                runInWrite(() => {
-                  try {
-                    if (uncertain || hookRejected) {
-                      event.outcome = 'unknown';
-                      event.metadata = { ...event.metadata, transaction: 'uncommitted-unknown' };
-                    }
-                    const audit = scope?.audit ?? options.audit;
-                    const delivery = audit
-                      ? audit(event.action, event)
-                      : options.client?.track({ actor: options.systemActor ?? { type: 'system', id: 'prisma' }, ...event });
-                    void Promise.resolve(delivery).catch((error) => report(options, error));
-                  } catch (error) {
-                    report(options, error);
+            enqueue(location, (uncertain) =>
+              runInWrite(() => {
+                try {
+                  if (uncertain || hookRejected) {
+                    event.outcome = 'unknown';
+                    event.metadata = { ...event.metadata, transaction: 'uncommitted-unknown' };
                   }
-                }),
-              executed,
+                  const audit = scope?.audit ?? options.audit;
+                  const delivery = audit
+                    ? audit(event.action, event)
+                    : options.client?.track({ actor: options.systemActor ?? { type: 'system', id: 'prisma' }, ...event });
+                  void Promise.resolve(delivery).catch((error) => report(options, error));
+                } catch (error) {
+                  report(options, error);
+                }
+              }),
             );
           };
         } catch (error) {
           report(options, error);
         }
       };
-      const observed = observeResult((result, executionArgs) => prepare(result, executionArgs, true));
-      const readClient = observed ? beforeClient(location, client) : undefined;
+      const observed = observeResult(prepare);
+      let readClient = observed ? beforeClient(location, client) : undefined;
       try {
-        if (policy.capture === 'full' && !isBulk(operation)) {
-          fields = Object.keys(delegate(readClient ?? client, model).fields).filter((field) => allowed(policy, field));
+        if (!isBulk(operation)) {
+          const scalar = delegate(readClient ?? client, model).fields;
+          // Shared lists apply to whichever fields exist on this model. Never put a missing key in a strict select.
+          if (policy.capture === 'full') fields = Object.keys(scalar).filter((field) => allowed(policy, field));
+          if (!configured) {
+            const missing = keysFor(policy).find((key) => !Object.hasOwn(scalar, key));
+            if (missing) throw new Error(`Logbird Prisma ${model} has no scalar field "${missing}"`);
+          }
         }
       } catch (error) {
+        readClient = undefined;
         report(options, error);
       }
-      if (options.readBefore && readClient && args.where && (operation === 'update' || operation === 'upsert' || operation === 'delete')) {
+      const needsBefore = operation === 'upsert' || (operation === 'update' && policy.capture === 'full');
+      if (options.readBefore && readClient && args.where && needsBefore) {
         try {
           const select = Object.fromEntries([...fields, ...keysFor(policy)].map((field) => [field, true]));
           before = await delegate(readClient, model).findUnique({ where: args.where, select });
@@ -306,7 +337,7 @@ export function logbirdPrisma(options: LogbirdPrismaOptions): <Client extends { 
         }
       }
       const result = await execute();
-      if (!observed?.()) prepare(result, args, false)?.(true);
+      if (!observed?.()) prepare(result, args)?.(true);
       return result;
     }
 
@@ -315,17 +346,17 @@ export function logbirdPrisma(options: LogbirdPrismaOptions): <Client extends { 
       query: { $allOperations: capture },
       client: {
         [installedKey]: true,
-        $transaction: wrapTransaction(transaction, observeExecution),
+        $transaction: wrapTransaction(owner, transaction, observeExecution),
         $extends(this: object, input: never) {
           const derived = extend.call(this, input);
-          if (derived && typeof derived === 'object') observeExecution(derived);
+          if (derived && typeof derived === 'object') observeExecution(derived, owner);
           return derived;
         },
       },
     };
     // This extension adds no public methods and preserves the host client's generated model and transaction types.
     const extended = client.$extends(extension as never) as typeof client;
-    observeExecution(extended);
+    observeExecution(extended, owner);
     return extended;
   };
 }

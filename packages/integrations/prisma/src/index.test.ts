@@ -1,3 +1,4 @@
+import { AsyncResource } from 'node:async_hooks';
 import { readFileSync } from 'node:fs';
 import type { EventInput } from '@logbird/sdk';
 import type { Audit } from '@logbird/sdk/integration';
@@ -9,8 +10,13 @@ const failure = new Error('Boom');
 
 function fixture(overrides: Partial<LogbirdPrismaOptions> = {}) {
   const events: EventInput[] = [];
-  const findUnique = vi.fn(async (_args: unknown) => ({ id: 'b1', room: 'r1', note: 'private', secret: 'secret' }));
-  const booking = { fields: { id: {}, room: {}, note: {}, secret: {} }, findUnique };
+  const findUnique = vi.fn(async (_args: unknown): Promise<Record<string, unknown> | null> => ({
+    id: 'b1',
+    room: 'r1',
+    note: 'private',
+    secret: 'secret',
+  }));
+  const booking = { name: 'Booking', fields: { id: {}, room: {}, note: {}, secret: {} }, findUnique };
   const transactionBooking = { ...booking, findUnique: vi.fn(findUnique) };
   const tx = { booking: transactionBooking, [txId]: 'interactive' };
   type Hook = (params: object) => Promise<unknown>;
@@ -19,6 +25,8 @@ function fixture(overrides: Partial<LogbirdPrismaOptions> = {}) {
   let rollback = false;
   const client = {
     booking,
+    roomNight: { name: 'RoomNight', fields: { id: {} } },
+    room: { name: 'Room', fields: { id: {} } },
     _executeRequest(params: { args: unknown; run: () => Promise<unknown> }) {
       return params.run();
     },
@@ -54,7 +62,15 @@ function fixture(overrides: Partial<LogbirdPrismaOptions> = {}) {
     write: (
       operation: string,
       result: unknown,
-      params?: { tx?: unknown; missing?: boolean; model?: string; args?: object; internals?: PropertyDescriptor; query?: () => Promise<unknown> },
+      params?: {
+        tx?: unknown;
+        missing?: boolean;
+        model?: string;
+        args?: object;
+        internals?: PropertyDescriptor;
+        query?: () => Promise<unknown>;
+        fallback?: boolean;
+      },
     ) => {
       const query = vi.fn(async () => result);
       const args = params?.args ?? { where: { id: 'b1' }, data: { room: 'r2' } };
@@ -66,7 +82,7 @@ function fixture(overrides: Partial<LogbirdPrismaOptions> = {}) {
         ...(params?.missing ? {} : { __internalParams: { transaction: params?.tx } }),
       };
       if (params?.internals) Object.defineProperty(input, '__internalParams', params.internals);
-      return extended._request(input);
+      return params?.fallback && hook ? hook(input) : extended._request(input);
     },
   };
 }
@@ -131,6 +147,103 @@ it('preserves the projection and uses only reliable fallback identities', async 
     [undefined, 'unknown'],
     [undefined, 'unknown'],
   ]);
+});
+
+it('rejects missing models, unknown scalar fields and invalid keys during installation', () => {
+  expect(() => fixture({ models: { Bookin: { capture: 'full' } } })).toThrow(/Bookin/);
+  expect(() => fixture({ models: { Booking: { capture: 'summary', primaryKey: ['id', 'rom'] } } })).toThrow(/Booking.*rom/);
+  for (const fields of [{ include: ['rom'] }, { exclude: ['rom'] }]) {
+    expect(() => fixture({ models: { Booking: { capture: 'full', fields } } })).toThrow(/Booking.*rom/);
+  }
+  for (const primaryKey of [[], ['id', 'id']]) {
+    expect(() => fixture({ models: { Booking: { capture: 'summary', primaryKey } } })).toThrow(/Booking.*primary key/i);
+  }
+});
+
+it('skips unused before reads but still distinguishes summary upsert branches', async () => {
+  const { write, findUnique } = fixture({ readBefore: true });
+  await write('delete', { id: 'b1', note: 'private' });
+  expect(findUnique).not.toHaveBeenCalled();
+  const summary = fixture({ readBefore: true, models: { Booking: { capture: 'summary' } } });
+  await summary.write('update', { id: 'b1' });
+  await summary.write('delete', { id: 'b1' });
+  expect(summary.findUnique).not.toHaveBeenCalled();
+  summary.findUnique.mockResolvedValueOnce(null);
+  await summary.write('upsert', { id: 'b1' });
+  expect(summary.findUnique).toHaveBeenCalledExactlyOnceWith({ where: { id: 'b1' }, select: { id: true } });
+  expect(summary.events.at(-1)?.action).toBe('booking.created');
+});
+
+it('applies a shared field policy only to the columns a model has', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    const { events, write } = fixture({
+      models: {},
+      defaultCapture: { capture: 'full', fields: { include: ['room', 'area'], exclude: ['passwordHash'] } },
+    });
+    await write('create', { id: 'b1', room: 'r2', secret: 'private' });
+    expect(events).toMatchObject([{ changes: [{ field: 'room', after: 'r2' }] }]);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('keeps invalid default fields out of strict transaction reads on unclassified models', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const onError = vi.fn();
+  try {
+    const { client, events, findUnique, write } = fixture({
+      models: {},
+      defaultCapture: { capture: 'full', primaryKey: 'missing' },
+      readBefore: true,
+      onError,
+    });
+    const row = { id: 'b1' };
+    await expect(client.$transaction(() => write('update', row, { tx: { kind: 'itx', id: 'interactive' } }))).resolves.toBe(row);
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: expect.stringMatching(/Booking.*missing/) }));
+    expect(events).toMatchObject([{ metadata: { target: 'unknown' } }]);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('omits speculative upsert changes until a before read identifies the branch', async () => {
+  const row = { id: 'b1', room: 'r2' };
+  const args = { where: { id: 'b1' }, create: row, update: { room: 'r3' } };
+  const unknown = fixture();
+  await unknown.write('upsert', row, { args });
+  expect(unknown.events[0]).toMatchObject({ action: 'booking.updated', metadata: { upsertBranch: 'unknown' }, targets: [{ id: 'b1' }] });
+  expect(unknown.events[0]?.changes).toBeUndefined();
+  const known = fixture({ readBefore: true });
+  known.findUnique.mockResolvedValueOnce(null);
+  await known.write('upsert', row, { args });
+  await known.write('upsert', { ...row, room: 'r3' }, { args });
+  expect(known.events[0]).toMatchObject({
+    action: 'booking.created',
+    changes: [
+      { field: 'id', after: 'b1' },
+      { field: 'room', after: 'r2' },
+    ],
+  });
+  expect(known.events[1]).toMatchObject({ action: 'booking.updated', changes: [{ field: 'room', before: 'r1', after: 'r3' }] });
+});
+
+it('compares names-only values without serializing them', async () => {
+  const toJSON = vi.fn(() => {
+    throw failure;
+  });
+  const note = { toJSON, value: 'private' };
+  const { events, findUnique, write } = fixture({
+    readBefore: true,
+    models: { Booking: { capture: 'full', fields: { include: ['note'], values: 'names-only' } } },
+  });
+  await write('create', { id: 'b1', note });
+  findUnique.mockResolvedValueOnce({ id: 'b1', note: { ...note } });
+  await write('update', { id: 'b1', note });
+  await write('update', { id: 'b1', note });
+  expect(toJSON).not.toHaveBeenCalled();
+  expect(events.map((event) => event.changes)).toEqual([[{ field: 'note' }], undefined, [{ field: 'note' }]]);
 });
 
 it('summarizes returning bulk operations and omits empty results and values', async () => {
@@ -213,13 +326,13 @@ it('observes asynchronous sink rejection without awaiting it on the write', asyn
   expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
 });
 
-it('documents unknown outcomes and distinguishes registry availability by package', () => {
+it('documents unknown outcomes and matching registry or release packages', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   const guide = readFileSync(new URL('../../../../docs/integrating-a-backend.md', import.meta.url), 'utf8');
   expect(readme).toMatch(/caught statement error[\s\S]*raw transaction control[\s\S]*post-query hook/i);
   expect(readme).toMatch(/outcome: 'unknown'/);
-  expect(guide).toContain('pnpm add @logbird/sdk@0.5.0');
-  expect(guide).toMatch(/@logbird\/prisma.*unpublished/i);
+  expect(guide).toContain('pnpm view @logbird/prisma versions');
+  expect(guide).toContain('logbird-prisma-X.Y.Z.tgz');
   expect(guide).toContain("outcome: 'unknown'");
 });
 
@@ -250,6 +363,34 @@ it('discards failed transactions while emitting independent writes immediately',
   expect(events.map((event) => event.targets?.[0]?.id)).toEqual(['independent']);
 });
 
+it('recovers an interactive transaction across an older AsyncResource only for the owning client', async () => {
+  const resource = new AsyncResource('queue');
+  const first = fixture({ readBefore: true });
+  const second = fixture({ readBefore: true });
+  const tx = { kind: 'itx', id: 'interactive' };
+  try {
+    await expect(
+      first.client.$transaction(async () => {
+        await second.client.$transaction(async () => {
+          await resource.runInAsyncScope(() => first.write('update', { id: 'b1', room: 'r2' }, { tx }));
+          await resource.runInAsyncScope(() => second.write('create', { id: 'commit' }, { tx }));
+          expect(first.events).toHaveLength(0);
+          expect(second.events).toHaveLength(0);
+        });
+        expect(second.events).toMatchObject([{ outcome: 'success', targets: [{ id: 'commit' }] }]);
+        throw failure;
+      }),
+    ).rejects.toBe(failure);
+    expect(first.events).toHaveLength(0);
+    expect(first.transactionBooking.findUnique).toHaveBeenCalledOnce();
+    await resource.runInAsyncScope(() => first.write('update', { id: 'late' }, { tx }));
+    expect(first.events).toMatchObject([{ outcome: 'unknown' }]);
+    expect(first.transactionBooking.findUnique).toHaveBeenCalledOnce();
+  } finally {
+    resource.emitDestroy();
+  }
+});
+
 it('publishes a committed array in order and marks observed rows uncertain if the array rejects', async () => {
   const { client, events, write, rollback } = fixture();
   const batch = (id: number) => [
@@ -270,6 +411,23 @@ it('publishes a committed array in order and marks observed rows uncertain if th
   ]);
 });
 
+it('refuses to guess between concurrent frames with the same transaction ID outside their scopes', async () => {
+  const { client, events, write, findUnique } = fixture({ readBefore: true });
+  const resource = new AsyncResource('queue');
+  try {
+    const run = () =>
+      client.$transaction(async () => {
+        await Promise.resolve();
+        return resource.runInAsyncScope(() => write('update', { id: 'b1' }, { tx: { kind: 'itx', id: 'interactive' } }));
+      });
+    await Promise.all([run(), run()]);
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(events.map(({ outcome }) => outcome)).toEqual(['unknown', 'unknown']);
+  } finally {
+    resource.emitDestroy();
+  }
+});
+
 it('marks transactions with unavailable commit metadata and never before-reads on a root client for them', async () => {
   const { events, write, findUnique } = fixture({ readBefore: true });
   await write('update', { id: 'b1', room: 'r2' }, { missing: true });
@@ -277,6 +435,15 @@ it('marks transactions with unavailable commit metadata and never before-reads o
   expect(events).toHaveLength(2);
   expect(events.every(({ metadata }) => metadata?.transaction === 'uncommitted-unknown')).toBe(true);
   expect(findUnique).not.toHaveBeenCalled();
+});
+
+it('retains resolved query results in a rejected batch when the engine observer is unavailable', async () => {
+  const { client, events, write, rollback } = fixture();
+  rollback();
+  await expect(
+    client.$transaction([() => write('create', { id: 'fallback' }, { tx: { kind: 'batch', id: 1, index: 0 }, fallback: true })]),
+  ).rejects.toBe(failure);
+  expect(events).toMatchObject([{ targets: [{ id: 'fallback' }], outcome: 'unknown', metadata: { transaction: 'uncommitted-unknown' } }]);
 });
 
 it('offers strict or best-effort transaction before reads', async () => {

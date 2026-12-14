@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { locateTransaction, observeEngineRejection, statementFailed } from './transactions';
+import { locateTransaction, observeEngineRejection, statementFailed, type TransactionContext } from './transactions';
 
 type Prepare = (result: unknown, args: unknown) => ((hookRejected: boolean) => void) | undefined;
 interface Observation {
@@ -24,7 +24,7 @@ export function observeResult(prepare: Prepare): (() => boolean) | undefined {
  * proxy), leaving the base client's methods untouched. When methods are unavailable,
  * the query hook falls back to observing its own result.
  */
-export function observeExecution(client: object): void {
+export function observeExecution(client: object, owner: TransactionContext): void {
   try {
     const execute: unknown = Reflect.get(client, '_executeRequest');
     const request: unknown = Reflect.get(client, '_request');
@@ -37,7 +37,7 @@ export function observeExecution(client: object): void {
       try {
         result = await Reflect.apply(execute, this, [params]);
       } catch (error) {
-        observeEngineRejection(params, error);
+        observeEngineRejection(owner, params, error);
         throw error;
       }
       const prepare = observation?.prepare;
@@ -63,7 +63,7 @@ export function observeExecution(client: object): void {
         try {
           result = await Reflect.apply(request, this, [params]);
         } catch (error) {
-          statementFailed(locateTransaction({ __internalParams: params }));
+          statementFailed(locateTransaction(owner, { __internalParams: params }));
           for (const capture of observation.captures) capture(true);
           throw error;
         }

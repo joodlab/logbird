@@ -18,6 +18,7 @@ const audit = await createAudit(
 
 let hook: WriteHook | undefined;
 const prismaHost = {
+  invoice: { name: 'Invoice', fields: { id: {} } },
   $transaction: async () => undefined,
   $extends(extension: { query: { $allOperations: WriteHook } }) {
     hook = extension.query.$allOperations;
