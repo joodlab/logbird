@@ -429,9 +429,10 @@ const failing = (id: string) =>
   prisma.webhookEndpoint.update({ where: { id }, data: { consecutiveFailures: 1, failingSince: new Date(Date.now() - 60_000) } });
 const disableAudits = () => prisma.auditOutbox.findMany({ where: { stream: `ws:${projectId}` } });
 
-it('disables a failing endpoint on a 410 when only its description was edited while the request was in flight', async () => {
+it.each([false, true])('disables on 410 across a description edit (was failing: %s)', async (wasFailing) => {
   const time = await storeEvents(['qa-gone-described']);
-  const hook = await failing((await endpoint('gone')).id);
+  const created = await endpoint('gone');
+  const hook = wasFailing ? await failing(created.id) : created;
   const delivery = await enqueue(hook, 'qa-gone-described', time);
   inFlight = () => prisma.webhookEndpoint.update({ where: { id: hook.id }, data: { description: 'edited in flight' } });
   try {
@@ -441,8 +442,8 @@ it('disables a failing endpoint on a 410 when only its description was edited wh
       enabled: false,
       disabledReason: 'gone_410',
       description: 'edited in flight',
-      consecutiveFailures: 2,
-      failingSince: hook.failingSince,
+      consecutiveFailures: wasFailing ? 2 : 1,
+      failingSince: hook.failingSince ?? expect.any(Date),
     });
     expect(await disableAudits()).toMatchObject([{ payload: { action: 'webhook.disabled', metadata: { webhook: { reason: 'gone_410' } } } }]);
   } finally {
@@ -474,11 +475,14 @@ it.each([
       }),
   },
   {
-    // Not provably the same destination and enablement: a re-enable leaves the same columns as this edit.
-    change: 'a description edit on an endpoint that was not failing',
-    eventId: 'qa-gone-unproven',
+    change: 'a URL change and change back',
+    eventId: 'qa-gone-restored',
     wasFailing: false,
-    apply: (id: string) => prisma.webhookEndpoint.update({ where: { id }, data: { description: 'edited in flight' } }),
+    apply: async (id: string) => {
+      const { url, updatedAt } = await prisma.webhookEndpoint.findUniqueOrThrow({ where: { id } });
+      await prisma.webhookEndpoint.update({ where: { id }, data: { url: url + '-temporary', updatedAt } });
+      await prisma.webhookEndpoint.update({ where: { id }, data: { url, updatedAt } });
+    },
   },
 ])('keeps the endpoint enabled when a 410 arrives after $change', async ({ eventId, wasFailing, apply }) => {
   const time = await storeEvents([eventId]);

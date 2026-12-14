@@ -385,6 +385,8 @@ model WebhookEndpoint {
   url String
   description String?
   enabled Boolean @default(true)
+  // Advanced by a trigger only on URL or enablement transitions.
+  destinationRevision Int @default(0)
   disabledReason String?
   disabledAt DateTime?
   filterQuery String @default("")

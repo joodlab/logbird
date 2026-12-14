@@ -454,7 +454,8 @@ async function settle(
       include: { project: { select: { id: true, organizationId: true, name: true } } },
     });
     if (!endpoint.enabled) return;
-    if (snapshot && +endpoint.updatedAt !== +snapshot.updatedAt && !(gone && goneStillApplies(endpoint, snapshot))) return;
+    // A 410 applies across unrelated edits, but never after a URL change or a disable/re-enable.
+    if (snapshot && (gone ? endpoint.destinationRevision !== snapshot.destinationRevision : +endpoint.updatedAt !== +snapshot.updatedAt)) return;
     // At the deadline, count an endpoint failure only when this retry window actually saw a receiver failure
     // under the current configuration. Expiring an internal lookup failure must not disable an endpoint.
     if (!result) {
@@ -514,24 +515,6 @@ async function settle(
   }, transactionOptions);
 }
 
-/**
- * Whether a 410 still disables an endpoint that was saved after the request started. `updatedAt` also moves on saves that
- * keep the destination and the enablement (description, filter, scope, delivery window, secret rotation), and no column
- * records a revision of those two. The one proof available is an unbroken failure streak: a URL change and a re-enable
- * both clear `failingSince` and `consecutiveFailures`, so the same non-null `failingSince` on the same URL, with no fewer
- * failures, means neither happened. An endpoint that was not failing when the request started has no such proof and
- * keeps the `updatedAt` rule, so a deliberate re-enable is never undone by an earlier request's response.
- */
-function goneStillApplies(current: WebhookEndpoint, snapshot: WebhookEndpoint) {
-  return (
-    current.url === snapshot.url &&
-    snapshot.failingSince !== null &&
-    current.failingSince !== null &&
-    +current.failingSince === +snapshot.failingSince &&
-    current.consecutiveFailures >= snapshot.consecutiveFailures
-  );
-}
-
 function testEvent(delivery: WebhookDelivery, projectId: string) {
   const normalized = normalizeEvent(
     { id: delivery.eventId, action: 'logbird.webhook.test', description: 'Test webhook delivery from Logbird.' },
@@ -566,6 +549,7 @@ function sameDispatchSettings(current: WebhookEndpoint, snapshot: WebhookEndpoin
     !current.scopeReviewRequired &&
     !current.filterReviewRequired &&
     +current.updatedAt === +snapshot.updatedAt &&
+    current.destinationRevision === snapshot.destinationRevision &&
     current.url === snapshot.url &&
     current.filterQuery === snapshot.filterQuery &&
     current.scopeTenantId === snapshot.scopeTenantId &&
