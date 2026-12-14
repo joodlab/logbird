@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { fieldsResponseSchema } from '@logbird/contracts';
+import { fieldsResponseSchema, parseJsonExact } from '@logbird/contracts';
 import { expect, it } from 'vitest';
 import { createClickHouseClient, insertEvents, listFields, normalizeEvent, purgeProject } from './index';
 
@@ -59,6 +59,17 @@ it.runIf(process.env.CLICKHOUSE_URL)(
       expect(empty.avgConformance).toBe(0);
       expect(empty).toMatchObject({ eventCount: 0, operationOrRequestCoverage: 0 });
       expect(empty.data.find((f) => f.key === 'actor')).toMatchObject({ coverage: 0, distinctApprox: 0, samples: [], lastSeen: null });
+
+      // A rejected number too large to index leaves no rejection attribute.
+      const huge = normalizeEvent(
+        { id: 'huge', action: 'room.left', occurredAt: parseJsonExact('1'.repeat(256)) },
+        { projectId: p, receivedAt: now },
+      );
+      if (!huge.ok) throw new Error(huge.reason);
+      expect(huge.row.attributes['logbird.occurredAt.rejected']).toBeUndefined();
+      await insertEvents(ch, [huge.row]);
+      const updated = await listFields(ch, p, range);
+      expect(updated.data.find((f) => f.key === 'occurredAt')).toMatchObject({ coverage: 2 / 9, distinctApprox: 2 });
     } finally {
       await purgeProject(ch, p);
       await ch.close();

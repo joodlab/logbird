@@ -80,9 +80,10 @@ are: ClickHouse reads such an instant as a different one (year 0000 as 1970), an
 lies outside the limits, so spell the intent with the limit itself (`occurredAt:>=1900-01-01`). Webhook filters refuse
 the same dates; their relative times are measured from each arrival and keep their own cap of about 100 years.
 
-A search cursor holds the `timestamp` and event id of the last event on its page, so its position is always inside
-these limits. A cursor whose position is outside them, like any cursor the server did not issue for this project and
-scope, is refused with `validation_error` (`Invalid cursor`).
+A search cursor holds the `timestamp` and event id of the last event on its page. The server validates both values,
+including the timestamp limits above. Current cursors must match the project and read scope. Unscoped reads also
+accept legacy two-part cursors without a binding. A malformed position or a binding mismatch returns
+`validation_error` (`Invalid cursor`).
 
 ## Change values and the impersonator name
 

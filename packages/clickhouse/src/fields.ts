@@ -3,10 +3,16 @@ import { columns } from './query';
 
 /**
  * An event sent its own usable `occurredAt` (#380): the stored payload carries a value, and ingest did not reject it.
- * A missing, null or empty value uses receive time without a warning; an unusable one is stored at receive time with
- * `attributes['logbird.occurredAt.rejected']` (docs/SPEC.md §3). Both count as not provided.
+ * Rejected numbers can be too long to index in the rejection attribute. For numeric inputs, also check that
+ * the epoch milliseconds resolve to the stored instant, truncating fractions like Date does at ingest.
+ * ClickHouse quotes integers beyond its 64-bit range in JSONExtractRaw. A 20+ digit integer cannot be a date.
  */
-export const OCCURRED_AT_SUPPLIED = `JSONExtractRaw(payload,'occurredAt') NOT IN ('','null','""') AND NOT mapContains(attributes,'logbird.occurredAt.rejected')`;
+const rawTime = "JSONExtractRaw(payload,'occurredAt')";
+export const OCCURRED_AT_SUPPLIED = `(
+  NOT mapContains(attributes,'logbird.occurredAt.rejected')
+  AND if(startsWith(${rawTime},'"'), ${rawTime} != '""' AND NOT match(${rawTime}, '^"-?[1-9][0-9]{19,}"$'),
+    trunc(toFloat64OrNull(${rawTime})) = toUnixTimestamp64Milli(timestamp))
+)`;
 
 /** The key whose share comes from the payload (`OCCURRED_AT_SUPPLIED`), not from its always-filled column. */
 export const OCCURRED_AT_KEY = 'occurredAt';
