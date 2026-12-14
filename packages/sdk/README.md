@@ -6,13 +6,24 @@ require a private workspace package. Keep envelope additions synchronized with c
 
 ## Install
 
-`@logbird/sdk` is not on npm yet. Each [GitHub Release](https://github.com/joodlab/logbird/releases)
-attaches it as `logbird-sdk-X.Y.Z.tgz` (built JavaScript and type declarations) with a
-`SHA256SUMS` file. Publishing to the npm registry is planned and would remove the need for
-either tarball recipe. For now, download both, verify, and install the file. The commands are one
-chain, so a failed download or a checksum that does not match stops it before the install
-(on macOS, use `shasum -a 256 --check` for `sha256sum --check`; with npm, `npm install` for
-`pnpm add`):
+```sh
+npm install --save-exact @logbird/sdk@0.6.0
+# or
+pnpm add --save-exact @logbird/sdk@0.6.0
+```
+
+See the [0.6.0 API](https://github.com/joodlab/logbird/blob/v0.6.0/packages/sdk/README.md#capture) for this release.
+This guide also covers unreleased features, including `ingest_warning` and `LogbirdError.serverCode`.
+To try them, [build and install local tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
+
+The SDK ships ES modules only. TypeScript 6 and 7 check the declarations under `nodenext`
+and `bundler` resolution.
+
+### Install from a GitHub Release
+
+To vendor the SDK, replace `X.Y.Z` with a [release version](https://github.com/joodlab/logbird/releases).
+The command stops if the download or checksum check fails. On macOS, use `shasum -a 256 --check`
+in place of `sha256sum --check`. For npm, replace `pnpm add` with `npm install`.
 
 ```sh
 version=X.Y.Z
@@ -27,16 +38,8 @@ Commit `vendor/logbird/` and the lockfile; the lockfile pins the tarball's SHA-5
 You can also depend on the Release URL directly:
 `pnpm add https://github.com/joodlab/logbird/releases/download/vX.Y.Z/logbird-sdk-X.Y.Z.tgz`,
 or the same with `npm install` (npm 12 first needs `allow-remote=root` in the project's
-`.npmrc`). With `@logbird/hono` as well, an override makes it use the same SDK tarball: see
-[Install the SDK](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-the-sdk)
-for that recipe for pnpm and npm. `@logbird/vue`, `@logbird/nuxt` (which also depends on `@logbird/vue`) and
-`@logbird/tanstack-start` are attached to the same release and type-checked from those tarballs, but there is
-no tested install recipe for them yet.
-
-Requirements: Node 20 or later (`engines.node` `>=20`), or a runtime with Fetch and Web
-Crypto. ES modules only (no CommonJS build); the declarations are checked with TypeScript
-6 and 7 under `moduleResolution` `nodenext` and `bundler`. A source
-checkout of this repository is for contributors ([CONTRIBUTING.md](https://github.com/joodlab/logbird/blob/master/CONTRIBUTING.md)).
+`.npmrc`). For adapters, [use local files and overrides](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs)
+so all Logbird packages share the same SDK tarball.
 
 ### pnpm 11 workspaces
 

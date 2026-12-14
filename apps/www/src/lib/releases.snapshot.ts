@@ -7,6 +7,41 @@ import type { Release } from './releases';
  */
 export const snapshotReleases: Release[] = [
   {
+    version: '0.6.0',
+    date: '2026-11-29',
+    highlights: [
+      'Logbird derives browser, OS and device from incoming user agents. Install a local GeoIP database to add location from an IP address, and search or facet on the stored client and location fields. (#431)',
+      'Capture richer audit trails with request and job context, request summaries, record diffs and action catalogues in the TypeScript and .NET SDKs. The new `@logbird/prisma` extension captures committed top-level writes on Prisma 6 and 7. (#433, #435, #440)',
+      'Both SDKs redact recognizable credentials and payment-card numbers inside strings before sending events. (#434)',
+    ],
+  },
+  {
+    version: '0.5.0',
+    date: '2026-11-28',
+    highlights: [
+      'Hourly retention lets ingest continue while ClickHouse applies deletes. Readers see expired events disappear while the deletes are applying, and project Settings shows when the run is preparing, finishing or complete. (#296)',
+      'Release automation can publish the TypeScript SDK and integrations to npm through opt-in trusted publishing. GitHub Releases still attach the verified tarballs and checksums. (#423)',
+    ],
+  },
+  {
+    version: '0.4.1',
+    date: '2026-11-26',
+    highlights: [
+      "The console shows recorded field changes in record, actor and tenant histories. Queries can search change values (`changes.before`, `changes.after`) and the support person's name (`impersonator.name`), and Logbird keeps the JSON kind of each change value.",
+      "Every search, facet and export says which time window it read, and `GET /v1/project` tells a read key how far back its history reaches. TypeScript trails built with `trailQuery` must name their window, and `iterateAuditTrail` reads every page of one. A new guide, Read a record's whole history back, shows how to put these together.",
+      'The TypeScript SDK redacts common secret keys by default, accounts for every event through `flush()` and `shutdown()`, and refuses redirects. The GitHub Release attaches the TypeScript packages as tarballs with a `SHA256SUMS` file.',
+    ],
+  },
+  {
+    version: '0.3.0',
+    date: '2026-11-24',
+    highlights: [
+      'Logbird delivers signed webhooks for matching audit events. Project owners and admins can manage endpoints, rotate signing secrets, send test pings, inspect delivery attempts and resend completed deliveries.',
+      'The .NET SDK can mint viewer tokens, query facets and stream exports for scoped reads.',
+      'Scoped reads with the `actor_email` mask now protect addresses recorded in actor names across event results, facets and search.',
+    ],
+  },
+  {
     version: '0.2.1',
     date: '2026-11-22',
     highlights: [

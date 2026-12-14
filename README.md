@@ -52,7 +52,11 @@ curl http://localhost:4600/v1/events \
   -d '{"action":"booking.confirmed","actor":{"type":"user","id":"user_42"},"targets":[{"type":"booking","id":"booking_1042"}],"changes":[{"field":"status","before":"pending","after":"confirmed"}]}'
 ```
 
-Or use the TypeScript SDK ([source setup and delivery behavior](packages/sdk/README.md); see that guide for current package availability):
+Install the [TypeScript SDK](packages/sdk/README.md) from npm and import it in your server code.
+
+```sh
+pnpm add @logbird/sdk
+```
 
 ```ts
 import { Logbird } from '@logbird/sdk';
