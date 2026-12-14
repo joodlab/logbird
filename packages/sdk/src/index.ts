@@ -225,6 +225,10 @@ export class Logbird {
   private flushWaiters = new Map<number, FlushWaiter>();
   private readonly preparing = new Set<PreparingEvent>();
   private readonly observedHookPromises = new WeakSet<object>();
+  private releaseCaptures!: () => void;
+  private readonly captureRelease = new Promise<void>((resolve) => {
+    this.releaseCaptures = resolve;
+  });
   private readonly options: LogbirdOptions;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private operationTimer: ReturnType<typeof setTimeout> | undefined;
@@ -367,6 +371,7 @@ export class Logbird {
       warn: (warning) => {
         if (snapshot.enabled !== false) this.notify(this.options.onWarning, warning);
       },
+      released: this.captureRelease,
     });
     if (snapshot.redaction !== false) {
       this.serializeRedacted = createRedactor(snapshot.redaction, (error) => this.report(error));
@@ -843,6 +848,7 @@ export class Logbird {
     if (this.options.enabled === false) {
       for (const capture of this.preparing) capture.finish();
       this.preparing.clear();
+      this.releaseCaptures();
       return;
     }
     this.shutdownDeadline = monotonicNow() + this.shutdownTimeout;

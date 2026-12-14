@@ -159,6 +159,46 @@ it('disabled shutdown releases pending captures without waiting for a resolver',
   expect(client.droppedByReason).toEqual({});
 });
 
+it('disabled shutdown stops pending() waiting for a carrier whose resolver never settles', async () => {
+  const client = new Logbird({ enabled: false, shutdownTimeoutMs: 0 });
+  const options = { client, actor: () => new Promise<{ id: string }>(() => undefined) };
+  const audit = await createAudit(options, {}, new Request('http://host'));
+  const before = audit.carrier();
+  await shutdown(options);
+  await audit.pending();
+  const after = audit.carrier();
+  await audit.pending();
+  // The carriers themselves still belong to the caller's resolver.
+  const settled = vi.fn();
+  void Promise.race([before, after]).then(settled, settled);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(settled).not.toHaveBeenCalled();
+});
+
+it('still waits for a pending carrier before an enabled client shuts down', async () => {
+  const { client } = fixture();
+  let finish!: (actor: { id: string }) => void;
+  const audit = await createAudit(
+    {
+      client,
+      actor: () =>
+        new Promise<{ id: string }>((resolve) => {
+          finish = resolve;
+        }),
+    },
+    {},
+    new Request('http://host'),
+  );
+  const carrier = audit.carrier();
+  const done = vi.fn();
+  const pending = audit.pending().then(done);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(done).not.toHaveBeenCalled();
+  finish({ id: 'late' });
+  await pending;
+  await expect(carrier).resolves.toMatchObject({ actor: { id: 'late' } });
+});
+
 it('keeps the shutdown error when reading the error handler fails', async () => {
   const { client } = fixture();
   const failure = new Error('shutdown failed');
