@@ -429,7 +429,9 @@ async function settle(
       const current = await tx.webhookEndpoint.count({
         where: { id: snapshot.id, enabled: true, updatedAt: snapshot.updatedAt, filterQuery: snapshot.filterQuery, ...scopeWhere(snapshot) },
       });
-      if (!current) return interruptClaim(tx, delivery);
+      // The mismatch was read under settings that no longer apply, and no request was made: remove the tentative attempt
+      // and its number, so the discarded read does not raise the delivery's attempt count.
+      if (!current) return interruptClaim(tx, delivery, 'unstarted');
     }
     const updated = await tx.webhookDelivery.updateMany({
       where: { id: delivery.id, status: 'pending', attemptNumber: delivery.attemptNumber, leaseUntil: delivery.leaseUntil },
@@ -451,7 +453,8 @@ async function settle(
       where: { id: delivery.endpointId },
       include: { project: { select: { id: true, organizationId: true, name: true } } },
     });
-    if (!endpoint.enabled || (snapshot && +endpoint.updatedAt !== +snapshot.updatedAt)) return;
+    if (!endpoint.enabled) return;
+    if (snapshot && +endpoint.updatedAt !== +snapshot.updatedAt && !(gone && goneStillApplies(endpoint, snapshot))) return;
     // At the deadline, count an endpoint failure only when this retry window actually saw a receiver failure
     // under the current configuration. Expiring an internal lookup failure must not disable an endpoint.
     if (!result) {
@@ -509,6 +512,24 @@ async function settle(
       data: [...recipients].map((userId) => ({ endpointId: endpoint.id, recipientId: userId, reason })),
     });
   }, transactionOptions);
+}
+
+/**
+ * Whether a 410 still disables an endpoint that was saved after the request started. `updatedAt` also moves on saves that
+ * keep the destination and the enablement (description, filter, scope, delivery window, secret rotation), and no column
+ * records a revision of those two. The one proof available is an unbroken failure streak: a URL change and a re-enable
+ * both clear `failingSince` and `consecutiveFailures`, so the same non-null `failingSince` on the same URL, with no fewer
+ * failures, means neither happened. An endpoint that was not failing when the request started has no such proof and
+ * keeps the `updatedAt` rule, so a deliberate re-enable is never undone by an earlier request's response.
+ */
+function goneStillApplies(current: WebhookEndpoint, snapshot: WebhookEndpoint) {
+  return (
+    current.url === snapshot.url &&
+    snapshot.failingSince !== null &&
+    current.failingSince !== null &&
+    +current.failingSince === +snapshot.failingSince &&
+    current.consecutiveFailures >= snapshot.consecutiveFailures
+  );
 }
 
 function testEvent(delivery: WebhookDelivery, projectId: string) {
