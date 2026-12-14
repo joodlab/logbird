@@ -40,7 +40,7 @@
     "@logbird/sdk": "workspace:*",
     "@logbird/vue": "workspace:*",
     "@nuxt/kit": "4.7.1",
-    "h3": "2.1.0"
+    "h3": "1.15.11"
   },
   "peerDependencies": {
     "nuxt": "^4.1.3"
