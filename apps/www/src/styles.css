@@ -81,9 +81,7 @@ a {
     z-index: 40;
     height: var(--header-h);
     border-bottom: 1px solid transparent;
-    background: color-mix(in oklab, var(--background) 82%, transparent);
-    backdrop-filter: saturate(1.4) blur(12px);
-    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+    background: var(--background);
     transition: border-color 0.2s;
   }
   .site-header[data-scrolled='true'],

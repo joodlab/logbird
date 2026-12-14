@@ -107,12 +107,12 @@ Don't open a public issue. Email security@example.test. Include the affected ver
 Security and data handling
 Versions
 Where the project is today.
-The supported line is 0.2, and the latest release is 0.2.1, with Docker images on GHCR for amd64 and arm64. The SDK and the integrations share the platform's version. @logbird/sdk, @logbird/hono, @logbird/vue, @logbird/nuxt and @logbird/tanstack-start are on npm.
+The supported line is 0.6, and the latest release is 0.6.0, with Docker images on GHCR for amd64 and arm64. The SDK and the integrations share the platform's version. @logbird/sdk, @logbird/hono, @logbird/vue, @logbird/nuxt and @logbird/tanstack-start are on npm.
 Read the changelog
 Supported line
-0.2
+0.6
 Latest release
-0.2.1
+0.6.0
 Docker images
 GHCR
 npm packages

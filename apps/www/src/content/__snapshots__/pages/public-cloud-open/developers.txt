@@ -79,7 +79,7 @@ pre| // Permanent rejections don't reject flush(): they arrive through onError a
 pre| await client.flush().catch((error) => console.error('audit delivery pending', error));
 pre| // On exit: stop accepting events and drain the queue. Can reject like flush().
 pre| await client.shutdown().catch((error) => console.error('audit events left undelivered', error));
-ES modules only: there is no CommonJS build.
+The SDK ships as ES modules. Use import in your application.
 No SDK? Use HTTP.
 One request, one to a thousand events.
 POST /v1/events accepts one event, a JSON array, or { "events": [...] }. Authenticate with an ingest key. A 202 lists the stored event IDs in ids and rejected events in rejected.
@@ -179,7 +179,7 @@ Middleware for the stacks we run.
 First-party packages for Hono, TanStack Start, Vue and Nuxt. On the server, the Hono, TanStack Start and Nuxt packages give you an audit(action, partialEvent) function per request. It resolves the actor, tenant, request id and operation id when you call it, so identity set by a per-route auth guard is still picked up. audit() returns the event id straight away and never waits for delivery.
 Hono @logbird/hono
 Middleware that adds c.var.audit to each request. autoTrack also records POST, PUT, PATCH and DELETE requests.
-pnpm add @logbird/sdk @logbird/hono · Node 20 or later
+Hono 4.12.3 or later in 4.x · Node 20 or later
 TanStack Start @logbird/tanstack-start
 Request middleware plus function middleware; call context.audit(...) inside server functions. Includes readAuditTrail and trailQuery for history routes.
 pnpm add @logbird/sdk @logbird/tanstack-start · Node 22.12 or later
@@ -189,8 +189,10 @@ pnpm add @logbird/vue · Node 20 or later
 Nuxt @logbird/nuxt
 A Nitro plugin adds event.context.audit. A built-in history route denies every request until your authorize(event, query) hook returns a trusted query.
 pnpm add @logbird/sdk @logbird/nuxt · Node 20.19 or later in 20.x, or 22.12 or later
-All four are on npm, ES modules only.
+All four integrations ship as ES modules on npm. Your framework may require a newer Node version.
 There are no Express, Next.js, Laravel or Django integrations. Use the TypeScript SDK or plain HTTP from those stacks.
+Install for Hono
+pre| pnpm add @logbird/sdk @logbird/hono
 Hono
 pre| import { Hono } from 'hono';
 pre| import { Logbird } from '@logbird/sdk';
@@ -355,6 +357,7 @@ Self-host it → /self-hosting
 
 controls:
 [shell: header — see _shell.txt]
+button type="button" aria-label="Copy code"
 button type="button" aria-label="Copy code"
 button type="button" aria-label="Copy code"
 button type="button" aria-label="Copy code"

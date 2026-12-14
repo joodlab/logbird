@@ -1,6 +1,6 @@
 # Security policy
 
-The supported line is the current release line, 0.2.x: the platform and every package in this repository share one version. The npm packages are not published yet. Run the [deployment checklist](docs/deployment.md) before accepting customer data.
+The supported line is the major and minor version of the [latest stable release](https://github.com/joodlab/logbird/releases/latest). The platform and its packages share one version. See the [installation guide](docs/integrating-a-backend.md#install-the-sdk) for npm and release tarballs. Run the [deployment checklist](docs/deployment.md) before accepting customer data.
 
 Report vulnerabilities from the repository's [Security tab](https://github.com/joodlab/logbird/security): choose **Report a vulnerability**. Never post exploit details or credentials in public issues. If the form is unavailable, open an issue titled "Request a private security contact" without sensitive details and wait for maintainers to provide a private channel.
 

@@ -32,8 +32,7 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
   pnpm add @logbird/sdk
   ```
 
-  No version number: the registry's current one is installed. Small print: "ES modules only: there is no CommonJS
-  build."
+  No version number: the registry's current one is installed. Small print: "The SDK ships as ES modules. Use import in your application."
   <!-- source: packages/sdk/package.json (`engines.node` `>=20`, `type: module`, import-only `publishConfig.exports`); @logbird/sdk verified public on npm by the maintainer, 2026-12-14 -->
 - **code sample:**
 
@@ -217,7 +216,8 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
 
 - **package list (each entry ends with its npm command and Node floor; Hono is listed as well as shown in the tab):**
   - **Hono** (`@logbird/hono`): middleware that adds `c.var.audit` to each request; `autoTrack` also records
-    `POST`, `PUT`, `PATCH` and `DELETE` requests. `pnpm add @logbird/sdk @logbird/hono` · Node 20 or later.
+    `POST`, `PUT`, `PATCH` and `DELETE` requests. Hono 4.12.3 or later in 4.x · Node 20 or later.
+    The Hono example starts with a copyable `pnpm add @logbird/sdk @logbird/hono` command.
   - **TanStack Start** (`@logbird/tanstack-start`): request middleware plus function middleware; call
     `context.audit(...)` inside server functions. Includes `readAuditTrail` and `trailQuery` for history routes.
     `pnpm add @logbird/sdk @logbird/tanstack-start` · Node 22.12 or later.
@@ -227,7 +227,7 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
   - **Nuxt** (`@logbird/nuxt`): a Nitro plugin adds `event.context.audit`. A built-in history route denies every
     request until your `authorize(event, query)` hook returns a trusted query. `pnpm add @logbird/sdk @logbird/nuxt` ·
     Node 20.19 or later in 20.x, or 22.12 or later.
-- **small print under the list:** "All four are on npm, ES modules only." The server integrations are installed beside
+- **small print under the list:** "All four integrations ship as ES modules on npm. Your framework may require a newer Node version." The server integrations are installed beside
   `@logbird/sdk` because the application imports from it (the `Logbird` client; `trailQuery` in a Nuxt hooks file).
   Node floors are each package's `engines.node`; no version numbers and no peer ranges on the page.
   <!-- source: packages/integrations/{hono,tanstack-start,vue,nuxt}/package.json (`engines.node`, `type: module`); all four verified public on npm by the maintainer, 2026-12-14. @logbird/prisma is not on npm and is not mentioned. -->

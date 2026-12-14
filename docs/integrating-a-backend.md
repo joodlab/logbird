@@ -21,30 +21,68 @@ variable is passed to `endpoint`; the SDK does not read it automatically.
 
 ### Install the SDK
 
-Check npm for both the SDK and the adapter you use. For example, run
-`pnpm view @logbird/sdk versions` and `pnpm view @logbird/prisma versions`
-for Prisma. If both packages list the same release, replace `X.Y.Z` with that
-version in `pnpm add @logbird/sdk@X.Y.Z @logbird/prisma@X.Y.Z`.
+```sh
+npm install --save-exact @logbird/sdk@0.6.0
+# or
+pnpm add --save-exact @logbird/sdk@0.6.0
+```
 
-For versions unavailable on npm, use the matching GitHub Release assets.
-The assets include `logbird-sdk-X.Y.Z.tgz`, `logbird-hono-X.Y.Z.tgz`,
-`logbird-vue-X.Y.Z.tgz`, `logbird-nuxt-X.Y.Z.tgz`, `logbird-tanstack-start-X.Y.Z.tgz` and
-`logbird-prisma-X.Y.Z.tgz` (on releases that include the Prisma integration),
-built JavaScript with type declarations, packed exactly as a publish to npm would pack them, plus a
-`SHA256SUMS` file. The tarball recipes below apply to releases starting with 0.4.1.
+For Hono, add `@logbird/hono@0.6.0` to the same command. The registry also lists
+`@logbird/vue`, `@logbird/nuxt` and `@logbird/tanstack-start` at 0.6.0. Keep all Logbird
+packages on the same version and commit your lockfile.
 
-Requirements, as the packages' manifests state them:
+Get `@logbird/prisma@0.6.0` from the [v0.6.0 release](https://github.com/joodlab/logbird/releases/tag/v0.6.0)
+using the [tarball instructions](#install-from-tarballs). This version is unavailable on npm.
+For later releases, check
+`pnpm view @logbird/prisma versions` before installing from npm.
 
-- Node 20 or later (`engines.node` is `>=20` for `@logbird/sdk`, `@logbird/hono` and
-  `@logbird/vue`; `@logbird/nuxt` needs `^20.19.0 || >=22.12.0` and
-  `@logbird/tanstack-start` `>=22.12.0`).
-- ES modules only: `import` the packages; there is no CommonJS build.
+#### Requirements for 0.6.0
+
+- The SDK, Hono, Vue and Prisma packages require Node 20+. Nuxt requires Node
+  `^20.19.0 || >=22.12.0` and TanStack Start requires Node `>=22.12.0`. Check your
+  framework's Node requirements too.
+- All packages use ES modules. Load them with `import`.
 - TypeScript: the declarations of `@logbird/sdk`, `@logbird/hono` and `@logbird/prisma` are checked with
   TypeScript 6 and 7 under `strict` and `skipLibCheck: false`, with `moduleResolution`
   `nodenext` and `bundler`. `@logbird/vue`, `@logbird/nuxt` and `@logbird/tanstack-start`
   are checked with TypeScript 6 and 7 under `bundler` resolution with `skipLibCheck: true`
   (Nuxt projects resolve that way).
 - `@logbird/hono`: hono 4.12.3 or later in 4.x (its peer dependency).
+
+#### Initialize the client
+
+```ts
+import { Logbird } from '@logbird/sdk';
+
+const audit = new Logbird({
+  endpoint: process.env.LOGBIRD_ENDPOINT!,
+  apiKey: process.env.LOGBIRD_INGEST_KEY!,
+  redaction: {
+    addKeys: ['email', 'phone', 'notes', 'name'],
+    keepPaths: ['actor.name', 'actor.email', 'impersonator.name', 'impersonator.email'],
+  },
+  maxQueueSize: 1000,
+  onError: () => console.warn('Audit delivery failed'),
+  onDrop: () => console.warn('Audit event dropped'),
+});
+```
+
+Validate required configuration at startup. To disable capture deliberately in
+development, pass `enabled: false`. Never log keys, request headers, raw events or
+SDK error objects that may contain sensitive details.
+
+#### Install from tarballs
+
+For a released version, use its [GitHub Release](https://github.com/joodlab/logbird/releases)
+tarballs and `SHA256SUMS`. Replace `X.Y.Z` with the release version throughout. For Prisma,
+use `logbird-prisma-X.Y.Z.tgz` and `@logbird/prisma` in place of the Hono tarball and adapter
+in steps 1 and 2. Keep your application's `@prisma/client` (6.x or 7.x) in place of `hono`.
+
+To test unreleased APIs, [set up the workspace](../CONTRIBUTING.md) at the desired commit.
+From its root, run `node scripts/npm-release-assets.mjs pack .tmp/npm` with an empty or absent
+output folder. Copy the required tarballs and `SHA256SUMS` from that folder into your app's
+`vendor/logbird/`. Skip the downloads in step 1 and verify the local checksums. Use packages
+from the same build even if their version numbers match a published release.
 
 **1. Download and verify.** From your project root, with the version you want:
 
@@ -105,10 +143,9 @@ With **npm**, add it to `package.json`:
 With the SDK alone you need no override: `pnpm add ./vendor/logbird/logbird-sdk-X.Y.Z.tgz`
 (or `npm install …`) writes the `file:` dependency for you.
 
-`@logbird/vue`, `@logbird/nuxt` and `@logbird/tanstack-start` are attached to the same release (each
-depends on `@logbird/sdk` at exactly its version, and `@logbird/nuxt` on `@logbird/vue` too). No check installs
-them on their own yet (they are type-checked from the release tarballs, installed side by side), so this guide gives
-no install recipe for them.
+For Vue, Nuxt or TanStack Start, use the matching adapter tarball and the same SDK override.
+Nuxt also depends on `@logbird/vue`. Verify `logbird-vue-X.Y.Z.tgz` and override
+`@logbird/vue` to its local file alongside the SDK override.
 
 **3. Install and commit the lockfile.** Run `pnpm install` or `npm install`. The lockfile
 records each tarball with its SHA-512 integrity (`integrity: sha512-…`), and later installs
@@ -130,29 +167,6 @@ not worth it. For `@logbird/sdk` alone (a direct dependency, no override) pnpm 1
 the URL: `pnpm add <URL>`, or `npm install <URL>` with `allow-remote=root`. The lockfile
 then pins the tarball's integrity just the same. The downloaded files work with every one
 of them and keep builds independent of GitHub being reachable.
-
-A source checkout of this repository is for contributing to Logbird
-([CONTRIBUTING.md](../CONTRIBUTING.md)), not for installing it in an application.
-
-```ts
-import { Logbird } from '@logbird/sdk';
-
-const audit = new Logbird({
-  endpoint: process.env.LOGBIRD_ENDPOINT!,
-  apiKey: process.env.LOGBIRD_INGEST_KEY!,
-  redaction: {
-    addKeys: ['email', 'phone', 'notes', 'name'],
-    keepPaths: ['actor.name', 'actor.email', 'impersonator.name', 'impersonator.email'],
-  },
-  maxQueueSize: 1000,
-  onError: () => console.warn('Audit delivery failed'),
-  onDrop: () => console.warn('Audit event dropped'),
-});
-```
-
-Validate required configuration at startup. To disable capture deliberately in
-development, pass `enabled: false`. Never log keys, request headers, raw events or
-SDK error objects that may contain sensitive details.
 
 #### pnpm 11 workspaces
 

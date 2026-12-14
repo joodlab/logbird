@@ -1,5 +1,5 @@
-/** The install from npm, with no version number: the registry's current one is installed. */
 const install = 'pnpm add @logbird/sdk';
+const honoInstall = 'pnpm add @logbird/sdk @logbird/hono';
 
 const quickstart = `import { Logbird, redact } from '@logbird/sdk';
 
@@ -185,7 +185,7 @@ const limits: [string, string][] = [
  * and packages/integrations READMEs. Inline marks: `code` and **bold** (components/marketing/rich.tsx).
  */
 export const developers = {
-  samples: { install, quickstart, http, smallest, worked, hono, workers, read, webhookReceiver },
+  samples: { install, honoInstall, quickstart, http, smallest, worked, hono, workers, read, webhookReceiver },
   hero: {
     eyebrow: 'Developers',
     title: 'Add an audit log in an afternoon. Keep it for years.',
@@ -223,7 +223,7 @@ export const developers = {
       '**Redaction:** The tagged quickstart uses `beforeSend: redact()` to replace common secret values before sending. SDK builds with client redaction apply the secret-key rules by default and support `addKeys` and `keepPaths` for your own policy. When you switch to client redaction, remove the hook before relying on `keepPaths` because the hook masks values first.',
     installTitle: 'Install from npm',
     quickstartTitle: 'server.ts',
-    installNote: 'ES modules only: there is no CommonJS build.',
+    installNote: 'The SDK ships as ES modules. Use import in your application.',
   },
   http: {
     eyebrow: 'No SDK? Use HTTP.',
@@ -264,6 +264,7 @@ export const developers = {
     title: 'Middleware for the stacks we run.',
     limit: 'There are no Express, Next.js, Laravel or Django integrations. Use the TypeScript SDK or plain HTTP from those stacks.',
     tabLabel: 'Hono',
+    honoInstallTitle: 'Install for Hono',
     body: 'First-party packages for Hono, TanStack Start, Vue and Nuxt. On the server, the Hono, TanStack Start and Nuxt packages give you an `audit(action, partialEvent)` function per request. It resolves the actor, tenant, request id and operation id when you call it, so identity set by a per-route auth guard is still picked up. `audit()` returns the event id straight away and never waits for delivery.',
     /**
      * `install` is the npm command and the Node floor from the package's `engines.node`. The server integrations are
@@ -273,7 +274,7 @@ export const developers = {
       {
         name: 'Hono `@logbird/hono`',
         body: 'Middleware that adds `c.var.audit` to each request. `autoTrack` also records `POST`, `PUT`, `PATCH` and `DELETE` requests.',
-        install: '`pnpm add @logbird/sdk @logbird/hono` · Node 20 or later',
+        install: 'Hono 4.12.3 or later in 4.x · Node 20 or later',
       },
       {
         name: 'TanStack Start `@logbird/tanstack-start`',
@@ -291,7 +292,7 @@ export const developers = {
         install: '`pnpm add @logbird/sdk @logbird/nuxt` · Node 20.19 or later in 20.x, or 22.12 or later',
       },
     ],
-    installNote: 'All four are on npm, ES modules only.',
+    installNote: 'All four integrations ship as ES modules on npm. Your framework may require a newer Node version.',
   },
   workers: {
     eyebrow: 'Workers and jobs',

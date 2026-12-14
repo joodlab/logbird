@@ -37,7 +37,7 @@ postgres
 clickhouse
 redis
 [sr-only] One Compose project runs the console, API, worker, Postgres, ClickHouse and Redis.
-Compose pulls the published 0.2.1 images for amd64 and arm64 from GHCR.
+Compose pulls the published 0.6.0 images for amd64 and arm64 from GHCR.
 Quickstart
 From clone to your first event.
 You need Docker Engine and Docker Compose 2.24.4 or newer. Compose pulls the four published Logbird role images; nothing is compiled on your server.
@@ -53,7 +53,7 @@ The init script generates the secrets it needs and never overwrites values you'v
 Need unreleased code or a custom build? The self-hosting guide covers building from source, every setting, TLS, backups and restores.
 /livez checks the API process; /readyz checks Postgres, ClickHouse and Redis.
 On your server
-pre| git clone --branch v0.2.1 https://github.com/example-org/logbird.git logbird
+pre| git clone --branch v0.6.0 https://github.com/example-org/logbird.git logbird
 pre| cd logbird
 pre| sh scripts/selfhost-init.sh   # creates .env and generates secrets
 pre| # Set SMTP in .env, or AUTH_LOG_SIGN_IN_CODES=true for a first local test.
