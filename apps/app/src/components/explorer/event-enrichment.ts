@@ -13,6 +13,22 @@ const NONE: EnrichmentLine = { value: '', term: '' };
 
 const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' ');
 
+// Filter against the exact stored strings. Trim only the labels and keep omitted values in Attributes.
+const nonBlank = (s?: string) => (s?.trim() ? s : '');
+
+function visibleClient(client: EventContext['client']) {
+  const browser = nonBlank(client?.browser?.name);
+  const os = nonBlank(client?.os?.name);
+  const device = nonBlank(client?.device);
+  return {
+    browser,
+    browserVersion: browser && nonBlank(client?.browser?.version),
+    os,
+    osVersion: os && nonBlank(client?.os?.version),
+    device: device.trim() === 'unknown' && !browser && !os ? '' : device,
+  };
+}
+
 /**
  * Generic HTTP stacks name the library, not the app: a native app that keeps its platform's default user agent sends
  * one of these first. They read as "via okhttp 4.12.0", never as if they were the app.
@@ -61,26 +77,21 @@ export function nativeClient(userAgent: string): { name: string; version: string
  * for it. The filter finds events from the same client by its filterable parts (versions are not filterable).
  */
 export function clientLine(ctx: Pick<EventContext, 'client' | 'userAgent'>): EnrichmentLine {
-  const client = ctx.client;
-  const browser = client?.browser?.name?.trim() ?? '';
-  const os = client?.os?.name?.trim() ?? '';
-  const device = client?.device?.trim() ?? '';
+  const { browser, browserVersion, os, osVersion, device } = visibleClient(ctx.client);
   const native = browser ? null : nativeClient(ctx.userAgent ?? '');
   const lead = browser
-    ? join(browser, client?.browser?.version)
+    ? join(browser.trim(), browserVersion.trim())
     : native
       ? native.library
         ? `via ${join(native.name, native.version)}`
         : `${join(native.name, native.version)} (app)`
       : '';
-  // `unknown` means the server could not read the user agent: shown only beside a browser or OS it did read.
-  const shownDevice = device === 'unknown' && !browser && !os ? '' : device;
-  const value = [lead, join(os, client?.os?.version), shownDevice].filter(Boolean).join(' · ');
+  const value = [lead, join(os.trim(), osVersion.trim()), device.trim()].filter(Boolean).join(' · ');
   if (!value) return NONE;
   const terms = [
     browser ? formatTerm('client.browser', browser) : '',
     os ? formatTerm('client.os', os) : '',
-    shownDevice ? formatTerm('client.device', shownDevice) : '',
+    device ? formatTerm('client.device', device) : '',
   ];
   return { value, term: terms.reduce(andQuery, '') };
 }
@@ -102,11 +113,12 @@ export function countryName(code: string): string | null {
  * beside the country name, since it is what a filter and an export carry. The filter finds events from the same place.
  */
 export function locationLine(ctx: Pick<EventContext, 'geo'>): EnrichmentLine {
-  const country = ctx.geo?.country?.trim() ?? '';
-  const region = ctx.geo?.region?.trim() ?? '';
-  const city = ctx.geo?.city?.trim() ?? '';
-  const name = country ? countryName(country) : null;
-  const value = [name ? `${name} (${country})` : country, region, city].filter(Boolean).join(' · ');
+  const country = nonBlank(ctx.geo?.country);
+  const region = nonBlank(ctx.geo?.region);
+  const city = nonBlank(ctx.geo?.city);
+  const code = country.trim();
+  const name = countryName(code);
+  const value = [name ? `${name} (${code})` : code, region.trim(), city.trim()].filter(Boolean).join(' · ');
   if (!value) return NONE;
   const terms = [
     country ? formatTerm('geo.country', country) : '',
@@ -121,17 +133,17 @@ export function locationLine(ctx: Pick<EventContext, 'geo'>): EnrichmentLine {
  * Client and Location rows already show for each.
  */
 function shownEnrichment(ctx: Pick<EventContext, 'client' | 'geo'>): Map<string, string> {
-  const shown = new Map<string, string | undefined>([
-    ['context.client.browser.name', ctx.client?.browser?.name],
-    ['context.client.browser.version', ctx.client?.browser?.version],
-    ['context.client.os.name', ctx.client?.os?.name],
-    ['context.client.os.version', ctx.client?.os?.version],
-    ['context.client.device', ctx.client?.device],
-    ['context.geo.country', ctx.geo?.country],
-    ['context.geo.region', ctx.geo?.region],
-    ['context.geo.city', ctx.geo?.city],
+  const { browser, browserVersion, os, osVersion, device } = visibleClient(ctx.client);
+  return new Map([
+    ['context.client.browser.name', browser],
+    ['context.client.browser.version', browserVersion],
+    ['context.client.os.name', os],
+    ['context.client.os.version', osVersion],
+    ['context.client.device', device],
+    ['context.geo.country', nonBlank(ctx.geo?.country)],
+    ['context.geo.region', nonBlank(ctx.geo?.region)],
+    ['context.geo.city', nonBlank(ctx.geo?.city)],
   ]);
-  return new Map([...shown].filter((entry): entry is [string, string] => Boolean(entry[1])));
 }
 
 /**
@@ -148,7 +160,7 @@ export function listedAttributes(
   const entries: [string, string][] = [];
   let hidden = 0;
   for (const [key, value] of Object.entries(attributes)) {
-    if (shown.get(key) === value) hidden++;
+    if (value && shown.get(key) === value) hidden++;
     else entries.push([key, value]);
   }
   entries.sort(([a], [b]) => a.localeCompare(b));

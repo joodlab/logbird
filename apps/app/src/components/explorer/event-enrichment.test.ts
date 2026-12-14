@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { clientLine, countryName, listedAttributes, locationLine, nativeClient } from './event-enrichment';
 
 describe('clientLine', () => {
+  it('keeps the exact stored strings in filters while trimming their labels', () => {
+    expect(clientLine({ userAgent: '', client: { browser: { name: ' Chrome ' }, os: { name: ' Windows' }, device: 'desktop ' } })).toEqual({
+      value: 'Chrome · Windows · desktop',
+      term: 'client.browser:" Chrome " client.os:" Windows" client.device:"desktop "',
+    });
+    expect(locationLine({ geo: { region: ' Bavaria ', city: 'Munich ' } })).toEqual({
+      value: 'Bavaria · Munich',
+      term: 'geo.region:" Bavaria " geo.city:"Munich "',
+    });
+  });
+
   it('reads browser, OS and device, and filters by their filterable parts', () => {
     const line = clientLine({
       userAgent: 'Mozilla/5.0',
@@ -64,6 +75,16 @@ describe('locationLine', () => {
 });
 
 describe('listedAttributes', () => {
+  it('keeps values that do not appear in the rendered rows', () => {
+    const attributes = {
+      'context.client.browser.version': '31',
+      'context.client.device': 'unknown',
+      'context.geo.region': '  ',
+    };
+    const context = { client: { browser: { version: '31' }, device: 'unknown' }, geo: { region: '  ' } };
+    expect(listedAttributes(attributes, context)).toEqual({ entries: Object.entries(attributes), hidden: 0 });
+  });
+
   const ctx = { client: { browser: { name: 'Chrome' }, device: 'desktop' }, geo: { country: 'FR', city: 'Paris' } };
 
   it('leaves out sender attributes the Client and Location rows already show, sorted', () => {

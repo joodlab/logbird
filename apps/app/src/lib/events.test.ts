@@ -368,7 +368,9 @@ describe('childPreview', () => {
     const preview = childPreview({ ...detail, childCount: 1, childPreview: [child('first'), child('extra')] });
     expect(preview.shown.map((row) => row.id)).toEqual(['first']);
     expect(preview.total).toBe(1);
+    expect(preview.search?.q).toBe('parent:root');
     const outside = { ...child('other'), timestamp: '2026-11-05T10:00:02.000Z' };
+    expect(childPreview({ ...detail, childCount: 1, childPreview: [child('first'), outside] }).search?.range).toBe('all');
     expect(childPreview({ ...detail, childPreview: [outside] }).search).toEqual({ q: 'parent:root', range: 'all' });
   });
 

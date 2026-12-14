@@ -276,14 +276,15 @@ export function causedCount(detail: { childCount: number }, e: Pick<AuditEvent, 
 export function childPreview(detail: ConsoleEventDetail) {
   const { event } = detail;
   const total = causedCount(detail, event);
-  const shown = (detail.childPreview ?? [])
-    .filter((child) => child.id !== event.id)
+  // A child can arrive between the count and the preview read. Keep the search link if we hide it.
+  const children = (detail.childPreview ?? []).filter((child) => child.id !== event.id);
+  const shown = children
     .slice(0, total)
     .map(({ id, timestamp, outcome, description, action }) => ({ id, timestamp, outcome, label: description.trim() || action }));
   const search =
-    total > shown.length
+    total > shown.length || children.length > shown.length
       ? {
-          range: childRange(detail, shown),
+          range: childRange(detail, children),
           q: andQuery(formatTerm('parent', event.id), event.context.parentEventId === event.id ? formatTerm('id', event.id, true) : ''),
         }
       : undefined;

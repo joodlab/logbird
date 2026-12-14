@@ -98,11 +98,23 @@ function sourceFiles(dir: string): string[] {
 }
 
 // A static list keeps its positions. For a mapped list or a dynamic index any placeholder-enabled item can be read.
-type Origin = 'options' | 'disabled' | 'result' | { items: boolean[]; dynamic: boolean } | undefined;
+type QueryList = { items: boolean[]; dynamic: boolean };
+type Origin = 'options' | 'disabled' | 'result' | QueryList | undefined;
 type Source = { value: Expression; item?: number | 'any' };
+const moduleKey = (path: string) => path.replace(/\.tsx?$/, '');
 
 // A conditional spread can enable a placeholder. It can only turn one off if every branch clears it.
 function alternatives(answers: Origin[]): Origin {
+  const lists = answers.filter((answer) => typeof answer === 'object');
+  if (lists.length) {
+    const items: boolean[] = [];
+    for (const list of lists) {
+      list.items.forEach((enabled, index) => {
+        items[index] ||= enabled;
+      });
+    }
+    return { items, dynamic: lists.some((list) => list.dynamic) };
+  }
   return answers.find((answer) => answer && answer !== 'disabled') ?? (answers.every((answer) => answer === 'disabled') ? 'disabled' : undefined);
 }
 
@@ -120,7 +132,7 @@ function analyze(files: Record<string, string>, factories: readonly string[] = [
   const reads: { source: Source; at: Node; file: string; label: string }[] = [];
   for (const [file, src] of Object.entries(files)) {
     const exported = new Map<string, Node>();
-    modules.set(file.replace(/\.tsx?$/, ''), exported);
+    modules.set(moduleKey(file), exported);
     const tree = parse(src, {
       sourceType: 'module',
       allowReturnOutsideFunction: true,
@@ -139,7 +151,7 @@ function analyze(files: Record<string, string>, factories: readonly string[] = [
       },
       ImportDeclaration({ node }) {
         const specifier = node.source.value;
-        const module = specifier.startsWith('.') ? posix.join(posix.dirname(file), specifier) : specifier.replace(/^@\//, '');
+        const module = moduleKey(specifier.startsWith('.') ? posix.join(posix.dirname(file), specifier) : specifier.replace(/^@\//, ''));
         for (const s of node.specifiers) {
           if (s.type === 'ImportSpecifier')
             imports.set(s.local, { module, name: s.imported.type === 'Identifier' ? s.imported.name : s.imported.value });
@@ -170,8 +182,10 @@ function analyze(files: Record<string, string>, factories: readonly string[] = [
         const fn = node.arguments[0];
         if (!isMember(callee) || !(fn?.type === 'ArrowFunctionExpression' || fn?.type === 'FunctionExpression')) return;
         const method = keyOf(callee.property, callee.computed);
-        const index = method === 'reduce' || method === 'reduceRight' ? 1 : 0;
-        bind(fn.params[index], { value: callee.object, item: 'any' }, fn);
+        const reducer = method === 'reduce' || method === 'reduceRight';
+        const item: Source = { value: callee.object, item: 'any' };
+        if (reducer && node.arguments.length === 1) bind(fn.params[0], item, fn);
+        bind(fn.params[reducer ? 1 : 0], item, fn);
       },
       'MemberExpression|OptionalMemberExpression'({ node }) {
         if (!isMember(node) || keyOf(node.property, node.computed) !== 'data') return;
@@ -194,6 +208,26 @@ function analyze(files: Record<string, string>, factories: readonly string[] = [
     const answers = returns.get(fn);
     if (answers) return alternatives(answers.map(origin));
   }
+  function queryItems(list: Extract<Node, { type: 'ArrayExpression' }>): QueryList {
+    const items: boolean[] = [];
+    let dynamic = false;
+    for (const element of list.elements) {
+      if (element?.type !== 'SpreadElement') {
+        items.push(origin(element) === 'options');
+        continue;
+      }
+      const spread = unwrap(element.argument);
+      if (spread?.type === 'ArrayExpression') {
+        const nested = queryItems(spread);
+        items.push(...nested.items);
+        dynamic ||= nested.dynamic;
+      } else {
+        items.push(origin(spread) === 'options' || (spread?.type === 'CallExpression' && returned(spread.arguments[0]) === 'options'));
+        dynamic = true;
+      }
+    }
+    return { items, dynamic };
+  }
   function call(node: Extract<Node, { type: 'CallExpression' }>): Origin {
     const callee = unwrap(node.callee);
     const id = callee && bindings.get(callee);
@@ -206,10 +240,7 @@ function analyze(files: Record<string, string>, factories: readonly string[] = [
     if (name === 'useQueries' && options?.type === 'ObjectExpression') {
       const prop = options.properties.find((p) => p.type === 'ObjectProperty' && keyOf(p.key, p.computed) === 'queries');
       const list = prop?.type === 'ObjectProperty' ? unwrap(prop.value) : undefined;
-      if (list?.type === 'ArrayExpression') {
-        const items = list.elements.map((e) => origin(e?.type === 'SpreadElement' ? e.argument : e) === 'options');
-        return { items, dynamic: list.elements.some((e) => e?.type === 'SpreadElement') };
-      }
+      if (list?.type === 'ArrayExpression') return queryItems(list);
       if (list?.type === 'CallExpression') return { items: [returned(list.arguments[0]) === 'options'], dynamic: true };
       return;
     }
@@ -270,6 +301,37 @@ export function unguardedReads(src: string, queries: readonly string[], jsx = tr
 }
 
 describe('the guard catches direct reads', () => {
+  it('combines placeholder positions across alternatives and nested static spreads', () => {
+    const src = [
+      'const a = useQueries({queries: [plain(), fieldsQuery(), plain()]});',
+      'const b = useQueries({queries: [...[fieldsQuery(), ...[plain()]], plain()]});',
+      'const list = flag ? a : b;',
+      'list[0].data;',
+      'list[1].data;',
+      'list[2].data;',
+      'b[0].data;',
+      'b[1].data;',
+      'const dynamic = useQueries({queries: items.map(() => fieldsQuery())});',
+      '(a || dynamic)[2].data;',
+    ].join('\n');
+    expect(unguardedReads(src, ['fieldsQuery']).map((p) => p.split(' on line')[0])).toEqual([
+      'list[0].data',
+      'list[1].data',
+      'b[0].data',
+      '(a || dynamic)[2].data',
+    ]);
+  });
+
+  it('tracks the accumulator of a reducer initialized from the list', () => {
+    const src = [
+      'const list = useQueries({queries: [fieldsQuery(), fieldsQuery()]});',
+      'list.reduce((first, next) => first.data || next.data);',
+      'list.reduceRight(({ data }, next) => data || next);',
+      'list.reduce((acc, q) => acc.data, initial);',
+    ].join('\n');
+    expect(unguardedReads(src, ['fieldsQuery']).map((p) => p.split(' on line')[0])).toEqual(['first.data', 'next.data', 'destructured data']);
+  });
+
   it('follows aliases of results and imported factories, respecting lexical scope', () => {
     const src = [
       "import { fieldsQuery as options } from '@/lib/api/queries';",
@@ -519,16 +581,16 @@ describe('the guard catches direct reads', () => {
 });
 
 describe('every consumer of a placeholder-enabled query reads it through current() or shownDimmed()', () => {
-  it('discovers quoted keys and follows named wrapper imports across files', () => {
+  it.each(['', '.ts', '.tsx'])('discovers quoted keys and follows named wrapper imports across files with suffix "%s"', (suffix) => {
     const files = {
       'lib/api/queries.ts': "export const linksQuery = () => queryOptions({ 'placeholderData': keepPreviousData });",
       'lib/invite-links.ts': [
-        "import { linksQuery as options } from './api/queries';",
+        `import { linksQuery as options } from './api/queries${suffix}';`,
         "import { useQuery as observe } from '@tanstack/react-query';",
         'export function useInviteLinks() { const q = observe(options()); return q; }',
       ].join('\n'),
       'panel.tsx': [
-        "import { useInviteLinks as useLinks } from '@/lib/invite-links';",
+        `import { useInviteLinks as useLinks } from '@/lib/invite-links${suffix}';`,
         'const links = useLinks();',
         'current(links);',
         'links.data;',
