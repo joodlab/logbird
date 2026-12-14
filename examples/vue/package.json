@@ -9,7 +9,7 @@
     "@logbird/vue": "workspace:*",
     "@logbird/sdk": "workspace:*",
     "@hono/node-server": "2.1.11",
-    "hono": "4.13.26",
+    "hono": "5.0.1",
     "@logbird/hono": "workspace:*",
     "vue": "3.5.47",
     "@vue/server-renderer": "3.5.47"

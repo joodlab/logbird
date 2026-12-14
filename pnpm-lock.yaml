@@ -387,7 +387,7 @@ importers:
         version: 1.26.0
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@4.13.26)
+        version: 2.1.11(hono@5.0.1)
       '@logbird/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -408,7 +408,7 @@ importers:
         version: link:../worker
       '@scalar/hono-api-reference':
         specifier: ^0.12.31
-        version: 0.12.31(hono@4.13.26)
+        version: 0.12.31(hono@5.0.1)
       '@t3-oss/env-core':
         specifier: ^0.13.11
         version: 0.13.11(typescript@7.0.2)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
@@ -419,11 +419,11 @@ importers:
         specifier: ^6.7.14
         version: 6.7.14(ioredis@6.1.1(supports-color@10.2.2))(pg@8.23.1)
       hono:
-        specifier: ^4.13.26
-        version: 4.13.26
+        specifier: ^5.0.1
+        version: 5.0.1
       hono-openapi:
         specifier: 1.6.0
-        version: 1.6.0(effect@3.20.0)(hono@4.13.26)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
+        version: 1.6.0(effect@3.20.0)(hono@5.0.1)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
       ioredis:
         specifier: ^6.1.1
         version: 6.1.1(supports-color@10.2.2)
@@ -609,7 +609,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: 2.1.11
-        version: 2.1.11(hono@4.13.26)
+        version: 2.1.11(hono@5.0.1)
       '@logbird/hono':
         specifier: workspace:*
         version: link:../../packages/integrations/hono
@@ -617,8 +617,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/sdk
       hono:
-        specifier: 4.13.26
-        version: 4.13.26
+        specifier: 5.0.1
+        version: 5.0.1
     devDependencies:
       tsx:
         specifier: 4.23.16
@@ -630,8 +630,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/integrations/nuxt
       h3:
-        specifier: 1.15.11
-        version: 1.15.11
+        specifier: 2.1.0
+        version: 2.1.0(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2)
       nuxt:
         specifier: 4.7.1
         version: 4.7.1(@babel/plugin-syntax-jsx@7.29.7(@babel/core@7.29.13(supports-color@10.2.2)))(@babel/plugin-syntax-typescript@7.29.7(@babel/core@7.29.13(supports-color@10.2.2)))(@electric-sql/pglite@0.4.3)(@oxc-project/types@0.162.0)(@types/node@22.20.8)(@vue/compiler-sfc@3.5.47)(acorn@8.19.0)(bare-buffer@3.7.1)(confbox@0.3.2)(db0@0.3.4(@electric-sql/pglite@0.4.3)(mysql2@3.24.4(@types/node@22.20.8)))(dotenv@17.4.2)(esbuild@0.28.2)(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))(giget@3.3.1)(ioredis@6.1.1(supports-color@10.2.2))(lightningcss@1.33.0)(mlly@1.8.2)(mysql2@3.24.4(@types/node@22.20.8))(optionator@0.9.4)(oxc-parser@0.161.0)(oxlint@1.97.0)(rolldown@1.5.0)(rollup-plugin-visualizer@7.3.0(rolldown@1.5.0)(rollup@4.68.9))(rollup@4.68.9)(srvx@1.0.10)(supports-color@10.2.2)(terser@5.51.2)(tsx@4.23.16)(typescript@7.0.2)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))(yaml@2.9.1)
@@ -674,7 +674,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: 2.1.11
-        version: 2.1.11(hono@4.13.26)
+        version: 2.1.11(hono@5.0.1)
       '@logbird/hono':
         specifier: workspace:*
         version: link:../../packages/integrations/hono
@@ -688,8 +688,8 @@ importers:
         specifier: 3.5.47
         version: 3.5.47
       hono:
-        specifier: 4.13.26
-        version: 4.13.26
+        specifier: 5.0.1
+        version: 5.0.1
       vue:
         specifier: 3.5.47
         version: 3.5.47(typescript@7.0.2)
@@ -875,8 +875,8 @@ importers:
         specifier: 22.20.8
         version: 22.20.8
       hono:
-        specifier: 4.13.26
-        version: 4.13.26
+        specifier: 5.0.1
+        version: 5.0.1
       tsdown:
         specifier: 0.23.10
         version: 0.23.10(tsx@4.23.16)(typescript@7.0.2)
@@ -899,8 +899,8 @@ importers:
         specifier: 4.7.1
         version: 4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.161.0)(rolldown@1.5.0)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.5.0)(rollup@4.68.9)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1)))
       h3:
-        specifier: 1.15.11
-        version: 1.15.11
+        specifier: 2.1.0
+        version: 2.1.0(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2)
     devDependencies:
       '@logbird/tsconfig':
         specifier: workspace:*
@@ -6301,6 +6301,19 @@ packages:
   h3@1.15.11:
     resolution: {integrity: sha512-L3THSe2MPeBwgIZVSH5zLdBBU90TOxarvhK9d04IDY2AmVS8j2Jz2LIWtwsGOU3lu2I5jCN7FNvVfY2+XyF+mg==}
 
+  h3@2.1.0:
+    resolution: {integrity: sha512-wyJkpg7aRVmuGetgeHUGzhY69EcF1uyhj8PnOrputSrIdWEiwKL5eGz7ZwaiqhyC0BW/0bQ5bsWGsOZssswbiw==}
+    engines: {node: '>=20.19.0'}
+    hasBin: true
+    peerDependencies:
+      crossws: ^0.4.12
+      ocache: '>=0.3.0'
+    peerDependenciesMeta:
+      crossws:
+        optional: true
+      ocache:
+        optional: true
+
   h3@2.1.1:
     resolution: {integrity: sha512-yRUnPlR5YTaEjF7QMv1EupeJK8AiWot2VVyIJzMM/7dgdEvWGYCD1bDlTfm0o0tglpagRBlQKmnDliLS+0nFmA==}
     engines: {node: '>=20.19.0'}
@@ -6341,9 +6354,9 @@ packages:
     peerDependencies:
       hono: ^4.11.2
 
-  hono@4.13.26:
-    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.1:
+    resolution: {integrity: sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw==}
+    engines: {node: '>=22.12.0'}
 
   hookable@5.5.3:
     resolution: {integrity: sha512-Yc+BQe8SvoXH1643Qez1zqLRmbA5rCL+sSmk6TVos0LWVfNIB7PGncdlId77WzLGSIB5KaWgTaNTs2lNVEI6VQ==}
@@ -9546,14 +9559,14 @@ snapshots:
 
   '@fontsource/geist@5.3.1': {}
 
-  '@hono/node-server@2.1.11(hono@4.13.26)':
+  '@hono/node-server@2.1.11(hono@5.0.1)':
     dependencies:
-      hono: 4.13.26
+      hono: 5.0.1
 
-  '@hono/standard-validator@0.4.1(@standard-schema/spec@1.1.0)(hono@4.13.26)':
+  '@hono/standard-validator@0.4.1(@standard-schema/spec@1.1.0)(hono@5.0.1)':
     dependencies:
       '@standard-schema/spec': 1.1.0
-      hono: 4.13.26
+      hono: 5.0.1
 
   '@html-validate/stylish@6.2.0': {}
 
@@ -11649,10 +11662,10 @@ snapshots:
 
   '@scalar/helpers@0.21.2': {}
 
-  '@scalar/hono-api-reference@0.12.31(hono@4.13.26)':
+  '@scalar/hono-api-reference@0.12.31(hono@5.0.1)':
     dependencies:
       '@scalar/client-side-rendering': 0.4.30
-      hono: 4.13.26
+      hono: 5.0.1
 
   '@scalar/schemas@0.24.0':
     dependencies:
@@ -14026,6 +14039,22 @@ snapshots:
       ufo: 1.6.4
       uncrypto: 0.1.3
 
+  h3@2.1.0(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2):
+    dependencies:
+      rou3: 1.0.0
+      srvx: 1.0.10
+    optionalDependencies:
+      crossws: 0.4.17(srvx@1.0.10)
+      ocache: 0.3.2
+
+  h3@2.1.0(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2):
+    dependencies:
+      rou3: 1.0.0
+      srvx: 1.0.10
+    optionalDependencies:
+      crossws: 0.4.17(srvx@1.0.8)
+      ocache: 0.3.2
+
   h3@2.1.1(crossws@0.4.17(srvx@1.0.10))(ocache@0.3.2):
     dependencies:
       rou3: 1.0.0
@@ -14063,14 +14092,14 @@ snapshots:
 
   hex-rgb@4.3.0: {}
 
-  hono-openapi@1.6.0(effect@3.20.0)(hono@4.13.26)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7):
+  hono-openapi@1.6.0(effect@3.20.0)(hono@5.0.1)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7):
     dependencies:
-      '@hono/standard-validator': 0.4.1(@standard-schema/spec@1.1.0)(hono@4.13.26)
+      '@hono/standard-validator': 0.4.1(@standard-schema/spec@1.1.0)(hono@5.0.1)
       '@standard-community/standard-json': 0.4.1(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(effect@3.20.0)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
       '@standard-community/standard-openapi': 0.2.12(@standard-community/standard-json@0.4.1(@standard-schema/spec@1.1.0)(@types/json-schema@7.0.15)(effect@3.20.0)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7))(@standard-schema/spec@1.1.0)(effect@3.20.0)(openapi-types@12.1.3)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
       '@standard-schema/spec': 1.1.0
       '@types/json-schema': 7.0.15
-      hono: 4.13.26
+      hono: 5.0.1
       openapi-types: 12.1.3
     transitivePeerDependencies:
       - '@valibot/to-json-schema'
@@ -14083,7 +14112,7 @@ snapshots:
       - zod-openapi
       - zod-to-json-schema
 
-  hono@4.13.26: {}
+  hono@5.0.1: {}
 
   hookable@5.5.3: {}
 
