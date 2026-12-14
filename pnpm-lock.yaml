@@ -315,6 +315,9 @@ importers:
       '@babel/parser':
         specifier: 8.1.7
         version: 8.1.7
+      '@babel/traverse':
+        specifier: 8.1.7
+        version: 8.1.7
       '@logbird/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
