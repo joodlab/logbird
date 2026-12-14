@@ -44,7 +44,7 @@
     "hono": "^4.12.3"
   },
   "devDependencies": {
-    "hono": "4.13.27",
+    "hono": "4.13.26",
     "@logbird/tsconfig": "workspace:*",
     "@types/node": "22.20.8",
     "typescript": "7.0.2",

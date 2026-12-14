@@ -9,7 +9,7 @@
     "@logbird/hono": "workspace:*",
     "@logbird/sdk": "workspace:*",
     "@hono/node-server": "2.1.11",
-    "hono": "4.13.27"
+    "hono": "4.13.26"
   },
   "devDependencies": {
     "tsx": "4.23.16"
