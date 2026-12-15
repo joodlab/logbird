@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.6.1
+
+### Highlights
+
+- The .NET SDK reports ingest warnings, keeps paged history searches within the original time window and exposes the applied export range through `ExportWithRangeAsync`.
+- Event details preview child events and show client and location filters. Live history can page through bursts of arrivals with the same timestamp.
+- Readiness checks now bound the time spent waiting for Postgres, ClickHouse and Redis. Server-wide ClickHouse memory pressure returns a retryable 503.
+
+### Upgrade notes
+
+- Apply the additive [webhook migration](docs/self-hosting.md#webhook-delivery-on-upgrade) before starting the API and worker. A late 410 can no longer disable a re-enabled webhook. Leave the revision column and trigger in place on rollback.
+- Deploy the server before the console so the project timestamps, sign-up mode and new history fields are available. Follow the [self-host upgrade order](docs/self-hosting.md#upgrades-and-backups).
+- Review any saved webhook filters with literal dates outside 1900–2299. The server now rejects these dates and holds invalid filters for review.
+- Both `/health` and `/readyz` report Redis outages as degraded. Use `/livez` for process liveness.
+
 ## 0.6.0
 
 ### Highlights

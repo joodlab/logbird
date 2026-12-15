@@ -27,9 +27,13 @@ is a complete app to copy from.
 
 ## Install
 
+With the Logbird repository checked out at `../logbird`, run this from your application project directory.
+
 ```sh
-dotnet add package Logbird
+dotnet add reference ../logbird/sdks/dotnet/src/Logbird/Logbird.csproj
 ```
+
+If your trusted NuGet feed carries `Logbird`, you can use `dotnet add package Logbird` instead.
 
 You need a Logbird project and an **ingest key** (`lb_ingest_…`). Keep the key on the server. The endpoint must use
 `https`; plain `http` is accepted for `localhost` (local development) or when you set `AllowInsecureHttp = true` for a
@@ -69,8 +73,9 @@ audit.Track(new AuditEvent("invoice.updated") { Actor = AuditActor.User(user.Id)
     .Change("status", "draft", "sent"));
 ```
 
-For ASP.NET Core, a `Logbird.AspNetCore` package is on the way. It registers the client, fills the actor, tenant,
-IP, user agent and request and trace ids from each request, and flushes when the host stops.
+For ASP.NET Core, follow the [ASP.NET Core setup guide](https://github.com/joodlab/logbird/blob/master/docs/sdk-dotnet.md#1-install).
+The companion SDK registers the client, fills the actor, tenant, IP, user agent and
+request and trace ids from each request, and flushes when the host stops.
 
 ### What goes in an event
 
