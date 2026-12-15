@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { parseAst } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { renderPages } from '../test/render-pages';
+import { developers } from './developers';
 import { evidenceLimits } from './evidence-limits';
 import { homeContent, homeMetaFor } from './home';
 import { scopedReadLimits, scopedReadLimitText } from './scoped-read-limits';
@@ -409,6 +410,15 @@ describe('content modules', () => {
     }
     // No time claim until a measured, dated value exists (marketing/copy/home.md, Numbers).
     expect(openPublic.searchLatency).toBeUndefined();
+  });
+
+  it('points the .NET quickstart to both SDK projects in a sibling checkout', () => {
+    const root = new URL('../../../../sdks/dotnet/src/', import.meta.url);
+    const core = 'Logbird/Logbird.csproj';
+    const asp = 'Logbird.AspNetCore/Logbird.AspNetCore.csproj';
+    expect(developers.samples.dotnetInstall).toBe(`dotnet add reference ../logbird/sdks/dotnet/src/${core}`);
+    expect(developers.quickstart.installNote).toContain(asp);
+    for (const project of [core, asp]) expect(existsSync(new URL(project, root))).toBe(true);
   });
 
   it('home shows reading through your backend until scoped read access is proven, then scoped access in one change', async () => {

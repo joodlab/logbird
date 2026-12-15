@@ -236,9 +236,8 @@ export function homeContent(site: SiteState) {
           body: ' on every event: the share of nine recommended checks it passes. The setup page shows which fields your events miss.',
         },
       ] satisfies Item[],
-      /** Other stacks, and the .NET package: in the repository, not on NuGet. No C# code or install command until it is. */
       otherStacks: {
-        text: 'Not on TypeScript? Any language that can POST JSON over HTTP works. A .NET package is in the repository and not yet on NuGet:',
+        text: 'Any language that can POST JSON over HTTP works. Find the .NET SDK and ASP.NET Core integration in',
         /** The package folder while the repository is public; a note while it is private. */
         link: site.githubUrl ? { label: 'sdks/dotnet', href: `${site.githubUrl.replace(/\/+$/, '')}/tree/master/sdks/dotnet` } : undefined,
         privateNote: '`sdks/dotnet`, once the source opens.',

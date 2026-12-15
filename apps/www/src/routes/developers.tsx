@@ -105,8 +105,19 @@ function DevelopersPage() {
         visual={
           <div className="flex flex-col gap-3">
             <SiteCode code={samples.install} language="bash" title={quickstart.installTitle} />
-            <SiteCode code={samples.quickstart} language="ts" title={quickstart.quickstartTitle} />
-            <p className="text-muted-foreground text-sm">{quickstart.installNote}</p>
+            <SiteCode code={samples.dotnetInstall} language="bash" title={quickstart.dotnetInstallTitle} wrap />
+            <p className="text-muted-foreground text-sm [overflow-wrap:anywhere]">
+              <Rich text={quickstart.installNote} />
+            </p>
+            <SiteCodeTabs
+              tabs={[
+                { id: 'typescript', label: quickstart.tabs.typescript, code: samples.quickstart, language: 'ts' },
+                { id: 'dotnet', label: quickstart.tabs.dotnet, code: samples.dotnetQuickstart, language: 'csharp' },
+              ]}
+            />
+            <p className="text-muted-foreground text-sm">
+              <Rich text={quickstart.dotnetNote} />
+            </p>
           </div>
         }
       >

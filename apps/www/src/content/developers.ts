@@ -1,4 +1,5 @@
 const install = 'pnpm add @logbird/sdk';
+const dotnetInstall = 'dotnet add reference ../logbird/sdks/dotnet/src/Logbird/Logbird.csproj';
 const honoInstall = 'pnpm add @logbird/sdk @logbird/hono';
 
 const quickstart = `import { Logbird, redact } from '@logbird/sdk';
@@ -29,6 +30,28 @@ client.track({
 await client.flush().catch((error) => console.error('audit delivery pending', error));
 // On exit: stop accepting events and drain the queue. Can reject like flush().
 await client.shutdown().catch((error) => console.error('audit events left undelivered', error));`;
+
+const dotnetQuickstart = `using System;
+using Logbird;
+
+await using var audit = new LogbirdClient(new LogbirdOptions
+{
+    Endpoint = new Uri("https://audit.example.com"), // your Logbird origin, without /v1/events
+    IngestKey = Environment.GetEnvironmentVariable("LOGBIRD_INGEST_KEY"), // lb_ingest_...
+    Environment = "production",
+});
+
+// Record the cancellation after the transaction commits.
+audit.Track(new AuditEvent("booking.cancelled")
+{
+    Outcome = AuditOutcome.Success,
+    Description = "Lina cancelled booking #1042",
+    Actor = AuditActor.User("usr_42", name: "Lina Haddad"),
+    Tenant = new AuditTenant("biz_7") { Name = "Azure Hotels" },
+    Targets = { new AuditTarget("booking", "bk_1042") { Name = "Booking #1042" } },
+    Changes = { new AuditChange("status", "confirmed", "cancelled") },
+});
+// At shutdown, await using gives queued events time to send.`;
 
 const http = `curl https://audit.example.com/v1/events \\
   -H "Authorization: Bearer $LOGBIRD_INGEST_KEY" \\
@@ -181,15 +204,15 @@ const limits: [string, string][] = [
 ];
 
 /**
- * Words and samples of /developers. Brief: marketing/copy/developers.md. Every sample is checked against packages/sdk
- * and packages/integrations READMEs. Inline marks: `code` and **bold** (components/marketing/rich.tsx).
+ * Words and samples of /developers. Brief: marketing/copy/developers.md. Sample sources include packages/sdk,
+ * packages/integrations and sdks/dotnet. Inline marks: `code` and **bold** (components/marketing/rich.tsx).
  */
 export const developers = {
-  samples: { install, honoInstall, quickstart, http, smallest, worked, hono, workers, read, webhookReceiver },
+  samples: { install, dotnetInstall, honoInstall, quickstart, dotnetQuickstart, http, smallest, worked, hono, workers, read, webhookReceiver },
   hero: {
     eyebrow: 'Developers',
     title: 'Add an audit log in an afternoon. Keep it for years.',
-    lead: 'Send events over HTTP or with the TypeScript SDK. Only `action` is required, so you can start with one line and fill in the envelope as you go. This page covers the SDK, the envelope, workers, delivery guarantees and limits.',
+    lead: 'Send events with the TypeScript SDK, the .NET SDK or plain HTTP. Only `action` is required, so you can start with one line and fill in the envelope as you go. This page covers both SDKs, the envelope, workers, delivery guarantees and limits.',
     quickstartAction: 'Quickstart',
     selfHostAction: 'Self-host a server',
     smallestTitle: 'The smallest event',
@@ -212,18 +235,22 @@ export const developers = {
   quickstart: {
     eyebrow: 'SDK quickstart',
     title: 'Install, create a client, track an event.',
-    body: "The SDK's capture entry point has no dependencies. It runs on Node 20 or later and in modern runtimes with Fetch and Web Crypto. It batches events, retries failures and gives each event an id and a timestamp if you don't.",
+    body: "The TypeScript SDK's capture entry point has no dependencies. It runs on Node 20 or later and in modern runtimes with Fetch and Web Crypto. It batches events, retries failures and gives each event an id and a timestamp if you don't.",
     bullets: [
-      '`track(event)` never throws and never waits for the network.',
+      'In TypeScript, `track(event)` never throws and never waits for the network.',
       "`flush()` and `shutdown()` can reject, for example when retryable delivery (network, `429`, `5xx`) runs out of retries or the send deadline passes. Unsettled events are queued again, as far as the queue's capacity allows. Permanent rejections arrive through `onError` and `onDrop` instead.",
       "Call `shutdown()` from your host's own exit hook. The SDK installs no process handlers.",
       'Keep ingest keys on the server. Never ship one in a browser bundle.',
     ],
     limit:
-      '**Redaction:** The tagged quickstart uses `beforeSend: redact()` to replace common secret values before sending. SDK builds with client redaction apply the secret-key rules by default and support `addKeys` and `keepPaths` for your own policy. When you switch to client redaction, remove the hook before relying on `keepPaths` because the hook masks values first.',
-    installTitle: 'Install from npm',
-    quickstartTitle: 'server.ts',
-    installNote: 'The SDK ships as ES modules. Use import in your application.',
+      '**Redaction:** The tagged TypeScript quickstart uses `beforeSend: redact()` to replace common secret values before sending. SDK builds with client redaction apply the secret-key rules by default and support `addKeys` and `keepPaths` for your own policy. When you switch to client redaction, remove the hook before relying on `keepPaths` because the hook masks values first.',
+    installTitle: 'TypeScript · npm',
+    dotnetInstallTitle: '.NET · From source',
+    tabs: { typescript: 'TypeScript', dotnet: '.NET' },
+    dotnetNote:
+      'The `Logbird` package targets .NET 8 and later and .NET Standard 2.0. `Track` never throws or waits for the network. `await audit.FlushAsync()` returns `false` if retries run out or you cancel the wait. Rejected events count as settled. Check `Stats` for every rejection and drop, since `OnDrop` notifications can be skipped. At shutdown, `await using` allows up to `ShutdownTimeout` (10 seconds by default) for delivery, then drops any remaining events.',
+    installNote:
+      'The TypeScript SDK ships as ES modules. For .NET, check out the Logbird repository at `../logbird` and run the command from your application project. For ASP.NET Core, use `Logbird.AspNetCore/Logbird.AspNetCore.csproj` in place of `Logbird/Logbird.csproj`.',
   },
   http: {
     eyebrow: 'No SDK? Use HTTP.',
