@@ -22,7 +22,13 @@ in staging.
 Keep `AUTH_LOG_SIGN_IN_CODES=false` in cloud; log readers must never receive usable login codes.
 Preserve existing SMTP credentials during deployment. Rotate credentials only through a planned operator procedure with recovery and delivery verification.
 
-## Hetzner launch prerequisite
+<a id="hetzner-launch-prerequisite"></a>
+
+## Kubernetes/Hetzner alternative: outbound mail ports
+
+This section applies only to the Kubernetes/Hetzner alternative in [cloud operations](cloud-operations.md), which is
+design work and not the chosen hosting path ([decisions](decisions.md)). On any other host, check that provider's
+outbound mail port policy instead.
 
 [Hetzner's Cloud FAQ](https://docs.hetzner.com/cloud/servers/faq/#why-can-i-not-send-any-mails-from-my-server)
 states that outbound **25 and 465 are blocked by default**, per account. After one
@@ -31,7 +37,7 @@ the transactional use case; approval is case-by-case, not guaranteed. Record the
 ticket/approval and test connectivity from the actual data-center/account before
 choosing 465. The example cloud ConfigMap requires that approval.
 
-Port **587 is not blocked**. Launch on that path uses `SMTP_REQUIRE_TLS=true`
+Port **587 is not blocked**. A launch on Hetzner over 587 uses `SMTP_REQUIRE_TLS=true`
 ([OPS-06 / #59](https://github.com/joodlab/logbird/issues/59)). Its fail-closed behaviour is tested
 against a server without STARTTLS (Mailpit, `packages/email/src/send.integration.test.ts`); the
 certificate/host check and actual OTP receipt through the exact runtime image against the real

@@ -17,8 +17,10 @@ import {
   type WebhookScope,
   webhookEndpointSchema,
   webhookMutationBusySchema,
+  webhookResendConflictSchema,
   webhookScopeFromColumns,
   webhookSecretOverlapLimitSchema,
+  webhookTestConflictSchema,
   webhookUrlOrMutationBusySchema,
 } from '@logbird/contracts';
 import { Prisma, prisma, type WebhookAttempt, type WebhookEndpoint } from '@logbird/database';
@@ -55,9 +57,16 @@ const mutationBusy = {
   headers: retryAfterHeader,
   content: { 'application/json': { schema: resolver(webhookMutationBusySchema) } },
 };
-const mutationDoc = (summary: string, schema: ZodType, status: number) =>
+const queueDoc = (summary: string, conflict: ZodType) =>
   routeDoc(summary, {
-    responses: { [status]: { description: summary, content: { 'application/json': { schema: resolver(schema) } } }, 503: mutationBusy },
+    responses: {
+      202: { description: summary, content: { 'application/json': { schema: resolver(queuedWebhookDeliverySchema) } } },
+      409: {
+        description: 'The current webhook or delivery state prevents queuing.',
+        content: { 'application/json': { schema: resolver(conflict) } },
+      },
+      503: mutationBusy,
+    },
   });
 const webhookUrlDoc = (summary: string, schema: ZodType, status = 200) =>
   routeDoc(summary, {
@@ -157,20 +166,23 @@ const webhookBody = (result: { success: boolean; error?: readonly { path?: reado
  * transactions but doesn't block the FOR KEY SHARE that foreign-key inserts into the project's other child tables take. */
 async function lockedProject<T>(c: Context<AppEnv>, work: (tx: Prisma.TransactionClient) => Promise<T>) {
   try {
-    return await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL lock_timeout = '1s'`;
-      await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
-      const [project] = await tx.$queryRaw<
-        { id: string }[]
-      >`SELECT id FROM "Project" WHERE id=${c.get('project').id} AND "organizationId"=${c.get('activeOrganizationId')} FOR NO KEY UPDATE`;
-      if (!project) throw new ApiError(404, 'not_found', 'Project not found.');
-      const endpointId = c.req.param('id');
-      if (endpointId) {
-        // Dispatch holds a shared lock on this row until it starts the request. Automatic disable also takes this exclusive lock.
-        await tx.$queryRaw`SELECT id FROM "WebhookEndpoint" WHERE id = ${endpointId} AND "projectId" = ${project.id} FOR UPDATE`;
-      }
-      return work(tx);
-    });
+    return await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SET LOCAL lock_timeout = '1s'`;
+        await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
+        const [project] = await tx.$queryRaw<
+          { id: string }[]
+        >`SELECT id FROM "Project" WHERE id=${c.get('project').id} AND "organizationId"=${c.get('activeOrganizationId')} FOR NO KEY UPDATE`;
+        if (!project) throw new ApiError(404, 'not_found', 'Project not found.');
+        const endpointId = c.req.param('id');
+        if (endpointId) {
+          // Dispatch holds a shared lock on this row until it starts the request. Automatic disable also takes this exclusive lock.
+          await tx.$queryRaw`SELECT id FROM "WebhookEndpoint" WHERE id = ${endpointId} AND "projectId" = ${project.id} FOR UPDATE`;
+        }
+        return work(tx);
+      },
+      c.req.method === 'DELETE' ? { timeout: 30_000 } : undefined,
+    );
   } catch (error) {
     if (isDatabaseFailure(error)) throw new ApiError(503, 'webhook_mutation_busy', 'The webhook or project is busy. Retry shortly.', undefined, 3);
     throw error;
@@ -349,12 +361,15 @@ export const webhookRoutes = new Hono<AppEnv>()
   .delete(`${base}/:id`, routeDoc('Delete webhook endpoint', { responses: { 204: { description: 'Deleted' }, 503: mutationBusy } }), async (c) => {
     await lockedProject(c, async (tx) => {
       const endpoint = await findEndpoint(c, tx);
+      // A large delivery log cascades here. Keep the one-second lock limit and reserve time for the audit.
+      await tx.$executeRaw`SET LOCAL statement_timeout = '20s'`;
       await tx.webhookEndpoint.delete({ where: { id: endpoint.id } });
+      await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
       await record(c, tx, 'webhook.deleted', endpoint);
     });
     return c.body(null, 204);
   })
-  .post(`${base}/:id/test`, mutationDoc('Queue a webhook test event', queuedWebhookDeliverySchema, 202), async (c) => {
+  .post(`${base}/:id/test`, queueDoc('Queue a webhook test event', webhookTestConflictSchema), async (c) => {
     const row = await lockedProject(c, async (tx) => {
       const endpoint = await findEndpoint(c, tx);
       requireEnabled(endpoint);
@@ -408,7 +423,7 @@ export const webhookRoutes = new Hono<AppEnv>()
       );
     },
   )
-  .post(`${base}/:id/deliveries/:deliveryId/resend`, mutationDoc('Requeue a webhook delivery', queuedWebhookDeliverySchema, 202), async (c) => {
+  .post(`${base}/:id/deliveries/:deliveryId/resend`, queueDoc('Requeue a webhook delivery', webhookResendConflictSchema), async (c) => {
     const row = await lockedProject(c, async (tx) => {
       const endpoint = await findEndpoint(c, tx);
       requireEnabled(endpoint);

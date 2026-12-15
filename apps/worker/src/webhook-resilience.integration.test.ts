@@ -19,6 +19,8 @@ const key = webhookSecretKey(process.env.BETTER_AUTH_SECRET ?? '', process.env.W
 const requests: { path: string; payload: string; headers: IncomingHttpHeaders }[] = [];
 const acceptedIds: string[] = [];
 const rejectedRequests: unknown[] = [];
+// Runs while a request is in flight: after the receiver read it, before it answers.
+let inFlight: (() => Promise<unknown>) | undefined;
 const receiver = createServer(async (req, res) => {
   req.setEncoding('utf8');
   let payload = '';
@@ -35,7 +37,9 @@ const receiver = createServer(async (req, res) => {
       return;
     }
   }
-  if (path === '/upgrade') res.writeHead(101, { Connection: 'Upgrade', Upgrade: 'qa-fixture' }).end();
+  await inFlight?.();
+  if (path === '/gone') res.writeHead(410).end();
+  else if (path === '/upgrade') res.writeHead(101, { Connection: 'Upgrade', Upgrade: 'qa-fixture' }).end();
   else res.writeHead(204).end();
 });
 
@@ -89,6 +93,7 @@ afterEach(async () => {
   requests.length = 0;
   acceptedIds.length = 0;
   rejectedRequests.length = 0;
+  inFlight = undefined;
   await prisma.webhookEndpoint.deleteMany({ where: { projectId } });
 });
 
@@ -373,4 +378,125 @@ it('retries real stored-event lookup errors and expires the claim without starti
   } finally {
     await limited.close();
   }
+});
+
+it('removes the tentative attempt when a filter edit makes a scope mismatch stale before settlement', async () => {
+  const time = await storeEvents(['qa-stale-mismatch']);
+  const hook = await endpoint('stale-mismatch', true, 'action:qa.other');
+  const delivery = await enqueue(hook, 'qa-stale-mismatch', time);
+  // Save a matching filter during the stored-event read: after the worker took its endpoint snapshot, before settlement.
+  let edited = false;
+  const editing = new Proxy(ch, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target);
+      if (property !== 'query') return typeof value === 'function' ? value.bind(target) : value;
+      return async (params: Parameters<typeof ch.query>[0]) => {
+        if (!edited) {
+          edited = true;
+          await prisma.webhookEndpoint.update({ where: { id: hook.id }, data: { filterQuery: 'action:qa.webhook' } });
+        }
+        return target.query(params);
+      };
+    },
+  });
+  await tick(editing);
+  expect(edited).toBe(true);
+  expect(await log(delivery.id)).toMatchObject({
+    status: 'pending',
+    leaseUntil: null,
+    attemptNumber: 0,
+    windowAttempts: 0,
+    retryUntil: null,
+    attempts: [],
+  });
+  expect(requests).toEqual([]);
+
+  await tick();
+  expect(await log(delivery.id)).toMatchObject({ status: 'succeeded', attemptNumber: 1, attempts: [{ number: 1, status: 'succeeded' }] });
+  expect(requests.map(({ path }) => path)).toEqual(['/stale-mismatch']);
+});
+
+it('still skips a delivery whose scope mismatch was read under the current settings', async () => {
+  const time = await storeEvents(['qa-mismatch']);
+  const delivery = await enqueue(await endpoint('mismatch', true, 'action:qa.other'), 'qa-mismatch', time);
+  await tick();
+  expect(await log(delivery.id)).toMatchObject({ status: 'skipped', attemptNumber: 1, attempts: [{ number: 1, status: 'skipped' }] });
+  expect(requests).toEqual([]);
+});
+
+// An unbroken failure streak from before the request, as an earlier receiver failure leaves it.
+const failing = (id: string) =>
+  prisma.webhookEndpoint.update({ where: { id }, data: { consecutiveFailures: 1, failingSince: new Date(Date.now() - 60_000) } });
+const disableAudits = () => prisma.auditOutbox.findMany({ where: { stream: `ws:${projectId}` } });
+
+it.each([false, true])('disables on 410 across a description edit (was failing: %s)', async (wasFailing) => {
+  const time = await storeEvents(['qa-gone-described']);
+  const created = await endpoint('gone');
+  const hook = wasFailing ? await failing(created.id) : created;
+  const delivery = await enqueue(hook, 'qa-gone-described', time);
+  inFlight = () => prisma.webhookEndpoint.update({ where: { id: hook.id }, data: { description: 'edited in flight' } });
+  try {
+    await tick();
+    expect(await log(delivery.id)).toMatchObject({ status: 'failed', attempts: [{ status: 'failed', responseCode: 410 }] });
+    expect(await prisma.webhookEndpoint.findUniqueOrThrow({ where: { id: hook.id } })).toMatchObject({
+      enabled: false,
+      disabledReason: 'gone_410',
+      description: 'edited in flight',
+      consecutiveFailures: wasFailing ? 2 : 1,
+      failingSince: hook.failingSince ?? expect.any(Date),
+    });
+    expect(await disableAudits()).toMatchObject([{ payload: { action: 'webhook.disabled', metadata: { webhook: { reason: 'gone_410' } } } }]);
+  } finally {
+    await prisma.auditOutbox.deleteMany({ where: { stream: `ws:${projectId}` } });
+  }
+});
+
+it.each([
+  {
+    change: 'a disable and re-enable',
+    eventId: 'qa-gone-reenabled',
+    wasFailing: true,
+    apply: async (id: string) => {
+      await prisma.webhookEndpoint.update({ where: { id }, data: { enabled: false, disabledReason: 'manual', disabledAt: new Date() } });
+      await prisma.webhookEndpoint.update({
+        where: { id },
+        data: { enabled: true, disabledReason: null, disabledAt: null, consecutiveFailures: 0, failingSince: null },
+      });
+    },
+  },
+  {
+    change: 'a URL change',
+    eventId: 'qa-gone-moved',
+    wasFailing: true,
+    apply: (id: string) =>
+      prisma.webhookEndpoint.update({
+        where: { id },
+        data: { url: `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/moved`, consecutiveFailures: 0, failingSince: null },
+      }),
+  },
+  {
+    change: 'a URL change and change back',
+    eventId: 'qa-gone-restored',
+    wasFailing: false,
+    apply: async (id: string) => {
+      const { url, updatedAt } = await prisma.webhookEndpoint.findUniqueOrThrow({ where: { id } });
+      await prisma.webhookEndpoint.update({ where: { id }, data: { url: url + '-temporary', updatedAt } });
+      await prisma.webhookEndpoint.update({ where: { id }, data: { url, updatedAt } });
+    },
+  },
+])('keeps the endpoint enabled when a 410 arrives after $change', async ({ eventId, wasFailing, apply }) => {
+  const time = await storeEvents([eventId]);
+  const created = await endpoint('gone');
+  const hook = wasFailing ? await failing(created.id) : created;
+  const delivery = await enqueue(hook, eventId, time);
+  inFlight = () => apply(hook.id);
+  await tick();
+  expect(await log(delivery.id)).toMatchObject({ status: 'failed', attempts: [{ status: 'failed', responseCode: 410 }] });
+  expect(await prisma.webhookEndpoint.findUniqueOrThrow({ where: { id: hook.id } })).toMatchObject({
+    enabled: true,
+    disabledReason: null,
+    consecutiveFailures: 0,
+    failingSince: null,
+  });
+  expect(await disableAudits()).toEqual([]);
 });

@@ -56,8 +56,10 @@ try {
       const message =
         'The exported API differs from the committed openapi/ files. Run `pnpm openapi:export` and commit the result ' +
         '(if the regenerated files are already staged, only the commit is missing).';
-      console.log(process.env.GITHUB_ACTIONS === 'true' ? `::error title=openapi/ is out of date::${message}` : message);
-      console.log(changes);
+      const instruction = process.env.GITHUB_ACTIONS === 'true' ? `::error title=openapi/ is out of date::${message}` : message;
+      await new Promise<void>((resolve, reject) => {
+        process.stdout.write(`${instruction}\n${changes}\n`, (error) => (error ? reject(error) : resolve()));
+      });
       // Against the commit, so staged changes show too; streamed, so a large diff needs no buffer.
       spawnSync('git', ['--no-pager', 'diff', 'HEAD', '--', 'openapi'], { stdio: 'inherit' });
     }

@@ -231,7 +231,7 @@ try {
     tenants: tenants.values.map((v) => v.value),
   });
 
-  /* ---------------- facet semantics in the UI (M1) ---------------- */
+  /* ---------------- facet semantics in the UI ---------------- */
   await page.goto(P('/events', '-impersonator:*'));
   await settle(page);
   const group = page.locator('section', { has: page.getByRole('button', { name: /Done by support/ }) }).first();
@@ -252,7 +252,7 @@ try {
   const q2 = new URL(page.url()).searchParams.get('q');
   check('an agent + Alt-click "Any support agent" → support hidden, agent dropped', q2 === '-impersonator:*', q2);
 
-  /* ---------------- keyboard on the grid (M3) ---------------- */
+  /* ---------------- keyboard on the grid ---------------- */
   await page.goto(P('/events', 'impersonator:*'));
   await settle(page);
   const links = await page.evaluate(() => ({

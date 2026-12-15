@@ -53,7 +53,7 @@ describe('who did it', () => {
     expect(whoFilter('impersonator:(amy OR "")')).toBe('all');
   });
 
-  it('drops specific agents with the split, so the timeline never contradicts itself (M1)', () => {
+  it('drops specific agents with the split, so the timeline never contradicts itself', () => {
     expect(withWhoFilter('actor:cust_1 impersonator:support_1', 'self')).toBe('actor:cust_1 -impersonator:*');
     expect(withWhoFilter('impersonator:support_1', 'support')).toBe('impersonator:*');
     expect(withWhoFilter('impersonator:support_1 -impersonator:support_2', 'support')).toBe('-impersonator:support_2 impersonator:*');
@@ -61,7 +61,7 @@ describe('who did it', () => {
     expect(withWhoFilter('-impersonator:support_2', 'self')).toBe('-impersonator:*');
   });
 
-  it('keeps a user OR whole when swapping the split (M1)', () => {
+  it('keeps a user OR whole when swapping the split', () => {
     expect(withWhoFilter('outcome:failure OR outcome:denied', 'support')).toBe('(outcome:failure OR outcome:denied) impersonator:*');
     expect(withWhoFilter('outcome:failure OR outcome:denied', 'self')).toBe('(outcome:failure OR outcome:denied) -impersonator:*');
     expect(withWhoFilter('impersonator:(support_1 OR support_2)', 'self')).toBe('-impersonator:*');
@@ -114,13 +114,13 @@ describe('supportMarkerPlacement', () => {
 });
 
 describe('support counts', () => {
-  it('never counts the empty bucket as a customer or tenant (m1)', () => {
+  it('never counts the empty bucket as a customer or tenant', () => {
     expect(distinctCount({ values: [{ value: 'usr_1' }, { value: '' }], otherCount: 0 })).toBe('1');
     expect(distinctCount({ values: [{ value: 'usr_1' }, { value: 'usr_2' }], otherCount: 7 })).toBe('2+');
     expect(distinctCount(undefined)).toBe('');
   });
 
-  it('describes the split truthfully when the actor is only a support agent (m2)', () => {
+  it('describes the split truthfully when the actor is only a support agent', () => {
     expect(splitDescription('actor', 'Leena', { support: 0, asAgent: 12 })).toBe(
       'Support never signed in as Leena in this range. Leena is a support agent; that work is kept apart.',
     );

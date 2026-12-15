@@ -179,7 +179,7 @@ try {
   assert(createdDatabaseOid, `Could not record the identity of scratch database ${name}`);
   await scratch.connect();
   process.env.DATABASE_URL = databaseUrl.toString();
-  process.env.BULLMQ_PREFIX = '{logbird-t2w}';
+  process.env.BULLMQ_PREFIX = `{${name}}`;
   process.env.AUTH_SIGNUP = 'open';
   process.env.NODE_ENV = 'development';
   const [oldPort, newPort] = await ports();

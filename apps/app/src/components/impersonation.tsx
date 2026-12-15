@@ -100,7 +100,7 @@ export function SupportMarker({
         agentId={event.impersonator.id}
         className={cn(
           'inline-flex max-w-full rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-          // The pill never shrinks below its own width inside a tight row (m1): the neighbouring action truncates instead.
+          // The pill never shrinks below its own width inside a tight row: the neighbouring action truncates instead.
           variant === 'inline' ? 'min-w-0 hover:underline hover:underline-offset-2' : 'shrink-0 hover:brightness-95 dark:hover:brightness-125',
         )}
         projectId={projectId}

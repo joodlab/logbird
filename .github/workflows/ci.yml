@@ -94,7 +94,8 @@ jobs:
         # an export that fails for another reason fails the step with its own error.
         env:
           REDIS_URL: redis://127.0.0.1:1
-          APP_URL: http://localhost:4600
+          # Deliberately differ from the canonical local server in the committed document.
+          APP_URL: https://audit.example.invalid
           BETTER_AUTH_SECRET: ci-openapi-export-placeholder-secret-0000
           CLICKHOUSE_URL: http://127.0.0.1:1
           CLICKHOUSE_DATABASE: logbird

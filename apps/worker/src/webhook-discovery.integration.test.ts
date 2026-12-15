@@ -108,7 +108,7 @@ it('scans and sends the 33rd endpoint when the first 32 cannot finish their firs
     await insertEvents(ch, [event.row]);
 
     const pass = async () => {
-      await scanWebhooks(ch);
+      await scanWebhooks(ch, projectId);
       await deliverWebhooks(
         ch,
         { secretKey, concurrency: 1, perEndpoint: 1, failureLimit: 50, transport: { allowHttp: true, allowAddress: (ip) => ip === '127.0.0.1' } },
@@ -117,7 +117,6 @@ it('scans and sends the 33rd endpoint when the first 32 cannot finish their firs
     };
     await pass();
     expect(await queuedIds(healthyId)).toEqual([]);
-    // Discovery schedules across projects. The second-pass assertion requires an isolated database.
     await pass();
     expect(received).toEqual([eventId]);
     await pass();
