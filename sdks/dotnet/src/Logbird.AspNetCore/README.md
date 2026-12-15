@@ -1,14 +1,18 @@
 # Logbird for ASP.NET Core
 
-Audit logging for ASP.NET Core applications, built on [`Logbird`](https://www.nuget.org/packages/Logbird). Every audit
+Audit logging for ASP.NET Core applications, built on [`Logbird`](https://github.com/joodlab/logbird/tree/master/sdks/dotnet). Every audit
 event recorded through `IAuditLog` during a request gets its context filled in: who (the signed-in user), which tenant,
 the client IP and user agent, and request, trace and operation ids. Recording never throws into the request and never
 waits for the network; it runs your configure callback, the resolvers and the event's serialization on the request
 thread, so keep those fast.
 
+With the Logbird repository checked out at `../logbird`, run this from your application project directory.
+
 ```sh
-dotnet add package Logbird.AspNetCore
+dotnet add reference ../logbird/sdks/dotnet/src/Logbird.AspNetCore/Logbird.AspNetCore.csproj
 ```
+
+If your trusted NuGet feed carries `Logbird.AspNetCore`, you can use `dotnet add package Logbird.AspNetCore` instead.
 
 ```csharp
 using Logbird.AspNetCore;

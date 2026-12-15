@@ -14,12 +14,14 @@ Two packages:
 
 ## 1. Install
 
-Both packages are on nuget.org ([`Logbird.AspNetCore`](https://www.nuget.org/packages/Logbird.AspNetCore),
-[`Logbird`](https://www.nuget.org/packages/Logbird)). One command adds the companion package and, with it, `Logbird`:
+With the Logbird repository checked out at `../logbird`, run this from your application project directory.
 
 ```sh
-dotnet add package Logbird.AspNetCore
+dotnet add reference ../logbird/sdks/dotnet/src/Logbird.AspNetCore/Logbird.AspNetCore.csproj
 ```
+
+If your trusted NuGet feed carries `Logbird.AspNetCore`, you can use `dotnet add package Logbird.AspNetCore` instead.
+The ASP.NET Core project brings in the matching `Logbird` client. See the [example app](../examples/aspnetcore) for a working project reference.
 
 ## 2. Configure
 
