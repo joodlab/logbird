@@ -87,7 +87,7 @@ TypeScript SDK with batching, retries and an explicit flush and shutdown.
 Middleware for Hono, TanStack Start and Nuxt; a Vue read composable.
 jobAudit for queue workers: the job keeps the original actor and joins the request's operation.
 A conformance score on every event: the share of nine recommended checks it passes. The setup page shows which fields your events miss.
-Any language that can POST JSON over HTTP works. For .NET, install from NuGet with dotnet add package Logbird or use dotnet add package Logbird.AspNetCore for ASP.NET Core.
+Any language that can POST JSON over HTTP works. Find the .NET SDK and ASP.NET Core integration in sdks/dotnet, once the source opens.
 Read the developer guide
 Route
 Worker

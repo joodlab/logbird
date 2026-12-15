@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { parseAst } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { renderPages } from '../test/render-pages';
+import { developers } from './developers';
 import { evidenceLimits } from './evidence-limits';
 import { homeContent, homeMetaFor } from './home';
 import { scopedReadLimits, scopedReadLimitText } from './scoped-read-limits';
@@ -393,13 +394,12 @@ describe('content modules', () => {
     expect(closedPrivate.hero.lead).toContain('once the source opens, or join the waitlist for Logbird Cloud.');
     expect(closedPrivate.hero.signIn).toBeUndefined();
     expect(closedPrivate.hero.github).toBeUndefined();
+    expect(closedPrivate.developers.otherStacks.link).toBeUndefined();
     expect(openPublic.hero.primaryCta.label).toBe('Request access');
     expect(openPublic.hero.lead).toMatch(/run it on your own servers, or ask for early access to Logbird Cloud\.$/);
     expect(openPublic.hero.signIn?.href).toBe('https://app.example.test/login');
     expect(openPublic.hero.github?.href).toBe('https://github.example.test/acme/logbird/');
-    expect(openPublic.developers.otherStacks).toContain('`dotnet add package Logbird`');
-    expect(openPublic.developers.otherStacks).toContain('`dotnet add package Logbird.AspNetCore`');
-    expect(closedPrivate.developers.otherStacks).toBe(openPublic.developers.otherStacks);
+    expect(openPublic.developers.otherStacks.link?.href).toBe('https://github.example.test/acme/logbird/tree/master/sdks/dotnet');
     for (const repoPublic of [true, false]) {
       for (const cloudOpen of [true, false]) {
         const { description, fullTitle } = homeMetaFor(state({ repoPublic, cloudOpen }));
@@ -410,6 +410,15 @@ describe('content modules', () => {
     }
     // No time claim until a measured, dated value exists (marketing/copy/home.md, Numbers).
     expect(openPublic.searchLatency).toBeUndefined();
+  });
+
+  it('points the .NET quickstart to both SDK projects in a sibling checkout', () => {
+    const root = new URL('../../../../sdks/dotnet/src/', import.meta.url);
+    const core = 'Logbird/Logbird.csproj';
+    const asp = 'Logbird.AspNetCore/Logbird.AspNetCore.csproj';
+    expect(developers.samples.dotnetInstall).toBe(`dotnet add reference ../logbird/sdks/dotnet/src/${core}`);
+    expect(developers.quickstart.installNote).toContain(asp);
+    for (const project of [core, asp]) expect(existsSync(new URL(project, root))).toBe(true);
   });
 
   it('home shows reading through your backend until scoped read access is proven, then scoped access in one change', async () => {
@@ -430,7 +439,7 @@ describe('content modules', () => {
       shown.customers.access.points[0]?.title,
       shown.customers.access.limit,
       shown.evidence.rows[2]?.limit,
-      shown.developers.otherStacks,
+      shown.developers.otherStacks.text,
     ]) {
       expect(html).toContain(shownText(text));
     }

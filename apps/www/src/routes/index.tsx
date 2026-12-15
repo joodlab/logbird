@@ -170,7 +170,17 @@ function HomePage() {
               ))}
             </ul>
             <p className="text-muted-foreground text-sm leading-relaxed">
-              <Rich text={developers.otherStacks} />
+              {developers.otherStacks.text}{' '}
+              {developers.otherStacks.link ? (
+                <>
+                  <a className="text-link font-mono" href={developers.otherStacks.link.href}>
+                    {developers.otherStacks.link.label}
+                  </a>
+                  .
+                </>
+              ) : (
+                <Rich text={developers.otherStacks.privateNote} />
+              )}
             </p>
             <div>
               <CtaButton cta={developers.cta} />

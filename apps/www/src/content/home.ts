@@ -236,8 +236,12 @@ export function homeContent(site: SiteState) {
           body: ' on every event: the share of nine recommended checks it passes. The setup page shows which fields your events miss.',
         },
       ] satisfies Item[],
-      otherStacks:
-        'Any language that can POST JSON over HTTP works. For .NET, install from NuGet with `dotnet add package Logbird` or use `dotnet add package Logbird.AspNetCore` for ASP.NET Core.',
+      otherStacks: {
+        text: 'Any language that can POST JSON over HTTP works. Find the .NET SDK and ASP.NET Core integration in',
+        /** The package folder while the repository is public; a note while it is private. */
+        link: site.githubUrl ? { label: 'sdks/dotnet', href: `${site.githubUrl.replace(/\/+$/, '')}/tree/master/sdks/dotnet` } : undefined,
+        privateNote: '`sdks/dotnet`, once the source opens.',
+      },
       cta: { label: 'Read the developer guide', to: '/developers' } satisfies Cta,
       code: [
         { id: 'route', label: 'Route', code: routeSample },

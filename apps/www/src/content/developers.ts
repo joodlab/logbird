@@ -1,5 +1,5 @@
 const install = 'pnpm add @logbird/sdk';
-const dotnetInstall = 'dotnet add package Logbird';
+const dotnetInstall = 'dotnet add reference ../logbird/sdks/dotnet/src/Logbird/Logbird.csproj';
 const honoInstall = 'pnpm add @logbird/sdk @logbird/hono';
 
 const quickstart = `import { Logbird, redact } from '@logbird/sdk';
@@ -245,11 +245,12 @@ export const developers = {
     limit:
       '**Redaction:** The tagged TypeScript quickstart uses `beforeSend: redact()` to replace common secret values before sending. SDK builds with client redaction apply the secret-key rules by default and support `addKeys` and `keepPaths` for your own policy. When you switch to client redaction, remove the hook before relying on `keepPaths` because the hook masks values first.',
     installTitle: 'TypeScript · npm',
-    dotnetInstallTitle: '.NET · NuGet',
+    dotnetInstallTitle: '.NET · From source',
     tabs: { typescript: 'TypeScript', dotnet: '.NET' },
     dotnetNote:
       'The `Logbird` package targets .NET 8 and later and .NET Standard 2.0. `Track` never throws or waits for the network. `await audit.FlushAsync()` returns `false` if retries run out or you cancel the wait. Rejected events count as settled. Check `Stats` for every rejection and drop, since `OnDrop` notifications can be skipped. At shutdown, `await using` allows up to `ShutdownTimeout` (10 seconds by default) for delivery, then drops any remaining events.',
-    installNote: 'The TypeScript SDK ships as ES modules. For ASP.NET Core, use `dotnet add package Logbird.AspNetCore` instead of the core package.',
+    installNote:
+      'The TypeScript SDK ships as ES modules. For .NET, check out the Logbird repository at `../logbird` and run the command from your application project. For ASP.NET Core, use `Logbird.AspNetCore/Logbird.AspNetCore.csproj` in place of `Logbird/Logbird.csproj`.',
   },
   http: {
     eyebrow: 'No SDK? Use HTTP.',

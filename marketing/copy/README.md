@@ -176,8 +176,7 @@ These variants are **not** used anywhere on the site. The owner may approve them
   <!-- owner-gated: cloud-clause. "…and run it on your own servers or ours." (docs/brand.md) -->
 - **Scoped read access:** shown since 2026-11-23 (`SCOPED_READ_LIVE` in `apps/www/src/content/site.ts`): v0.2.0 runs on
   production and the maintainer confirmed the production proof of scoped read keys and viewer tokens (31/31, #138).
-- **.NET:** Hold the home install commands and the /developers C# tab until a maintainer verifies both `Logbird` and
-  `Logbird.AspNetCore` on nuget.org. Leave the version out of both install commands.
+- **.NET** shows the project reference for a local source checkout. Keep NuGet installation off the site until both packages are available.
 - **Repository link:** comes from `WEB_GITHUB_URL`. Until the repository is public, every mention reads
   "Source on GitHub — coming soon".
   <!-- owner-gated: org-name. Repository: https://github.com/joodlab/logbird ; publisher: Joodlab -->

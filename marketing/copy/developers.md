@@ -26,18 +26,17 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
 - **body:** The TypeScript SDK's capture entry point has no dependencies. It runs on Node 20 or later and in modern runtimes with Fetch and Web Crypto. It
   batches events, retries failures and gives each event an id and a timestamp if you don't.
   <!-- source: packages/sdk/README.md -->
-- **Install commands** appear in every build under “TypeScript · npm” and “.NET · NuGet”. The .NET command is
-  `dotnet add package Logbird`. For ASP.NET Core, the note gives `dotnet add package Logbird.AspNetCore`.
+- **Install commands** show TypeScript via npm and .NET from a sibling Logbird checkout. Include the ASP.NET Core project path.
 
   ```sh
   pnpm add @logbird/sdk
   ```
 
-  Both commands install the registry's current version. The note explains that the TypeScript SDK ships as ES modules.
+  The note explains that the TypeScript SDK ships as ES modules.
   <!-- source: packages/sdk/package.json (`engines.node` `>=20`, `type: module`, import-only `publishConfig.exports`); @logbird/sdk verified public on npm by the maintainer, 2026-12-14 -->
 - **code tabs:** TypeScript (below) and .NET (`dotnetQuickstart` in `apps/www/src/content/developers.ts`). Both record
   the same booking cancellation. Compile the C# sample against
-  `sdks/dotnet` after edits. Hold until both packages are verified on nuget.org.
+  `sdks/dotnet` after edits.
 - **.NET note:** Explain the core package targets, how `Track` and `FlushAsync()` handle delivery, the difference between
   drop counters and best-effort callbacks, and the delivery budget at shutdown.
   <!-- source: sdks/dotnet/README.md, sdks/dotnet/src/Logbird/LogbirdClient.cs, sdks/dotnet/src/Logbird.AspNetCore/README.md -->

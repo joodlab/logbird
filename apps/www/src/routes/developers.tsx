@@ -105,8 +105,8 @@ function DevelopersPage() {
         visual={
           <div className="flex flex-col gap-3">
             <SiteCode code={samples.install} language="bash" title={quickstart.installTitle} />
-            <SiteCode code={samples.dotnetInstall} language="bash" title={quickstart.dotnetInstallTitle} />
-            <p className="text-muted-foreground text-sm">
+            <SiteCode code={samples.dotnetInstall} language="bash" title={quickstart.dotnetInstallTitle} wrap />
+            <p className="text-muted-foreground text-sm [overflow-wrap:anywhere]">
               <Rich text={quickstart.installNote} />
             </p>
             <SiteCodeTabs
