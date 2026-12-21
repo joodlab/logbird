@@ -29,14 +29,14 @@
     "@logbird/email": "workspace:*",
     "@logbird/sdk": "workspace:*",
     "@clickhouse/client": "1.26.0",
-    "bullmq": "^6.7.14",
-    "ioredis": "^6.1.1",
+    "bullmq": "^6.7.15",
+    "ioredis": "^6.2.0",
     "@logbird/clickhouse": "workspace:*"
   },
   "devDependencies": {
     "@logbird/tsconfig": "workspace:*",
     "@types/node": "^22.20.8",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "tsx": "4.23.16",
     "dotenv-cli": "^11.1.0",
     "tsdown": "^0.23.10"

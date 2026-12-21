@@ -31,7 +31,7 @@
   "devDependencies": {
     "@logbird/tsconfig": "workspace:*",
     "@types/node": "^22.20.8",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "@logbird/contracts": "workspace:*",
     "tsdown": "0.23.10"
