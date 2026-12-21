@@ -16,15 +16,15 @@
     "@logbird/email": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-email": "^6.11.20"
+    "react-email": "^6.11.21"
   },
   "devDependencies": {
-    "@react-email/ui": "6.11.20",
+    "@react-email/ui": "6.11.21",
     "@logbird/tsconfig": "workspace:*",
     "@types/node": "^22.20.8",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "dotenv-cli": "^11.1.0",
     "tsx": "4.23.16",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
