@@ -26,6 +26,15 @@ export interface AuditEvent {
         after: string;
         beforeKind?: ChangeValueKind;
         afterKind?: ChangeValueKind;
+        record?: {
+            type: string;
+            id: string;
+            version?: string;
+        };
+        commit?: {
+            state: 'committed' | 'rolled_back' | 'unknown';
+            id?: string;
+        };
     }[];
     // (undocumented)
     conformance: number;
@@ -101,6 +110,9 @@ export interface AuditEvent {
     // (undocumented)
     timestamp: string;
 }
+
+// @public
+export function changeTerm(side: 'before' | 'after', field: string, value: string | number | boolean | null): string;
 
 // @public
 export type ChangeValueKind = 'absent' | 'null' | 'string' | 'number' | 'boolean' | 'json';

@@ -387,8 +387,9 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
         var field = string.Join(".", _path);
         var before = left?.ToJson(_path.Count);
         var after = right?.ToJson(_path.Count);
-        _result.Add(left is null ? AuditChange.Set(field, after)
-            : right is null ? AuditChange.Removed(field, before) : new AuditChange(field, before, after));
+        var change = left is null ? AuditChange.Set(field, after)
+            : right is null ? AuditChange.Removed(field, before) : new AuditChange(field, before, after);
+        _result.Add(options.Record is null && options.Commit is null ? change : change.AttributedTo(options.Record, options.Commit));
     }
 
     private static bool Equal(Value? left, Value? right)

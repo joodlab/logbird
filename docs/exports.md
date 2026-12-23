@@ -73,7 +73,8 @@ JSONL and the CSV `context` cell include the normalized client and location when
 `context.client` can include browser and OS name/version pairs and a device category.
 `context.geo` can include country, region and city. The user-agent and IP masks also remove
 their respective derived objects. The original document in an evidence export retains the sender's values.
-In JSONL and the CSV `changes` cell, each change includes `beforeKind` and `afterKind` when known.
+In JSONL and the CSV `changes` cell, each change includes `beforeKind` and `afterKind` when known,
+and `record` and `commit` when the producer stated them.
 The existing change text, CSV headers and export schema version stay the same.
 
 ### Spreadsheet handling

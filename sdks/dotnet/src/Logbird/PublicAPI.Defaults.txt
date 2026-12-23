@@ -3,11 +3,13 @@
 
 Logbird.ChangesOptions
   ArraysByIndex = false
+  Commit = null
   Ignore = null
   JsonOptions = null
   Limit = 256
   MaxDepth = 5
   Only = null
+  Record = null
 
 Logbird.EventSearch
   Cursor = null

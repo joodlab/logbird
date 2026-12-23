@@ -1,6 +1,6 @@
 import type { QueryErrorDetails } from './query';
 import { QUERY_DIALECT_PREFIX } from './query-dialect';
-import { readQueryValue, scanBareRecordValue } from './record-selector';
+import { isChangePairField, isPairField, readQueryValue, scanBareRecordValue } from './record-selector';
 
 export class QueryError extends Error {
   constructor(
@@ -12,6 +12,10 @@ export class QueryError extends Error {
   }
 }
 export const RECORD_HINT = 'Use record:<type>:<id>, for example record:booking:bk_1042';
+/** The refusal of a `change.before` / `change.after` value that is not a pair, naming both nearby fields it could mean. */
+export const changePairHint = (field: string) =>
+  `Use ${field}:<field>:<value>, for example ${field}:status:PUBLISHED, and quote the whole pair when it has spaces or punctuation (${field}:"title:Spring guide"). For a value of any field use ${field.replace('change.', 'changes.')}; for an attribute of this name use attr.${field}`;
+const pairHint = (field: string) => (isChangePairField(field) ? changePairHint(field) : RECORD_HINT);
 export const QUERY_BYTES = 4096;
 export const QUERY_TERMS = 64;
 export const QUERY_ATTRIBUTE_PREFIX = 'attr.';
@@ -158,11 +162,14 @@ export function parseQueryExpression(q: string, tokens?: ParsedQueryToken[]): Qu
   const error = (hint: string, t = peek()) => failQuery('syntax', t?.start ?? q.length, t?.end ?? q.length, hint);
   const fieldName = (t: QuerySyntaxToken) => queryFieldName(q.slice(t.start, t.end), t.value);
 
-  function value(joinColons = true, record = false): QuerySyntaxToken {
-    const t = peek(record);
-    if (!t || !['value', 'regex'].includes(t.kind)) return error(record ? RECORD_HINT : 'Expected value', t);
+  /** `pair`: the pair field this value belongs to. Its bare text may hold colons, slashes and stars. */
+  function value(joinColons = true, pair?: string): QuerySyntaxToken {
+    const t = peek(Boolean(pair));
+    if (!t || !['value', 'regex'].includes(t.kind)) return error(pair ? pairHint(pair) : 'Expected value', t);
     take();
-    if (joinColons && !record) {
+    // `change.after:title:"Spring guide"` would otherwise read as an empty value AND the free text "Spring guide".
+    if (pair && isChangePairField(pair) && t.end < q.length && !/[\s)&|]/.test(q[t.end]!)) failQuery('syntax', t.start, t.end, pairHint(pair));
+    if (joinColons && !pair) {
       let afterColon = false;
       for (let next = peek(); next?.start === t.end; next = peek()) {
         if (next.kind !== ':' && !(afterColon && next.kind === 'value')) break;
@@ -177,10 +184,10 @@ export function parseQueryExpression(q: string, tokens?: ParsedQueryToken[]): Qu
   }
 
   function fieldValue(field: string, depth: number): FieldValue {
-    const record = field === 'record';
-    const t = peek(record);
-    if (!t) return error(record ? RECORD_HINT : 'Expected field value');
-    if (record && ['>', '>=', '<', '<=', '[', '{'].includes(t.kind)) failQuery('type', t.start, t.end, RECORD_HINT);
+    const pair = isPairField(field) ? field : undefined;
+    const t = peek(Boolean(pair));
+    if (!t) return error(pair ? pairHint(pair) : 'Expected field value');
+    if (pair && ['>', '>=', '<', '<=', '[', '{'].includes(t.kind)) failQuery('type', t.start, t.end, pairHint(pair));
     if (['>', '>=', '<', '<='].includes(t.kind)) {
       take();
       return { kind: 'compare', op: t.kind, token: value() };
@@ -199,16 +206,16 @@ export function parseQueryExpression(q: string, tokens?: ParsedQueryToken[]): Qu
     if (t.kind === '(') {
       checkDepth(depth, t);
       take();
-      const members = [value(true, record)];
+      const members = [value(true, pair)];
       while (peek()?.kind === 'OR') {
         take();
-        members.push(value(true, record));
+        members.push(value(true, pair));
       }
       if (peek()?.kind !== ')') error('Expected closing value group parenthesis');
       take();
       return { kind: 'group', members };
     }
-    return { kind: 'value', token: value(true, record) };
+    return { kind: 'value', token: value(true, pair) };
   }
 
   function checkDepth(depth: number, t: QuerySyntaxToken) {
@@ -236,7 +243,7 @@ export function parseQueryExpression(q: string, tokens?: ParsedQueryToken[]): Qu
     if (peek()?.kind !== ':') return { kind: 'text', start, end, token: key };
     take();
     const field = fieldName(key);
-    const valueStart = peek(field === 'record')?.start ?? q.length;
+    const valueStart = peek(isPairField(field))?.start ?? q.length;
     if (field === '_exists_') {
       const token = value(false);
       return { kind: 'field', start, end, field: fieldName(token), key, valueStart, value: { kind: 'presence', token } };

@@ -19,6 +19,16 @@ it('lists the differing fields as dot paths, deep for plain objects', () => {
   ]);
 });
 
+it('states the given record and commit on every change', () => {
+  const record = { type: 'room', id: 12, version: 7 };
+  const changes = changesBetween({ rate: 1, name: 'a' }, { rate: 2 }, { record, commit: { state: 'committed', id: 'tx-1' } });
+  record.id = 13;
+  expect(changes).toEqual([
+    { field: 'rate', before: 1, after: 2, record: { type: 'room', id: 12, version: 7 }, commit: { state: 'committed', id: 'tx-1' } },
+    { field: 'name', before: 'a', record: { type: 'room', id: 12, version: 7 }, commit: { state: 'committed', id: 'tx-1' } },
+  ]);
+});
+
 it('compares arrays by index on request', () => {
   const changes = changesBetween({ lines: [{ qty: 1 }, { qty: 2 }] }, { lines: [{ qty: 1 }, { qty: 3 }, { qty: 4 }] }, { arrays: 'index' });
   expect(changes).toEqual([

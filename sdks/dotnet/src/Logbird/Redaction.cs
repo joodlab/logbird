@@ -333,12 +333,13 @@ public sealed class Redactor
     }
 
     /// <summary>
-    /// Fields that identify and classify the parties. They are never redacted, whatever the pattern: a redacted id would
+    /// Fields that identify and classify the parties and each change's record and commit. They are never redacted, whatever the pattern: a redacted id would
     /// merge every identity into one, and an executor's attempt must stay a number. To pseudonymise an id, transform it
     /// before recording.
     /// </summary>
     public static IReadOnlyList<string> IdentifierFields { get; } =
-        ["actor.type", "actor.id", "impersonator.id", "executor.type", "executor.id", "executor.jobId", "executor.attempt", "tenant.id", "targets[].type", "targets[].id"];
+        ["actor.type", "actor.id", "impersonator.id", "executor.type", "executor.id", "executor.jobId", "executor.attempt", "tenant.id", "targets[].type", "targets[].id",
+         "changes[].record.type", "changes[].record.id", "changes[].record.version", "changes[].commit.state", "changes[].commit.id"];
 
     // The names of the fields never redacted (identifier fields and the event's action), checked at startup: a pattern
     // matching one is reported once.
@@ -408,6 +409,10 @@ public sealed class Redactor
         Tenant,
         Targets,
         Target,
+        Changes,
+        Change,
+        Record,
+        Commit,
         Context,
     }
 
@@ -419,18 +424,22 @@ public sealed class Redactor
         Level.Impersonator or Level.Tenant => key == "id",
         Level.Executor => key is "id" or "type" or "jobId" or "attempt",
         Level.Target => key is "id" or "type",
+        Level.Record => key is "type" or "id" or "version",
+        Level.Commit => key is "state" or "id",
         Level.Context => CorrelationFields.Contains(key),
         _ => false,
     };
 
-    private static Level ProtectedObjectLevel(string key) => key switch
+    private static Level ProtectedObjectLevel(Level level, string key) => (level, key) switch
     {
-        "actor" => Level.Actor,
-        "impersonator" => Level.Impersonator,
-        "executor" => Level.Executor,
-        "tenant" => Level.Tenant,
-        "targets" => Level.Targets,
-        "context" => Level.Context,
+        (Level.Top, "actor") => Level.Actor,
+        (Level.Top, "impersonator") => Level.Impersonator,
+        (Level.Top, "executor") => Level.Executor,
+        (Level.Top, "tenant") => Level.Tenant,
+        (Level.Top, "targets") => Level.Targets,
+        (Level.Top, "context") => Level.Context,
+        (Level.Change, "record") => Level.Record,
+        (Level.Change, "commit") => Level.Commit,
         _ => Level.Nested,
     };
 
@@ -471,7 +480,7 @@ public sealed class Redactor
                             continue;
                         }
 
-                        var protectedLevel = level == Level.Top ? ProtectedObjectLevel(key) : Level.Nested;
+                        var protectedLevel = ProtectedObjectLevel(level, key);
                         var childPaths = RedactionPath.Children(paths, key);
                         var kept = childPaths?.Any(path => path.Keep) == true;
                         var matched = Matches(key, childPaths, kept);
@@ -491,7 +500,8 @@ public sealed class Redactor
                         }
                         else
                         {
-                            pending.Push((value, Level.Nested, false, childPaths));
+                            var changes = level == Level.Top && key == "changes" && value is JsonArray;
+                            pending.Push((value, changes ? Level.Changes : Level.Nested, false, childPaths));
                         }
                     }
 
@@ -521,7 +531,8 @@ public sealed class Redactor
                         }
                         else
                         {
-                            pending.Push((value, Level.Nested, false, childPaths));
+                            var change = level == Level.Changes && value is JsonObject;
+                            pending.Push((value, change ? Level.Change : Level.Nested, false, childPaths));
                         }
                     }
 

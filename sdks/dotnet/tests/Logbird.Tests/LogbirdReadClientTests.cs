@@ -68,6 +68,29 @@ public class LogbirdReadClientTests
     }
 
     [Fact]
+    public async Task Reads_the_record_and_commit_stated_on_a_change()
+    {
+        var typed = StoredEventJson.Replace(
+            """{"field":"limit","before":"24","after":"48"}""",
+            """{"field":"limit","before":"24","after":"48","record":{"type":"room","id":"12","version":"7"},"commit":{"state":"committed","id":"tx"}},{"field":"limit","before":"1","after":"2","record":{"type":"room","id":"13"}}""");
+        var server = new FakeServer().Then(_ => FakeServer.Json(HttpStatusCode.OK, $$"""{"data":[{{typed}}],"nextCursor":null,"total":1,"tookMs":1}"""));
+        using var client = Client(server);
+        var changes = (await client.SearchAsync()).Events.Single().Changes;
+        Assert.Equal(new ChangeRecord("room", "12") { Version = "7" }, changes[0].Record);
+        Assert.Equal(new ChangeCommit(ChangeCommitState.Committed) { Id = "tx" }, changes[0].Commit);
+        Assert.Equal(new StoredChange("limit", "1", "2") { Record = new ChangeRecord("room", "13") }, changes[1]);
+        Assert.DoesNotContain("12", changes[0].Record!.ToString());
+        Assert.DoesNotContain("tx", changes[0].Commit!.ToString());
+    }
+
+    [Fact]
+    public void Builds_a_term_for_one_field_and_its_value_on_the_same_change()
+    {
+        Assert.Equal("change.after:\"status:PUBLISHED\"", EventSearch.ChangeAfter("status", "PUBLISHED"));
+        Assert.Equal("change.before:\"price\\\\:net:12.5 \\*\"", EventSearch.ChangeBefore("price:net", "12.5 *"));
+    }
+
+    [Fact]
     public async Task Gets_one_event_and_returns_null_for_404()
     {
         var server = new FakeServer()

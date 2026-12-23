@@ -207,7 +207,7 @@ applied as `page.range` (absent from servers older than 0.4.1). `order: 'asc'` r
 `context.parentEventId`.
 
 ```ts
-import { iterateAuditTrail, readAuditEvent, readAuditTrail, trailQuery } from '@logbird/sdk/read';
+import { changeTerm, iterateAuditTrail, readAuditEvent, readAuditTrail, trailQuery } from '@logbird/sdk/read';
 
 // A tenant-scoped read key: detail and its parents stay inside the tenant too (a project-wide key's detail can
 // include another tenant's parent).
@@ -270,6 +270,12 @@ if (horizon.oldestEventAt) {
   const range = { from: horizon.oldestEventAt, to: '2299-12-31T23:59:59.999Z' }; // the end of the searchable range
   for await (const event of iterateAuditTrail(options, { ...trail, range, order: 'asc' })) render(event);
 }
+```
+
+`changeTerm` writes the search term for a field that took a value, both on the same change (servers newer than 0.6.1):
+
+```ts
+trailQuery({ target: { type: 'article', id }, range, q: changeTerm('after', 'status', 'PUBLISHED') });
 ```
 
 `trailQuery` throws a `TypeError` rather than return a project-wide query: a trail needs a target, actor, tenant or
@@ -414,7 +420,7 @@ one-segment wildcards only and do not match value contents or select changes
 by field name. Invalid paths throw during setup with code `redaction_options_invalid`.
 
 The SDK preserves top-level `id` and `action`, the party identifiers listed in
-`IDENTIFIER_FIELDS`, and `context.operationId`, `context.parentEventId`,
+`IDENTIFIER_FIELDS` (with each change's `record` and `commit` identifiers), and `context.operationId`, `context.parentEventId`,
 `context.requestId` and `context.traceId`. It reports rules that directly match identifiers once via
 `onError` when the client is constructed. An identifier that serializes to a
 JSON object or array causes the event to be refused. Matching an entire `actor`,
@@ -680,6 +686,21 @@ Array slots containing `undefined` compare as `null` and still count toward arra
 to entries or arrays before comparing them, since ordinary JSON serialization sees both as empty objects.
 An empty `changes` array still records the action. To record only edits, call `audit` only when `changes.length`
 is positive. The event size limit includes both sides of each change.
+
+When one event changes several records, pass each comparison its record, so every change says which one it belongs to:
+
+```ts
+audit('rooms.cleaned', {
+  targets: rooms.map(({ after }) => ({ type: 'room', id: after.id })),
+  changes: rooms.flatMap(({ before, after }) =>
+    changesBetween(before, after, { record: { type: 'room', id: after.id, version: after.version } }),
+  ),
+});
+```
+
+A combined list drops the `changes_truncated` warning of its parts; the server still reports more than 256 changes. If
+you confirmed the write, add `commit: { state: 'committed', id: transactionId }`. Leave it out otherwise: Logbird
+never infers it from `outcome`. Both need a server newer than 0.6.1; an older one keeps them in the original payload only.
 
 `defineActions({...})` declares an application's actions once (copied and frozen; a declared `targets` list names at
 least one type). `typedAudit(audit, actions)` from `@logbird/sdk/integration` makes TypeScript refuse:

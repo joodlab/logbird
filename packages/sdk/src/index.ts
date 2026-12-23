@@ -66,6 +66,17 @@ export interface EventGeo {
   city?: string;
   [key: string]: unknown;
 }
+/** The record one change belongs to. `version` is the record's version once the change applied, as your source reports it. */
+export interface ChangeRecord {
+  type: string;
+  id: EntityId;
+  version?: EntityId;
+}
+/** `id` is what your source can look the commit up by, such as a transaction id. Logbird stores it and does not verify it. */
+export interface ChangeCommit {
+  state: 'committed' | 'rolled_back' | 'unknown';
+  id?: EntityId;
+}
 /** Copied structural envelope: no runtime or workspace dependency in the published SDK. */
 export interface EventInput {
   action: string;
@@ -81,7 +92,15 @@ export interface EventInput {
   tenant?: { id: EntityId; name?: string; [key: string]: unknown };
   source?: string;
   targets?: { type: string; id: EntityId; name?: string; [key: string]: unknown }[];
-  changes?: { field: string; before?: unknown; after?: unknown }[];
+  changes?: {
+    field: string;
+    before?: unknown;
+    after?: unknown;
+    /** The record this change belongs to, when one event changes several. List it in `targets` too. */
+    record?: ChangeRecord;
+    /** What you know about the write behind this change. Leave it out when nothing was checked: `outcome` does not imply it. */
+    commit?: ChangeCommit;
+  }[];
   context?: {
     operationId?: string;
     parentEventId?: string;

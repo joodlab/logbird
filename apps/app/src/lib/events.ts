@@ -98,7 +98,7 @@ export function eventSentence(e: AuditEvent): string {
   // cancellation policy from flexible to strict"), else from the rest of the action ("member.role.changed" → "changed
   // ‹target›’s role").
   if (target?.name && CHANGE_VERBS.has(verb)) {
-    const fromChanges = changeSentence(e, target.name);
+    const fromChanges = changeSentence(e, target);
     if (fromChanges) return `${who} ${fromChanges}`;
     const attribute = ownKind ? '' : noun.split('.').slice(1).join('.');
     if (attribute) return `${who} ${verbText} ${possessive(target.name)} ${humanizeNoun(attribute)}`;
@@ -147,13 +147,14 @@ function isWholeDayCount(text: string): boolean {
 
 /**
  * "changed ‹target›’s role from admin to member" for one recorded change; "changed ‹target›’s name and description"
- * for several. Null when there are no changes to describe.
+ * for several. A change that names another record is not credited to the target. Null when there are no changes to describe.
  */
-function changeSentence(event: AuditEvent, targetName: string): string | null {
+function changeSentence(event: AuditEvent, target: AuditEvent['targets'][number]): string | null {
   const list = (event.changes ?? []).filter((c) => c.field);
   if (list.length === 0) return null;
-  const owner = possessive(targetName);
-  if (list.length > 1) return `changed ${owner} ${joinWords([...new Set(list.map((c) => fieldLabel(c.field)))])}`;
+  const elsewhere = list.some((c) => c.record && (c.record.type !== target.type || c.record.id !== target.id));
+  const owner = elsewhere ? '' : `${possessive(target.name)} `;
+  if (list.length > 1) return `changed ${owner}${joinWords([...new Set(list.map((c) => fieldLabel(c.field)))])}`;
   const [c] = list as [AuditEvent['changes'][number]];
   const label = fieldLabel(c.field);
   // The read API uses the server-assigned ws:<organizationId> project ID for workspace audit events.
@@ -177,15 +178,15 @@ function changeSentence(event: AuditEvent, targetName: string): string | null {
   const before = inlineValue(c.before, c.beforeKind);
   const after = inlineValue(c.after, c.afterKind);
   const showable = (v: string) => v.length <= MAX_INLINE_VALUE;
-  if (c.before === REDACTED_CHANGE_VALUE || c.after === REDACTED_CHANGE_VALUE) return `changed ${owner} ${label}`;
-  if (!(showable(before) && showable(after))) return `changed ${owner} ${label}`;
+  if (c.before === REDACTED_CHANGE_VALUE || c.after === REDACTED_CHANGE_VALUE) return `changed ${owner}${label}`;
+  if (!(showable(before) && showable(after))) return `changed ${owner}${label}`;
   if (before && after && before !== after) {
     const unit = retention && before.endsWith(' days') && after.endsWith(' days') ? ' days' : '';
-    return `changed ${owner} ${label} from ${unit ? before.slice(0, -unit.length) : before} to ${after}`;
+    return `changed ${owner}${label} from ${unit ? before.slice(0, -unit.length) : before} to ${after}`;
   }
-  if (c.beforeKind === 'absent' && after) return `set ${owner} ${label} to ${after}`;
-  if (c.afterKind === 'absent' && before) return `removed ${owner} ${label}`;
-  return `changed ${owner} ${label}`;
+  if (c.beforeKind === 'absent' && after) return `set ${owner}${label} to ${after}`;
+  if (c.afterKind === 'absent' && before) return `removed ${owner}${label}`;
+  return `changed ${owner}${label}`;
 }
 
 /** Logbird's own management actions whose generic sentence would mislead ("loaded ‹project›"). */

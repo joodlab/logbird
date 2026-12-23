@@ -35,15 +35,35 @@ export interface ActionSummary {
 }
 
 // @public
+export interface ChangeCommit {
+    // (undocumented)
+    id?: EntityId;
+    // (undocumented)
+    state: 'committed' | 'rolled_back' | 'unknown';
+}
+
+// @public
+export interface ChangeRecord {
+    // (undocumented)
+    id: EntityId;
+    // (undocumented)
+    type: string;
+    // (undocumented)
+    version?: EntityId;
+}
+
+// @public
 export function changesBetween(before: object | null | undefined, after: object | null | undefined, options?: ChangesOptions): EventChange[];
 
 // @public (undocumented)
 export interface ChangesOptions {
     arrays?: 'whole' | 'index';
+    commit?: ChangeCommit;
     ignore?: readonly string[];
     limit?: number;
     maxDepth?: number;
     only?: readonly string[];
+    record?: ChangeRecord;
 }
 
 // @public (undocumented)
@@ -121,6 +141,8 @@ export interface EventInput {
         field: string;
         before?: unknown;
         after?: unknown;
+        record?: ChangeRecord;
+        commit?: ChangeCommit;
     }[];
     // (undocumented)
     context?: {

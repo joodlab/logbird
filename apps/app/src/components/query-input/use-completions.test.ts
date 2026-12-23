@@ -48,6 +48,9 @@ describe('hint row', () => {
     ).toBe('occurredAt · date (UTC)');
     expect(queryHint({ kind: 'key', prefix: '', from: 16, to: 16, afterTerm: true }, 'outcome:failure ', 16, []).label).toBe('Next term');
     expect(text(queryHint({ kind: 'range', field: 'attempt' }, 'attempt:[1', 10, []))).toContain('{a TO b}');
+    const pair = (q: string) => text(queryHint(queryCompletionAt(q, q.length), q, q.length, []));
+    expect(pair('change.after:')).toContain('change.after:status:PUBLISHED');
+    expect(pair('change.after:(')).toContain('change.after:(status:DRAFT OR status:HIDDEN)');
   });
 
   it('names the real fields for an _exists_ test on a refused name, plain or quoted (#413)', () => {

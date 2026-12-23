@@ -330,6 +330,28 @@ describe('translateQueryToSql', () => {
     expect(translateQueryToSql('record:(/site:12/)')).toBeNull();
   });
 
+  it.each([
+    'change.after:status:PUBLISHED',
+    'change.before: "title:Spring guide"',
+    String.raw`change.after:a\:b:50\*`,
+    'change.after:status:PUB*',
+    'change.after:status:*',
+    '-change.after:(status:A OR "title:it\'s")',
+  ])('translates a change pair as the compiler reads it: %s', (q) => {
+    const { sql, params } = compileQuery(q);
+    const inlined = sql.replace(/\{(q\d+):String\}/g, (_, key) => sqlString(String(params[key])));
+    const unwrap = (text: string) => text.replace(/[()]/g, '');
+    expect(unwrap(translateQueryToSql(q) ?? '')).toBe(unwrap(inlined));
+  });
+
+  it.each(['change.after:PUBLISHED', 'change.after:*', '_exists_:change.after', 'change.after:title:"Spring guide"'])(
+    'does not translate the refused change pair %s',
+    (q) => {
+      expect(() => compileQuery(q)).toThrow();
+      expect(translateQueryToSql(q)).toBeNull();
+    },
+  );
+
   it.each(QUERY_FIELDS.filter((field) => field.type === 'array'))('matches compiler presence for $key', ({ key, column }) => {
     const presence = `arrayExists(x -> x != '', ${column})`;
     for (const term of [`${key}:*`, `${key}:"*"`, `_exists_:${key}`, `_exists_:"${key}"`]) {

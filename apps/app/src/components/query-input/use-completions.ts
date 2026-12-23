@@ -576,7 +576,8 @@ function querySuggestions(input: CompletionInput): Suggestion[] {
 
   if (context.kind === 'exists') {
     const p = context.prefix;
-    const keys = ranked(QUERY_KEYS, (f) => matchScore(p, f.key, f.description)).map((f) => f.key);
+    const present = QUERY_KEYS.filter((f) => f.type !== 'change');
+    const keys = ranked(present, (f) => matchScore(p, f.key, f.description)).map((f) => f.key);
     const attrs = ranked(input.attributes, (a) => matchScore(p, a.key), 20).map((a) => attributeQueryKey(a.key));
     const space = /^\s/.test(after(context.to)) ? '' : ' ';
     return [...keys, ...attrs].map((key) => {
@@ -730,16 +731,16 @@ function queryValueItems(input: CompletionInput, context: Extract<QueryCompletio
 
   /* Operators for string-like fields, after the values. */
   if (bare) {
-    if (type !== 'text') items.push(snippet('presence', '*', core?.presence ?? `Has ${context.field} (non-empty)`, '*'));
+    if (type !== 'text' && type !== 'change') items.push(snippet('presence', '*', core?.presence ?? `Has ${context.field} (non-empty)`, '*'));
     items.push(snippet('phrase', '"…"', 'Exact value with spaces or symbols', '""', 1));
     if (type !== 'text') {
       items.push(snippet('group', '(a OR b)', 'Any of these values', '()', 1));
-      if (type !== 'record') items.push(snippet('regex', '/regex/', 'RE2 regex on the whole value', '//', 1));
+      if (type !== 'record' && type !== 'change') items.push(snippet('regex', '/regex/', 'RE2 regex on the whole value', '//', 1));
     }
     if (type === 'attr') {
       items.push(snippet('gt', '>', 'Compare as a number or date', '>', 0, true), snippet('range', '[a TO b]', 'Numeric or date range', '[ TO ]', 5));
     }
-  } else if (p && !context.quoted && !p.endsWith('*') && type !== 'text' && type !== 'record' && !context.op) {
+  } else if (p && !context.quoted && !p.endsWith('*') && type !== 'text' && type !== 'record' && type !== 'change' && !context.op) {
     const term = `${quoteIfNeeded(p) === p ? p : ''}*`;
     if (term !== '*') items.push(snippet('prefix', term, `Starts with “${p}”`, term));
   }

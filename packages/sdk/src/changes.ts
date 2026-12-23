@@ -1,4 +1,4 @@
-import type { EventInput } from './index';
+import type { ChangeCommit, ChangeRecord, EventInput } from './index';
 import type { LogbirdWarning } from './party-warnings';
 
 /** Changes the server indexes per event. Must equal @logbird/contracts EVENT_LIMITS.changes (verified by changes.test.ts). */
@@ -35,6 +35,10 @@ export interface ChangesOptions {
   maxDepth?: number;
   /** At most this many changes, at most 256 (what the server indexes). Defaults to 256. */
   limit?: number;
+  /** The record both versions belong to, stated on every change returned. For events that change several records. */
+  record?: ChangeRecord;
+  /** What you know about the write that saved `after`, stated on every change returned. */
+  commit?: ChangeCommit;
 }
 
 /** One entry of an event's `changes`. */
@@ -353,6 +357,8 @@ export function changesBetween(before: object | null | undefined, after: object 
     }
     if (left !== undefined) change.before = shownBefore;
     if (right !== undefined) change.after = shownAfter;
+    if (options.record) change.record = { ...options.record };
+    if (options.commit) change.commit = { ...options.commit };
     changes.push(change);
   };
   const container = (value: Snapshot | undefined, root: boolean) => isRecord(value) || ((byIndex || root) && Array.isArray(value));

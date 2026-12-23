@@ -10,6 +10,8 @@ describe('lintQuery: Lucene / KQL / Datadog spellings', () => {
     expect(fix('_exists_:impersonator')).toBe('impersonator:*');
     expect(fix('outcome:failure -_exists_:tenant')).toBe('outcome:failure -tenant:*');
     expect(lintQuery('_exists_:tenant', isField)[0]).toMatchObject({ start: 0, end: 15, replacement: 'tenant:*' });
+    // A change pair has no presence form to convert to.
+    expect(lintQuery('_exists_:change.after', isField)).toEqual([]);
   });
 
   it('rewrites KQL / SQL-ish comparisons on known fields', () => {

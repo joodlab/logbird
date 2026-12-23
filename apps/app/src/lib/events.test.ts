@@ -53,6 +53,16 @@ describe('eventSentence', () => {
     expect(eventSentence(e)).toBe(`Vera Validator changed Spring guide’s subtitle from ${JSON.stringify(before)} to "C"`);
   });
 
+  it('does not credit the first target with a change stated for another record', () => {
+    const room = (id: string) => ({ type: 'room', id, name: `Room ${id}` });
+    const price = (id: string) => ({ field: 'price', before: '10', after: '12', record: { type: 'room', id } });
+    const rooms = (changes: AuditEvent['changes']) =>
+      eventSentence(event({ action: 'room.updated', actor: vera, targets: [room('1'), room('2')], changes }));
+    expect(rooms([price('1')])).toBe('Vera Validator changed Room 1’s price from 10 to 12');
+    expect(rooms([price('2')])).toBe('Vera Validator changed price from 10 to 12');
+    expect(rooms([price('1'), price('2')])).toBe('Vera Validator changed price');
+  });
+
   it('describes an explicitly empty after value as a change', () => {
     const e = event({
       action: 'article.updated',

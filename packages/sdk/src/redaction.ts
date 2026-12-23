@@ -4,9 +4,9 @@ import type { EventInput } from './index';
 
 export const DEFAULT_SECRET_KEYS = /passw(or)?d|secret|token|otp|api[-_]?key|authorization|cookie|credential|private[-_]?key/i;
 /**
- * The parties' identifier and classification fields: never redacted, whatever the pattern. A redacted id would merge
- * every identity into one, and an executor's attempt must stay a number. To pseudonymise an id, transform it before
- * recording. The .NET SDK's `Redactor.IdentifierFields` lists the same fields.
+ * The identifier and classification fields of the parties and of each change's record and commit: never redacted,
+ * whatever the pattern. A redacted id would merge every identity into one, and an executor's attempt must stay a number.
+ * To pseudonymise an id, transform it before recording. The .NET SDK's `Redactor.IdentifierFields` lists the same fields.
  */
 export const IDENTIFIER_FIELDS: readonly string[] = Object.freeze([
   'actor.type',
@@ -19,9 +19,27 @@ export const IDENTIFIER_FIELDS: readonly string[] = Object.freeze([
   'tenant.id',
   'targets[].type',
   'targets[].id',
+  'changes[].record.type',
+  'changes[].record.id',
+  'changes[].record.version',
+  'changes[].commit.state',
+  'changes[].commit.id',
 ]);
 
-type Level = 'nested' | 'top' | 'actor' | 'impersonator' | 'executor' | 'tenant' | 'targets' | 'target' | 'changes' | 'change' | 'context';
+type Level =
+  | 'nested'
+  | 'top'
+  | 'actor'
+  | 'impersonator'
+  | 'executor'
+  | 'tenant'
+  | 'targets'
+  | 'target'
+  | 'changes'
+  | 'change'
+  | 'record'
+  | 'commit'
+  | 'context';
 
 const IDENTITY: Record<Level, readonly string[]> = {
   nested: [],
@@ -34,16 +52,21 @@ const IDENTITY: Record<Level, readonly string[]> = {
   target: ['id', 'type'],
   changes: [],
   change: [],
+  record: ['type', 'id', 'version'],
+  commit: ['state', 'id'],
   context: ['operationId', 'parentEventId', 'requestId', 'traceId'],
 };
 
-const PROTECTED_OBJECTS: Record<string, Level> = {
-  actor: 'actor',
-  impersonator: 'impersonator',
-  executor: 'executor',
-  tenant: 'tenant',
-  targets: 'targets',
-  context: 'context',
+const PROTECTED_OBJECTS: Partial<Record<Level, Record<string, Level>>> = {
+  top: {
+    actor: 'actor',
+    impersonator: 'impersonator',
+    executor: 'executor',
+    tenant: 'tenant',
+    targets: 'targets',
+    context: 'context',
+  },
+  change: { record: 'record', commit: 'commit' },
 };
 
 /** Names of the built-in detectors for secret and personal data in string values. */
@@ -615,7 +638,8 @@ function compileRedactor(options: RedactionOptions, report?: (error: LogbirdErro
         if (level === 'changes' && isObject(value)) return changeEntry(value, paths);
         return scanOrKeep(value, child, kept);
       }
-      const protectedLevel = level === 'top' && Object.hasOwn(PROTECTED_OBJECTS, key) ? PROTECTED_OBJECTS[key] : undefined;
+      const objects = PROTECTED_OBJECTS[level];
+      const protectedLevel = objects && Object.hasOwn(objects, key) ? objects[key] : undefined;
       if (protectedLevel && (protectedLevel === 'targets' ? Array.isArray(value) : isObject(value))) {
         // A whole-object match keeps structural identifiers and redacts the other fields.
         return keep(value, { level: protectedLevel, whole: matched, changed: false, paths });

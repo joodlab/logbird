@@ -93,6 +93,7 @@ it('change values and the impersonator name are query fields; unknown changes.* 
     const HOOKS = [
       { filter: 'changes.after:PUBLISHED', rows: ['c1', 'c3'] },
       { filter: 'changes.before:DRAFT changes.field:status', rows: ['c1', 'c3'] },
+      { filter: 'change.after:status:PUBLISHED', rows: ['c1'] },
       { filter: 'impersonator.name:"rita@example.invalid"', rows: ['i2'] },
       { filter: 'impersonator.name:"rita@example.invalid"', rows: [], mask: ['actor_email'] },
     ];
@@ -106,6 +107,10 @@ it('change values and the impersonator name are query fields; unknown changes.* 
     const staleHook = await createHook('changes.after:PUBLISHED');
     expect(staleHook.status).toBe(201);
     const staleId = (await staleHook.json()).endpoint.id as string;
+    // A bare value was an attribute lookup before change.after existed: refused, never quietly something else.
+    const unpairedHook = await createHook('change.after:PUBLISHED');
+    expect(unpairedHook.status).toBe(422);
+    expect((await unpairedHook.json()).error).toMatchObject({ code: 'invalid_query', details: { reason: 'type' } });
     const refusedHook = await createHook('changes.to:PUBLISHED');
     expect(refusedHook.status).toBe(422);
     expect((await refusedHook.json()).error).toMatchObject({ code: 'invalid_query', details: { reason: 'unknown_field' } });
@@ -124,6 +129,30 @@ it('change values and the impersonator name are query fields; unknown changes.* 
     const ts = (n: number) => new Date(Date.now() - (60 - n) * 60_000).toISOString();
     const tenant = { id: 't1' };
     const actor = { type: 'user', id: 'u1', name: 'Sami Writer' };
+    // One event, the same field on two records, and a third change whose record the source did not know.
+    const attributed = {
+      id: 'r1',
+      occurredAt: ts(12),
+      action: 'rooms.cleaned',
+      tenant,
+      actor,
+      outcome: 'success',
+      targets: [
+        { type: 'room', id: '1' },
+        { type: 'room', id: '2' },
+      ],
+      changes: [
+        {
+          field: 'state',
+          before: 'DIRTY',
+          after: 'CLEAN',
+          record: { type: 'room', id: 1, version: 'RAW_BIG' },
+          commit: { state: 'committed', id: 'tx-9' },
+        },
+        { field: 'state', before: 'BUSY', after: 'DIRTY', record: { type: 'room', id: '2' }, commit: { state: 'unknown' } },
+        { field: 'state', before: 'NEW', after: 'DIRTY' },
+      ],
+    };
     const events = [
       {
         id: 'c1',
@@ -186,6 +215,7 @@ it('change values and the impersonator name are query fields; unknown changes.* 
           { field: 'b', before: 'Y', after: 'SAME' },
         ],
       },
+      attributed,
       // Another tenant: a t1 scope must never see it.
       {
         id: 'big1',
@@ -226,12 +256,13 @@ it('change values and the impersonator name are query fields; unknown changes.* 
         impersonator: { id: 'sup_x', name: 'rita@example.invalid', email: 'rita@example.invalid' },
       },
     ];
-    const body = JSON.stringify({ events }).replace('"RAW_DECIMAL"', '12.50').replace('"RAW_BIG"', '12345678901234567890');
-    const ingested = await app.request('/v1/events', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${result.ingestKey.secret}`, 'Content-Type': 'application/json' },
-      body,
-    });
+    const ingest = (batch: unknown[]) =>
+      app.request('/v1/events', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${result.ingestKey.secret}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events: batch }).replace('"RAW_DECIMAL"', '12.50').replaceAll('"RAW_BIG"', '12345678901234567890'),
+      });
+    const ingested = await ingest(events);
     expect(ingested.status, await ingested.clone().text()).toBe(202);
     const ingestedAt = (await webhookCursorClock(prisma)).now;
     const from = '2026-01-01T00:00:00Z';
@@ -258,7 +289,31 @@ it('change values and the impersonator name are query fields; unknown changes.* 
       { field: 'big', before: '', after: '12345678901234567890', beforeKind: 'absent', afterKind: 'number' },
     ]);
 
+    // Attribution comes back exactly as stated, a 64-bit version included, to a scoped key too; the third change states none.
+    const stated = [
+      { record: { type: 'room', id: '1', version: '12345678901234567890' }, commit: { state: 'committed', id: 'tx-9' } },
+      { record: { type: 'room', id: '2' }, commit: { state: 'unknown' } },
+      {},
+    ];
+    for (const bearer of [reader.secret, plain.secret, masked.secret]) {
+      const { event } = (await get(bearer, '/events/r1')).body;
+      expect(event.changes.map(({ record, commit }: Record<string, unknown>) => ({ record, commit }))).toEqual(stated);
+    }
+    // The evidence is part of the event: the same delivery is a duplicate, other evidence under the same id a conflict.
+    const retried = await (await ingest([attributed])).json();
+    expect(retried).toMatchObject({ rejected: [] });
+    const [first, ...others] = attributed.changes;
+    const contradicting = { ...attributed, changes: [{ ...first, commit: { state: 'rolled_back', id: 'tx-9' } }, ...others] };
+    const conflict = await (await ingest([contradicting])).json();
+    expect(conflict.rejected).toMatchObject([{ code: 'duplicate_id_conflict' }]);
+
     const PROBES: { q: string; rows: string[] }[] = [
+      // One change must hold both: c3 has status and PUBLISHED on different changes.
+      { q: 'change.after:status:PUBLISHED', rows: ['c1'] },
+      { q: 'change.before:status:DRAFT -change.after:status:PUBLISHED', rows: ['c3'] },
+      { q: 'change.after:(price:12.5 OR label:PUB*)', rows: ['c3', 'c4'] },
+      { q: 'change.after:"big:12345678901234567890"', rows: ['c4'] },
+      { q: 'record:room:1 change.after:state:DIRTY', rows: ['r1'] },
       { q: 'changes.after:PUBLISHED', rows: ['c1', 'c3'] },
       { q: 'changes.before:DRAFT', rows: ['c1', 'c3'] },
       { q: 'changes.before:PUBLISHED', rows: ['c2'] },
@@ -279,7 +334,7 @@ it('change values and the impersonator name are query fields; unknown changes.* 
       { q: 'changes.after:true', rows: ['c4'] },
       { q: 'changes.after:"[\\"a\\",\\"b\\"]"', rows: ['c4'] },
       { q: 'changes.after:"{\\"k\\":1}"', rows: ['c4'] },
-      { q: '_exists_:changes.before', rows: ['big1', 'big2', 'c1', 'c2', 'c3', 'c4', 'l1'] },
+      { q: '_exists_:changes.before', rows: ['big1', 'big2', 'c1', 'c2', 'c3', 'c4', 'l1', 'r1'] },
       { q: 'changes.after:SAME', rows: ['l1'] },
       { q: 'impersonator.name:"Rita Support"', rows: ['i1'] },
       { q: 'impersonator.name:Rita*', rows: ['i1'] },
@@ -295,6 +350,9 @@ it('change values and the impersonator name are query fields; unknown changes.* 
     for (const q of ['Changes.field:status', 'changes.after:>*', 'impersonator.type:>*', 'attr.changes.to:<=*'])
       expect((await get(plain.secret, `/events?${new URLSearchParams({ q, from })}`)).status, q).toBe(422);
 
+    expect(await ids(reader.secret, 'change.after:status:PUBLISHED')).toEqual(['c1', 'o1']);
+    const exported = await get(plain.secret, `/export?${new URLSearchParams({ format: 'jsonl', q: 'id:r1', from })}`);
+    expect(exported.body.changes[0]).toMatchObject(stated[0] as object);
     // Unknown changes.* keys: 422 invalid_query (unknown_field) naming the valid fields, in search, facets and export.
     for (const q of ['changes.to:PUBLISHED', 'changes.value:x', 'changes:x', '_exists_:changes.new']) {
       for (const path of [

@@ -2851,8 +2851,50 @@
                                   ],
                                   "type": "string"
                                 },
+                                "commit": {
+                                  "additionalProperties": false,
+                                  "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "enum": [
+                                        "committed",
+                                        "rolled_back",
+                                        "unknown"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "state"
+                                  ],
+                                  "type": "object"
+                                },
                                 "field": {
                                   "type": "string"
+                                },
+                                "record": {
+                                  "additionalProperties": false,
+                                  "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "description": "The record's version once this change applied, as the source reported it.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "id"
+                                  ],
+                                  "type": "object"
                                 }
                               },
                               "required": [
@@ -3511,8 +3553,50 @@
                                 ],
                                 "type": "string"
                               },
+                              "commit": {
+                                "additionalProperties": false,
+                                "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "enum": [
+                                      "committed",
+                                      "rolled_back",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "state"
+                                ],
+                                "type": "object"
+                              },
                               "field": {
                                 "type": "string"
+                              },
+                              "record": {
+                                "additionalProperties": false,
+                                "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "version": {
+                                    "description": "The record's version once this change applied, as the source reported it.",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "id"
+                                ],
+                                "type": "object"
                               }
                             },
                             "required": [
@@ -3874,8 +3958,50 @@
                                   ],
                                   "type": "string"
                                 },
+                                "commit": {
+                                  "additionalProperties": false,
+                                  "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "enum": [
+                                        "committed",
+                                        "rolled_back",
+                                        "unknown"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "state"
+                                  ],
+                                  "type": "object"
+                                },
                                 "field": {
                                   "type": "string"
+                                },
+                                "record": {
+                                  "additionalProperties": false,
+                                  "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "description": "The record's version once this change applied, as the source reported it.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "id"
+                                  ],
+                                  "type": "object"
                                 }
                               },
                               "required": [
@@ -7110,8 +7236,50 @@
                               ],
                               "type": "string"
                             },
+                            "commit": {
+                              "additionalProperties": false,
+                              "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "enum": [
+                                    "committed",
+                                    "rolled_back",
+                                    "unknown"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "state"
+                              ],
+                              "type": "object"
+                            },
                             "field": {
                               "type": "string"
+                            },
+                            "record": {
+                              "additionalProperties": false,
+                              "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "description": "The record's version once this change applied, as the source reported it.",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "id"
+                              ],
+                              "type": "object"
                             }
                           },
                           "required": [
@@ -7651,8 +7819,50 @@
                               ],
                               "type": "string"
                             },
+                            "commit": {
+                              "additionalProperties": false,
+                              "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "enum": [
+                                    "committed",
+                                    "rolled_back",
+                                    "unknown"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "state"
+                              ],
+                              "type": "object"
+                            },
                             "field": {
                               "type": "string"
+                            },
+                            "record": {
+                              "additionalProperties": false,
+                              "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "description": "The record's version once this change applied, as the source reported it.",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "id"
+                              ],
+                              "type": "object"
                             }
                           },
                           "required": [
@@ -8286,8 +8496,50 @@
                                   ],
                                   "type": "string"
                                 },
+                                "commit": {
+                                  "additionalProperties": false,
+                                  "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "enum": [
+                                        "committed",
+                                        "rolled_back",
+                                        "unknown"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "state"
+                                  ],
+                                  "type": "object"
+                                },
                                 "field": {
                                   "type": "string"
+                                },
+                                "record": {
+                                  "additionalProperties": false,
+                                  "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "description": "The record's version once this change applied, as the source reported it.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "id"
+                                  ],
+                                  "type": "object"
                                 }
                               },
                               "required": [
@@ -9656,8 +9908,50 @@
                                         ],
                                         "type": "string"
                                       },
+                                      "commit": {
+                                        "additionalProperties": false,
+                                        "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "state": {
+                                            "enum": [
+                                              "committed",
+                                              "rolled_back",
+                                              "unknown"
+                                            ],
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "state"
+                                        ],
+                                        "type": "object"
+                                      },
                                       "field": {
                                         "type": "string"
+                                      },
+                                      "record": {
+                                        "additionalProperties": false,
+                                        "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                                        "properties": {
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "type": {
+                                            "type": "string"
+                                          },
+                                          "version": {
+                                            "description": "The record's version once this change applied, as the source reported it.",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "id"
+                                        ],
+                                        "type": "object"
                                       }
                                     },
                                     "required": [
@@ -15684,8 +15978,50 @@
                                   ],
                                   "type": "string"
                                 },
+                                "commit": {
+                                  "additionalProperties": false,
+                                  "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "enum": [
+                                        "committed",
+                                        "rolled_back",
+                                        "unknown"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "state"
+                                  ],
+                                  "type": "object"
+                                },
                                 "field": {
                                   "type": "string"
+                                },
+                                "record": {
+                                  "additionalProperties": false,
+                                  "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "description": "The record's version once this change applied, as the source reported it.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "id"
+                                  ],
+                                  "type": "object"
                                 }
                               },
                               "required": [
@@ -17134,8 +17470,50 @@
                                   ],
                                   "type": "string"
                                 },
+                                "commit": {
+                                  "additionalProperties": false,
+                                  "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "enum": [
+                                        "committed",
+                                        "rolled_back",
+                                        "unknown"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "state"
+                                  ],
+                                  "type": "object"
+                                },
                                 "field": {
                                   "type": "string"
+                                },
+                                "record": {
+                                  "additionalProperties": false,
+                                  "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "description": "The record's version once this change applied, as the source reported it.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "id"
+                                  ],
+                                  "type": "object"
                                 }
                               },
                               "required": [
@@ -18147,8 +18525,50 @@
                                 ],
                                 "type": "string"
                               },
+                              "commit": {
+                                "additionalProperties": false,
+                                "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "enum": [
+                                      "committed",
+                                      "rolled_back",
+                                      "unknown"
+                                    ],
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "state"
+                                ],
+                                "type": "object"
+                              },
                               "field": {
                                 "type": "string"
+                              },
+                              "record": {
+                                "additionalProperties": false,
+                                "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "version": {
+                                    "description": "The record's version once this change applied, as the source reported it.",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "id"
+                                ],
+                                "type": "object"
                               }
                             },
                             "required": [
@@ -18510,8 +18930,50 @@
                                   ],
                                   "type": "string"
                                 },
+                                "commit": {
+                                  "additionalProperties": false,
+                                  "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "enum": [
+                                        "committed",
+                                        "rolled_back",
+                                        "unknown"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "state"
+                                  ],
+                                  "type": "object"
+                                },
                                 "field": {
                                   "type": "string"
+                                },
+                                "record": {
+                                  "additionalProperties": false,
+                                  "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "description": "The record's version once this change applied, as the source reported it.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "id"
+                                  ],
+                                  "type": "object"
                                 }
                               },
                               "required": [
@@ -18997,7 +19459,7 @@
                 }
               }
             },
-            "description": "Versioned CSV/JSONL or complete original-payload JSONL (jsonl-evidence; 422 masked_export for masked scopes), limited to the caller scope. Normalized changes include beforeKind and afterKind when known, including in the JSON-encoded CSV changes cell. CSV columns: id, timestamp, action, outcome, description, project_id, received_at, environment, category, severity, actor_type, actor_id, actor_name, actor_email, impersonator_id, impersonator_name, executor_type, executor_id, executor_name, job_id, job_attempt, tenant_id, tenant_name, source, targets, changes, context, attributes, conformance, schema_version, sdk, schemaVersion. There is no trailer: a complete download is one that ends normally (a non-empty file ends with a newline; an export with no matching events is an empty JSONL body or a CSV header only); a failure after the headers aborts the connection, so treat any transport error as an incomplete file and discard it. Audited in workspace activity as export.requested, then export.completed or export.failed (actor = the API key; metadata.access names the key, tenant and viewer token). See docs/exports.md.",
+            "description": "Versioned CSV/JSONL or complete original-payload JSONL (jsonl-evidence; 422 masked_export for masked scopes), limited to the caller scope. Normalized changes include beforeKind and afterKind when known, and record and commit when stated, including in the JSON-encoded CSV changes cell. CSV columns: id, timestamp, action, outcome, description, project_id, received_at, environment, category, severity, actor_type, actor_id, actor_name, actor_email, impersonator_id, impersonator_name, executor_type, executor_id, executor_name, job_id, job_attempt, tenant_id, tenant_name, source, targets, changes, context, attributes, conformance, schema_version, sdk, schemaVersion. There is no trailer: a complete download is one that ends normally (a non-empty file ends with a newline; an export with no matching events is an empty JSONL body or a CSV header only); a failure after the headers aborts the connection, so treat any transport error as an incomplete file and discard it. Audited in workspace activity as export.requested, then export.completed or export.failed (actor = the API key; metadata.access names the key, tenant and viewer token). See docs/exports.md.",
             "headers": {
               "RateLimit-Limit": {
                 "description": "Requests per minute of the tightest bucket that applies: the project bucket for its key kind; for viewer-token reads the minting key + tenant bucket when it is tighter; for minting, the per-key mint bucket",

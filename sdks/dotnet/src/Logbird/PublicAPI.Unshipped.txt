@@ -1,1 +1,48 @@
 #nullable enable
+Logbird.AuditChange.AttributedTo(Logbird.ChangeRecord? record, Logbird.ChangeCommit? commit = null) -> Logbird.AuditChange!
+Logbird.AuditChange.Commit.get -> Logbird.ChangeCommit?
+Logbird.AuditChange.Record.get -> Logbird.ChangeRecord?
+Logbird.ChangeCommit
+Logbird.ChangeCommit.<Clone>$() -> Logbird.ChangeCommit!
+Logbird.ChangeCommit.ChangeCommit(string! State) -> void
+Logbird.ChangeCommit.Deconstruct(out string! State) -> void
+Logbird.ChangeCommit.Equals(Logbird.ChangeCommit? other) -> bool
+Logbird.ChangeCommit.Id.get -> string?
+Logbird.ChangeCommit.Id.init -> void
+Logbird.ChangeCommit.State.get -> string!
+Logbird.ChangeCommit.State.init -> void
+Logbird.ChangeCommitState
+Logbird.ChangeRecord
+Logbird.ChangeRecord.<Clone>$() -> Logbird.ChangeRecord!
+Logbird.ChangeRecord.ChangeRecord(string! Type, string! Id) -> void
+Logbird.ChangeRecord.Deconstruct(out string! Type, out string! Id) -> void
+Logbird.ChangeRecord.Equals(Logbird.ChangeRecord? other) -> bool
+Logbird.ChangeRecord.Id.get -> string!
+Logbird.ChangeRecord.Id.init -> void
+Logbird.ChangeRecord.Type.get -> string!
+Logbird.ChangeRecord.Type.init -> void
+Logbird.ChangeRecord.Version.get -> string?
+Logbird.ChangeRecord.Version.init -> void
+Logbird.ChangesOptions.Commit.get -> Logbird.ChangeCommit?
+Logbird.ChangesOptions.Commit.init -> void
+Logbird.ChangesOptions.Record.get -> Logbird.ChangeRecord?
+Logbird.ChangesOptions.Record.init -> void
+Logbird.StoredChange.Commit.get -> Logbird.ChangeCommit?
+Logbird.StoredChange.Commit.init -> void
+Logbird.StoredChange.Record.get -> Logbird.ChangeRecord?
+Logbird.StoredChange.Record.init -> void
+const Logbird.ChangeCommitState.Committed = "committed" -> string!
+const Logbird.ChangeCommitState.RolledBack = "rolled_back" -> string!
+const Logbird.ChangeCommitState.Unknown = "unknown" -> string!
+override Logbird.ChangeCommit.Equals(object? obj) -> bool
+override Logbird.ChangeCommit.GetHashCode() -> int
+override Logbird.ChangeCommit.ToString() -> string!
+override Logbird.ChangeRecord.Equals(object? obj) -> bool
+override Logbird.ChangeRecord.GetHashCode() -> int
+override Logbird.ChangeRecord.ToString() -> string!
+static Logbird.ChangeCommit.operator !=(Logbird.ChangeCommit? left, Logbird.ChangeCommit? right) -> bool
+static Logbird.ChangeCommit.operator ==(Logbird.ChangeCommit? left, Logbird.ChangeCommit? right) -> bool
+static Logbird.ChangeRecord.operator !=(Logbird.ChangeRecord? left, Logbird.ChangeRecord? right) -> bool
+static Logbird.ChangeRecord.operator ==(Logbird.ChangeRecord? left, Logbird.ChangeRecord? right) -> bool
+static Logbird.EventSearch.ChangeAfter(string! field, string! value) -> string!
+static Logbird.EventSearch.ChangeBefore(string! field, string! value) -> string!

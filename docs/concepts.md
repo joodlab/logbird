@@ -55,6 +55,31 @@ the same access rules as the change text. The console shows an omitted value as 
 quotes strings with known kinds so that `""`, `"null"` and `"10"` are distinct from absence, null
 and the number 10.
 
+### Changes to several records
+
+When one event changes more than one record, say on each change which one it belongs to:
+
+```json
+{
+  "targets": [{ "type": "room", "id": "12" }, { "type": "room", "id": "14" }],
+  "changes": [
+    { "field": "state", "before": "DIRTY", "after": "CLEAN",
+      "record": { "type": "room", "id": "12", "version": 8 },
+      "commit": { "state": "committed", "id": "tx_5521" } },
+    { "field": "state", "before": "BUSY", "after": "DIRTY", "record": { "type": "room", "id": "14" } }
+  ]
+}
+```
+
+- `record` needs `type` and `id`. Keep listing the record in `targets`, which is what its history searches. `version` is
+  the record's version once the change applied, as your source reports it.
+- `commit.state` is `committed`, `rolled_back` or `unknown`, and `id` is whatever finds the commit in your source.
+  Send it only when you checked. Do not set `committed` because the action succeeded.
+
+Both are optional, and events without them work as before. Logbird returns exactly what was stated on that change. It
+never fills either one from `targets` or `outcome`, and it does not verify them. A value it cannot keep whole is left
+out with an [ingest warning](limits.md), never shortened.
+
 ## Operations — how events relate
 
 `context.operationId` groups everything one logical operation did: the API request, the jobs it enqueued, the

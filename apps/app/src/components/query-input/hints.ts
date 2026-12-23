@@ -98,6 +98,10 @@ export function queryHint(context: QueryCompletion, draft: string, caret: number
     case 'value': {
       const core = coreField(context.field);
       const name = core?.key ?? attributeKey(context.field);
+      if (core?.type === 'change') {
+        const examples = context.inGroup ? [`${name}:(status:DRAFT OR status:HIDDEN)`] : [`${name}:status:PUBLISHED`, `${name}:status:PUB*`];
+        return { label: `${name} · field:value`, parts: ['Matches both on the same change: ', ...join(examples)] };
+      }
       if (context.inGroup) {
         return { label: `${name} · any of`, parts: ['Values separated by ', c('OR'), ' — ', c(`${name}:(a OR b*)`), ' · members may end in *'] };
       }

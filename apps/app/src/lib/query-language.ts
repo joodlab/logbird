@@ -6,6 +6,7 @@
  * without destroying what the user typed.
  */
 import {
+  isPairField,
   parseQueryExpression,
   type QueryAtom,
   QueryError,
@@ -334,17 +335,17 @@ function readJoinedValue(raw: string): { value: string; wildcard: boolean } {
   return { value, wildcard };
 }
 
-function scanPlainMember(input: string, i: number, limit: number, record = false): number {
+function scanPlainMember(input: string, i: number, limit: number, pair = false): number {
   let j: number;
-  if (input[i] === '/' && !record) j = Math.min(limit, scanDelimited(input, i, '/'));
+  if (input[i] === '/' && !pair) j = Math.min(limit, scanDelimited(input, i, '/'));
   else if (input[i] === '"') j = Math.min(limit, scanDelimited(input, i, '"'));
-  else if (record) j = Math.min(limit, scanBareRecordValue(input, i));
+  else if (pair) j = Math.min(limit, scanBareRecordValue(input, i));
   else {
     j = i;
     while (j < limit && !/[\s():[\]{}<>]/.test(input[j] ?? '')) j += 1;
   }
   // Even an unfinished group can have a regex with a joined suffix (`/book/:tail`).
-  if (!record) j = joinColons(input, j, limit);
+  if (!pair) j = joinColons(input, j, limit);
   // Always at least one character, so a stray `[` or `<` can never stall the caller's loop.
   return Math.max(i + 1, j);
 }
@@ -356,7 +357,7 @@ function skipWhitespace(input: string, start: number): number {
 }
 
 /** Lex the value after `key:` starting at `i`. */
-function scanValue(input: string, i: number, record: boolean): { end: number; kind: ValueKind; op?: string } {
+function scanValue(input: string, i: number, pair: boolean): { end: number; kind: ValueKind; op?: string } {
   const ch = input[i];
   if (ch === '"') return { end: scanDelimited(input, i, '"'), kind: 'quoted' };
   if (ch === '/') return { end: scanDelimited(input, i, '/'), kind: 'regex' };
@@ -367,7 +368,7 @@ function scanValue(input: string, i: number, record: boolean): { end: number; ki
   if (ch === '(') return { end: scanGroup(input, i), kind: 'group' };
   const op = /^(>=|<=|>|<)/.exec(input.slice(i))?.[0];
   if (op) return { end: scanPlain(input, skipWhitespace(input, i + op.length)), kind: 'compare', op };
-  return { end: record ? scanBareRecordValue(input, i) : scanPlain(input, i), kind: 'plain' };
+  return { end: pair ? scanBareRecordValue(input, i) : scanPlain(input, i), kind: 'plain' };
 }
 
 /** Tokenize a query. Concatenating every token's `raw` reproduces the input exactly. */
@@ -400,9 +401,9 @@ export function tokenize(input: string): QueryToken[] {
       const name = key === quotedKey ? readQueryValue(key[2] ?? '').value : (key[2] ?? '');
       const field = negated || key[1] !== '-' ? name : `-${name}`;
       const valueStart = skipWhitespace(input, i + key[0].length);
-      const scanned = scanValue(input, valueStart, field === 'record');
+      const scanned = scanValue(input, valueStart, isPairField(field));
       // A quoted value joins adjacent colon parts, as the server reads it: `"auth":other` is one value, `auth:other`.
-      const joinedEnd = scanned.kind === 'quoted' && field !== 'record' ? joinColons(input, scanned.end, input.length) : scanned.end;
+      const joinedEnd = scanned.kind === 'quoted' && !isPairField(field) ? joinColons(input, scanned.end, input.length) : scanned.end;
       const v = { ...scanned, end: joinedEnd };
       const raw = input.slice(i, v.end);
       const valueRaw = input.slice(skipWhitespace(input, valueStart + (v.op?.length ?? 0)), v.end);
@@ -1028,7 +1029,7 @@ export function queryCompletionAt(q: string, caret: number): QueryCompletion {
           i += 1;
           continue;
         }
-        const end = scanPlainMember(q, i, t.end, field === 'record');
+        const end = scanPlainMember(q, i, t.end, isPairField(field));
         if (caret >= i && caret <= end) {
           s = i;
           e = end;
@@ -1040,7 +1041,7 @@ export function queryCompletionAt(q: string, caret: number): QueryCompletion {
       const word = q.slice(s, caret);
       if (q.slice(s, e) === 'OR') return { kind: 'none' };
       // Inside a regex member, as in a regex value: no value suggestion may replace the pattern.
-      if (q[s] === '/' && field !== 'record' && caret > s) return { kind: 'regex', field };
+      if (q[s] === '/' && !isPairField(field) && caret > s) return { kind: 'regex', field };
       // A member before the caret (not `(` or `OR`) means the next thing is `OR`.
       const before = q.slice(valueStart + 1, s).trimEnd();
       const afterMember = before.length > 0 && !/(^|\s)OR$/.test(before);

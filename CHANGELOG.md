@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Highlights
+
+- Search for a field and its value on the same change with `change.after:status:PUBLISHED` and `change.before:status:DRAFT`, in the API, the console, exports and webhook filters. The SDKs add `changeTerm` and `EventSearch.ChangeAfter`/`ChangeBefore`. (#410)
+- An event that changes several records can state on each change which `record` it belongs to, that record's version, and what is known about the `commit`. Logbird returns what was stated and never infers it. Both SDKs accept it, and `changesBetween` and `AuditChanges.Between` can add it to every change. [Changes to several records](docs/concepts.md#changes-to-several-records)
+
+### Upgrade notes
+
+- Run the migrate service before the new API and worker. ClickHouse migration `014_change_attribution.sql` adds five array columns to `events` and changes metadata only. An older server can keep writing to the migrated table. The new API stops at startup if it cannot read them.
+- `change.after` and `change.before` were attribute lookups. Before upgrading, rewrite saved views and webhook filters that use them as `attr.change.after`. A filter with a plain value is refused and the webhook held for an edit, but one whose value contains a colon now reads as a field and value pair.
+- `IDENTIFIER_FIELDS` and `Redactor.IdentifierFields` now list the identifiers inside a change's `record` and `commit`, which redaction keeps. Any other key there is still redacted. An object or array sent as one of these identifiers refuses the event.
+
 ## 0.6.1
 
 ### Highlights

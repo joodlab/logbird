@@ -198,6 +198,18 @@ export async function where(ch: ClickHouseClient, projectId: string, q: RangeQue
   };
 }
 const iso = (s: string) => new Date(s.endsWith('Z') ? s : `${s.replace(' ', 'T')}Z`).toISOString();
+/** What the producer stated on change `i`. Events that state nothing, and older rows, have empty arrays. */
+function changeEvidence(r: StoredEventRow, i: number): Pick<AuditEvent['changes'][number], 'record' | 'commit'> {
+  const type = r.changes_record_type?.[i];
+  const id = r.changes_record_id?.[i];
+  const version = r.changes_record_version?.[i];
+  const state = r.changes_commit_state?.[i];
+  const commitId = r.changes_commit_id?.[i];
+  return {
+    ...(type && id && { record: { type, id, ...(version && { version }) } }),
+    ...(state && state !== 'unstated' && { commit: { state, ...(commitId && { id: commitId }) } }),
+  };
+}
 export function toEvent(r: StoredEventRow & { category?: string }): AuditEvent {
   const browser = r.client_browser || r.client_browser_version;
   const os = r.client_os || r.client_os_version;
@@ -240,6 +252,7 @@ export function toEvent(r: StoredEventRow & { category?: string }): AuditEvent {
         after: r.changes_after[i] ?? '',
         ...(beforeKind === undefined ? {} : { beforeKind }),
         ...(afterKind === undefined ? {} : { afterKind }),
+        ...changeEvidence(r, i),
       };
     }),
     context: {

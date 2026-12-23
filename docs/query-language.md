@@ -8,6 +8,7 @@ Logbird searches one authorized project within a half-open UTC time range on the
 | --- | --- | --- |
 | Exact | action:hotel.policy.updated | Exact, case-sensitive value |
 | Record | record:booking:bk_1042 | Exact type and id on the same target |
+| Change | change.after:status:PUBLISHED | Exact field and value on the same change; change.before for the old value |
 | Prefix | action:hotel.* | An unescaped trailing star is a prefix wildcard |
 | Negation | -env:staging or NOT env:staging | Exclude matches |
 | Presence | impersonator:* -tenant:* or _exists_:impersonator | Non-empty / missing (numeric/date columns always present) |
@@ -34,7 +35,7 @@ Use `record:<type>:<id>` to filter a record's history. The first unescaped colon
 
 Quote the whole pair if it contains whitespace or grammar punctuation such as parentheses. Query-value escapes apply before record-pair escapes. For example, `record:"order\\:archived:A1"` matches type `order:archived` and id `A1`, and `record:"page:home (west)"` matches id `home (west)`. `record:page:/home/`, `record:page:home*`, and `record:page:home\*` use literal ids.
 
-Add `tenant:<id>` when the same record ID is used by multiple tenants, or `changes.field:<name>` to see events that changed a specific field.
+Add `tenant:<id>` when the same record ID is used by multiple tenants, `changes.field:<name>` to see events that changed a specific field, or `change.after:<field>:<value>` to see events where that field took that value.
 
 Search orders events by timestamp and breaks ties by event ID. Read causation from `parentEventId`. Within each loaded search page of a record, actor, or tenant history, the console shows same-timestamp children before their parents in its newest-first list. Live updates follow arrival order.
 
@@ -115,11 +116,45 @@ event are indexed. Facets on these fields count elements, not events: an event w
 counts twice. A two-level facet over two of them (`field=changes.field&by=changes.after`) pairs each field with its
 own values.
 
-The three fields are checked independently, like `target` and `target.type`. There is no query yet for "a given field
-changed to a given value". For example, to find when `status` became `PUBLISHED` you write
-`changes.field:status changes.after:PUBLISHED`, and that also matches an event where `status` changed from `DRAFT`
-to `REVIEW` while another field (say `label`) became `PUBLISHED`. Open the matching events and read their `changes`
-to be sure which field took the value. A paired selector is tracked in #410.
+The three fields are checked independently, like `target` and `target.type`:
+`changes.field:status changes.after:PUBLISHED` also matches an event where `status` changed from `DRAFT` to
+`REVIEW` while another field (say `label`) became `PUBLISHED`.
+
+### A field and its value on the same change
+
+`change.after:<field>:<value>` and `change.before:<field>:<value>` (singular `change`) match when one change has both that
+field and that value on that side. `change.after:status:PUBLISHED` finds when `status` became `PUBLISHED`, and
+`change.before:status:DRAFT` when it left `DRAFT`.
+
+| Query | Matches a change where |
+| --- | --- |
+| `change.after:"title:Spring guide"` | `title` became `Spring guide`. Quote the whole pair when it has spaces or punctuation |
+| `change.after:address.city:Paris` | the field `address.city` became `Paris` |
+| `change.after:status:PUB*` | the new value starts with `PUB`; write `\*` for a literal trailing star |
+| `change.after:status:*` | the new value is not empty |
+| `change.after:status:` | the new value is empty text or absent |
+| `-change.after:(status:DRAFT OR status:REVIEW)` | no change set `status` to either value |
+
+The value is the stored text in the table above, exact and case-sensitive. The field is always exact. As in `record`, the
+first unescaped colon ends the field; within the field write `\:` for a colon and `\\` for a backslash. A pair takes no
+regex, comparison or range, and a field or value on its own (`change.after:PUBLISHED`, `_exists_:change.after`) is refused with
+422 `invalid_query`: use `changes.after` or `changes.field` for those. The pairs work in search, facets, exports and webhook
+filters, for scoped and masked keys alike. They are filters, not facet fields.
+
+Each term finds its own change. `change.before:status:DRAFT change.after:status:PUBLISHED` also matches an event with two
+changes to `status`, one leaving `DRAFT` and another reaching `PUBLISHED`. SQL mode can hold all three to one change:
+
+```sql
+arrayExists((f, b, a) -> f = 'status' AND b = 'DRAFT' AND a = 'PUBLISHED', changes_fields, changes_before, changes_after)
+```
+
+Likewise `record:room:12 change.after:state:CLEAN` finds events that touched room 12 and in which some `state` became
+`CLEAN`, perhaps another room's. Read `changes[].record` on each result to see which record a change belongs to; it is
+returned when the producer stated it and is not a query field.
+
+These two names were ordinary attribute lookups up to 0.6.1. Use `attr.change.after:x` for an attribute called
+`change.after`. A saved view or webhook filter that used the bare name is refused, and the webhook held for an edit, unless
+its value contains a colon: then it now reads as a pair.
 
 Any other `changes` key (`changes.to`, `changes.value`, `changes` alone, or any of these in another letter case such
 as `Changes.field`) is refused with 422 `invalid_query`, reason `unknown_field`: the `changes` list is never stored
@@ -200,6 +235,8 @@ filters and facets, and the user-agent mask blocks client filters and facets.
 | changes.field |  | array | changes_fields | none |
 | changes.before |  | array | changes_before | none |
 | changes.after |  | array | changes_after | none |
+| change.before |  | field and value pair | changes_fields + changes_before | none |
+| change.after |  | field and value pair | changes_fields + changes_after | none |
 | operation |  | string | operation_id | none |
 | parent |  | string | parent_event_id | none |
 | request |  | string | request_id | none |

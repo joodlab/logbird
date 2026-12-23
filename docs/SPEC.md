@@ -207,7 +207,10 @@ Semantics worth documenting to users:
 - **operationId** groups a request, the jobs it spawned and every record they changed; **parentEventId** forms
   the causation tree.
 - **changes**: only permitted before/after values. Never send secrets; send `{field, before:"[redacted]",
-  after:"[redacted]"}` to record that a secret changed.
+  after:"[redacted]"}` to record that a secret changed. A change can state the `record` (`{type, id, version?}`) it
+  belongs to and what its source knows of the `commit` (`{state: committed|rolled_back|unknown, id?}`). Both are
+  stored and returned as stated, and omitted when not stated: the server never derives a record from `targets` or a
+  commit from `outcome`. An unusable one is left out with a warning, never cut or repaired.
 
 Normalization rules (server):
 - Lift recognized fields into columns. Search strings replace lone surrogates with `toWellFormed()` and are trimmed/capped; non-string `before/after` are JSON-stringified.
@@ -271,6 +274,11 @@ CREATE TABLE events
   changes_after     Array(String),
   changes_before_kind Array(Enum8('absent' = 1, 'null' = 2, 'string' = 3, 'number' = 4, 'boolean' = 5, 'json' = 6)),
   changes_after_kind  Array(Enum8('absent' = 1, 'null' = 2, 'string' = 3, 'number' = 4, 'boolean' = 5, 'json' = 6)),
+  changes_record_type    Array(LowCardinality(String)),
+  changes_record_id      Array(String),
+  changes_record_version Array(String),
+  changes_commit_state   Array(Enum8('unstated' = 0, 'committed' = 1, 'rolled_back' = 2, 'unknown' = 3)),
+  changes_commit_id      Array(String),
   operation_id      String,
   parent_event_id   String,
   request_id        String,
@@ -316,6 +324,9 @@ The two change kind arrays share the order and 256-entry cap of `changes_fields`
 `changes_before` and `changes_after`. An empty kind array means unknown. Earlier writers
 leave both empty. If the stored payload and indexed values disagree on the kind, the
 affected kind array stays empty.
+The five record and commit arrays are all empty when no change of the event states either. Otherwise each has one entry
+per indexed change, empty (or `unstated`) where that change states nothing. They are read with the event and are not
+query fields or SQL mode columns.
 The additive migration leaves the text columns, original payload and existing parts in place.
 Event enrichment columns also use a metadata-only migration. Older rows have empty defaults.
 
@@ -792,7 +803,8 @@ a OR b, (a OR b) c                OR and parentheses; implicit AND binds more ti
 Parser lives in `packages/clickhouse/src/query` → parameterized SQL (never string-concatenate user input).
 Unknown `field:` prefixes are treated as `attr.<field>`, except a `changes` key that is not `changes.field`,
 `changes.before` or `changes.after` (in any letter case), which is refused (422 `invalid_query`, `unknown_field`):
-the `changes` list is never stored as attributes. Ship unit tests for the parser.
+the `changes` list is never stored as attributes. `change.before` and `change.after` take a field and value pair.
+Ship unit tests for the parser.
 
 #### 5.1.1 Query language v2 (2026-11-05)
 Additive; every v0 query keeps its meaning. Field catalog (keys, aliases, types, columns): `QUERY_FIELDS` in
@@ -813,6 +825,7 @@ Attribute values are strings; with comparisons/ranges they are read as numbers
 (`toFloat64OrNull(attributes[k])`), or as dates when the bound is a date. Rows whose value does not convert never
 match. Array fields (`target`, `target.type`, `target.name`, `changes.field`, `changes.before`, `changes.after`) match when any element matches; any other `changes.*` key is refused (422 `invalid_query`, `unknown_field`).
 `record:<type>:<id>` checks a single target for both fields, splitting the value on its first unescaped colon. See [record selector escaping](query-language.md#query-language-langquery-default).
+`change.before:<field>:<value>` and `change.after:<field>:<value>` check a single change for both, split and escaped the same way. A trailing `*` is a prefix. A value that is not a pair is refused (reason `type`, or `syntax` when text follows the pair directly).
 
 Errors: HTTP 422 `invalid_query`, `details` = `QueryErrorDetails` (`lang`, `reason`, `start`/`end` UTF-16 offsets,
 `hint`), e.g. `attempt:>abc` → reason `type`, span of `abc`, hint `attempt is a number`.

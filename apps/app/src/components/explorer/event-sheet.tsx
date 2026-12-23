@@ -1,4 +1,4 @@
-import { type AuditEvent, type ConsoleEventDetail, type EventDetail, encodeRecordPair, formatRecordTerm } from '@logbird/contracts';
+import { type AuditEvent, type ConsoleEventDetail, type EventDetail, encodeRecordPair, formatChangeTerm, formatRecordTerm } from '@logbird/contracts';
 import { OutcomeBadge, OutcomeDot, SeverityBadge, TypePill } from '@logbird/ui/components/badges';
 import { CopyButton, CopyValue } from '@logbird/ui/components/copy-button';
 import { EntityAvatar, EntityChip } from '@logbird/ui/components/entity-chip';
@@ -57,6 +57,7 @@ import { ingestCuts } from '@/lib/ingest-cuts';
 import { formatTerm } from '@/lib/query-language';
 import { eventCurl } from '@/lib/snippets';
 import { useConsoleZone } from '@/lib/time-zone';
+import { ChangeEvidence } from './change-evidence';
 import { ChangeValue } from './change-value';
 import { clientLine, listedAttributes, locationLine } from './event-enrichment';
 
@@ -289,6 +290,36 @@ function ChildEvents({
         </li>
       ) : null}
     </>
+  );
+}
+
+/** Longer values make an unreadable filter, and soon one over the query limit. */
+const MAX_FILTER_VALUE = 200;
+
+function ChangeCell({
+  change,
+  side,
+  onFilter,
+}: {
+  change: AuditEvent['changes'][number];
+  side: 'before' | 'after';
+  onFilter?: (term: string) => void;
+}) {
+  const text = change[side];
+  const filterable = change.field && text && text.length <= MAX_FILTER_VALUE;
+  return (
+    <td className="px-3 py-2 align-top">
+      <div className="group/kv flex items-start justify-between gap-1">
+        <div className="min-w-0">
+          <ChangeValue before={side === 'before'} kind={side === 'before' ? change.beforeKind : change.afterKind} text={text} />
+        </div>
+        {filterable ? (
+          <span className="shrink-0 pointer-coarse:-my-2.5 pointer-coarse:-me-3">
+            <FilterButton onFilter={onFilter} term={formatChangeTerm(`change.${side}`, change.field, text)} />
+          </span>
+        ) : null}
+      </div>
+    </td>
   );
 }
 
@@ -743,22 +774,21 @@ function EventDetailBody({
               <table className="w-full table-fixed text-[13px]">
                 <thead className="bg-muted/40 text-[11px] text-muted-foreground">
                   <tr>
-                    <th className="w-1/4 px-3 py-1.5 text-start font-medium">Field</th>
-                    <th className="w-3/8 px-3 py-1.5 text-start font-medium">Before</th>
-                    <th className="w-3/8 px-3 py-1.5 text-start font-medium">After</th>
+                    <th className="w-1/3 sm:w-1/4 px-3 py-1.5 text-start font-medium">Field</th>
+                    <th className="w-1/3 sm:w-3/8 px-3 py-1.5 text-start font-medium">Before</th>
+                    <th className="w-1/3 sm:w-3/8 px-3 py-1.5 text-start font-medium">After</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {e.changes.map((c, index) => (
                     // the event's change list is positional and can repeat field names
                     <tr key={`${index}:${c.field}`}>
-                      <td className="px-3 py-2 align-top font-mono text-[12px] [overflow-wrap:anywhere]">{changeFieldLabel(c.field)}</td>
-                      <td className="px-3 py-2 align-top">
-                        <ChangeValue before kind={c.beforeKind} text={c.before} />
+                      <td className="px-3 py-2 align-top text-[12px] [overflow-wrap:anywhere]">
+                        <span className="font-mono">{changeFieldLabel(c.field)}</span>
+                        <ChangeEvidence change={c} targets={e.targets} />
                       </td>
-                      <td className="px-3 py-2 align-top">
-                        <ChangeValue kind={c.afterKind} text={c.after} />
-                      </td>
+                      <ChangeCell change={c} onFilter={onFilter} side="before" />
+                      <ChangeCell change={c} onFilter={onFilter} side="after" />
                     </tr>
                   ))}
                 </tbody>

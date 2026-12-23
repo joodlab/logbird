@@ -5,7 +5,7 @@
  *
  * Nothing here changes what the server accepts (the server parser is the source of truth).
  */
-import { parseQueryExpression, type QueryAtom, QueryError, unknownQueryFieldHint } from '@logbird/contracts';
+import { isChangePairField, parseQueryExpression, type QueryAtom, QueryError, unknownQueryFieldHint } from '@logbird/contracts';
 import { coreField } from './query-catalog';
 import { type QueryToken, tokenize } from './query-language';
 
@@ -109,7 +109,8 @@ function lintTokens(q: string, isField: (name: string) => boolean): QueryFix[] {
 
     // Lucene `_exists_:field` / `NOT _exists_:field` → `field:*` / `-field:*`.
     // (Not for a field literally named `_exists_`: `_exists_:*` would ask about another field. Nor for a refused name
-    // such as `changes.to`: `changes.to:*` is refused too, so the hint row names the real fields instead.)
+    // such as `changes.to`: `changes.to:*` is refused too, so the hint row names the real fields instead. Nor for
+    // `change.after`, which has no presence form.)
     if (
       t.kind === 'field' &&
       t.field === '_exists_' &&
@@ -117,7 +118,8 @@ function lintTokens(q: string, isField: (name: string) => boolean): QueryFix[] {
       t.value &&
       t.value !== '_exists_' &&
       /^[A-Za-z_][\w.$@-]*$/.test(t.value) &&
-      !unknownQueryFieldHint(t.value)
+      !unknownQueryFieldHint(t.value) &&
+      !isChangePairField(t.value)
     ) {
       fixes.push({
         start: t.start,

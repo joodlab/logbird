@@ -19,13 +19,13 @@ await assertSupportedClickHouse(clickhouse);
 try {
   const schema = await clickhouse.query({
     query:
-      'SELECT changes_before_kind, changes_after_kind, client_browser, client_browser_version, client_os, client_os_version, client_device, geo_country, geo_region, geo_city FROM events LIMIT 0',
+      'SELECT changes_before_kind, changes_after_kind, changes_record_type, changes_record_id, changes_record_version, changes_commit_state, changes_commit_id, client_browser, client_browser_version, client_os, client_os_version, client_device, geo_country, geo_region, geo_city FROM events LIMIT 0',
     format: 'JSONEachRow',
   });
   await schema.json();
 } catch (cause) {
   throw new Error(
-    'Cannot read the ClickHouse change kind and event enrichment columns. Ensure ClickHouse is reachable and run the Logbird migrate step before starting the API.',
+    'Cannot read the ClickHouse change kind, change attribution and event enrichment columns. Ensure ClickHouse is reachable and run the Logbird migrate step before starting the API.',
     {
       cause,
     },
