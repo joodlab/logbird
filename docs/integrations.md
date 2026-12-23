@@ -1,8 +1,11 @@
 # First-party integrations
 
 We maintain integrations for the stacks we use first: Hono, TanStack Start, Vue and Nuxt.
-Next.js and NestJS have [examples](#nextjs-and-nestjs) to copy from instead of a package. Express, Laravel and Django follow when we use them. Generated clients remain deferred;
-these adapters use the hand-maintained TypeScript SDK.
+Next.js and NestJS have [examples](#nextjs-and-nestjs) to copy from instead of a package.
+[Django, FastAPI and SQLAlchemy](sdk-python.md) have a Python SDK of their own.
+Express and Laravel follow when we use them. Generated clients remain deferred;
+the adapters on this page use the hand-maintained TypeScript SDK. The [SDK comparison](sdk-compatibility.md) lists
+what each SDK does.
 
 For an existing Node service, start with [Integrating an existing backend](integrating-a-backend.md).
 
