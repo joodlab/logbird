@@ -207,6 +207,29 @@ and lazy-loader members. Delegates, streams and reflection metadata are skipped.
 marker are compared using their selected JSON properties. Use EF snapshots or projected DTOs to keep arbitrary
 navigation getters out of the comparison.
 
+## Store events before sending them
+
+`Track` keeps events in memory, so a crash loses what was not sent yet. If that is not acceptable, store each event in your
+database in the same transaction as the change, and send it from there. For EF Core and PostgreSQL, the
+[outbox project](https://github.com/joodlab/logbird/blob/master/sdks/dotnet/src/Logbird.EntityFrameworkCore/README.md) in the
+Logbird repository does all of this. For any other database, `Logbird.Delivery` has the two parts that must be exact. Both
+work on .NET Framework too:
+
+```csharp
+using Logbird.Delivery;
+
+// In your transaction: store prepared.Id (unique) and prepared.Json. Throws ArgumentException for an event Logbird would refuse.
+var preparer = new EventPreparer(environment: "production");
+PreparedEvent prepared = preparer.Prepare(auditEvent);
+
+// In a worker: one request, no retries. Send the stored text, never a rebuilt event.
+using var sender = new EventSender(new Uri("https://audit.example.com"), ingestKey);
+DeliveryAttempt attempt = await sender.SendAsync([new PreparedEvent(storedId, storedJson)]);
+```
+
+`attempt.Outcomes` has one outcome per event. Only `Delivered` and `Rejected` are final. An `Unsettled` event may already be
+stored: send it again later with the same bytes, after `attempt.RetryAfter` when the server gave one.
+
 ## Define application actions
 
 ```csharp

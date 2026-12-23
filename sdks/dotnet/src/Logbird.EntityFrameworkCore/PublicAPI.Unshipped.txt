@@ -1,0 +1,181 @@
+#nullable enable
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.Add(TContext! db, Logbird.AuditEvent! auditEvent) -> string!
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.AuditOutbox(System.Func<TContext!>! createContext, Logbird.EntityFrameworkCore.OutboxOptions! options, Microsoft.Extensions.Logging.ILogger? logger = null) -> void
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.CorrectAsync(string! id, Logbird.AuditEvent! corrected, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.DismissAsync(System.Collections.Generic.IEnumerable<string!>! ids, string! reason, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.Dispose() -> void
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.DrainAsync(System.Threading.CancellationToken stop = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Logbird.EntityFrameworkCore.DrainSummary!>!
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.EnqueueAsync(TContext! db, Logbird.AuditEvent! auditEvent, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.EnqueueStandaloneAsync(Logbird.AuditEvent! auditEvent, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.GetHealthAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Logbird.EntityFrameworkCore.CaptureHealth!>!
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.PruneAsync(System.DateTimeOffset deliveredBefore, int limit = 10000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.ReconcileAsync(Logbird.LogbirdReadClient! reader, long after = 0, int limit = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Logbird.EntityFrameworkCore.ReconcileReport!>!
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.RequeueAsync(System.Collections.Generic.IEnumerable<string!>! ids, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string!>!>!
+Logbird.EntityFrameworkCore.AuditOutbox<TContext>.Wake() -> void
+Logbird.EntityFrameworkCore.CaptureHealth
+Logbird.EntityFrameworkCore.CaptureHealth.CheckedAt.get -> System.DateTimeOffset
+Logbird.EntityFrameworkCore.CaptureHealth.CheckedAt.init -> void
+Logbird.EntityFrameworkCore.CaptureHealth.Delivered.get -> Logbird.EntityFrameworkCore.DeliveredEvents!
+Logbird.EntityFrameworkCore.CaptureHealth.Delivered.init -> void
+Logbird.EntityFrameworkCore.CaptureHealth.Pending.get -> Logbird.EntityFrameworkCore.PendingEvents!
+Logbird.EntityFrameworkCore.CaptureHealth.Pending.init -> void
+Logbird.EntityFrameworkCore.CaptureHealth.Reasons.get -> System.Collections.Generic.IReadOnlyList<Logbird.EntityFrameworkCore.CaptureHealthReason!>!
+Logbird.EntityFrameworkCore.CaptureHealth.Reasons.init -> void
+Logbird.EntityFrameworkCore.CaptureHealth.Rejected.get -> Logbird.EntityFrameworkCore.RejectedEvents!
+Logbird.EntityFrameworkCore.CaptureHealth.Rejected.init -> void
+Logbird.EntityFrameworkCore.CaptureHealth.Schema.get -> string!
+Logbird.EntityFrameworkCore.CaptureHealth.Source.get -> string!
+Logbird.EntityFrameworkCore.CaptureHealth.Source.init -> void
+Logbird.EntityFrameworkCore.CaptureHealth.Status.get -> Logbird.EntityFrameworkCore.CaptureHealthStatus
+Logbird.EntityFrameworkCore.CaptureHealth.Status.init -> void
+Logbird.EntityFrameworkCore.CaptureHealth.Thresholds.get -> Logbird.EntityFrameworkCore.CaptureHealthThresholds!
+Logbird.EntityFrameworkCore.CaptureHealth.Thresholds.init -> void
+Logbird.EntityFrameworkCore.CaptureHealthReason
+Logbird.EntityFrameworkCore.CaptureHealthReason.Code.get -> Logbird.EntityFrameworkCore.CaptureHealthReasonCode
+Logbird.EntityFrameworkCore.CaptureHealthReason.Code.init -> void
+Logbird.EntityFrameworkCore.CaptureHealthReason.Count.get -> long
+Logbird.EntityFrameworkCore.CaptureHealthReason.Count.init -> void
+Logbird.EntityFrameworkCore.CaptureHealthReason.Severity.get -> Logbird.EntityFrameworkCore.CaptureHealthStatus
+Logbird.EntityFrameworkCore.CaptureHealthReason.Severity.init -> void
+Logbird.EntityFrameworkCore.CaptureHealthReasonCode
+Logbird.EntityFrameworkCore.CaptureHealthReasonCode.BacklogDelayed = 3 -> Logbird.EntityFrameworkCore.CaptureHealthReasonCode
+Logbird.EntityFrameworkCore.CaptureHealthReasonCode.DeliveryRefused = 1 -> Logbird.EntityFrameworkCore.CaptureHealthReasonCode
+Logbird.EntityFrameworkCore.CaptureHealthReasonCode.DrainStalled = 2 -> Logbird.EntityFrameworkCore.CaptureHealthReasonCode
+Logbird.EntityFrameworkCore.CaptureHealthReasonCode.EventsRejected = 0 -> Logbird.EntityFrameworkCore.CaptureHealthReasonCode
+Logbird.EntityFrameworkCore.CaptureHealthStatus
+Logbird.EntityFrameworkCore.CaptureHealthStatus.Critical = 2 -> Logbird.EntityFrameworkCore.CaptureHealthStatus
+Logbird.EntityFrameworkCore.CaptureHealthStatus.NoData = 3 -> Logbird.EntityFrameworkCore.CaptureHealthStatus
+Logbird.EntityFrameworkCore.CaptureHealthStatus.Ok = 0 -> Logbird.EntityFrameworkCore.CaptureHealthStatus
+Logbird.EntityFrameworkCore.CaptureHealthStatus.Warning = 1 -> Logbird.EntityFrameworkCore.CaptureHealthStatus
+Logbird.EntityFrameworkCore.CaptureHealthThresholds
+Logbird.EntityFrameworkCore.CaptureHealthThresholds.CriticalAfterSeconds.get -> long
+Logbird.EntityFrameworkCore.CaptureHealthThresholds.CriticalAfterSeconds.init -> void
+Logbird.EntityFrameworkCore.CaptureHealthThresholds.WarnAfterSeconds.get -> long
+Logbird.EntityFrameworkCore.CaptureHealthThresholds.WarnAfterSeconds.init -> void
+Logbird.EntityFrameworkCore.DeliveredEvents
+Logbird.EntityFrameworkCore.DeliveredEvents.LastAt.get -> System.DateTimeOffset?
+Logbird.EntityFrameworkCore.DeliveredEvents.LastAt.init -> void
+Logbird.EntityFrameworkCore.DrainStop
+Logbird.EntityFrameworkCore.DrainStop.Canceled = 2 -> Logbird.EntityFrameworkCore.DrainStop
+Logbird.EntityFrameworkCore.DrainStop.Empty = 0 -> Logbird.EntityFrameworkCore.DrainStop
+Logbird.EntityFrameworkCore.DrainStop.Failure = 1 -> Logbird.EntityFrameworkCore.DrainStop
+Logbird.EntityFrameworkCore.DrainSummary
+Logbird.EntityFrameworkCore.DrainSummary.Delivered.get -> int
+Logbird.EntityFrameworkCore.DrainSummary.Failure.get -> Logbird.Delivery.DeliveryFailure?
+Logbird.EntityFrameworkCore.DrainSummary.Rejected.get -> int
+Logbird.EntityFrameworkCore.DrainSummary.Requests.get -> int
+Logbird.EntityFrameworkCore.DrainSummary.Stopped.get -> Logbird.EntityFrameworkCore.DrainStop
+Logbird.EntityFrameworkCore.DrainSummary.Unsettled.get -> int
+Logbird.EntityFrameworkCore.OutboxEntry
+Logbird.EntityFrameworkCore.OutboxEntry.Attempts.get -> int
+Logbird.EntityFrameworkCore.OutboxEntry.AvailableAt.get -> System.DateTimeOffset
+Logbird.EntityFrameworkCore.OutboxEntry.Body.get -> string!
+Logbird.EntityFrameworkCore.OutboxEntry.CorrectedBy.get -> string?
+Logbird.EntityFrameworkCore.OutboxEntry.CreatedAt.get -> System.DateTimeOffset
+Logbird.EntityFrameworkCore.OutboxEntry.DismissReason.get -> string?
+Logbird.EntityFrameworkCore.OutboxEntry.Id.get -> string!
+Logbird.EntityFrameworkCore.OutboxEntry.LastAttemptAt.get -> System.DateTimeOffset?
+Logbird.EntityFrameworkCore.OutboxEntry.LastError.get -> string?
+Logbird.EntityFrameworkCore.OutboxEntry.LastStatus.get -> int?
+Logbird.EntityFrameworkCore.OutboxEntry.LeaseToken.get -> string?
+Logbird.EntityFrameworkCore.OutboxEntry.Position.get -> long
+Logbird.EntityFrameworkCore.OutboxEntry.RejectCode.get -> string?
+Logbird.EntityFrameworkCore.OutboxEntry.ResolvedAt.get -> System.DateTimeOffset?
+Logbird.EntityFrameworkCore.OutboxEntry.SettledAt.get -> System.DateTimeOffset?
+Logbird.EntityFrameworkCore.OutboxEntry.State.get -> Logbird.EntityFrameworkCore.OutboxState
+Logbird.EntityFrameworkCore.OutboxEntry.Warnings.get -> string?
+Logbird.EntityFrameworkCore.OutboxErrorCode
+Logbird.EntityFrameworkCore.OutboxErrorCode.DeliveryNotConfigured = 3 -> Logbird.EntityFrameworkCore.OutboxErrorCode
+Logbird.EntityFrameworkCore.OutboxErrorCode.IdConflict = 1 -> Logbird.EntityFrameworkCore.OutboxErrorCode
+Logbird.EntityFrameworkCore.OutboxErrorCode.NotCorrectable = 2 -> Logbird.EntityFrameworkCore.OutboxErrorCode
+Logbird.EntityFrameworkCore.OutboxErrorCode.TransactionRequired = 0 -> Logbird.EntityFrameworkCore.OutboxErrorCode
+Logbird.EntityFrameworkCore.OutboxException
+Logbird.EntityFrameworkCore.OutboxException.Code.get -> Logbird.EntityFrameworkCore.OutboxErrorCode
+Logbird.EntityFrameworkCore.OutboxModelBuilderExtensions
+Logbird.EntityFrameworkCore.OutboxOptions
+Logbird.EntityFrameworkCore.OutboxOptions.AllowInsecureHttp.get -> bool
+Logbird.EntityFrameworkCore.OutboxOptions.AllowInsecureHttp.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.BatchSize.get -> int
+Logbird.EntityFrameworkCore.OutboxOptions.BatchSize.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.CriticalAfter.get -> System.TimeSpan?
+Logbird.EntityFrameworkCore.OutboxOptions.CriticalAfter.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.Endpoint.get -> System.Uri?
+Logbird.EntityFrameworkCore.OutboxOptions.Endpoint.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.Environment.get -> string?
+Logbird.EntityFrameworkCore.OutboxOptions.Environment.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.HttpClient.get -> System.Net.Http.HttpClient?
+Logbird.EntityFrameworkCore.OutboxOptions.HttpClient.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.IngestKey.get -> string?
+Logbird.EntityFrameworkCore.OutboxOptions.IngestKey.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.Lease.get -> System.TimeSpan?
+Logbird.EntityFrameworkCore.OutboxOptions.Lease.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.Name.get -> string?
+Logbird.EntityFrameworkCore.OutboxOptions.Name.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.OnWarning.get -> System.Action<Logbird.LogbirdEventWarning!>?
+Logbird.EntityFrameworkCore.OutboxOptions.OnWarning.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.OutboxOptions() -> void
+Logbird.EntityFrameworkCore.OutboxOptions.PollInterval.get -> System.TimeSpan
+Logbird.EntityFrameworkCore.OutboxOptions.PollInterval.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.Redaction.get -> Logbird.RedactionOptions!
+Logbird.EntityFrameworkCore.OutboxOptions.Redaction.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.RequestTimeout.get -> System.TimeSpan
+Logbird.EntityFrameworkCore.OutboxOptions.RequestTimeout.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.Source.get -> string?
+Logbird.EntityFrameworkCore.OutboxOptions.Source.set -> void
+Logbird.EntityFrameworkCore.OutboxOptions.WarnAfter.get -> System.TimeSpan
+Logbird.EntityFrameworkCore.OutboxOptions.WarnAfter.set -> void
+Logbird.EntityFrameworkCore.OutboxState
+Logbird.EntityFrameworkCore.OutboxState.Delivered = 1 -> Logbird.EntityFrameworkCore.OutboxState
+Logbird.EntityFrameworkCore.OutboxState.Pending = 0 -> Logbird.EntityFrameworkCore.OutboxState
+Logbird.EntityFrameworkCore.OutboxState.Rejected = 2 -> Logbird.EntityFrameworkCore.OutboxState
+Logbird.EntityFrameworkCore.PendingEvents
+Logbird.EntityFrameworkCore.PendingEvents.AwaitingReceipt.get -> long
+Logbird.EntityFrameworkCore.PendingEvents.AwaitingReceipt.init -> void
+Logbird.EntityFrameworkCore.PendingEvents.Count.get -> long
+Logbird.EntityFrameworkCore.PendingEvents.Count.init -> void
+Logbird.EntityFrameworkCore.PendingEvents.Failures.get -> System.Collections.Generic.IReadOnlyList<Logbird.EntityFrameworkCore.PendingFailure!>!
+Logbird.EntityFrameworkCore.PendingEvents.Failures.init -> void
+Logbird.EntityFrameworkCore.PendingEvents.InFlight.get -> long
+Logbird.EntityFrameworkCore.PendingEvents.InFlight.init -> void
+Logbird.EntityFrameworkCore.PendingEvents.Interrupted.get -> long
+Logbird.EntityFrameworkCore.PendingEvents.Interrupted.init -> void
+Logbird.EntityFrameworkCore.PendingEvents.LastAttemptAt.get -> System.DateTimeOffset?
+Logbird.EntityFrameworkCore.PendingEvents.LastAttemptAt.init -> void
+Logbird.EntityFrameworkCore.PendingEvents.NeverAttempted.get -> long
+Logbird.EntityFrameworkCore.PendingEvents.NeverAttempted.init -> void
+Logbird.EntityFrameworkCore.PendingEvents.OldestAgeSeconds.get -> long?
+Logbird.EntityFrameworkCore.PendingEvents.OldestAgeSeconds.init -> void
+Logbird.EntityFrameworkCore.PendingEvents.OldestAt.get -> System.DateTimeOffset?
+Logbird.EntityFrameworkCore.PendingEvents.OldestAt.init -> void
+Logbird.EntityFrameworkCore.PendingFailure
+Logbird.EntityFrameworkCore.PendingFailure.Code.get -> string!
+Logbird.EntityFrameworkCore.PendingFailure.Code.init -> void
+Logbird.EntityFrameworkCore.PendingFailure.Count.get -> long
+Logbird.EntityFrameworkCore.PendingFailure.Count.init -> void
+Logbird.EntityFrameworkCore.PendingFailure.Status.get -> int?
+Logbird.EntityFrameworkCore.PendingFailure.Status.init -> void
+Logbird.EntityFrameworkCore.ReconcileReport
+Logbird.EntityFrameworkCore.ReconcileReport.Checked.get -> int
+Logbird.EntityFrameworkCore.ReconcileReport.Different.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Logbird.EntityFrameworkCore.ReconcileReport.Expired.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Logbird.EntityFrameworkCore.ReconcileReport.Matched.get -> int
+Logbird.EntityFrameworkCore.ReconcileReport.Missing.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Logbird.EntityFrameworkCore.ReconcileReport.Next.get -> long?
+Logbird.EntityFrameworkCore.ReconcileReport.Unverifiable.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Logbird.EntityFrameworkCore.RejectedEvents
+Logbird.EntityFrameworkCore.RejectedEvents.Codes.get -> System.Collections.Generic.IReadOnlyList<Logbird.EntityFrameworkCore.RejectionCount!>!
+Logbird.EntityFrameworkCore.RejectedEvents.Codes.init -> void
+Logbird.EntityFrameworkCore.RejectedEvents.OldestAt.get -> System.DateTimeOffset?
+Logbird.EntityFrameworkCore.RejectedEvents.OldestAt.init -> void
+Logbird.EntityFrameworkCore.RejectedEvents.Unresolved.get -> long
+Logbird.EntityFrameworkCore.RejectedEvents.Unresolved.init -> void
+Logbird.EntityFrameworkCore.RejectionCount
+Logbird.EntityFrameworkCore.RejectionCount.Code.get -> string!
+Logbird.EntityFrameworkCore.RejectionCount.Code.init -> void
+Logbird.EntityFrameworkCore.RejectionCount.Count.get -> long
+Logbird.EntityFrameworkCore.RejectionCount.Count.init -> void
+Microsoft.Extensions.DependencyInjection.OutboxServiceCollectionExtensions
+static Logbird.EntityFrameworkCore.OutboxModelBuilderExtensions.AddLogbirdOutbox(this Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder, string! table = "logbird_outbox", string? schema = null) -> Microsoft.EntityFrameworkCore.ModelBuilder!
+static Microsoft.Extensions.DependencyInjection.OutboxServiceCollectionExtensions.AddLogbirdOutbox<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Logbird.EntityFrameworkCore.OutboxOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Microsoft.Extensions.DependencyInjection.OutboxServiceCollectionExtensions.AddLogbirdOutboxWorker<TContext>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

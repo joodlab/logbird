@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Logbird.EntityFrameworkCore</RootNamespace>
+    <Description>Transactional outbox for Logbird with EF Core and PostgreSQL: store an audit event in the same transaction as the change it describes, then deliver it with stable ids and bytes.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Used from source only. Publishing it needs an entry in the release workflow and check-packages.py first. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Logbird\Logbird.csproj" />
+    <InternalsVisibleTo Include="Logbird.EntityFrameworkCore.Tests" />
+    <!-- The application brings Npgsql.EntityFrameworkCore.PostgreSQL in the version that matches its EF Core. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+  </ItemGroup>
+
+  <!-- The public API record, as in Logbird.csproj. -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);RS0026;RS0027</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+</Project>
