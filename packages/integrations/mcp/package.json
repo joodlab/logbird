@@ -1,0 +1,60 @@
+{
+  "name": "@logbird/mcp",
+  "version": "0.6.1",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joodlab/logbird.git",
+    "directory": "packages/integrations/mcp"
+  },
+  "homepage": "https://github.com/joodlab/logbird/tree/master/packages/integrations/mcp#readme",
+  "bugs": {
+    "url": "https://github.com/joodlab/logbird/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "logbird-mcp": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@logbird/agents": "workspace:*",
+    "@logbird/sdk": "workspace:*",
+    "@modelcontextprotocol/server": "2.4.0"
+  },
+  "devDependencies": {
+    "@logbird/clickhouse": "workspace:*",
+    "@logbird/contracts": "workspace:*",
+    "@logbird/tsconfig": "workspace:*",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "22.20.8",
+    "tsdown": "0.23.10",
+    "tsx": "4.23.16",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

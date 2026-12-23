@@ -67,6 +67,16 @@ backlog, refused events and lost receipts. `examples/transactional-outbox` runs 
 viewer tokens instead of a read key. [`@logbird/investigation`](investigation.md) rebuilds what a record held from
 captured events. These two and the outbox are [not in a release yet](integrating-a-backend.md#install-the-sdk).
 
+## AI agents
+
+[`@logbird/agents`](../packages/integrations/agents/README.md) records what an AI agent did for a user: the request, the
+agent and model, each tool attempt, approvals, changed records and cost. It records ids and codes, not prompts or tool
+data, and your application keeps authorizing every call.
+
+[`@logbird/mcp`](../packages/integrations/mcp/README.md) is a read-only MCP server that lets an AI client investigate one
+scope of the history. Both can link events to your trace, error and deployment tools. Neither is published yet;
+`examples/agents` runs them together without services.
+
 ## Local examples
 
 See examples/hono, examples/tanstack-start, examples/vue and examples/nuxt. Run one at a time on

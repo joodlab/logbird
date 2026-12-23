@@ -45,6 +45,8 @@ packages/integrations/outbox  `@logbird/outbox`: PostgreSQL transactional outbox
 packages/investigation  `@logbird/investigation`: record reconstruction, cause chains and recovery plans from captured events
 packages/embed       `@logbird/embed`: history views for other products, read with short-lived viewer tokens
 packages/cli         `logbird` command: plans an application's setup and compares the writes in its code with a baseline
+packages/integrations/agents  `@logbird/agents`: capture for AI agent runs, their summary, links to observability tools
+packages/integrations/mcp     `@logbird/mcp`: read-only MCP server (stdio) over one read scope
 packages/seed        Fictional hospitality data generator that sends through the public ingest API
 ```
 
@@ -138,6 +140,16 @@ only for settled events, including settled siblings in a partial response. Inter
 ```
 
 Sources beginning with `logbird-` are reserved for events Logbird itself generates: `logbird-sample` (sample data) and `logbird-test` (the console's "Send a test event"). An integration that sends one is stored and searchable like any other event, but it does not count toward the integration setup steps (events flowing, envelope, operation ids; `isLogbirdGeneratedSource` in `packages/contracts`). `logbird-sample` is also left out of the first-event step, and replacing or removing sample data deletes every row tagged `logbird-sample`, including rows a client sent with that tag.
+
+**AI agent runs.** `@logbird/agents` records a run as ordinary events with `agent.*` actions and
+`metadata.agent.schema: "logbird.agent.v1"`. The actor is the person who asked, or who decided an approval; the executor
+is the agent, with `jobId` as the tool call and `attempt` as the try. A request or a start has outcome `unknown`, because a
+missing outcome is stored as `success`. A successful attempt never implies an approval or a commit: `metadata.commit` with
+`state: "committed"` needs the system that confirmed it and the time. Prompts, reasoning and tool input or output have no field.
+Links to other tools read `context.traceId`, `metadata.error.eventId` and `metadata.deployment.{commit,release}`.
+
+`@logbird/mcp` reads through viewer tokens it mints for exactly its configured scope (§5.2), so it adds no server route or
+permission. Its answers cite event ids and list what the events do not establish.
 
 Semantics worth documenting to users:
 - **id is immutable within a project**, regardless of `occurredAt`. Exact retries
