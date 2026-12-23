@@ -113,8 +113,9 @@ statement, hidden values, no stated cause. Every change has its own `settlement`
 
 Its words are the admin's labels and Logbird's fixed sentences. A value appears only when that very change of the case's
 record is committed, nothing in the case disagrees with it, and it is a plain number or has the admin's own word. An
-event with other, unconfirmed changes is "partly confirmed". A case without a record gets no values from an event that
-changed several records, because the reply could not say which one they belong to. Text from an event never appears: no names, ids, descriptions or notes.
+event with other, unconfirmed changes is "partly confirmed". In a case without a record, everything
+described has to be about one record. Otherwise the reply gives no values and says that its entries are about more than one
+item, because it could not say which one a value belongs to. Set the case's record to get them. Text from an event never appears: no names, ids, descriptions or notes.
 The `review` part tells staff what was left out and why, also for each value (`valuesWithheld`). Do not send it to the customer.
 
 Logbird sends nothing. Copy `customer.text` into your reply.

@@ -116,6 +116,14 @@ function isAbout(evidence: Evidence, event: AuditEvent, record: CaseRecordRef): 
   const stated = evidence.facts.filter((fact) => fact.eventId === event.id);
   return (stated.length ? stated.map((fact) => fact.record) : event.targets).some(({ type, id }) => type === record.type && id === record.id);
 }
+/** The records an event is about, as keys. A change whose record is not settled counts as one more. */
+function recordsOf(evidence: Evidence, changes: ReturnType<typeof readChanges>, event: AuditEvent): string[] {
+  const key = (record: CaseRecordRef) => JSON.stringify([record.type, record.id]);
+  const own = changes.get(event.id) ?? [];
+  if (own.length) return own.map(({ owner }) => (owner ? key(owner) : 'not settled'));
+  const stated = evidence.facts.filter((fact) => fact.eventId === event.id).map((fact) => fact.record);
+  return (stated.length ? stated : event.targets).map(key);
+}
 /** Why a side has no text for the customer. */
 const leftOut = (value: Side): Withheld =>
   value.stated === 'hidden' ? 'value_hidden' : value.stated === 'value' ? 'value_not_allowed' : 'not_stated';
@@ -136,6 +144,7 @@ export function customerSummary(input: SummaryInput, policy: CustomerPolicy): Cu
   const facts: CustomerFact[] = [];
   const order = new Map([...evidence.events.keys()].map((id, index) => [id, index]));
   const selected = [...input.selected].sort((a, b) => (order.get(a.eventId) ?? order.size) - (order.get(b.eventId) ?? order.size));
+  const described: { event: AuditEvent; entry: CustomerPolicy['actions'][number]; all: readonly EvidenceChange[]; own: EvidenceChange[] }[] = [];
   for (const { eventId, forCustomer } of selected) {
     const event = evidence.events.get(eventId);
     const entry = event && allowed.get(event.action);
@@ -154,19 +163,21 @@ export function customerSummary(input: SummaryInput, policy: CustomerPolicy): Cu
               : !all.length && isAbout(evidence, event, record)
                 ? null
                 : 'other_record';
-    if (reason || !event || !entry) {
-      review.withheld.push({ eventId, reason: reason ?? 'unavailable' });
-      continue;
-    }
+    if (reason || !event || !entry) review.withheld.push({ eventId, reason: reason ?? 'unavailable' });
+    else described.push({ event, entry, all, own });
+  }
+  // Without a record on the case, the reader takes everything described to be about one thing. It has to be.
+  const severalRecords = !record && new Set(described.flatMap(({ event }) => recordsOf(evidence, read, event))).size > 1;
+  for (const { event, entry, all, own } of described) {
+    const eventId = event.id;
     const status = statusOf(settlementsOf(evidence, read, event, record), event.outcome);
-    const owners = new Set(all.map(({ owner }) => owner && JSON.stringify([owner.type, owner.id])));
     /** Why no part of this change may be shown, or null. */
     const blocked = (change: EvidenceChange): Withheld | null => {
       const owned = belongsTo(change, record);
       if (owned === 'no') return 'other_record';
       if (!change.owner) return 'record_not_stated';
-      // Nothing in the summary could say which record a value is from.
-      if (!record && owners.size > 1) return 'several_records';
+      // The reply names no record, so it could not say which one a value is from.
+      if (severalRecords) return 'several_records';
       if (change.settlement === 'conflicting' || disputed.has(change)) return 'conflicting';
       if (change.settlement !== 'committed') return 'not_confirmed';
       return changesCut(event) ? 'changes_cut' : null;
@@ -197,6 +208,7 @@ export function customerSummary(input: SummaryInput, policy: CustomerPolicy): Cu
   const codes: Record<keyof typeof CUSTOMER_GAPS, boolean> = {
     nothing_to_describe: facts.length === 0,
     not_confirmed: facts.some((fact) => ['recorded', 'failed', 'partly_confirmed'].includes(fact.status)),
+    several_records: severalRecords,
     values_left_out: review.valuesWithheld.some(({ reason }) => UNCERTAIN.includes(reason)),
     not_described: [...withheld].some((reason) => reason !== 'unavailable'),
     unavailable: withheld.has('unavailable'),

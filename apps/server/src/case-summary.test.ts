@@ -128,8 +128,44 @@ describe('customer summary', () => {
   it('gives no values of an event about several records when the case names none', () => {
     const { customer, review } = customerSummary(input([both], undefined, null), policy);
     expect(customer.facts).toMatchObject([{ status: 'partly_confirmed', changes: [] }]);
-    expect(customer.gaps.map((gap) => gap.code)).toEqual(['not_confirmed', 'values_left_out', 'no_cause']);
+    expect(customer.gaps.map((gap) => gap.code)).toEqual(['not_confirmed', 'several_records', 'values_left_out', 'no_cause']);
     expect(new Set(review.valuesWithheld.map((entry) => entry.reason))).toEqual(new Set(['several_records']));
+  });
+
+  it('gives no values when separate events are about different records and the case names none', () => {
+    const at = (id: string, record: typeof site, after: string) =>
+      event(id, { targets: named(record), attributes: {}, changes: [change('rooms', '5', after, of(record))] });
+    const [palm, oak] = [at('evt_palm', site, '1'), at('evt_oak', otherSite, '9')];
+    const { customer, review } = customerSummary(input([palm, oak], undefined, null), policy);
+    expect(customer.facts).toMatchObject([
+      { status: 'confirmed', changes: [] },
+      { status: 'confirmed', changes: [] },
+    ]);
+    expect(review.valuesWithheld.map(({ eventId, reason }) => [eventId, reason])).toEqual([
+      ['evt_oak', 'several_records'],
+      ['evt_palm', 'several_records'],
+    ]);
+    expect(customer.gaps.map((gap) => gap.code)).toContain('several_records');
+    expect(JSON.stringify(customer)).not.toMatch(/site_|evt_|"[159]"/);
+
+    const values = (events: AuditEvent[], selected?: { eventId: string; forCustomer: boolean }[], record: typeof site | null = null) =>
+      customerSummary(input(events, selected, record), policy).customer.facts.flatMap((fact) => fact.changes.map(({ after }) => after));
+    // One record throughout, or a record on the case, leaves nothing to mix up.
+    expect(values([palm, at('evt_palm_2', site, '3')])).toEqual(['1', '3']);
+    expect(values([palm, oak], undefined, site)).toEqual(['1']);
+    // An event that the reply does not describe cannot be mistaken for anything in it.
+    expect(
+      values(
+        [palm, oak],
+        [
+          { eventId: 'evt_palm', forCustomer: true },
+          { eventId: 'evt_oak', forCustomer: false },
+        ],
+      ),
+    ).toEqual(['1']);
+    // A described event without values still would be.
+    expect(values([palm, event('evt_other', { targets: named(otherSite), attributes: {}, changes: [] })])).toEqual([]);
+    expect(values([palm, event('evt_unclear', { targets: named(site, otherSite), attributes: {} })])).toEqual([]);
   });
 
   it('confirms the committed change of a mixed event and nothing else in it', () => {

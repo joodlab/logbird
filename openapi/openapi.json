@@ -11933,6 +11933,7 @@
                               "code": {
                                 "enum": [
                                   "not_confirmed",
+                                  "several_records",
                                   "values_left_out",
                                   "not_described",
                                   "unavailable",

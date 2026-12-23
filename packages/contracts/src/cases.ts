@@ -333,6 +333,7 @@ export type InternalSummary = z.infer<typeof internalSummarySchema>;
 
 export const CUSTOMER_GAPS = {
   not_confirmed: 'Some of this was recorded, but we have not confirmed that it took effect.',
+  several_records: 'These entries are about more than one item.',
   values_left_out: 'Some details are left out because we cannot state them with certainty.',
   not_described: 'Our records hold other activity that this summary does not describe.',
   unavailable: 'Some earlier records are no longer available.',

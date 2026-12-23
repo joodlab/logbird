@@ -321,6 +321,24 @@ describe('evidence, summaries and resolution', () => {
     expect(JSON.stringify([internal, customer, review])).not.toMatch(/777|888|555|666|1111|B\*2/);
   });
 
+  it('gives a customer no values from different records when the case names none', async () => {
+    const opened = await openCase(agent, { evidenceIds: ['evt_rooms', 'evt_mixed'] });
+    const path = `/cases/${opened.id}`;
+    const mark = (revision: number, ...ids: string[]) =>
+      ok(call(agent, `${path}/evidence`, 'POST', { revision, set: ids.map((eventId) => ({ eventId, forCustomer: true })) }));
+    await mark(1, 'evt_rooms');
+    const one = await ok<CustomerSummary>(call(agent, `${path}/summaries/customer`));
+    expect(one.customer.facts).toMatchObject([{ changes: [{ before: '5', after: '0' }] }]);
+    await mark(2, 'evt_mixed');
+    const both = await ok<CustomerSummary>(call(agent, `${path}/summaries/customer`));
+    expect(both.customer.facts.map((fact) => fact.changes)).toEqual([[], []]);
+    expect(both.review.valuesWithheld).toEqual([
+      { eventId: 'evt_rooms', field: 'rooms', reason: 'several_records' },
+      { eventId: 'evt_mixed', field: 'rooms', reason: 'several_records' },
+    ]);
+    expect(JSON.stringify(both.customer)).not.toMatch(/site_|evt_/);
+  });
+
   it('drops evidence from both summaries as soon as it is past retention', async () => {
     const opened = await openCase(agent, { record: site, evidenceIds: ['evt_rooms'] });
     const path = `/cases/${opened.id}`;
