@@ -35,6 +35,8 @@
         "scripts/bundle-report.ts",
       ],
     },
+    // index.ts bundles these by name.
+    "examples/embed": { "entry": ["client/{element,react,vue}.ts"] },
     "examples/hono": { "entry": ["sdk-host-context.ts"] },
     "examples/nuxt": { "entry": ["server/logbird.ts!"] },
     // Check private package subpaths without treating the published SDK or adapters as internal APIs.

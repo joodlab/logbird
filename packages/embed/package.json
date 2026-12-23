@@ -1,0 +1,89 @@
+{
+  "name": "@logbird/embed",
+  "version": "0.6.1",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joodlab/logbird.git",
+    "directory": "packages/embed"
+  },
+  "homepage": "https://github.com/joodlab/logbird/tree/master/packages/embed#readme",
+  "bugs": {
+    "url": "https://github.com/joodlab/logbird/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./dom": "./src/dom.ts",
+    "./react": "./src/react.tsx",
+    "./vue": "./src/vue.ts",
+    "./server": "./src/server.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      },
+      "./dom": {
+        "types": "./dist/dom.d.mts",
+        "import": "./dist/dom.mjs"
+      },
+      "./react": {
+        "types": "./dist/react.d.mts",
+        "import": "./dist/react.mjs"
+      },
+      "./vue": {
+        "types": "./dist/vue.d.mts",
+        "import": "./dist/vue.mjs"
+      },
+      "./server": {
+        "types": "./dist/server.d.mts",
+        "import": "./dist/server.mjs"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsdown && tsdown --config tsdown.standalone.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@logbird/sdk": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^18.3.0 || ^19.0.0",
+    "vue": "^3.5.22"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@logbird/contracts": "workspace:*",
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "22.20.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "happy-dom": "21.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsdown": "0.23.10",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "vue": "3.5.47"
+  }
+}
