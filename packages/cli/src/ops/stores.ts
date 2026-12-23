@@ -97,22 +97,40 @@ export const rows = <T>(text: string): T[] =>
     .map((line) => JSON.parse(line) as T);
 
 export interface Facts {
-  postgres: { version: string; free: number; used: number; exists: boolean };
-  clickhouse: { version: string; free: number; used: number; exists: boolean; disk: string; backups: string; pending: number; leftovers: string[] };
+  /** `id` names the database itself. Another server, or a restored copy, has another one. */
+  postgres: { id: string; version: string; free: number; used: number; exists: boolean };
+  clickhouse: {
+    id: string;
+    version: string;
+    free: number;
+    used: number;
+    exists: boolean;
+    disk: string;
+    backups: string;
+    pending: number;
+    leftovers: string[];
+  };
 }
 /** What the checks need to know about both servers, in one call each. `exists` is about `candidate`, a name for a new database. */
 export function facts(stores: Stores, candidate = ''): Facts {
   const { postgres, clickhouse } = stores.names;
-  const answer = JSON.parse(
-    stores.postgres(
+  const [answer, cluster] = stores
+    .postgres(
       `SELECT json_build_object('version', current_setting('server_version'),
+         'oid', (SELECT oid FROM pg_database WHERE datname = '${postgres}'),
          'used', (SELECT pg_database_size(oid) FROM pg_database WHERE datname = '${postgres}'),
-         'exists', EXISTS (SELECT FROM pg_database WHERE datname = '${candidate}'));`,
+         'exists', EXISTS (SELECT FROM pg_database WHERE datname = '${candidate}'));
+SELECT has_function_privilege('pg_control_system()', 'EXECUTE') AS readable \\gset
+\\if :readable
+SELECT system_identifier FROM pg_control_system();
+\\endif`,
       'postgres',
-    ),
-  ) as { version: string; used: number | null; exists: boolean };
+    )
+    .split('\n') as [string, string?];
+  const database = JSON.parse(answer) as { oid: number | string; version: string; used: number | null; exists: boolean };
   const df = stores.inside('postgres', ['sh', '-c', 'df -Pk "$PGDATA" | tail -n 1']);
   const [found] = rows<{
+    id: string;
     version: string;
     free: string;
     used: string;
@@ -124,6 +142,7 @@ export function facts(stores: Stores, candidate = ''): Facts {
   }>(
     stores.clickhouse(
       `SELECT version() AS version,
+        concat(toString(serverUUID()), '/', (SELECT toString(any(uuid)) FROM system.databases WHERE name = ${literal(clickhouse)})) AS id,
         (SELECT toString(any(unreserved_space)) FROM system.disks WHERE name = 'default') AS free,
         (SELECT toString(sum(bytes_on_disk)) FROM system.parts WHERE active AND database = ${literal(clickhouse)}) AS used,
         (SELECT count() FROM system.databases WHERE name = ${literal(candidate)}) > 0 AS exists,
@@ -138,7 +157,14 @@ export function facts(stores: Stores, candidate = ''): Facts {
   );
   if (!found) throw new CliError('ClickHouse did not describe itself.');
   return {
-    postgres: { version: answer.version, used: answer.used ?? 0, exists: answer.exists, free: Number(df.out.trim().split(/\s+/).at(-3)) * 1024 },
+    // A user without the right to read the cluster's identifier leaves only the database's own.
+    postgres: {
+      id: `${cluster ?? 'unknown'}/${database.oid}`,
+      version: database.version,
+      used: database.used ?? 0,
+      exists: database.exists,
+      free: Number(df.out.trim().split(/\s+/).at(-3)) * 1024,
+    },
     clickhouse: {
       ...found,
       free: Number(found.free),

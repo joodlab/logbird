@@ -6,7 +6,7 @@ import { archiveLocation, FILES, manifestHash, readSet } from './backup.ts';
 import { clickhouseHttp, onPostgres, withDatabase } from './direct.ts';
 import { comparePrints, major, printClickHouse, printStores, rollupCheck } from './fingerprint.ts';
 import { checkoutVersion, reason, resolveContainers, type Shell, type Target } from './installation.ts';
-import { clickhouseMigrations, postgresMigrations } from './migrations.ts';
+import { changedFiles, clickhouseMigrations, hashText, openFiles, postgresMigrations } from './migrations.ts';
 import { type Check, fail, type OpsReport, pass, report, skipped, warn } from './report.ts';
 import { type Facts, facts, literal, openStores, size, type Stores } from './stores.ts';
 
@@ -19,9 +19,10 @@ export interface Receipt {
   manifestSha256: string;
   verifiedAt: string;
   ok: boolean;
-  /** Every migration on the copy after this checkout's were run, or null when that was not rehearsed. */
-  migrated: string[] | null;
-  normalized: boolean;
+  /** SHA-256 of the normalization script that ran on the copy, or null. */
+  normalization: string | null;
+  /** The open migrations that ran on the copy and the code that ran them, with their SHA-256. Null when that was not rehearsed. */
+  rehearsed: Record<string, string> | null;
   engines: { postgres: string; clickhouse: string };
   checks: Check[];
 }
@@ -83,14 +84,12 @@ function projectsCheck(stores: Stores, name: string): Check {
     : pass('matched stores', 'Every project with events exists in Postgres.');
 }
 
+export const NORMALIZE = 'scripts/clickhouse-restore-normalize.sql';
 /** The runbook's script, on the copy. It names the database `logbird` throughout, as restore-lateness.integration.test.ts notes. */
 export function normalizeScript(root: string, name: string): string {
-  const sql = readFileSync(join(root, 'scripts', 'clickhouse-restore-normalize.sql'), 'utf8')
-    .replaceAll('logbird.', `${name}.`)
-    .replaceAll("database='logbird'", `database='${name}'`);
+  const sql = readFileSync(join(root, NORMALIZE), 'utf8').replaceAll('logbird.', `${name}.`).replaceAll("database='logbird'", `database='${name}'`);
   // It truncates tables, so a reference that this did not rewrite must never run.
-  if (/\blogbird\b/.test(sql.replace(/--.*/g, '')))
-    throw new CliError('scripts/clickhouse-restore-normalize.sql names its database in a way this command does not know.');
+  if (/\blogbird\b/.test(sql.replace(/--.*/g, ''))) throw new CliError(`${NORMALIZE} names its database in a way this command does not know.`);
   return sql;
 }
 function normalize(target: Target, stores: Stores, name: string): void {
@@ -102,7 +101,7 @@ function normalize(target: Target, stores: Stores, name: string): void {
 async function reachCheck(target: Target, stores: Stores, name: string): Promise<Check> {
   const { env, root } = target;
   const fix =
-    'Bundled Compose databases are not published. Rehearse the migrations in a separate Compose project, as "Native backup and fresh-storage restore" in docs/self-hosting.md describes.';
+    'Bundled Compose databases are not published. Restore the set on separate servers whose ports are published on this machine, and name those with --env-file and their containers.';
   try {
     const identity = `SELECT oid || ':' || extract(epoch FROM pg_postmaster_start_time()) AS id FROM pg_database WHERE datname = '${name}'`;
     const uuid = `SELECT uuid FROM system.databases WHERE name = ${literal(name)}`;
@@ -186,7 +185,7 @@ export async function runRestore(target: Target, run: Shell, set: string, option
   const plan = [
     `Create ${name} in Postgres and in ClickHouse, and restore the set into it.`,
     'Compare every table with the counts and checksums taken at capture, and the derived tables with the raw events.',
-    ...(options.normalize ? ['Run scripts/clickhouse-restore-normalize.sql on the copy, and compare again.'] : []),
+    ...(options.normalize ? [`Run ${NORMALIZE} on the copy, and compare again.`] : []),
     ...(options.migrate ? [`Run the migrations of Logbird ${checkoutVersion(target.root)} on the copy, and compare again.`] : []),
     options.keep ? `Keep ${name} for you to inspect.` : `Drop ${name}, which this run created.`,
     `Write the result to ${join(set, RECEIPT)}.`,
@@ -198,7 +197,8 @@ export async function runRestore(target: Target, run: Shell, set: string, option
   const archive = archiveLocation(servers.clickhouse, `${name}.zip`);
   const created: ('postgres' | 'clickhouse')[] = [];
   let kept = false;
-  let migrated: string[] | null = null;
+  let normalization: Receipt['normalization'] = null;
+  let rehearsed: Receipt['rehearsed'] = null;
   const next: string[] = [];
   try {
     // Without IF NOT EXISTS, so that a database someone else just made stops the run instead of being used.
@@ -235,6 +235,7 @@ export async function runRestore(target: Target, run: Shell, set: string, option
     checks.push(...comparePrints(print, first, { migrated: false }), rollupCheck('restored totals', first.clickhouse), projectsCheck(stores, name));
 
     if (options.normalize && !failed()) {
+      normalization = hashText(target.root, NORMALIZE);
       normalize(target, stores, name);
       // The script touches ClickHouse only.
       const again = { postgres: first.postgres, clickhouse: printClickHouse(stores, name) };
@@ -244,18 +245,26 @@ export async function runRestore(target: Target, run: Shell, set: string, option
       checks.push(
         worse.length
           ? fail('normalization', `It changed the copy: ${worse.map((check) => `${check.id}: ${check.detail}`).join(' ')}`)
-          : pass('normalization', 'scripts/clickhouse-restore-normalize.sql ran, and the events and totals stayed the same.'),
+          : pass('normalization', `${NORMALIZE} ran, and the events and totals stayed the same.`),
       );
     }
     if (options.migrate && !failed()) {
       checks.push(await reachCheck(target, stores, name));
-      const open = [postgresMigrations(target.root, first.postgres), clickhouseMigrations(target.root, first.clickhouse)].flatMap(
-        (state) => state.pending,
-      );
-      if (!failed()) checks.push(migrateCopy(target, run, name, open));
+      const states = [postgresMigrations(target.root, first.postgres), clickhouseMigrations(target.root, first.clickhouse)];
+      rehearsed = openFiles(target.root, states);
+      if (!failed())
+        checks.push(
+          migrateCopy(
+            target,
+            run,
+            name,
+            states.flatMap((state) => state.pending),
+          ),
+        );
+      const edited = changedFiles(rehearsed, openFiles(target.root, states));
+      if (edited.length) checks.push(fail('rehearsed files', `Changed while the migrations ran: ${edited.join(', ')}.`, 'Run the restore again.'));
       if (!failed()) {
         const after = printStores(stores, name, first);
-        migrated = [...after.postgres.migrations.filter((item) => item.state === 'applied').map((item) => item.name), ...after.clickhouse.migrations];
         checks.push(
           ...comparePrints(first, after, { migrated: true })
             .filter((check) => check.status !== 'skipped')
@@ -309,8 +318,8 @@ export async function runRestore(target: Target, run: Shell, set: string, option
     manifestSha256: manifestHash(set),
     verifiedAt: new Date().toISOString(),
     ok,
-    migrated: ok ? migrated : null,
-    normalized: ok && options.normalize,
+    normalization: ok ? normalization : null,
+    rehearsed: ok ? rehearsed : null,
     engines,
     checks,
   };

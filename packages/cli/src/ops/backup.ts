@@ -16,6 +16,8 @@ export interface Manifest {
   id: string;
   createdAt: string;
   logbird: { version: string; revision: string | null };
+  /** The stores it was taken from, as `facts` identifies them. */
+  source: { postgres: string; clickhouse: string };
   databases: { postgres: string; clickhouse: string };
   files: Record<keyof typeof FILES, { name: string; bytes: number; sha256: string }>;
   print: Print;
@@ -85,19 +87,16 @@ export function sourceChecks({ pending, leftovers }: Facts['clickhouse']): Check
   ];
 }
 
-function writersCheck(target: Target, stores: Stores, run: Shell): Check {
-  if (stores.containers.named)
-    return skipped(
-      'writers',
-      'The containers were named, so which servers and workers use them is unknown. The content is compared before and after the capture.',
-    );
+/** `named` and `running` say what it means for the caller that writers are unknown or active. */
+export function writersCheck(target: Target, stores: Stores, run: Shell, { named, running }: { named: string; running: string }): Check {
+  if (stores.containers.named) return skipped('writers', `The containers were named, so which servers and workers use them is unknown. ${named}`);
   const result = run('docker', [...composeArgs(target), 'ps', '--services', '--status', 'running'], { cwd: target.root });
   if (result.code !== 0) return fail('writers', `docker compose could not list its services: ${reason(result, target.env)}`);
   const active = result.out.split(/\s+/).filter((service) => ['app', 'server', 'worker'].includes(service));
   return active.length
     ? fail(
         'writers',
-        `${active.join(', ')} ${active.length === 1 ? 'is' : 'are'} running, and the two stores must be captured at the same moment.`,
+        `${active.join(', ')} ${active.length === 1 ? 'is' : 'are'} running, and ${running}`,
         'Block ingress, then stop them with your installation’s Compose flags: docker compose stop app server worker',
       )
     : pass('writers', 'app, server and worker are stopped.');
@@ -121,7 +120,10 @@ export function runBackup(target: Target, run: Shell, options: { out: string; ex
       ? pass(`disk ${name}`, `${size(free)} free for at most ${size(needed)}.`)
       : fail(`disk ${name}`, `${size(free)} free, and the copy can need ${size(needed)}.`, 'Free some space or choose another --out folder.');
   const checks = [
-    writersCheck(target, stores, run),
+    writersCheck(target, stores, run, {
+      named: 'The content is compared before and after the capture.',
+      running: 'the two stores must be captured at the same moment.',
+    }),
     ...sourceChecks(clickhouse),
     room('postgres', postgres.free, postgres.used),
     room('clickhouse', clickhouse.free, clickhouse.used),
@@ -189,6 +191,7 @@ export function runBackup(target: Target, run: Shell, options: { out: string; ex
         id,
         createdAt: new Date().toISOString(),
         logbird: { version: checkoutVersion(target.root), revision: revision(target.root, run) },
+        source: { postgres: postgres.id, clickhouse: clickhouse.id },
         databases: stores.names,
         files: Object.fromEntries(
           Object.entries(FILES).map(([kind, name]) => [

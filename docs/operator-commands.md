@@ -74,16 +74,19 @@ pnpm logbird restore /srv/backups/logbird-20261223T100000Z-1a2b --normalize --mi
 | `--normalize` | The same holds after `scripts/clickhouse-restore-normalize.sql` |
 | `--migrate` | The migrations of this checkout run on the copy, and no row is lost |
 
-The result is written to `verification.json` in the set, with the SHA-256 of the manifest it belongs to. The copy is dropped
-unless you add `--keep`. If the command is killed, it can leave a `logbird_verify_…` database, a file in `/tmp` of the Postgres
-container or one in the ClickHouse backup folder. Look at them before you remove them.
+The result is written to `verification.json` in the set, with the SHA-256 of the manifest it belongs to, of the normalization
+script, and of every open migration and the code that ran it. The copy is dropped unless you add
+`--keep`. If the command is killed, it can leave a `logbird_verify_…` database, a file in `/tmp` of the Postgres container or one
+in the ClickHouse backup folder. Look at them before you remove them.
 
 The copy is made on the same servers as the installation and uses their disk, memory and CPU. For the
 [fresh-storage drill](self-hosting.md#native-backup-and-fresh-storage-restore), name a separate Compose project instead.
 
+- You can restore a set on other servers, by naming them instead of the installation. The result still belongs to the
+  installation the set was taken from.
 - `--migrate` needs `DATABASE_URL` and `CLICKHOUSE_URL` to reach the copy from this machine. The bundled Compose databases are
-  not published, so the command fails the check `reachable copy` there. Rehearse those migrations in a separate Compose
-  project.
+  not published, so the command fails the check `reachable copy` there. Restore the set on separate servers whose ports are
+  published on this machine, with the same versions.
 - `events_lateness_by_hour` is not compared, because its rows expire.
 - Sign-in, stored keys, retention and the queue are not covered. Use the
   [recovery gate](self-hosting.md#recovery-gate-with-ingress-blocked).
@@ -91,7 +94,12 @@ The copy is made on the same servers as the installation and uses their disk, me
 
 ## Before an upgrade: `preflight`
 
-Check out the version you want to run, then:
+Check out the version you want to run and install its dependencies. Then, in this order:
+
+1. Block ingress and stop `app`, `server` and `worker`. Keep them stopped until the upgrade is done.
+2. Take the final backup.
+3. Restore it with `--normalize --migrate`.
+4. Run preflight:
 
 ```sh
 pnpm logbird preflight --set /srv/backups/logbird-20261223T100000Z-1a2b
@@ -99,23 +107,54 @@ pnpm logbird preflight --set /srv/backups/logbird-20261223T100000Z-1a2b
 
 It reads the installation and fails when:
 
-- a server is too old, or a migration failed, was changed after it ran, or is not in this checkout
+- `app`, `server` or `worker` runs, or a server is too old
+- a migration failed, was changed after it ran, or is not in this checkout
 - a ClickHouse mutation is still running, or a table of an interrupted migration or restore is left
 - the derived tables disagree with the raw events, or a migration that copies the event index lacks space
-- the set was never restored and compared, belongs to an older schema, or did not rehearse the open migrations
+- the set is from other databases, or either database changed since the capture
+- the set was not restored, compared and normalized, or the recorded result does not show all of it
+- the open migrations, or the code that runs them, are not exactly what ran on the copy
 
-A passing preflight does not start the upgrade. Follow [Upgrades and backups](self-hosting.md#upgrades-and-backups), and read the
-sections there for the releases you pass.
+A set taken earlier fails as soon as the installation has one more event. That is intended: returning to it would lose that event.
+
+The restore may run on other servers than the installation's. If their Postgres major or ClickHouse minor version differs,
+preflight warns that the restore and the migrations are not proven for your versions.
+
+Preflight does not start the upgrade. Follow [Upgrades and backups](self-hosting.md#upgrades-and-backups), and read the sections
+there for the releases you pass.
+
+### What a passing preflight proves
+
+At the moment it ran, both databases were the ones the set was taken from and held the content the set holds. That set was restored
+and compared, and the open migrations of this checkout ran on the copy without losing a row.
+
+It does not prove:
+
+- **That nothing is written afterwards.** One write makes the result stale. With `--postgres-container` and
+  `--clickhouse-container`, preflight cannot see which writers run, and reports that as skipped.
+- **The images you start.** It checks the files of this checkout. Use the images of the same version.
+- **That the tools are the same.** The Prisma version is compared. Node.js, the ClickHouse client library and other
+  dependencies are not.
+- **What the set leaves out:** the Redis queue, ClickHouse users and policies, the environment file, and the content of
+  `events_lateness_by_hour`.
+- **That nobody edited the set.** The checksums find damage and mix-ups. They are not a signature.
+
+The set is tied to the identifiers of the two databases. A restored copy, a cut over or a major Postgres upgrade makes new
+databases, so take a new backup after it. ClickHouse can merge two events with the same id at any time, which also counts
+as a change. If the Postgres user may not read the cluster's identifier, the database's own number and the content are compared.
 
 ### When a check fails
 
 | Failed check | What to do |
 | --- | --- |
-| `writers`, `unchanged source` | Stop every server and worker that uses the databases, and capture again. No set was kept |
+| `writers`, `unchanged source` in `backup` | Stop every server and worker that uses the databases, and capture again. No set was kept |
 | `interrupted work` | Finish the migration or restore first. The table it names can hold the only complete copy |
 | `file …` | Copy the set again from its off-host location |
 | `postgres rows`, `clickhouse rows`, `restored totals` | The set is not proven. Keep it and the source, find the reason, and take a new one |
-| `normalization`, `migrations` | Do not upgrade. The installation is unchanged, because only the copy was used |
+| `backup source` | Use a set of this installation. Check `--env-file`, `--project` and the container names |
+| `current data`, `writers` in `preflight` | Stop the writers, take a new backup, restore it, and run preflight again |
+| `restore proof`, `normalization`, `rehearsal` in `preflight` | Restore the set again from this checkout with `--normalize --migrate` |
+| `normalization`, `migrations` in `restore` | Do not upgrade. The installation is unchanged, because only the copy was used |
 
 ## Run from source: `dev`
 
@@ -159,8 +198,8 @@ size, or more than one server. See [Sizing](self-hosting.md#sizing).
 
 ## Test these commands
 
-The unit tests need no service. The integration test backs up, damages and restores a small fictional installation, and drops only
-the databases it created:
+The unit tests need no service. The integration test backs up, damages and restores a small fictional installation, runs preflight
+against another one and with a changed migration, and drops only the databases it created:
 
 ```sh
 cd packages/cli

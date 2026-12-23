@@ -1,15 +1,14 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson } from '../files.ts';
-import { manifestHash, readSet, sourceChecks } from './backup.ts';
-import { major, printClickHouse, printPostgres, rollupCheck } from './fingerprint.ts';
+import { type Manifest, manifestHash, readSet, sourceChecks, writersCheck } from './backup.ts';
+import { comparePrints, major, type Print, printStores, rollupCheck } from './fingerprint.ts';
 import { checkoutVersion, resolveContainers, type Shell, type Target } from './installation.ts';
-import { clickhouseMigrations, type MigrationState, postgresMigrations } from './migrations.ts';
-import { type Check, fail, type OpsReport, pass, report, warn } from './report.ts';
-import { RECEIPT, type Receipt } from './restore.ts';
+import { changedFiles, clickhouseMigrations, hashText, type MigrationState, openFiles, postgresMigrations } from './migrations.ts';
+import { type Check, fail, type OpsReport, pass, report, skipped, warn } from './report.ts';
+import { NORMALIZE, RECEIPT, type Receipt } from './restore.ts';
 import { facts, openStores, size } from './stores.ts';
 
-const DAY = 24 * 60 * 60 * 1000;
 /** ClickHouse migrations that copy the event index, so they need room for a second one. */
 const COPIES = ['006_event_ids.sql', '007_event_ids_merge_tree.sql', '008_event_ids_granularity.sql'];
 
@@ -27,54 +26,116 @@ function migrationCheck({ store, known, applied, pending, problems }: MigrationS
   );
 }
 
-/** A backup counts only when a restore of exactly these files was compared and its receipt says so. */
-export function backupChecks(set: string, target: { pending: string[]; appliedNow: string[] }, now: Date): Check[] {
+/** The checks a restore must have passed. Without --migrate it has only the first. */
+const COMPARED = ['isolation', 'postgres rows', 'clickhouse rows', 'clickhouse schema', 'restored totals'];
+const REHEARSED = ['migrations', 'migrated clickhouse rows', 'migrated totals', 'migrated postgres', 'migrated clickhouse'];
+
+/** Reads the result of a restore. What it says counts only as far as its own checks support it. */
+function readReceipt(set: string): { receipt: Receipt; normalized: boolean; rehearsed: boolean } | string {
+  const file = join(set, RECEIPT);
+  if (!existsSync(file)) return 'This set was never restored and compared.';
+  const receipt = readJson(file, RECEIPT) as Partial<Receipt> | null;
+  if (receipt?.manifestSha256 !== manifestHash(set)) return 'The recorded restore was of another set.';
+  if (receipt.ok !== true) return `The restore on ${receipt.verifiedAt} failed.`;
+  const checks = Array.isArray(receipt.checks) ? receipt.checks : [];
+  const passed = (ids: string[]) => ids.every((id) => checks.some((check) => check.id === id && check.status === 'pass'));
+  const said = (id: string, ...status: Check['status'][]) => checks.some((check) => check.id === id && status.includes(check.status));
+  if (
+    !passed(COMPARED) ||
+    !said('postgres schema', 'pass', 'skipped') ||
+    checks.some((check) => check.status === 'fail') ||
+    !receipt.engines?.postgres ||
+    !receipt.engines.clickhouse
+  )
+    return 'The recorded restore does not say that everything was compared.';
+  // Migrations may change values in Postgres, which the restore reports as a warning.
+  const rehearsed = passed(REHEARSED) && said('migrated postgres rows', 'pass', 'warn');
+  return { receipt: receipt as Receipt, normalized: passed(['normalization']), rehearsed };
+}
+
+interface Live {
+  root: string;
+  /** `Facts` ids of the two stores. */
+  source: Manifest['source'];
+  print: Print;
+  states: readonly MigrationState[];
+}
+const minor = (version: string): string => version.split('.').slice(0, 2).join('.');
+
+/** Whether this set, as it was restored and compared, holds what the installation holds now and saw the migrations it will run. */
+function backupChecks(set: string, { root, source, print, states }: Live): Check[] {
   const { manifest, checks } = readSet(set);
   const again = `Run: logbird restore ${set} --normalize --migrate --execute`;
-  const file = join(set, RECEIPT);
-  const receipt = existsSync(file) ? (readJson(file, RECEIPT) as Receipt) : undefined;
-  if (!receipt || receipt.manifestSha256 !== manifestHash(set))
-    checks.push(fail('restore proof', 'This set was never restored and compared.', again));
-  else if (!receipt.ok) checks.push(fail('restore proof', `The restore on ${receipt.verifiedAt} failed.`, 'Take a new backup and verify it.'));
-  else {
-    checks.push(pass('restore proof', `Restored and compared on ${receipt.verifiedAt}.`));
-    const untried = target.pending.filter((name) => !receipt.migrated?.includes(name));
+  const renew = 'Stop the writers, take a new backup, restore it with --normalize --migrate, and run preflight again.';
+
+  const others = (['postgres', 'clickhouse'] as const).filter((store) => manifest.source?.[store] !== source[store]);
+  const names = { postgres: 'another Postgres database', clickhouse: 'another ClickHouse database' };
+  if (others.length)
     checks.push(
-      untried.length
-        ? fail('rehearsal', `Not tried on a copy: ${untried.join(', ')}.`, again)
-        : pass('rehearsal', target.pending.length ? 'Every open migration ran on the restored copy.' : 'No migration is open.'),
+      fail(
+        'backup source',
+        manifest.source ? `The set is from ${others.map((store) => names[store]).join(' and ')}.` : 'The set does not say where it is from.',
+        renew,
+      ),
+      skipped('current data', 'Not compared, because the set is not from this installation.'),
     );
-    if (!receipt.normalized) checks.push(warn('normalization', 'The step that must follow a native ClickHouse restore was not rehearsed.', again));
+  else {
+    const drift = comparePrints(manifest.print, print, { migrated: false }).filter((check) => check.status === 'fail');
+    checks.push(
+      pass('backup source', 'The set is from these two databases.'),
+      drift.length
+        ? fail(
+            'current data',
+            `The installation changed since ${manifest.createdAt}. ${drift.map((check) => `${check.id}: ${check.detail}`).join(' ')}`,
+            renew,
+          )
+        : pass('current data', `Both databases hold what was captured on ${manifest.createdAt}.`),
+    );
   }
-  const captured = new Set([
-    ...manifest.print.postgres.migrations.filter((item) => item.state === 'applied').map((item) => item.name),
-    ...manifest.print.clickhouse.migrations,
-  ]);
-  const missing = target.appliedNow.filter((name) => !captured.has(name));
+
+  const proof = readReceipt(set);
+  if (typeof proof === 'string') return [...checks, fail('restore proof', proof, again)];
+  const { receipt, normalized, rehearsed } = proof;
+  checks.push(pass('restore proof', `Restored and compared on ${receipt.verifiedAt}.`));
+  // The servers of the rehearsal can be others. Only their versions matter here.
+  const { postgres, clickhouse } = receipt.engines;
+  if (major(postgres) !== major(print.postgres.version) || minor(clickhouse) !== minor(print.clickhouse.version))
+    checks.push(
+      warn(
+        'restore servers',
+        `The copy was on Postgres ${postgres} and ClickHouse ${clickhouse}, and this is ${print.postgres.version} and ${print.clickhouse.version}. That a restore and the migrations work on these versions is not proven.`,
+        'Restore the set on servers with the same versions.',
+      ),
+    );
   checks.push(
-    missing.length
-      ? fail('backup schema', `The set is from before ${missing.join(', ')}.`, 'Take a backup of the current installation.')
-      : pass('backup schema', 'The set has the migrations that the installation has now.'),
+    receipt.normalization === hashText(root, NORMALIZE) && normalized
+      ? pass('normalization', `${NORMALIZE} ran on the copy.`)
+      : fail('normalization', `${NORMALIZE}, as it is in this checkout, did not run on the copy. Every native ClickHouse restore needs it.`, again),
   );
-  const age = now.getTime() - Date.parse(manifest.createdAt);
+  const open = openFiles(root, states);
+  if (!Object.keys(open).length) return [...checks, pass('rehearsal', 'No migration is open.')];
+  const untried = changedFiles(open, receipt.rehearsed ?? {});
   checks.push(
-    age <= DAY
-      ? pass('backup age', `Taken ${(age / 3_600_000).toFixed(1)} hours ago.`)
-      : warn(
-          'backup age',
-          `Taken ${(age / DAY).toFixed(1)} days ago. Everything since then would be lost.`,
-          'Take the final backup after the writers have stopped.',
-        ),
+    untried.length || !rehearsed
+      ? fail(
+          'rehearsal',
+          untried.length
+            ? `Not what ran on the copy: ${untried.join(', ')}.`
+            : 'The recorded restore does not say that the migrations were compared.',
+          again,
+        )
+      : pass('rehearsal', 'Exactly the open migrations of this checkout ran on the copy.'),
   );
   return checks;
 }
 
-export function runPreflight(target: Target, run: Shell, options: { set?: string; now?: Date }): OpsReport {
+export function runPreflight(target: Target, run: Shell, options: { set?: string }): OpsReport {
   const stores = openStores(target, resolveContainers(target, run), run);
   const version = checkoutVersion(target.root);
-  const { clickhouse: server } = facts(stores);
-  const postgres = printPostgres(stores);
-  const clickhouse = printClickHouse(stores);
+  const servers = facts(stores);
+  const { clickhouse: server } = servers;
+  const print = printStores(stores);
+  const { postgres, clickhouse } = print;
   const states = [postgresMigrations(target.root, postgres), clickhouseMigrations(target.root, clickhouse)] as const;
   const [chMajor = 0, chMinor = 0] = clickhouse.version.split('.').map(Number);
   const checks = [
@@ -85,6 +146,10 @@ export function runPreflight(target: Target, run: Shell, options: { set?: string
       ? pass('postgres version', `${postgres.version}. The Compose file uses 17.`)
       : warn('postgres version', `${postgres.version}. The Compose file uses 17, and older versions are not tested.`),
     ...states.map(migrationCheck),
+    writersCheck(target, stores, run, {
+      named: 'The backup was compared with this moment only.',
+      running: 'what they write from now on is not in the backup.',
+    }),
     ...sourceChecks(server),
     rollupCheck('event totals', clickhouse),
   ];
@@ -108,10 +173,9 @@ export function runPreflight(target: Target, run: Shell, options: { set?: string
         ? pass('disk', `${size(free)} free for ${copies.join(', ')}, which copy the event index. The database uses ${size(used)}.`)
         : fail('disk', `${size(free)} free, and ${copies.join(', ')} copy the event index of a ${size(used)} database.`),
   );
-  if (options.set) {
-    const appliedNow = [...postgres.migrations.filter((item) => item.state === 'applied').map((item) => item.name), ...clickhouse.migrations];
-    checks.push(...backupChecks(options.set, { pending: states.flatMap((state) => state.pending), appliedNow }, options.now ?? new Date()));
-  } else
+  if (options.set)
+    checks.push(...backupChecks(options.set, { root: target.root, source: { postgres: servers.postgres.id, clickhouse: server.id }, print, states }));
+  else
     checks.push(
       fail(
         'backup',
@@ -125,6 +189,8 @@ export function runPreflight(target: Target, run: Shell, options: { set?: string
     data: { version, migrations: states },
     next: ok
       ? [
+          'The set holds what both databases held a moment ago. Keep every writer stopped until the upgrade is done: one write makes this result stale.',
+          'The migrations of this checkout were tried. The images that Compose starts were not checked, so use the ones of this version.',
           'This read the installation and changed nothing. Follow "Upgrades and backups" in docs/self-hosting.md for the upgrade itself.',
           'Read the sections there for the releases you pass, such as worker and server order. This command does not check them.',
         ]

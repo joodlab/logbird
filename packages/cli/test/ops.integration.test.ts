@@ -9,6 +9,7 @@ import { findCheckout, readEnvironment, type Shell, shell, type Target } from '.
 import { runPreflight } from '../src/ops/preflight.ts';
 import type { OpsReport } from '../src/ops/report.ts';
 import { migrationCommands, RECEIPT, type Receipt, runRestore } from '../src/ops/restore.ts';
+import { copyCheckout, FOLDERS } from './checkout.ts';
 
 /**
  * Backs up, damages and restores a small fictional installation on real Postgres and ClickHouse servers.
@@ -145,7 +146,23 @@ describe.skipIf(!file || !postgresContainer || !clickhouseContainer)('backup, re
 
     const preflight = runPreflight(target, shell, { set });
     expect(failures(preflight)).toEqual([]);
-    expect(preflight.checks).toContainEqual(expect.objectContaining({ id: 'rehearsal', detail: 'Every open migration ran on the restored copy.' }));
+    expect(preflight.checks).toContainEqual(
+      expect.objectContaining({ id: 'rehearsal', detail: 'Exactly the open migrations of this checkout ran on the copy.' }),
+    );
+    expect(preflight.checks).toContainEqual(expect.objectContaining({ id: 'current data', status: 'pass' }));
+  });
+
+  it('does not take the rehearsal for a migration that was changed after it', () => {
+    const changed = join(out, 'checkout');
+    copyCheckout(root, changed);
+    const migration = `${FOLDERS.clickhouse}/${OPEN[1]}`;
+    writeFileSync(
+      join(changed, migration),
+      `${readFileSync(join(changed, migration), 'utf8')}\nALTER TABLE events ADD COLUMN IF NOT EXISTS late String;\n`,
+    );
+    const report = runPreflight({ ...target, root: changed }, shell, { set });
+    expect(failures(report)).toEqual(['rehearsal']);
+    expect(report.checks.find((check) => check.id === 'rehearsal')?.detail).toBe(`Not what ran on the copy: ${migration}.`);
   });
 
   it('refuses a database that exists, and damaged files, before it writes', async () => {
@@ -166,7 +183,7 @@ describe.skipIf(!file || !postgresContainer || !clickhouseContainer)('backup, re
     }
   });
 
-  it('fails when both restores succeed and the data is not what was captured', async () => {
+  it('fails when both restores succeed and the data is not what was captured, and proves nothing for another installation', async () => {
     const other = join(out, 'other');
     cpSync(set, other, { recursive: true });
     const manifest = JSON.parse(readFileSync(join(other, 'manifest.json'), 'utf8')) as Manifest;
@@ -175,10 +192,28 @@ describe.skipIf(!file || !postgresContainer || !clickhouseContainer)('backup, re
     (manifest.print.postgres.tables.Project as { hash: string }).hash = 'another';
     writeFileSync(join(other, 'manifest.json'), JSON.stringify(manifest));
     const before = await copies();
-    const report = await runRestore(target, shell, other, { normalize: false, migrate: true, keep: false, execute: true });
+    const copy = `logbird_verify_kept_${name.slice(-8)}`;
+    const report = await runRestore(target, shell, other, { into: copy, normalize: false, migrate: true, keep: true, execute: true });
     expect(failures(report)).toEqual(['postgres rows', 'clickhouse rows']);
     expect(report.checks).toContainEqual(expect.objectContaining({ id: 'migrations', status: 'skipped' }));
-    expect(JSON.parse(readFileSync(join(other, RECEIPT), 'utf8')) as Receipt).toMatchObject({ ok: false, migrated: null });
+    expect(JSON.parse(readFileSync(join(other, RECEIPT), 'utf8')) as Receipt).toMatchObject({ ok: false, rehearsed: null });
+    try {
+      // The kept copy is a separate installation with the same migrations and content.
+      const env = { ...target.env, DATABASE_URL: withDatabase(target.env.DATABASE_URL as string, copy), CLICKHOUSE_DATABASE: copy };
+      const wrong = runPreflight({ ...target, env }, shell, { set });
+      expect(failures(wrong)).toEqual(['backup source']);
+      expect(wrong.checks).toContainEqual(expect.objectContaining({ id: 'rehearsal', status: 'pass' }));
+    } finally {
+      await onPostgres(root, shared.DATABASE_URL as string, (client) => client.query(`DROP DATABASE IF EXISTS ${copy}`));
+      await clickhouse(`DROP DATABASE IF EXISTS ${copy} SYNC`);
+    }
     expect(await copies()).toEqual(before);
+  });
+
+  it('is stale after one more event', async () => {
+    await insert(EVENTS, 1);
+    const report = runPreflight(target, shell, { set });
+    expect(failures(report)).toEqual(['current data']);
+    expect(report.checks.find((check) => check.id === 'current data')?.detail).toMatch(/clickhouse rows: .*events/);
   });
 });

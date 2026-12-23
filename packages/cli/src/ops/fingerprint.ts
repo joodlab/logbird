@@ -31,7 +31,7 @@ export interface Print {
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 export const major = (version: string): number => Number.parseInt(version, 10);
 
-export function printPostgres(stores: Stores, database = stores.names.postgres, columnsOf?: PostgresPrint): PostgresPrint {
+function printPostgres(stores: Stores, database = stores.names.postgres, columnsOf?: PostgresPrint): PostgresPrint {
   const session = "SET TIME ZONE 'UTC'; SET datestyle = 'ISO, YMD';";
   const described = JSON.parse(
     stores.postgres(
@@ -113,8 +113,10 @@ export function printClickHouse(stores: Stores, database = stores.names.clickhou
     tables[name] = { engine, columns, definition: sha256(query.replaceAll(`${backtick(database)}.`, '{db}.').replaceAll(`${database}.`, '{db}.')) };
     if (!engine.endsWith('MergeTree') || name === EXPIRING) continue;
     const label = `SELECT ${literal(name)} AS name, toString(count()) AS rows`;
-    if (name === 'events') counted.push(`${label}, toString(sum(cityHash64(${columns.map(backtick).join(', ')}))) AS hash FROM events`);
-    else if (DERIVED[name]) counted.push(`${label}, toString(sum(cityHash64(*))) AS hash FROM (SELECT ${DERIVED[name]} FROM ${name} GROUP BY ALL)`);
+    if (DERIVED[name]) counted.push(`${label}, toString(sum(cityHash64(*))) AS hash FROM (SELECT ${DERIVED[name]} FROM ${name} GROUP BY ALL)`);
+    // Rows of the other engines merge by themselves, so they have no lasting checksum. Those of `events` do only for an id stored twice.
+    else if (engine === 'MergeTree' || name === 'events')
+      counted.push(`${label}, toString(sum(cityHash64(${columns.map(backtick).join(', ')}))) AS hash FROM ${backtick(name)}`);
     else counted.push(`${label}, '' AS hash FROM ${backtick(name)}`);
   }
   const complete = ['events', 'events_by_minute', 'entities', 'attribute_keys'].every((name) => tables[name]);
@@ -174,12 +176,15 @@ const listed = (names: string[]): string => `${names.slice(0, 5).join(', ')}${na
 /** Compares two readings of the same data. `migrated` allows what additive migrations change, and reports the rest. */
 export function comparePrints(before: Print, after: Print, { migrated }: { migrated: boolean }): Check[] {
   const checks: Check[] = [];
-  const pgNames = Object.keys(before.postgres.tables).filter((name) => !(migrated && name === '_prisma_migrations'));
-  const chNames = Object.keys(before.clickhouse.tables).filter((name) => !(migrated && name === 'migrations'));
+  // Only a migration may add a table.
+  const names = (one: object, other: object, log: string) =>
+    migrated ? Object.keys(one).filter((name) => name !== log) : [...new Set([...Object.keys(one), ...Object.keys(other)])];
+  const pgNames = names(before.postgres.tables, after.postgres.tables, '_prisma_migrations');
+  const chNames = names(before.clickhouse.tables, after.clickhouse.tables, 'migrations');
   const total = (count: (string | undefined)[]) => count.reduce((sum, value) => sum + Number(value ?? 0), 0);
 
-  const lost = pgNames.filter((name) => !after.postgres.tables[name]);
-  const fewer = pgNames.filter((name) => after.postgres.tables[name] && after.postgres.tables[name].rows !== before.postgres.tables[name]?.rows);
+  const lost = pgNames.filter((name) => !after.postgres.tables[name] || !before.postgres.tables[name]);
+  const fewer = pgNames.filter((name) => !lost.includes(name) && after.postgres.tables[name]?.rows !== before.postgres.tables[name]?.rows);
   const altered = pgNames.filter(
     (name) => !lost.includes(name) && !fewer.includes(name) && after.postgres.tables[name]?.hash !== before.postgres.tables[name]?.hash,
   );

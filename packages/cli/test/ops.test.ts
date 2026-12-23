@@ -1,20 +1,19 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { HELP } from '../src/main.ts';
-import { type Manifest, manifestHash, readSet, runBackup } from '../src/ops/backup.ts';
+import { type Manifest, readSet, runBackup } from '../src/ops/backup.ts';
 import { PROFILES } from '../src/ops/benchmark.ts';
 import { devEnvironment, devNames } from '../src/ops/dev.ts';
 import { environmentChecks } from '../src/ops/doctor.ts';
 import { comparePrints, type Print, rollupCheck } from '../src/ops/fingerprint.ts';
 import { findCheckout, reason, resolveContainers, type Shell, type Target } from '../src/ops/installation.ts';
 import { isOperation, operate } from '../src/ops/main.ts';
-import { clickhouseMigrations, postgresMigrations } from '../src/ops/migrations.ts';
-import { backupChecks } from '../src/ops/preflight.ts';
+import { clickhouseMigrations, openFiles, postgresMigrations } from '../src/ops/migrations.ts';
 import { type Check, fail, report, reportText, skipped, warn } from '../src/ops/report.ts';
-import { normalizeScript, RECEIPT, type Receipt } from '../src/ops/restore.ts';
+import { normalizeScript } from '../src/ops/restore.ts';
 
 const root = findCheckout(import.meta.dirname);
 const folder = mkdtempSync(join(tmpdir(), 'logbird-ops-'));
@@ -261,6 +260,18 @@ describe('comparison', () => {
     ]);
   });
 
+  it('notices a table that only the second reading has', () => {
+    const table = { columns: ['id'], rows: '1', hash: '1' };
+    expect(differences((copy) => Object.assign(copy.postgres.tables, { Added: table }))).toEqual([
+      'fail postgres rows: Different tables or row counts: Added.',
+    ]);
+    expect(differences((copy) => Object.assign(copy.clickhouse.tables, { added: { ...table, engine: 'MergeTree', definition: 'd' } }))).toEqual([
+      'fail clickhouse rows: Different content, row counts or engines: added.',
+      'fail clickhouse schema: Different definitions: added.',
+    ]);
+    expect(differences((copy) => Object.assign(copy.postgres.tables, { Added: table }), true)).toEqual([]);
+  });
+
   it('lets a migration change values, and never lose rows', () => {
     expect(differences((copy) => Object.assign(copy.postgres.tables.Project as object, { hash: '0' }), true)).toEqual([
       expect.stringMatching(/^warn postgres rows: .*changed values in Project/),
@@ -300,6 +311,16 @@ describe('migrations', () => {
     });
   });
 
+  it('are bound to all the code that runs them', () => {
+    const runner = 'packages/clickhouse/scripts/migrate.ts';
+    const found = new Set([runner]);
+    for (const file of found)
+      for (const [, path = ''] of readFileSync(join(root, file), 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)[^;]*?from '(\.[^']+)'/gm))
+        found.add(posix.join(posix.dirname(file), `${path}.ts`));
+    const files = openFiles(root, [clickhouseMigrations(root, { migrations: clickhouseApplied.slice(1) })]);
+    expect(Object.keys(files).sort()).toEqual([`packages/clickhouse/migrations/${clickhouseApplied[0]}`, ...found].sort());
+  });
+
   it('accept a file that Git checked out with other line endings', () => {
     const text = readFileSync(join(migrations, first.name, 'migration.sql'), 'utf8').replaceAll('\r\n', '\n');
     for (const ran of [text, text.replaceAll('\n', '\r\n')])
@@ -308,9 +329,8 @@ describe('migrations', () => {
 });
 
 describe('backup set', () => {
-  const now = new Date('2026-12-23T12:00:00Z');
   let count = 0;
-  function backupSet(change: Partial<Manifest> = {}, receipt?: Partial<Receipt>): string {
+  function backupSet(change: Partial<Manifest> = {}): string {
     const dir = join(folder, `set-${count++}`);
     mkdirSync(dir);
     const file = (name: string) => {
@@ -322,6 +342,7 @@ describe('backup set', () => {
       id: 'logbird-test',
       createdAt: '2026-12-23T10:00:00Z',
       logbird: { version: '0.6.1', revision: null },
+      source: { postgres: '1/16384', clickhouse: 'server/database' },
       databases: { postgres: 'logbird', clickhouse: 'logbird' },
       files: { postgres: file('postgres.dump'), clickhouse: file('clickhouse.zip') },
       print: print(),
@@ -329,45 +350,14 @@ describe('backup set', () => {
       ...change,
     };
     writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest));
-    if (receipt)
-      writeFileSync(
-        join(dir, RECEIPT),
-        JSON.stringify({
-          version: 1,
-          manifestSha256: manifestHash(dir),
-          verifiedAt: '2026-12-23T11:00:00Z',
-          ok: true,
-          migrated: null,
-          normalized: true,
-          engines: {},
-          checks: [],
-          ...receipt,
-        }),
-      );
     return dir;
   }
-  const appliedNow = [...postgresApplied.map((item) => item.name), ...clickhouseApplied];
-  const problems = (dir: string, pending: string[] = [], applied = appliedNow, at = now) =>
-    backupChecks(dir, { pending, appliedNow: applied }, at)
-      .filter((check) => check.status !== 'pass')
-      .map((check) => `${check.status} ${check.id}`);
 
-  it('is a way back only after a restore of exactly these files was compared', () => {
-    expect(problems(backupSet())).toEqual(['fail restore proof']);
-    expect(problems(backupSet({}, {}))).toEqual([]);
-    expect(problems(backupSet({}, { ok: false }))).toEqual(['fail restore proof']);
-    expect(problems(backupSet({}, { manifestSha256: 'of another set' }))).toEqual(['fail restore proof']);
-    const damaged = backupSet({}, {});
-    writeFileSync(join(damaged, 'clickhouse.zip'), 'clickhouse.zap');
-    expect(problems(damaged)).toEqual(['fail file clickhouse.zip']);
-  });
-
-  it('needs a rehearsal of the open migrations, the current schema and a recent capture', () => {
-    expect(problems(backupSet({}, {}), ['new.sql'])).toEqual(['fail rehearsal']);
-    expect(problems(backupSet({}, { migrated: ['new.sql'] }), ['new.sql'])).toEqual([]);
-    expect(problems(backupSet({}, { normalized: false }))).toEqual(['warn normalization']);
-    expect(problems(backupSet({}, {}), [], [...appliedNow, 'later.sql'])).toEqual(['fail backup schema']);
-    expect(problems(backupSet({}, {}), [], appliedNow, new Date('2026-12-26T12:00:00Z'))).toEqual(['warn backup age']);
+  it('holds the files that were captured', () => {
+    const set = backupSet();
+    expect(readSet(set).checks.map((check) => check.status)).toEqual(['pass', 'pass']);
+    writeFileSync(join(set, 'clickhouse.zip'), 'clickhouse.zap');
+    expect(status(readSet(set).checks, 'file clickhouse.zip')).toBe('fail');
   });
 
   it('is refused when it is incomplete or carries SQL', () => {
