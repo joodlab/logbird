@@ -490,8 +490,7 @@ export class Logbird {
     this.queue.push({ ...entry, sequence: ++this.lastSequence });
     if (this.options.onWarning) {
       for (const warning of partyWarnings(entry.event)) this.notify(this.options.onWarning, warning);
-      const cut = truncatedChanges(event);
-      if (cut) this.notify(this.options.onWarning, cut);
+      for (const warning of truncatedChanges(event)) this.notify(this.options.onWarning, warning);
     }
     if (this.queue.length >= this.batchSize) this.backgroundFlush();
     else this.schedule();

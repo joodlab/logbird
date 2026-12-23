@@ -126,7 +126,8 @@ public sealed class AuditEvent
 
     internal bool EmitChanges => _changes is { Count: > 0 } || (_changesAssigned && _changes is not null);
 
-    internal ComparedChanges? ChangeComparison => _changes as ComparedChanges;
+    internal bool HasCutComparison
+        => _changes is ComparedChanges { IsCut: true } || _changes?.Any(change => change is { FromCutComparison: true }) == true;
 
     internal bool IsRequestSummary { get; set; }
 

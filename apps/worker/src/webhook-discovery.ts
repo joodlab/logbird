@@ -9,7 +9,7 @@ import {
   toEvent,
   WEBHOOK_FILTER,
 } from '@logbird/clickhouse';
-import { storedWebhookScope, type WebhookScope } from '@logbird/contracts';
+import { storedWebhookFilter, storedWebhookScope, type WebhookScope } from '@logbird/contracts';
 import { type Prisma, prisma, type WebhookEndpoint, withIngestReceiptGate } from '@logbird/database';
 import { WEBHOOK_LOG_RETENTION_MS, webhookCursorClock, webhookCursorNeedsReview, webhookCursorStart } from '@logbird/database/webhooks';
 import { resolveEnrichmentFilterHolds } from './webhook-enrichment-review';
@@ -21,14 +21,14 @@ const DISCOVERY_SLICE_MS = 5 * 60_000;
 // A self-hosted ClickHouse profile may normally return partial reads on overflow. Never commit those to the cursor.
 const COMPLETE_READ = `SETTINGS read_overflow_mode = 'throw', read_overflow_mode_leaf = 'throw', result_overflow_mode = 'throw',
   timeout_overflow_mode = 'throw', timeout_overflow_mode_leaf = 'throw', group_by_overflow_mode = 'throw', sort_overflow_mode = 'throw'`;
-type EndpointFilter = Pick<WebhookEndpoint, 'projectId' | 'filterQuery'>;
+type EndpointFilter = Pick<WebhookEndpoint, 'projectId' | 'filterQuery' | 'changePairFilter'>;
 type Predicate = ReturnType<typeof scopePredicate>;
 // RE2 rejected a stored pattern. The same filter fails every scan, unlike timeouts, limits or network errors.
 const PERMANENT_FILTER_ERRORS = new Set(['427', 'CANNOT_COMPILE_REGEXP']);
 
 /** The clock only checks that relative times stay in range: `now` in a webhook filter is each event's arrival time. */
 function scopePredicate(endpoint: EndpointFilter, scope: WebhookScope | null, clock: number) {
-  const filter = compileMaskedQuery(endpoint.filterQuery, scope?.mask, clock, WEBHOOK_FILTER);
+  const filter = compileMaskedQuery(storedWebhookFilter(endpoint), scope?.mask, clock, WEBHOOK_FILTER);
   const tenant = scope?.tenantId ? 'AND tenant_id = {tenant:String}' : '';
   const target = scope?.target
     ? 'AND arrayExists((type, id) -> type = {targetType:String} AND id = {targetId:String}, target_types, target_ids)'
@@ -146,6 +146,7 @@ export async function discoverWebhookDeliveries(
     scopeTargetId: endpoint.scopeTargetId,
     scopeMask: { equals: endpoint.scopeMask },
     filterQuery: endpoint.filterQuery,
+    changePairFilter: endpoint.changePairFilter,
     // A scan read under one window must not commit after a save changed it, even within the same updatedAt millisecond.
     deliveryWindowSeconds: endpoint.deliveryWindowSeconds,
   };

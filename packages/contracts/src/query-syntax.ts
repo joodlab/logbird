@@ -19,7 +19,7 @@ const pairHint = (field: string) => (isChangePairField(field) ? changePairHint(f
 export const QUERY_BYTES = 4096;
 export const QUERY_TERMS = 64;
 export const QUERY_ATTRIBUTE_PREFIX = 'attr.';
-export const MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES = QUERY_BYTES + QUERY_TERMS * QUERY_ATTRIBUTE_PREFIX.length;
+export const MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES = QUERY_BYTES + QUERY_TERMS * QUERY_ATTRIBUTE_PREFIX.length;
 export const isEnrichmentQueryKey = (field: string) => /^(client|geo)\./i.test(field);
 export type ParsedQueryToken = { kind: string; value: string; start: number; end: number };
 export type QuerySyntaxToken = Omit<ParsedQueryToken, 'kind'> & {
@@ -133,15 +133,47 @@ export function* queryFieldAtoms(expression: QueryExpression): Generator<QueryFi
 }
 
 /** Prefix a delimited field inside its delimiters, preserving its spelling and escapes. */
-export function queryFieldPrefixStart(q: string, atom: QueryFieldAtom): number {
+function queryFieldPrefixStart(q: string, atom: QueryFieldAtom): number {
   const { start } = atom.value.kind === 'presence' ? atom.value.token : atom.key;
   return q[start] === '"' || q[start] === '/' ? start + 1 : start;
 }
 
-export function parseQueryExpression(q: string, tokens?: ParsedQueryToken[]): QueryExpression {
+/** Whether `q` has a `change.before` or `change.after` term. An unparseable query has none, because it never runs. */
+export function usesChangePairs(q: string): boolean {
+  try {
+    return [...queryFieldAtoms(parseQueryExpression(q))].some(({ field }) => isChangePairField(field));
+  } catch (error) {
+    if (error instanceof QueryError) return false;
+    throw error;
+  }
+}
+
+/**
+ * The same query with `attr.` before each field `isAttribute` names. For queries stored up to 0.6.1, when those names were
+ * attributes: it reads `q` by that grammar, so `change.after:a:b` keeps its value `a:b`. Throws `QueryError` for a query
+ * that grammar refuses.
+ */
+export function explicitAttributeQuery(q: string, isAttribute: (field: string) => boolean): string {
+  const starts = [...queryFieldAtoms(parseQueryExpression(q, undefined, false))]
+    .filter(({ field }) => isAttribute(field))
+    .map((atom) => queryFieldPrefixStart(q, atom));
+  return starts.reduceRight((text, start) => text.slice(0, start) + QUERY_ATTRIBUTE_PREFIX + text.slice(start), q);
+}
+
+/**
+ * The filter a stored webhook runs. `changePairFilter` is the text last saved with `change.before` and `change.after` as
+ * pairs. Any other text comes from a server without pairs, 0.6.1 or older, where they were attributes.
+ */
+export function storedWebhookFilter({ filterQuery, changePairFilter }: { filterQuery: string; changePairFilter: string | null }): string {
+  return filterQuery === changePairFilter ? filterQuery : explicitAttributeQuery(filterQuery, isChangePairField);
+}
+
+/** `changePairs: false` reads `change.before` and `change.after` as ordinary attributes, as 0.6.1 did. */
+export function parseQueryExpression(q: string, tokens?: ParsedQueryToken[], changePairs = true): QueryExpression {
+  const isPair = (field: string) => isPairField(field) && (changePairs || !isChangePairField(field));
   const bytes = new TextEncoder().encode(q).length;
   const tooLong = () => failQuery('too_complex', 0, q.length, `Query exceeds ${QUERY_BYTES} bytes`);
-  if (bytes > MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES || (bytes > QUERY_BYTES && !q.includes(QUERY_ATTRIBUTE_PREFIX))) tooLong();
+  if (bytes > MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES || (bytes > QUERY_BYTES && !q.includes(QUERY_ATTRIBUTE_PREFIX))) tooLong();
   const nextToken = queryLexer(q);
   let buffered: QuerySyntaxToken | undefined;
   let end = 0;
@@ -184,7 +216,7 @@ export function parseQueryExpression(q: string, tokens?: ParsedQueryToken[]): Qu
   }
 
   function fieldValue(field: string, depth: number): FieldValue {
-    const pair = isPairField(field) ? field : undefined;
+    const pair = isPair(field) ? field : undefined;
     const t = peek(Boolean(pair));
     if (!t) return error(pair ? pairHint(pair) : 'Expected field value');
     if (pair && ['>', '>=', '<', '<=', '[', '{'].includes(t.kind)) failQuery('type', t.start, t.end, pairHint(pair));
@@ -243,7 +275,7 @@ export function parseQueryExpression(q: string, tokens?: ParsedQueryToken[]): Qu
     if (peek()?.kind !== ':') return { kind: 'text', start, end, token: key };
     take();
     const field = fieldName(key);
-    const valueStart = peek(isPairField(field))?.start ?? q.length;
+    const valueStart = peek(isPair(field))?.start ?? q.length;
     if (field === '_exists_') {
       const token = value(false);
       return { kind: 'field', start, end, field: fieldName(token), key, valueStart, value: { kind: 'presence', token } };
@@ -274,13 +306,11 @@ export function parseQueryExpression(q: string, tokens?: ParsedQueryToken[]): Qu
   const expression = peek() ? disjunction(0) : [];
   if (peek()) error('Unexpected token');
   if (bytes > QUERY_BYTES) {
-    // Migrated saved views can grow only by literal prefixes on enrichment attribute keys.
+    // Stored queries can grow only by literal prefixes on names that used to be attributes.
     let originalBytes = bytes;
     for (const atom of queryFieldAtoms(expression)) {
-      if (
-        q.startsWith(QUERY_ATTRIBUTE_PREFIX, queryFieldPrefixStart(q, atom)) &&
-        isEnrichmentQueryKey(atom.field.slice(QUERY_ATTRIBUTE_PREFIX.length))
-      )
+      const key = atom.field.slice(QUERY_ATTRIBUTE_PREFIX.length);
+      if (q.startsWith(QUERY_ATTRIBUTE_PREFIX, queryFieldPrefixStart(q, atom)) && (isEnrichmentQueryKey(key) || isChangePairField(key)))
         originalBytes -= QUERY_ATTRIBUTE_PREFIX.length;
     }
     if (originalBytes > QUERY_BYTES) tooLong();

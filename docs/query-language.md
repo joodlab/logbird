@@ -153,8 +153,8 @@ Likewise `record:room:12 change.after:state:CLEAN` finds events that touched roo
 returned when the producer stated it and is not a query field.
 
 These two names were ordinary attribute lookups up to 0.6.1. Use `attr.change.after:x` for an attribute called
-`change.after`. A saved view or webhook filter that used the bare name is refused, and the webhook held for an edit, unless
-its value contains a colon: then it now reads as a pair.
+`change.after`. Saved views and webhook filters stored by those versions keep the attribute meaning and show the `attr.`
+spelling. A query you send yourself, such as from code or a bookmarked search, always has the current meaning.
 
 Any other `changes` key (`changes.to`, `changes.value`, `changes` alone, or any of these in another letter case such
 as `Changes.field`) is refused with 422 `invalid_query`, reason `unknown_field`: the `changes` list is never stored

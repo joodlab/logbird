@@ -216,12 +216,32 @@ it('cr 2 bounds total copy work for shared references and reports an incomplete 
   const changes = changesBetween({ payload: shared, name: 'a' }, { payload: shared, name: 'b' });
   expect(performance.now() - started).toBeLessThan(2000);
   expect(changes.map((change) => change.field)).toContain('name');
-  expect(truncatedChanges({ action: 'x', changes })).toMatchObject({ code: 'changes_truncated', field: 'changes', incomplete: true });
+  expect(truncatedChanges({ action: 'x', changes })).toMatchObject([{ code: 'changes_truncated', field: 'changes', incomplete: true }]);
   // Ordinary repeated references still compare correctly and report nothing.
   const node = { n: 1 };
   const small = changesBetween({ a: node, b: node }, { a: node, b: { n: 2 } });
   expect(small).toEqual([{ field: 'b.n', before: 1, after: 2 }]);
-  expect(truncatedChanges({ action: 'x', changes: small })).toBeUndefined();
+  expect(truncatedChanges({ action: 'x', changes: small })).toEqual([]);
+});
+
+it('keeps one warning for each cut comparison in a combined list, without showing it on the changes', () => {
+  const fields = (n: number, value: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${i}`, value]));
+  const cut = (n: number, limit: number, id: string) => changesBetween(fields(n, 1), fields(n, 2), { limit, record: { type: 'room', id } });
+  const first = cut(5, 2, '12');
+  const second = cut(9, 3, '14');
+  const whole = changesBetween({ rate: 90 }, { rate: 95 });
+  const warnings = (changes: typeof whole) => truncatedChanges({ action: 'rooms.updated', changes });
+  const expected = [
+    { code: 'changes_truncated', field: 'changes', count: 5, limit: 2 },
+    { code: 'changes_truncated', field: 'changes', count: 9, limit: 3 },
+  ];
+  expect(warnings([...first, ...whole, ...second])).toEqual(expected);
+  expect(warnings([first, whole, second].flat())).toEqual(expected);
+  expect(warnings(first.concat(second).filter((change) => change.field === 'f1'))).toEqual(expected);
+  expect(warnings([...whole, { field: 'state', after: 'CLEAN' }])).toEqual([]);
+  // A plain list an older SDK or the application built is still accepted, and nothing extra is visible or sent.
+  expect(first[0]).toStrictEqual({ field: 'f0', before: 1, after: 2, record: { type: 'room', id: '12' } });
+  expect(JSON.stringify(first[0])).toBe('{"field":"f0","before":1,"after":2,"record":{"type":"room","id":"12"}}');
 });
 
 it('compares root keys across object and array records, and keeps nested object <-> array changes whole (#437)', () => {

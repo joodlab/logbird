@@ -187,8 +187,9 @@ Cycles, deeply nested values and unreadable properties use `[Circular]`, `[Trunc
 Markers with the same label compare equal. A marker and a literal string are distinct in comparisons. Traversal
 exhaustion reports `changes_truncated` when the result is tracked, even if no differing field can be established.
 Use the JSON overloads in trimmed or Native AOT apps, for example after serializing with a source-generated
-`JsonTypeInfo`. Keep the returned list when assigning it to `AuditEvent.Changes` to receive a `changes_truncated`
-warning through `OnError` when the comparison exceeds its limit, which defaults to 256.
+`JsonTypeInfo`. Assign the returned list, or a list that combines the changes of several comparisons, to
+`AuditEvent.Changes` to receive a `changes_truncated` warning through `OnError` when a comparison exceeds its limit, which
+defaults to 256.
 
 ### Compare EF Core values
 

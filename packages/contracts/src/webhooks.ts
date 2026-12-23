@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { readScopeSchema } from './api';
+import { MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES } from './query-syntax';
 
 export const MAX_WEBHOOK_ENDPOINTS = 10;
 /**
@@ -64,7 +65,7 @@ const webhookFields = {
   description: z.string().max(1000).nullable().optional(),
   filterQuery: z
     .string()
-    .max(4096)
+    .max(MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES)
     .optional()
     .describe(
       'Logbird query language; empty matches every event. Regexes use RE2 syntax. In relative times such as ' +
@@ -104,7 +105,12 @@ export const webhookEndpointSchema = z.object({
     .optional()
     .describe('Event discovery is blocked until an operator reconciles the stored cursor with rollout and delivery history.'),
   disabledAt: z.iso.datetime().nullable(),
-  filterQuery: z.string(),
+  filterQuery: z
+    .string()
+    .describe(
+      'The filter as it runs. A filter saved up to 0.6.1 shows attr.change.before and attr.change.after where it used the bare names, ' +
+        'which were attributes then.',
+    ),
   scope: webhookScopeResponseSchema.nullable(),
   deliveryWindowSeconds: webhookDeliveryWindowSchema,
   lateEvents: z

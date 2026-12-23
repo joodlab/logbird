@@ -32,7 +32,7 @@ export const Route = createFileRoute('/_authed/_workspace/p/$projectId/events')(
     if (deps.view && deps.lang === 'query') {
       const views = await context.queryClient.ensureQueryData(viewsQuery(params.projectId));
       const view = views.find((entry) => entry.id === deps.view);
-      if (view?.legacyQuery?.trim() === deps.q.trim()) {
+      if (view?.legacyQueries?.some((q) => q.trim() === deps.q.trim())) {
         throw redirect({ to: '/p/$projectId/events', params, search: (prev) => ({ ...prev, q: view.state.q }), replace: true });
       }
     }
@@ -122,7 +122,7 @@ function ExplorerPage() {
       ) : null}
       {view?.legacyQuery ? (
         <p className="border-b bg-muted/40 px-4 py-2 text-muted-foreground text-xs" role="note">
-          This saved view uses explicit attribute filters for client and location, preserving the results from before enrichment.
+          This saved view names some attributes with attr. so it finds the same events as when it was saved.
         </p>
       ) : null}
       {view && loose ? (

@@ -427,7 +427,14 @@ async function settle(
     const status = skipped ? 'skipped' : success ? 'succeeded' : finished ? 'failed' : 'pending';
     if (skipped && snapshot) {
       const current = await tx.webhookEndpoint.count({
-        where: { id: snapshot.id, enabled: true, updatedAt: snapshot.updatedAt, filterQuery: snapshot.filterQuery, ...scopeWhere(snapshot) },
+        where: {
+          id: snapshot.id,
+          enabled: true,
+          updatedAt: snapshot.updatedAt,
+          filterQuery: snapshot.filterQuery,
+          changePairFilter: snapshot.changePairFilter,
+          ...scopeWhere(snapshot),
+        },
       });
       // The mismatch was read under settings that no longer apply, and no request was made: remove the tentative attempt
       // and its number, so the discarded read does not raise the delivery's attempt count.
@@ -552,6 +559,7 @@ function sameDispatchSettings(current: WebhookEndpoint, snapshot: WebhookEndpoin
     current.destinationRevision === snapshot.destinationRevision &&
     current.url === snapshot.url &&
     current.filterQuery === snapshot.filterQuery &&
+    current.changePairFilter === snapshot.changePairFilter &&
     current.scopeTenantId === snapshot.scopeTenantId &&
     current.scopeTargetType === snapshot.scopeTargetType &&
     current.scopeTargetId === snapshot.scopeTargetId &&

@@ -326,7 +326,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
 
             if (added is not null)
             {
-                if (source.ChangeComparison is { } comparison && (comparison.Omitted > 0 || comparison.TraversalTruncated))
+                if (source.HasCutComparison)
                 {
                     Warn(eventId, eventAction, "changes_truncated", "Logbird's change comparison exceeded its traversal or output limit.");
                 }

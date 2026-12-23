@@ -1,14 +1,13 @@
 import {
   apiKeySchema,
+  explicitAttributeQuery,
+  isChangePairField,
   isEnrichmentQueryKey,
-  parseQueryExpression,
   projectSchema,
-  QUERY_ATTRIBUTE_PREFIX,
   QueryError,
-  queryFieldAtoms,
-  queryFieldPrefixStart,
-  REQUEST_LIMITS,
+  type SavedView as SavedViewResponse,
   savedViewSchema,
+  usesChangePairs,
 } from '@logbird/contracts';
 import type { ApiKey, Project, SavedView } from '@logbird/database';
 
@@ -35,6 +34,9 @@ export const serializeKey = (key: ApiKey & Creator) =>
     embedOrigins: key.embedOrigins,
     expiresAt: key.expiresAt?.toISOString() ?? null,
   });
+/** Without `changePairs`, a stored view's `change.before` and `change.after` are attribute names, as up to 0.6.1. */
+export const storedViewState = (state: SavedViewResponse['state']) =>
+  state.q && state.lang !== 'sql' && usesChangePairs(state.q) ? { ...state, changePairs: true } : state;
 export const serializeView = (view: SavedView & Creator) => {
   const saved = savedViewSchema.parse({
     ...view,
@@ -43,28 +45,17 @@ export const serializeView = (view: SavedView & Creator) => {
   });
   const { state } = view;
   const q = saved.state.q;
-  if (
-    !q ||
-    saved.state.lang === 'sql' ||
-    !state ||
-    typeof state !== 'object' ||
-    Array.isArray(state) ||
-    state.legacyEnrichmentQuery !== true ||
-    Buffer.byteLength(q) > REQUEST_LIMITS.queryBytes
-  )
-    return saved;
-  const offsets: number[] = [];
+  if (!q || saved.state.lang === 'sql' || !state || typeof state !== 'object' || Array.isArray(state) || state.changePairs === true) return saved;
   try {
-    for (const atom of queryFieldAtoms(parseQueryExpression(q))) {
-      if (isEnrichmentQueryKey(atom.field)) offsets.push(queryFieldPrefixStart(q, atom));
-    }
+    // What 0.6.x servers returned, and so what their links carry, when the enrichment migration marked the view.
+    const enriched = state.legacyEnrichmentQuery === true ? explicitAttributeQuery(q, isEnrichmentQueryKey) : q;
+    const current = explicitAttributeQuery(enriched, isChangePairField);
+    if (current === q) return saved;
+    const legacyQueries = [...new Set([q, enriched])].filter((text) => text !== current);
+    return { ...saved, legacyQuery: q, legacyQueries, state: { ...saved.state, q: current } };
   } catch (error) {
     if (error instanceof QueryError) return saved; // Previously unparseable views still report their original error.
     throw error;
   }
-  if (!offsets.length) return saved;
-  let rewritten = q;
-  for (const offset of offsets.reverse()) rewritten = rewritten.slice(0, offset) + QUERY_ATTRIBUTE_PREFIX + rewritten.slice(offset);
-  return { ...saved, legacyQuery: q, state: { ...saved.state, q: rewritten } };
 };
 export const creatorSelect = { createdBy: { select: { id: true, name: true, email: true } } } as const;

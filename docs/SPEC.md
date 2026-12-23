@@ -668,6 +668,10 @@ An existing endpoint with a non-empty filter delivers nothing until an owner or 
 It returns `filterWarning: webhook_filter_review_required` and keeps the rollout cursor while held.
 The worker sends one review notice per held endpoint to workspace owners and admins.
 An explicit `filterQuery` in PATCH confirms the filter, even when its text stays the same.
+`changePairFilter` holds the `filterQuery` text last saved with `change.before` or `change.after` as pairs. Whenever the two
+texts differ, those names are attributes, as up to 0.6.1: discovery, the send-time recheck and responses all use
+`attr.change.after`, and the stored text stays as it was. This needs no review, and it also covers a filter that an older
+server saves during a rollback.
 Discovery then starts at rollout and queues each still-stored occurrence that matches the confirmed filter and current scope,
 including events received during the hold. Project event retention determines which occurrences remain available.
 The 30-day delivery log retention applies to delivery records and attempts, and the regular discovery limits govern catch-up speed.
@@ -872,7 +876,9 @@ invitation) + app tables:
   (`replacesKeyId`: set on a rolled key, pointing at the key it replaces; `lastUsedUserAgent`: sampled with `lastUsedAt`)
 - `SavedView { id, projectId, name, description?, state Json, createdById?, createdAt }` — `state` = `{ q?, lang?, range?,
   columns?, labels? }`; `labels` (≤ 20) are display names for entity terms of `q` (`tenant:biz_5` → "Bayt Al Rimal"),
-  purely presentational
+  purely presentational. The server also stores `changePairs: true` when `q` uses `change.before` or `change.after` as
+  pairs. Without it those names are attributes, as up to 0.6.1: the response spells them `attr.change.after` in `state.q`
+  and lists the earlier spellings in `legacyQueries`, which the console uses to open old links. The marker is never returned
 - `RetentionRun { id, projectId, kind=retention (retention|ingest_repair), retentionDays, cutoff, startedAt, heartbeatAt?, finishedAt?, status, deletedEvents?, error? }`
 
 ## 7. Auth

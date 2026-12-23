@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { compileMaskedQuery, lateEventCounts, WEBHOOK_FILTER } from '@logbird/clickhouse';
+import { compileMaskedQuery, lateEventCounts, QueryError, WEBHOOK_FILTER } from '@logbird/clickhouse';
 import {
   apiErrorSchema,
   createWebhookResponseSchema,
@@ -12,8 +12,10 @@ import {
   queuedWebhookDeliverySchema,
   rotateWebhookSecretResponseSchema,
   rotateWebhookSecretSchema,
+  storedWebhookFilter,
   storedWebhookScope,
   updateWebhookSchema,
+  usesChangePairs,
   type WebhookScope,
   webhookEndpointSchema,
   webhookMutationBusySchema,
@@ -108,11 +110,22 @@ const lateOrUnknown = (endpoint: LateInput, now: Date): Promise<ResponseLate> =>
       return { count: null, since: lateEventsSince(endpoint, now) };
     },
   );
+/** The filter as it runs, or the stored text when it cannot run at all. */
+function shownFilter(endpoint: WebhookEndpoint) {
+  try {
+    return storedWebhookFilter(endpoint);
+  } catch (error) {
+    if (error instanceof QueryError) return endpoint.filterQuery;
+    throw error;
+  }
+}
+const filterColumns = (filterQuery: string) => ({ filterQuery, changePairFilter: usesChangePairs(filterQuery) ? filterQuery : null });
 function serialize(endpoint: WebhookEndpoint, late: ResponseLate, activeSecretCount = 0) {
   const scope = storedWebhookScope(endpoint);
   const responseScope = scope === undefined ? (webhookEndpointSchema.shape.scope.safeParse(webhookScopeFromColumns(endpoint)).data ?? null) : scope;
   return webhookEndpointSchema.parse({
     ...endpoint,
+    filterQuery: shownFilter(endpoint),
     ...(activeSecretCount > MAX_WEBHOOK_SIGNATURES && { secretOverlapWarning: 'webhook_secret_overlap_limit' }),
     ...(scope === undefined && { scopeWarning: 'webhook_invalid_scope' }),
     ...(endpoint.cursorReviewRequired && { cursorWarning: 'webhook_cursor_review_required' }),
@@ -255,7 +268,7 @@ export const webhookRoutes = new Hono<AppEnv>()
             enabled: input.enabled ?? true,
             disabledReason: input.enabled === false ? 'manual' : null,
             disabledAt: input.enabled === false ? createdAt : null,
-            filterQuery: input.filterQuery ?? '',
+            ...filterColumns(input.filterQuery ?? ''),
             ...scopeColumns(input.scope ?? null),
             deliveryWindowSeconds: input.deliveryWindowSeconds === undefined ? DEFAULT_WEBHOOK_DELIVERY_WINDOW_SECONDS : input.deliveryWindowSeconds,
             deliveryWindowChangedAt: createdAt,
@@ -297,7 +310,7 @@ export const webhookRoutes = new Hono<AppEnv>()
       const before = await findEndpoint(c, tx);
       if (input.scope !== undefined || input.filterQuery !== undefined) {
         const scope = input.scope === undefined ? storedWebhookScope(before) : input.scope;
-        compileMaskedQuery(input.filterQuery ?? before.filterQuery, scope?.mask, undefined, WEBHOOK_FILTER);
+        compileMaskedQuery(input.filterQuery ?? storedWebhookFilter(before), scope?.mask, undefined, WEBHOOK_FILTER);
       }
       const enabledChanged = input.enabled !== undefined && input.enabled !== before.enabled;
       const scopeCorrected = input.scope !== undefined && (before.scopeReviewRequired || storedWebhookScope(before) === undefined);
@@ -310,7 +323,7 @@ export const webhookRoutes = new Hono<AppEnv>()
         data: {
           url,
           description: input.description,
-          filterQuery: input.filterQuery,
+          ...(input.filterQuery !== undefined && filterColumns(input.filterQuery)),
           enabled: input.enabled,
           ...(input.scope !== undefined ? scopeColumns(input.scope) : {}),
           // Applies to events discovered after this save; the cursor does not move back.

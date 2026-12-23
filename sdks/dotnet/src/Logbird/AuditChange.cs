@@ -49,6 +49,9 @@ public sealed class AuditChange
     /// <summary>What is known about the write behind this change, or <see langword="null"/> when nothing was checked.</summary>
     public ChangeCommit? Commit { get; private init; }
 
+    /// <summary>Whether the comparison that returned this change was cut. Kept on each change so a combined list still warns.</summary>
+    internal bool FromCutComparison { get; set; }
+
     /// <summary>
     /// A copy that states which record the change belongs to, for an event that changes several, and optionally what is
     /// known about the write behind it. List the record in <see cref="AuditEvent.Targets"/> too.
@@ -56,10 +59,15 @@ public sealed class AuditChange
     /// <param name="record">The record, or <see langword="null"/> when the source does not know it.</param>
     /// <param name="commit">What the source knows about the commit. Leave it out when nothing was checked: the event's outcome does not imply it.</param>
     public AuditChange AttributedTo(ChangeRecord? record, ChangeCommit? commit = null)
-        => new(Field, Before, HasBefore, After, HasAfter) { Record = record, Commit = commit };
+        => new(Field, Before, HasBefore, After, HasAfter) { Record = record, Commit = commit, FromCutComparison = FromCutComparison };
 
     internal AuditChange DeepClone()
-        => new(Field, Internal.JsonTree.Clone(Before), HasBefore, Internal.JsonTree.Clone(After), HasAfter) { Record = Record, Commit = Commit };
+        => new(Field, Internal.JsonTree.Clone(Before), HasBefore, Internal.JsonTree.Clone(After), HasAfter)
+        {
+            Record = Record,
+            Commit = Commit,
+            FromCutComparison = FromCutComparison,
+        };
 
     /// <summary>Records a field that was set for the first time, for example on a created record.</summary>
     /// <param name="field">The field name.</param>

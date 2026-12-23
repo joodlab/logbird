@@ -698,8 +698,8 @@ audit('rooms.cleaned', {
 });
 ```
 
-A combined list drops the `changes_truncated` warning of its parts; the server still reports more than 256 changes. If
-you confirmed the write, add `commit: { state: 'committed', id: transactionId }`. Leave it out otherwise: Logbird
+A combined list keeps the `changes_truncated` warnings, one for each cut comparison, as long as it holds the change objects
+themselves and not copies such as `{ ...change }`. The server also reports more than 256 changes in total. If you confirmed the write, add `commit: { state: 'committed', id: transactionId }`. Leave it out otherwise: Logbird
 never infers it from `outcome`. Both need a server newer than 0.6.1; an older one keeps them in the original payload only.
 
 `defineActions({...})` declares an application's actions once (copied and frozen; a declared `targets` list names at

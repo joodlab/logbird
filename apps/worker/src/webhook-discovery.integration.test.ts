@@ -453,6 +453,69 @@ it('holds an endpoint whose stored regex RE2 cannot compile after one scan, but 
   expect(await queuedIds(hook.id)).toEqual(['re2-size-event']);
 });
 
+it('runs a filter stored before change pairs with its attribute meaning, and a filter saved as pairs with the pair', async () => {
+  const from = new Date(Date.now() - 60_000);
+  const { hook, row } = await fixture(from, 'change-pair');
+  const action = 'action:qa.webhook.change-pair';
+  const received = new Date(+from + 1000);
+  const event = (id: string, fields: object) => {
+    const normalized = normalizeEvent(
+      { action: 'qa.webhook.change-pair', id, occurredAt: received.toISOString(), ...fields },
+      { projectId, receivedAt: received },
+    );
+    if (!normalized.ok) throw new Error(normalized.reason);
+    return normalized.row;
+  };
+  await insertEvents(ch, [
+    event('by-attribute', { change: { after: 'status:PUBLISHED' } }),
+    event('by-pair', { changes: [{ field: 'status', before: 'DRAFT', after: 'PUBLISHED' }] }),
+    row('by-neither', received),
+  ]);
+  const pair = `${action} change.after:status:PUBLISHED`;
+  const endpoint = (filterQuery: string, data: object = {}) =>
+    prisma.webhookEndpoint.create({ data: { projectId, url: hook.url, createdAt: from, cursorReceivedAt: from, filterQuery, ...data } });
+  const cases = [
+    [await endpoint(pair), ['by-attribute']],
+    [await endpoint(pair, { changePairFilter: pair }), ['by-pair']],
+    // A 0.6.1 server replaced a pair filter after a rollback: the leftover marker does not cover its text.
+    [await endpoint(`${pair} -id:x`, { changePairFilter: pair }), ['by-attribute']],
+    [await endpoint(`${action} attr.change.after:status:PUBLISHED`), ['by-attribute']],
+    [await endpoint(`${action} -_exists_:change.after`), ['by-neither', 'by-pair']],
+  ] as const;
+  for (const [stored, expected] of cases) {
+    // Twice: a repeated scan neither rewrites the filter nor queues again.
+    for (let pass = 0; pass < 2; pass++) await discoverWebhookDeliveries(ch, await refetch(stored.id), scanClock(from));
+    const { filterQuery, changePairFilter } = stored;
+    expect(await refetch(stored.id)).toMatchObject({ filterQuery, changePairFilter, filterReviewRequired: false });
+    expect(await queuedIds(stored.id), filterQuery).toEqual(expected);
+    // The check before sending reads the filter the same way.
+    for (const id of ['by-attribute', 'by-pair'])
+      expect(await webhookEvent(ch, stored, null, id, received), `${filterQuery} ${id}`).toEqual(
+        expected.some((match) => match === id) ? expect.objectContaining({ id }) : 'scope_mismatch',
+      );
+  }
+});
+
+it('settles an enrichment review hold without reading an older change.after filter as pairs', async () => {
+  const from = new Date(Date.now() - 60_000);
+  const { hook } = await fixture(from, 'mixed-review');
+  const hold = { filterReviewRequired: true, filterReviewReason: 'enrichment_query_candidate' };
+  const held = (filterQuery: string) =>
+    prisma.webhookEndpoint.create({
+      data: { projectId, url: hook.url, enabled: false, createdAt: from, cursorReceivedAt: from, filterQuery, ...hold },
+    });
+  const literal = await held('action:"geo.city:London" change.after:PUBLISHED');
+  const both = await held('geo.city:London change.after:status:PUBLISHED');
+  for (let pass = 0; pass < 2; pass++) await scanWebhooks(ch, projectId);
+  expect(await refetch(literal.id)).toMatchObject({ filterQuery: literal.filterQuery, filterReviewRequired: false, filterReviewReason: null });
+  expect(await refetch(both.id)).toMatchObject({
+    filterQuery: both.filterQuery,
+    filterReviewRequired: true,
+    filterReviewReason: null,
+    cursorReceivedAt: from,
+  });
+});
+
 it('discovers only events that arrived within the delivery window after they occurred; null delivers them all', async () => {
   const from = new Date(Date.now() - 60_000);
   const receivedAt = new Date(+from + 1000);

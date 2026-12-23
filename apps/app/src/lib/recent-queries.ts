@@ -2,7 +2,7 @@
  * Recent explorer queries, per project, in localStorage (a per-browser convenience, never synced). Newest first,
  * de-duplicated per language, at most MAX_RECENT. Other tabs see changes through the `storage` event.
  */
-import type { QueryLang } from '@logbird/contracts';
+import { explicitAttributeQuery, isChangePairField, QueryError, type QueryLang, usesChangePairs } from '@logbird/contracts';
 import { useCallback, useSyncExternalStore } from 'react';
 
 export interface RecentQuery {
@@ -10,20 +10,34 @@ export interface RecentQuery {
   lang: QueryLang;
   /** Epoch ms of the last run. */
   at: number;
+  /** `q` uses `change.before` or `change.after` as pairs. Entries saved up to 0.6.1 used them as attribute names. */
+  changePairs?: true;
+}
+
+/** An entry without `changePairs` keeps its earlier meaning by naming the attributes explicitly. */
+function restore(item: RecentQuery): RecentQuery {
+  if (item.lang === 'sql' || item.changePairs) return item;
+  try {
+    return { ...item, q: explicitAttributeQuery(item.q, isChangePairField) };
+  } catch (error) {
+    if (error instanceof QueryError) return item;
+    throw error;
+  }
 }
 
 export const MAX_RECENT = 20;
 const EVENT = 'logbird:recent-queries';
 const storageKey = (projectId: string) => `logbird:recent-queries:${projectId}`;
 
-function parse(raw: string | null): RecentQuery[] {
+export function parseRecent(raw: string | null): RecentQuery[] {
   if (!raw) return [];
   try {
     const value: unknown = JSON.parse(raw);
     if (!Array.isArray(value)) return [];
     return value
       .filter((x): x is RecentQuery => typeof x?.q === 'string' && (x.lang === 'query' || x.lang === 'sql') && typeof x.at === 'number')
-      .slice(0, MAX_RECENT);
+      .slice(0, MAX_RECENT)
+      .map(restore);
   } catch {
     return [];
   }
@@ -50,7 +64,11 @@ function write(projectId: string, items: RecentQuery[]) {
 export function pushRecent(items: RecentQuery[], q: string, lang: QueryLang, at = Date.now()): RecentQuery[] {
   const text = q.trim();
   if (!text) return items;
-  return [{ q: text, lang, at }, ...items.filter((x) => !(x.q === text && x.lang === lang))].slice(0, MAX_RECENT);
+  const changePairs = lang === 'query' && usesChangePairs(text);
+  return [{ q: text, lang, at, ...(changePairs && { changePairs }) }, ...items.filter((x) => !(x.q === text && x.lang === lang))].slice(
+    0,
+    MAX_RECENT,
+  );
 }
 
 const EMPTY: RecentQuery[] = [];
@@ -60,7 +78,7 @@ function snapshot(projectId: string): RecentQuery[] {
   const raw = read(projectId);
   const hit = cache.get(projectId);
   if (hit && hit.raw === raw) return hit.items;
-  const items = parse(raw);
+  const items = parseRecent(raw);
   cache.set(projectId, { raw, items });
   return items;
 }

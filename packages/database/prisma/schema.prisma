@@ -390,6 +390,8 @@ model WebhookEndpoint {
   disabledReason String?
   disabledAt DateTime?
   filterQuery String @default("")
+  // The filterQuery text saved with change.before/change.after as pairs. Read a filter with storedWebhookFilter.
+  changePairFilter String?
   filterReviewRequired Boolean @default(false)
   filterReviewNoticeClaimedAt DateTime?
   // Null: confirm a filter stored before webhook delivery. invalid_filter: the stored filter cannot run.

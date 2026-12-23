@@ -53,6 +53,14 @@ internal sealed class ChangeProjection(ChangesOptions options, Func<ChangeProjec
             var left = comparison.Record(before);
             var right = comparison.Record(after);
             comparison.Diff(left, right);
+            if (comparison._result.IsCut)
+            {
+                foreach (var change in comparison._result)
+                {
+                    change.FromCutComparison = true;
+                }
+            }
+
             return comparison._result;
         }
         catch (Exception)

@@ -516,6 +516,23 @@ or failed attempts also update this order. Only recorded progress updates the cu
 The separate 30-day delivery log retention governs attempts and delivery records. A genuinely untrusted cursor follows the
 [operator reconciliation procedure](#reconcile-a-webhook-discovery-cursor).
 
+### Webhook filters with change pairs
+
+Up to 0.6.1, `change.after` and `change.before` in a filter were attribute names. Filters stored by those versions keep
+that meaning after the upgrade and are shown as `attr.change.after`. They need no review, and their stored text and cursor stay
+as they were.
+
+A filter saved as a [field and value pair](query-language.md#a-field-and-its-value-on-the-same-change) needs a worker that
+knows pairs. An older worker looks for an attribute instead, normally finds nothing, and moves the cursor past the events.
+So save such filters only after the API and worker are both upgraded, and disable them before you roll back:
+
+```sql
+SELECT id, "projectId", "filterQuery" FROM "WebhookEndpoint" WHERE enabled AND "changePairFilter" = "filterQuery";
+```
+
+A disabled endpoint keeps its cursor, so enabling it after you upgrade again delivers what arrived in between and is still
+stored. Leave the `changePairFilter` column in place on rollback; older versions ignore it.
+
 ### Upgrading to the arrival-time index (010)
 
 Migration 010 adds a minmax skip index on `events.received_at` and materializes it. Arrival-time reads (webhook

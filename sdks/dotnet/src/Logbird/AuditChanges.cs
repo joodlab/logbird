@@ -80,4 +80,6 @@ internal sealed class ComparedChanges : List<AuditChange>
     public int Omitted { get; set; }
 
     public bool TraversalTruncated { get; set; }
+
+    public bool IsCut => Omitted > 0 || TraversalTruncated;
 }

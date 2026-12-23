@@ -34,7 +34,7 @@ import { generateApiKey } from './keys';
 import { requireProjectAccess, requireSession } from './middlewares';
 import { hasAdminRole } from './middlewares/require-role';
 import { doc, routeDoc } from './openapi';
-import { creatorSelect, serializeKey, serializeProject, serializeView } from './serialize';
+import { creatorSelect, serializeKey, serializeProject, serializeView, storedViewState } from './serialize';
 import { invalidateSetup } from './setup-cache';
 import type { AppEnv } from './types';
 
@@ -449,14 +449,15 @@ export const managementRoutes = new Hono<AppEnv>()
       if (!result.success) throw new ApiError(422, 'validation_error', 'Invalid request body.', result.error);
     }),
     async (c) => {
-      const { state } = c.req.valid('json');
+      const input = c.req.valid('json');
+      const { state } = input;
       if (state.lang === 'sql') {
         if (!queryClickhouse) throw new ApiError(503, 'sql_mode_unavailable', 'Configure the restricted ClickHouse query user to enable SQL mode.');
         await validateSql(queryClickhouse, state.q);
       } else compileQuery(state.q);
       const view = await prisma.$transaction(async (tx) => {
         const view = await tx.savedView.create({
-          data: { ...c.req.valid('json'), projectId: c.get('project').id, createdById: c.get('user').id },
+          data: { ...input, state: storedViewState(state), projectId: c.get('project').id, createdById: c.get('user').id },
           include: creatorSelect,
         });
         await audit(c, 'saved_view.created', { type: 'saved_view', id: view.id, name: view.name }, undefined, undefined, tx);

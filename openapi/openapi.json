@@ -11249,6 +11249,12 @@
                           "id": {
                             "type": "string"
                           },
+                          "legacyQueries": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "legacyQuery": {
                             "type": "string"
                           },
@@ -11603,6 +11609,12 @@
                     },
                     "id": {
                       "type": "string"
+                    },
+                    "legacyQueries": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
                     },
                     "legacyQuery": {
                       "type": "string"
@@ -12080,6 +12092,7 @@
                             "type": "boolean"
                           },
                           "filterQuery": {
+                            "description": "The filter as it runs. A filter saved up to 0.6.1 shows attr.change.before and attr.change.after where it used the bare names, which were attributes then.",
                             "type": "string"
                           },
                           "filterWarning": {
@@ -12394,7 +12407,7 @@
                   },
                   "filterQuery": {
                     "description": "Logbird query language; empty matches every event. Regexes use RE2 syntax. In relative times such as occurredAt:>now-1h, now is each event's arrival time (receivedAt), so a filter selects the same events whenever discovery runs.",
-                    "maxLength": 4096,
+                    "maxLength": 4416,
                     "type": "string"
                   },
                   "scope": {
@@ -12550,6 +12563,7 @@
                           "type": "boolean"
                         },
                         "filterQuery": {
+                          "description": "The filter as it runs. A filter saved up to 0.6.1 shows attr.change.before and attr.change.after where it used the bare names, which were attributes then.",
                           "type": "string"
                         },
                         "filterWarning": {
@@ -13236,6 +13250,7 @@
                       "type": "boolean"
                     },
                     "filterQuery": {
+                      "description": "The filter as it runs. A filter saved up to 0.6.1 shows attr.change.before and attr.change.after where it used the bare names, which were attributes then.",
                       "type": "string"
                     },
                     "filterWarning": {
@@ -13550,7 +13565,7 @@
                   },
                   "filterQuery": {
                     "description": "Logbird query language; empty matches every event. Regexes use RE2 syntax. In relative times such as occurredAt:>now-1h, now is each event's arrival time (receivedAt), so a filter selects the same events whenever discovery runs.",
-                    "maxLength": 4096,
+                    "maxLength": 4416,
                     "type": "string"
                   },
                   "scope": {
@@ -13699,6 +13714,7 @@
                       "type": "boolean"
                     },
                     "filterQuery": {
+                      "description": "The filter as it runs. A filter saved up to 0.6.1 shows attr.change.before and attr.change.after where it used the bare names, which were attributes then.",
                       "type": "string"
                     },
                     "filterWarning": {
