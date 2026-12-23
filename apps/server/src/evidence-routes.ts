@@ -4,6 +4,7 @@ import {
   createEvidenceScheduleSchema,
   createSafeguardSchema,
   decideEvidenceRequestSchema,
+  EVENT_STORAGE_LIMIT_DAYS,
   EVIDENCE_APPROVAL_DAYS,
   type EvidenceCadence,
   evidenceRequestListResponseSchema,
@@ -37,7 +38,7 @@ import type { AppEnv } from './types';
 const LIST_LIMIT = 200;
 const KIND_NAMES: Record<SafeguardKind, string> = {
   retention_lock: 'retention lock',
-  legal_hold: 'legal hold',
+  retention_pause: 'retention pause',
   export_approval: 'export approval rule',
 };
 const body = <T extends ZodType>(schema: T) =>
@@ -51,6 +52,7 @@ const iso = (at: Date | null) => at?.toISOString() ?? null;
 const serializeSafeguard = (row: ProjectSafeguard) =>
   safeguardSchema.parse({
     ...row,
+    storageLimitDays: row.kind === 'export_approval' ? null : EVENT_STORAGE_LIMIT_DAYS,
     createdBy: person(row.createdById, row.createdByName),
     createdAt: iso(row.createdAt),
     releaseRequestedBy: person(row.releaseRequestedById, row.releaseRequestedByName),
@@ -110,7 +112,6 @@ const recordSafeguard = (c: Context<AppEnv>, tx: Prisma.TransactionClient, chang
         id: row.id,
         kind: row.kind,
         reason: row.reason,
-        deletionPendingAtStart: row.deletionPendingAtStart,
         releaseRequestedBy: person(row.releaseRequestedById, row.releaseRequestedByName),
       },
     },
@@ -191,16 +192,25 @@ export const evidenceRoutes = new Hono<AppEnv>()
   .post('/projects/:projectId/safeguards', doc('Place project safeguard', safeguardSchema, 201), body(createSafeguardSchema), async (c) => {
     const projectId = c.get('project').id;
     const user = me(c);
+    const input = c.req.valid('json');
     const row = await withProjectLock(projectId, () =>
       prisma.$transaction(async (tx) => {
         const project = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { exportDeleteStartedAt: true } });
+        // DELETEs already submitted to ClickHouse cannot be taken back, whichever server version submitted them.
+        if (input.kind !== 'export_approval' && project.exportDeleteStartedAt)
+          throw new ApiError(
+            409,
+            'deletion_in_progress',
+            'Events of this project are being deleted. Nothing was placed: retry in about a minute, then check which events remain.',
+            undefined,
+            60,
+          );
         const created = await tx.projectSafeguard.create({
           data: {
-            ...c.req.valid('json'),
+            ...input,
             projectId,
             createdById: user.id,
             createdByName: user.name,
-            deletionPendingAtStart: project.exportDeleteStartedAt !== null,
           },
         });
         await recordSafeguard(c, tx, 'placed', 'Placed', created);

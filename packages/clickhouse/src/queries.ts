@@ -26,6 +26,7 @@ import type {
 import {
   CHILD_PREVIEW_LIMIT,
   DEFAULT_RANGE_MS,
+  EVENT_STORAGE_LIMIT_DAYS,
   EXPORT_SCHEMA_VERSION,
   parseJsonExact,
   pickHistogramInterval,
@@ -1484,10 +1485,15 @@ export async function oldestVisibleEvent(ch: ClickHouseClient, projectId: string
 
 /** Read-only retention preview, scoped to the authorized project. */
 export async function retentionStats(ch: ClickHouseClient, p: string, days?: number) {
-  const rows = await read<{ oldest: string | null; n: string }>(
+  const rows = await read<{ oldest: string | null; received: string | null; n: string }>(
     ch,
-    "SELECT minOrNull(timestamp) oldest,countIf(timestamp < {cutoff:DateTime64(3,'UTC')}) n FROM events WHERE project_id={p:String}",
+    "SELECT minOrNull(timestamp) oldest,minOrNull(received_at) received,countIf(timestamp < {cutoff:DateTime64(3,'UTC')}) n FROM events WHERE project_id={p:String}",
     { p, cutoff: new Date(Date.now() - (days ?? 3650) * 86_400_000).toISOString() },
   );
-  return { oldestEventAt: rows[0]?.oldest ? iso(rows[0].oldest) : null, previewDeletedEvents: days === undefined ? null : Number(rows[0]?.n ?? 0) };
+  const received = rows[0]?.received;
+  return {
+    oldestEventAt: rows[0]?.oldest ? iso(rows[0].oldest) : null,
+    storageExpiryFrom: received ? new Date(Date.parse(iso(received)) + EVENT_STORAGE_LIMIT_DAYS * 86_400_000).toISOString() : null,
+    previewDeletedEvents: days === undefined ? null : Number(rows[0]?.n ?? 0),
+  };
 }

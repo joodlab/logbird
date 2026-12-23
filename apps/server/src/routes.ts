@@ -11,6 +11,7 @@ import {
   createProjectSchema,
   createSavedViewSchema,
   deleteProjectQuerySchema,
+  EVENT_STORAGE_LIMIT_DAYS,
   meResponseSchema,
   projectSchema,
   retentionStatusQuerySchema,
@@ -21,7 +22,7 @@ import {
   updateWorkspaceSchema,
   workspaceSchema,
 } from '@logbird/contracts';
-import { assertDeletionAllowed, onLegalHold, Prisma, prisma, withProjectLock } from '@logbird/database';
+import { assertDeletionAllowed, Prisma, prisma, retentionPaused, withProjectLock } from '@logbird/database';
 import { retentionQueue } from '@logbird/worker/queue';
 import { enforceProjectRetention } from '@logbird/worker/retention';
 import { Hono } from 'hono';
@@ -193,13 +194,14 @@ export const managementRoutes = new Hono<AppEnv>()
         retentionStats(clickhouse, project.id, c.req.valid('query').preview),
         prisma.retentionRun.findFirst({ where: { projectId: project.id, kind: 'retention' }, orderBy: { startedAt: 'desc' } }),
         retentionQueue.getJobScheduler('retention-hourly'),
-        onLegalHold(project.id),
+        retentionPaused(project.id),
       ]);
       return c.json(
         retentionStatusSchema.parse({
           retentionDays: project.retentionDays,
           ...stats,
           purgePaused,
+          storageLimitDays: EVENT_STORAGE_LIMIT_DAYS,
           nextPurgeAt: scheduler?.next ? new Date(scheduler.next).toISOString() : null,
           lastRun: lastRun
             ? {

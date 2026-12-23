@@ -5,7 +5,8 @@ Four opt-in parts, all off until you turn them on:
 - [Signed manifests](#signed-manifests): a signed statement of what an export contains, checked offline.
 - [Export approval](#export-approval-and-evidence-requests): exports of a project need a second person.
 - [Scheduled evidence requests](#scheduled-evidence-requests): a request is opened for each day, week or month.
-- [Retention lock and legal hold](#retention-lock-and-legal-hold): events can't be deleted early, or at all.
+- [Retention lock and retention pause](#retention-lock-and-retention-pause): events can't be deleted early, or Logbird's
+  retention stops until you release it. Neither extends ClickHouse's 3,650-day storage limit.
 
 They are API-only for now; the console has no screens for them yet.
 
@@ -105,8 +106,9 @@ POST /api/projects/:projectId/safeguards
 { "kind": "export_approval", "reason": "Two people for every export" }
 ```
 
-From then on every export of the project, from the console, a read key or a viewer token, in every format, answers
-`403 export_approval_required`. The way to export is an evidence request:
+From then on every new export of the project, from the console, a read key or a viewer token, in every format, answers
+`403 export_approval_required`. An export that was already running can still finish, within 15 minutes at most. The way
+to export is an evidence request:
 
 1. Any member opens one: `POST /api/projects/:projectId/evidence-requests` with `format`, `from`, `to`, `q` (optional)
    and `reason`.
@@ -140,46 +142,84 @@ notification: list the project's requests to see what is waiting.
 If the creator leaves the workspace, the schedule stops with `disabledReason: "owner_left"`.
 `DELETE …/evidence-schedules/:scheduleId` removes a schedule and keeps the requests it opened.
 
-## Retention lock and legal hold
+## Retention lock and retention pause
 
 An owner or admin places either one with `POST /api/projects/:projectId/safeguards` and a `reason`:
 
-| | `retention_lock` | `legal_hold` |
+| | `retention_lock` | `retention_pause` |
 | --- | --- | --- |
 | Lowering `retentionDays` | refused | refused |
 | Deleting the project or its sample data | refused | refused |
-| Events expiring under the current policy | continues | **paused** |
+| Logbird's retention runs | continue | **paused** |
+| ClickHouse's 3,650-day storage limit | applies | **applies** |
 | Raising `retentionDays`, ingest, reads, exports | allowed | allowed |
 
-Refusals are `409 project_held`. A database trigger refuses the same changes for scripts and for servers from before
-this release. While a hold is active, `GET …/retention` answers `purgePaused: true`.
+Refusals are `409 project_held`.
+
+### The storage limit
+
+**A pause is not an indefinite legal hold.** ClickHouse deletes every event 3,650 days after Logbird received it, and no
+setting or safeguard changes that. If you must keep events longer, export them before then and store the files
+yourself.
+
+The API states the limit: `storageLimitDays` on the safeguard, and on `GET /api/projects/:projectId/retention`:
+
+| Field | Meaning |
+| --- | --- |
+| `purgePaused` | A pause is active. |
+| `storageLimitDays` | 3650 |
+| `storageExpiryFrom` | When the limit reaches the oldest arrival stored now. Null for an empty project. |
+
+### When a deletion is already running
+
+Neither can be placed while events of the project are being deleted, because deletes already sent to ClickHouse can't be
+taken back. The answer is `409 deletion_in_progress` with `Retry-After: 60`. The hourly retention run usually clears in
+about a minute. A deletion that keeps failing has to be resolved first; see
+[stuck retention deletes](self-hosting.md#stuck-retention-deletes). Events deleted before you placed the safeguard are
+gone, so check what remains.
+
+### Release
 
 Releasing any safeguard takes two owners:
 
 1. One owner asks: `POST …/safeguards/:safeguardId/release-request`. `DELETE` on the same path withdraws it.
 2. A different owner confirms: `POST …/safeguards/:safeguardId/release`. The first must still be an owner.
 
-A workspace with a single owner has to add a second one first. Once a hold is released, the next hourly retention run
+A workspace with a single owner has to add a second one first. Once a pause is released, the next hourly retention run
 deletes everything that expired meanwhile.
 
-What a hold does not cover:
+### What neither covers
 
-- **Ten years.** ClickHouse removes events 3,650 days after they were received, hold or not.
-- **Deletion already started.** `deletionPendingAtStart: true` on the safeguard means a deletion was under way when it
-  was placed, so some events may be gone.
 - **Direct database access.** Someone with write access to ClickHouse or Postgres can still delete events or remove the
   safeguard.
 - **Workspace activity and other projects.** A safeguard covers one project.
-- **A retention lock during an upgrade.** A server from before this release can delete a locked project's events before
-  the trigger refuses to delete the project itself. A legal hold stops it before any event is deleted.
+- **Developer scripts from an older checkout.** `demo`, `demo:clean` and the seed `--reset` of earlier versions delete from
+  ClickHouse directly.
 
 ## Workspace activity
 
 Placing, asking to release, withdrawing and releasing a safeguard, every step of an evidence request, and creating,
 deleting or disabling a schedule are recorded; see the [action catalogue](workspace-audit.md#activity-action-catalogue).
 
-## Upgrade
+## Upgrade and rollback
 
-Apply the additive Postgres migration `20261223120000_export_evidence` before starting the API and worker. Rolling back
-the code leaves the tables and the trigger in place, so locks and holds still apply; older servers answer a refused
-deletion with a generic error, ignore `export_approval` and sign no manifests.
+Apply the Postgres migrations `20261223120000_export_evidence` and `20261223130000_safeguard_fences` before starting the
+API and worker, as in the [usual upgrade order](self-hosting.md#upgrades-and-backups).
+
+Safeguards also hold against API servers and workers from earlier releases, so a rolling upgrade or a rollback doesn't
+open a gap. Every release since 0.1.0 writes to Postgres before it deletes or exports, and database triggers refuse that
+write:
+
+| Earlier release tries to | Result |
+| --- | --- |
+| Lower retention, delete the project or remove samples, under a lock or pause | `500`; nothing is deleted |
+| Run retention under a pause | The run fails and is retried every hour; nothing is deleted |
+| Run retention under a lock | Events past the current policy are deleted, as intended |
+| Export under `export_approval` | `503`; no event is sent. Approved requests can't be exported either |
+
+After a rollback:
+
+- Keep the tables and triggers. Dropping them removes the protection.
+- Earlier releases have no safeguard routes, so return to this release to place or release one.
+- Expect `retention.run_failed` or a failed retention job every hour for a paused project.
+- Exports get no manifest.

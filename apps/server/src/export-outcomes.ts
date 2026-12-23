@@ -171,6 +171,7 @@ export async function stageExport(
               expiresAt,
               weight,
               receivedBefore: input.receivedBefore ?? now,
+              evidenceRequestId: input.evidenceRequestId,
             },
           });
         const requested = await storeAuditEvent(input.stream, input.requested, tx);

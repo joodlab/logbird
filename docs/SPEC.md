@@ -505,7 +505,8 @@ The **route table and every request/response schema live in `packages/contracts`
 oldestEventAt (null for an empty project), nextPurgeAt (next registered scheduler
 occurrence, null when unregistered), and lastRun for kind=retention only (startedAt, finishedAt, status,
 cutoff, deletedEvents, error). Status uses the worker values running/completed/failed.
-`purgePaused` is true while a legal hold stops retention.
+`purgePaused` is true while a `retention_pause` stops Logbird's retention runs. `storageLimitDays` (3650) and
+`storageExpiryFrom` (when the oldest arrival reaches it) state ClickHouse's TTL, which no safeguard extends.
 previewDeletedEvents counts stored rows older than the candidate cutoff, or is null
 when preview is omitted. This is an approximate logical event count because storage
 is at least once; this endpoint never deletes data. Preview accepts integer days 1-3650.
@@ -946,7 +947,7 @@ invitation) + app tables:
 - `RetentionRun { id, projectId, kind=retention (retention|ingest_repair), retentionDays, cutoff, startedAt, heartbeatAt?, finishedAt?, status, deletedEvents?, error? }`
 - `ExportManifest { exportId, namespace, organizationId, projectId, apiKeyId?, viewerTokenId?, kid, jws, createdAt }` — no
   project foreign key: it outlives the project
-- `ProjectSafeguard { id, projectId, kind (retention_lock|legal_hold|export_approval), reason, created*, deletionPendingAtStart, releaseRequested*?, released*? }`
+- `ProjectSafeguard { id, projectId, kind (retention_lock|retention_pause|export_approval), reason, created*, releaseRequested*?, released*? }`
 - `EvidenceRequest { id, projectId, scheduleId?, format, from, to, q, reason, status (pending|approved|rejected|canceled), requested*, decided*?, expiresAt?, lastExportId? }`
 - `EvidenceSchedule { id, projectId, cadence (daily|weekly|monthly), format, q, reason, created*, nextRunAt?, disabledReason? }`
 
@@ -1003,7 +1004,7 @@ invitation acceptance remain available; organization administration uses its rol
 | GET workspace invite-links | yes | yes | no (contains bearer invitations) |
 
 See [event exports](exports.md) for complete original payloads, CSV/JSONL schemas, fixed query clocks and file-to-record verification, and
-[export evidence](export-evidence.md) for signed manifests, export approval, evidence schedules, retention locks and legal holds.
+[export evidence](export-evidence.md) for signed manifests, export approval, evidence schedules, retention locks and retention pauses.
 
 Link acceptance requires a session and valid token, domain, expiry and remaining
 uses, independent of an existing workspace role. Public invitation previews remain

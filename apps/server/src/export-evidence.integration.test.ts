@@ -147,12 +147,23 @@ it('requires approval on every export surface once enabled, and puts both people
       expect(await code(await f.call(owner, `/export?${params({ format })}`))).toEqual([403, 'export_approval_required']);
       expect(await code(await f.v1(key.secret, `/export?${params({ format })}`))).toEqual([403, 'export_approval_required']);
     }
+    // A server from before approval checks nothing, but it reserves a lease before it reads or sends an event.
+    const lease = {
+      namespace: auditNamespace(),
+      userId: owner.id,
+      workspaceId: f.org,
+      projectId: f.project,
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+    const reserve = (data: object) => prisma.exportLease.create({ data: { ...lease, id: crypto.randomUUID(), ...data } });
+    await expect(reserve({})).rejects.toThrow(/logbird_export_approval/);
     // Refused at admission: not an export, so no activity record, like export_busy.
     expect(await recorded()).toBe(before);
     const request = await ask(admin);
     expect(await code(await f.call(admin, `/evidence-requests/${request.id}/export`))).toEqual([409, 'evidence_request_not_approved']);
     expect(await code(await decide(admin, request.id, 'approve'))).toEqual([403, 'second_person_required']);
     expect(await code(await decide(member, request.id, 'approve'))).toEqual([403, 'forbidden']);
+    await expect(reserve({ evidenceRequestId: request.id })).rejects.toThrow(/logbird_export_approval/);
     // Two approvals at once: one counts.
     const decisions = await Promise.all([decide(owner, request.id, 'approve'), decide(second, request.id, 'approve')]);
     expect(decisions.map((r) => r.status).sort()).toEqual([200, 409]);

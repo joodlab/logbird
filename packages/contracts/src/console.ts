@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { apiKeySchema, projectSchema, savedViewSchema } from './api';
+import { apiKeySchema, EVENT_STORAGE_LIMIT_DAYS, projectSchema, savedViewSchema } from './api';
 
 /** Workspace means organization profile changes; invitations and auth have their own filters. */
 export const WORKSPACE_ACTIVITY_CATEGORIES = [
@@ -40,8 +40,15 @@ export const retentionStatusSchema = z.object({
   oldestEventAt: z.string().nullable(),
   /** Next registered hourly scheduler occurrence; null if no scheduler is registered. */
   nextPurgeAt: z.string().nullable(),
-  /** True while a legal hold stops retention from deleting events. Absent from older servers. */
+  /** True while a `retention_pause` stops Logbird's retention runs. The storage limit below still applies. Absent from older servers. */
   purgePaused: z.boolean().optional(),
+  /** EVENT_STORAGE_LIMIT_DAYS. Absent from older servers. */
+  storageLimitDays: z.literal(EVENT_STORAGE_LIMIT_DAYS).optional(),
+  /**
+   * When the storage limit first reaches an event stored now: from then on ClickHouse deletes this project's oldest
+   * arrivals, whatever safeguards it has. Null when the project is empty; absent from older servers.
+   */
+  storageExpiryFrom: z.string().nullable().optional(),
   /** Stored rows older than the candidate cutoff; null when preview was omitted. */
   previewDeletedEvents: z.number().int().nullable(),
   lastRun: z

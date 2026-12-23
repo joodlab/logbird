@@ -409,6 +409,9 @@ model ExportLease {
   weight Int @default(1)
   receivedBefore DateTime @default(now())
   invalidated Boolean @default(false)
+  /// The approved evidence request this export carries out. The trigger "ExportLease_approval_fence" requires one while
+  /// the project has an `export_approval` safeguard.
+  evidenceRequestId String?
 
   @@index([namespace, expiresAt])
   @@index([namespace, userId, expiresAt])
@@ -433,10 +436,9 @@ model ExportManifest {
   @@index([organizationId, createdAt])
 }
 
-/// Opt-in retention lock, legal hold or export approval rule; active until `releasedAt`. Raw SQL Prisma cannot see
-/// (migration 20261223120000_export_evidence): a CHECK that two different people release it, and the trigger
-/// "Project_safeguard_fence", which refuses a retention decrease, a project delete and, under a legal hold, any new
-/// destructive-maintenance fence (SQLSTATE LB423).
+/// Opt-in retention lock, retention pause or export approval rule; active until `releasedAt`. Raw SQL Prisma cannot see
+/// (migrations 20261223120000_export_evidence and 20261223130000_safeguard_fences): a CHECK that two different people
+/// release it, and triggers that enforce it whatever server version writes (SQLSTATE LB423, LB403).
 model ProjectSafeguard {
   id String @id @default(cuid())
   projectId String
@@ -446,7 +448,6 @@ model ProjectSafeguard {
   createdById String
   createdByName String
   createdAt DateTime @default(now())
-  deletionPendingAtStart Boolean @default(false)
   releaseRequestedById String?
   releaseRequestedByName String?
   releaseRequestedAt DateTime?

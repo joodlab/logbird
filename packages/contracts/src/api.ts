@@ -406,6 +406,11 @@ export type EntityProfile = z.infer<typeof entityProfileSchema>;
 /* Projects, keys, views, fields                                       */
 /* ------------------------------------------------------------------ */
 
+/**
+ * ClickHouse deletes an event this many days after Logbird received it (the table's TTL). No setting or safeguard
+ * extends it.
+ */
+export const EVENT_STORAGE_LIMIT_DAYS = 3650;
 export const RETENTION_OPTIONS = [7, 14, 30, 60, 90, 180, 365, 730, 1825, 3650] as const;
 
 export const projectSchema = z.object({

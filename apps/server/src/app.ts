@@ -187,7 +187,7 @@ app.onError(async (error, c) => {
       { error: { code: 'key_restricted', message: 'A replacement key must keep the scope and the expiry of the key it replaces.' } },
       409,
     );
-  // A retention lock or legal hold, refused by the API or by the database backstop behind it.
+  // A retention lock or pause, refused by the API or by the database backstop behind it.
   if (isProjectHeldError(error)) {
     const { code, message } = error instanceof ProjectHeldError ? error : new ProjectHeldError();
     return c.json({ error: { code, message } }, 409);

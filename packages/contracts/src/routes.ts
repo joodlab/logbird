@@ -82,7 +82,7 @@ export const routes = {
     export: { method: 'GET', path: '/api/projects/:projectId/export', auth: 'session' }, // exportQuerySchema; streamed
     testEvent: { method: 'POST', path: '/api/projects/:projectId/test-event', auth: 'session' },
   },
-  /** Opt-in locks, legal holds and the export approval rule (./evidence.ts). Release takes two workspace owners. */
+  /** Opt-in retention locks and pauses, and the export approval rule (./evidence.ts). Release takes two workspace owners. */
   safeguards: {
     list: { method: 'GET', path: '/api/projects/:projectId/safeguards', auth: 'session' },
     create: { method: 'POST', path: '/api/projects/:projectId/safeguards', auth: 'session' },

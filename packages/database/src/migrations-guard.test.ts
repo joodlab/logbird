@@ -64,15 +64,24 @@ it('keeps the ApiKey roll fence: created once, never dropped, replaced or disabl
   expect(dropsFence('CREATE INDEX "ApiKey_projectId_idx" ON "ApiKey" ("projectId");')).toBe(false);
 });
 
-// #141: the backstop for retention locks and legal holds is raw SQL too.
-it('keeps the project safeguard fence: created once and never dropped, replaced or disabled by a later migration', () => {
-  const createdIn = '20261223120000_export_evidence';
-  const fence = 'Project_safeguard_fence';
+// #141: safeguards hold against older servers through raw SQL too. The last migration listed has the current bodies.
+it('keeps the safeguard fences: never dropped, replaced or disabled by a later migration', () => {
+  const own = ['20261223120000_export_evidence', '20261223130000_safeguard_fences'];
+  const fences = [
+    ['Project_safeguard_fence', 'logbird_project_safeguard_fence'],
+    ['Project_deletion_fence', 'logbird_project_deletion_fence'],
+    ['ExportLease_approval_fence', 'logbird_export_approval_fence'],
+  ] as const;
+  const names = fences.flat().join('|');
   const touches = (text: string) =>
-    new RegExp(`(?:DROP|ALTER|REPLACE)[^;]*(?:${fence}|logbird_project_safeguard_fence)`, 'i').test(text) ||
-    /ALTER\s+TABLE[^;]*"Project"[^;]*DISABLE\s+TRIGGER/i.test(text);
-  expect(sql(createdIn)).toContain(`CREATE TRIGGER "${fence}"`);
-  for (const migration of migrations.filter((m) => m !== createdIn)) expect(touches(sql(migration)), migration).toBe(false);
-  expect(touches(`DROP TRIGGER "${fence}" ON "Project";`)).toBe(true);
-  expect(touches('ALTER TABLE "Project" DISABLE TRIGGER ALL;')).toBe(true);
+    new RegExp(`(?:DROP|ALTER|REPLACE)[^;]*(?:${names})`, 'i').test(text) ||
+    /ALTER\s+TABLE[^;]*"(?:Project|ExportLease)"[^;]*DISABLE\s+TRIGGER/i.test(text);
+  const created = own.map(sql).join('\n');
+  for (const [trigger, fn] of fences) {
+    expect(created).toMatch(new RegExp(`CREATE (?:CONSTRAINT )?TRIGGER "${trigger}"`));
+    expect(created).toContain(`FUNCTION ${fn}()`);
+  }
+  for (const migration of migrations.filter((m) => !own.includes(m))) expect(touches(sql(migration)), migration).toBe(false);
+  expect(touches('DROP TRIGGER "Project_deletion_fence" ON "Project";')).toBe(true);
+  expect(touches('ALTER TABLE "ExportLease" DISABLE TRIGGER ALL;')).toBe(true);
 });

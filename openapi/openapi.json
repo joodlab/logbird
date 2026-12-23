@@ -28015,6 +28015,16 @@
                       "maximum": 9007199254740991,
                       "minimum": -9007199254740991,
                       "type": "integer"
+                    },
+                    "storageExpiryFrom": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "storageLimitDays": {
+                      "const": 3650,
+                      "type": "number"
                     }
                   },
                   "required": [
@@ -28227,16 +28237,13 @@
                             ],
                             "type": "object"
                           },
-                          "deletionPendingAtStart": {
-                            "type": "boolean"
-                          },
                           "id": {
                             "type": "string"
                           },
                           "kind": {
                             "enum": [
                               "retention_lock",
-                              "legal_hold",
+                              "retention_pause",
                               "export_approval"
                             ],
                             "type": "string"
@@ -28316,6 +28323,17 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "storageLimitDays": {
+                            "anyOf": [
+                              {
+                                "const": 3650,
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -28325,7 +28343,7 @@
                           "reason",
                           "createdBy",
                           "createdAt",
-                          "deletionPendingAtStart",
+                          "storageLimitDays",
                           "releaseRequestedBy",
                           "releaseRequestedAt",
                           "releasedBy",
@@ -28489,7 +28507,7 @@
                   "kind": {
                     "enum": [
                       "retention_lock",
-                      "legal_hold",
+                      "retention_pause",
                       "export_approval"
                     ],
                     "type": "string"
@@ -28538,16 +28556,13 @@
                       ],
                       "type": "object"
                     },
-                    "deletionPendingAtStart": {
-                      "type": "boolean"
-                    },
                     "id": {
                       "type": "string"
                     },
                     "kind": {
                       "enum": [
                         "retention_lock",
-                        "legal_hold",
+                        "retention_pause",
                         "export_approval"
                       ],
                       "type": "string"
@@ -28627,6 +28642,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "storageLimitDays": {
+                      "anyOf": [
+                        {
+                          "const": 3650,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -28636,7 +28662,7 @@
                     "reason",
                     "createdBy",
                     "createdAt",
-                    "deletionPendingAtStart",
+                    "storageLimitDays",
                     "releaseRequestedBy",
                     "releaseRequestedAt",
                     "releasedBy",
@@ -28849,16 +28875,13 @@
                       ],
                       "type": "object"
                     },
-                    "deletionPendingAtStart": {
-                      "type": "boolean"
-                    },
                     "id": {
                       "type": "string"
                     },
                     "kind": {
                       "enum": [
                         "retention_lock",
-                        "legal_hold",
+                        "retention_pause",
                         "export_approval"
                       ],
                       "type": "string"
@@ -28938,6 +28961,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "storageLimitDays": {
+                      "anyOf": [
+                        {
+                          "const": 3650,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -28947,7 +28981,7 @@
                     "reason",
                     "createdBy",
                     "createdAt",
-                    "deletionPendingAtStart",
+                    "storageLimitDays",
                     "releaseRequestedBy",
                     "releaseRequestedAt",
                     "releasedBy",
@@ -29132,16 +29166,13 @@
                       ],
                       "type": "object"
                     },
-                    "deletionPendingAtStart": {
-                      "type": "boolean"
-                    },
                     "id": {
                       "type": "string"
                     },
                     "kind": {
                       "enum": [
                         "retention_lock",
-                        "legal_hold",
+                        "retention_pause",
                         "export_approval"
                       ],
                       "type": "string"
@@ -29221,6 +29252,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "storageLimitDays": {
+                      "anyOf": [
+                        {
+                          "const": 3650,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -29230,7 +29272,7 @@
                     "reason",
                     "createdBy",
                     "createdAt",
-                    "deletionPendingAtStart",
+                    "storageLimitDays",
                     "releaseRequestedBy",
                     "releaseRequestedAt",
                     "releasedBy",
@@ -29413,16 +29455,13 @@
                       ],
                       "type": "object"
                     },
-                    "deletionPendingAtStart": {
-                      "type": "boolean"
-                    },
                     "id": {
                       "type": "string"
                     },
                     "kind": {
                       "enum": [
                         "retention_lock",
-                        "legal_hold",
+                        "retention_pause",
                         "export_approval"
                       ],
                       "type": "string"
@@ -29502,6 +29541,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "storageLimitDays": {
+                      "anyOf": [
+                        {
+                          "const": 3650,
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -29511,7 +29561,7 @@
                     "reason",
                     "createdBy",
                     "createdAt",
-                    "deletionPendingAtStart",
+                    "storageLimitDays",
                     "releaseRequestedBy",
                     "releaseRequestedAt",
                     "releasedBy",

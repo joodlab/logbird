@@ -470,6 +470,12 @@ below for older Trailmark installations.
 See the [maintainer migration-cancellation check](releases.md#migration-cancellation-check)
 for signal handling; its live acceptance is pending in #77.
 
+### Project safeguards on upgrade and rollback
+
+Retention locks, retention pauses and export approval keep holding while older API servers or workers run, and after a
+rollback. They can only be released by a version that has them. See
+[export evidence: upgrade and rollback](export-evidence.md#upgrade-and-rollback).
+
 ### Client and location fields on upgrade
 
 The 0.6.0 migration adds client and location columns in ClickHouse and marks

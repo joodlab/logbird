@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { appliedRangeSchema, EXPORT_SCHEMA_VERSION, exportFormatSchema, readScopeSchema, scopeMaskSchema } from './api';
+import { appliedRangeSchema, EVENT_STORAGE_LIMIT_DAYS, EXPORT_SCHEMA_VERSION, exportFormatSchema, readScopeSchema, scopeMaskSchema } from './api';
 import { MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES } from './query-syntax';
 
 const instant = z.iso.datetime({ precision: 3 });
@@ -106,11 +106,12 @@ export type IntegrityKeys = z.infer<typeof integrityKeysSchema>;
  * Opt-in project safeguards. Nothing changes for a project without one.
  * - `retention_lock`: retention cannot be lowered, and the project and its sample data cannot be deleted. Events still
  *   expire under the policy in force.
- * - `legal_hold`: everything `retention_lock` does, and retention deletes no events.
+ * - `retention_pause`: everything `retention_lock` does, and Logbird's retention runs delete no events. It is not an
+ *   indefinite hold: ClickHouse still deletes each event EVENT_STORAGE_LIMIT_DAYS after it was received.
  * - `export_approval`: every export needs an approved evidence request.
  * Releasing any of them takes two workspace owners: one asks, another confirms.
  */
-export const SAFEGUARD_KINDS = ['retention_lock', 'legal_hold', 'export_approval'] as const;
+export const SAFEGUARD_KINDS = ['retention_lock', 'retention_pause', 'export_approval'] as const;
 export const safeguardKindSchema = z.enum(SAFEGUARD_KINDS);
 export type SafeguardKind = z.infer<typeof safeguardKindSchema>;
 
@@ -123,8 +124,8 @@ export const safeguardSchema = z.object({
   reason: z.string(),
   createdBy: person,
   createdAt: instant,
-  /** A deletion was already under way when this was placed: events it covered may be gone. */
-  deletionPendingAtStart: z.boolean(),
+  /** Events are deleted this many days after they were received, even while this is active. Null for `export_approval`. */
+  storageLimitDays: z.literal(EVENT_STORAGE_LIMIT_DAYS).nullable(),
   releaseRequestedBy: person.nullable(),
   releaseRequestedAt: instant.nullable(),
   releasedBy: person.nullable(),

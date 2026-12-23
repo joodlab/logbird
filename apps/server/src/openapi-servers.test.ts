@@ -77,6 +77,7 @@ it('documents the project-access 409 on every console project operation so every
         'webhook_delivery_pending',
         'webhook_secret_overlap_limit',
         'project_held',
+        'deletion_in_progress',
         'evidence_request_not_approved',
         'already_decided',
       ])
