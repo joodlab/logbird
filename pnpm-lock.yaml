@@ -640,6 +640,9 @@ importers:
       hono:
         specifier: 4.13.26
         version: 4.13.26
+      ioredis:
+        specifier: 6.1.1
+        version: 6.1.1(supports-color@10.2.2)
     devDependencies:
       '@logbird/cli':
         specifier: workspace:*
@@ -828,6 +831,9 @@ importers:
       bullmq:
         specifier: ^6.7.14
         version: 6.7.14(ioredis@6.1.1(supports-color@10.2.2))(pg@8.23.1)
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1(supports-color@10.2.2)
     devDependencies:
       prisma:
         specifier: 7.10.1

@@ -17,7 +17,8 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "bullmq": "6.7.14",
-    "hono": "4.13.26"
+    "hono": "4.13.26",
+    "ioredis": "6.1.1"
   },
   "devDependencies": {
     "@logbird/cli": "workspace:*",

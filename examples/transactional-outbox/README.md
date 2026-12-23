@@ -31,5 +31,10 @@ Compared with Logbird: { checked: 1, matched: 1, missing: [], expired: [], diffe
 Stop Logbird and run it again to see the event stay pending and the example exit with status 1. Start Logbird and run
 it once more: both events arrive.
 
+To run it outside this repository, copy the folder and replace each `workspace:*` with a
+[tarball built from this checkout](../../docs/integrating-a-backend.md#install-from-tarballs): neither
+`@logbird/outbox` nor the SDK entry point it needs is in a release yet. Keep `ioredis`. BullMQ 6 connects through it and
+does not install it.
+
 `DROP SCHEMA logbird_outbox_example CASCADE` removes what the example stored in Postgres.
 `prisma.config.ts` shows how an application that keeps the table in `public` stops `prisma migrate` from dropping it.
