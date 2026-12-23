@@ -15,6 +15,9 @@ export interface SitePage {
   priority: number;
   changefreq: 'daily' | 'weekly' | 'monthly' | 'yearly';
   ogSlug: string;
+  /** The social card's words, when the title and description don't suit it (`ogWords`). The page's metadata keeps those. */
+  ogTitle?: string;
+  ogDescription?: string;
   inNav?: boolean;
   inFooter?: boolean;
   /** Shorter label for the footer, when the title is long. */
@@ -63,6 +66,8 @@ export const siteMap: SitePage[] = [
     changefreq: 'weekly',
     ready: true,
     ogSlug: 'developers',
+    ogTitle: 'Developer guide',
+    ogDescription: 'Send audit events with TypeScript, .NET or HTTP, and read them back through the API.',
     inNav: true,
     inFooter: true,
     footerTitle: 'Developer guide',
@@ -123,6 +128,7 @@ export const siteMap: SitePage[] = [
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'use-case-customer-audit-logs',
+    ogDescription: 'Show each customer account its own history inside your product. Authorize every read and render it with your components.',
     inNav: false,
     inFooter: true,
   },
@@ -171,6 +177,8 @@ export const siteMap: SitePage[] = [
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'compare',
+    ogTitle: 'Compare audit log tools',
+    ogDescription: 'How Logbird compares with Retraced, WorkOS, Pangea and PgStack, with dated sources.',
     inNav: true,
     inFooter: true,
     footerTitle: 'All comparisons',
@@ -184,6 +192,8 @@ export const siteMap: SitePage[] = [
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'compare-retraced',
+    ogTitle: 'Logbird and Retraced',
+    ogDescription: 'Compare two self-hosted audit logs by search, retention, customer viewer and licence.',
     inNav: false,
     inFooter: true,
   },
@@ -197,6 +207,8 @@ export const siteMap: SitePage[] = [
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'compare-workos-audit-logs',
+    ogTitle: 'Logbird and WorkOS Audit Logs',
+    ogDescription: 'Compare hosting, event schemas, exports, streaming and prices.',
     inNav: false,
     inFooter: true,
   },
@@ -210,6 +222,8 @@ export const siteMap: SitePage[] = [
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'compare-pangea',
+    ogTitle: 'Logbird and Pangea Secure Audit Log',
+    ogDescription: 'Compare tamper evidence, hosting, retention and availability.',
     inNav: false,
     inFooter: true,
   },
@@ -223,6 +237,8 @@ export const siteMap: SitePage[] = [
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'compare-bemi',
+    ogTitle: 'Logbird and PgStack Audit',
+    ogDescription: 'Compare application events with Postgres row changes. PgStack was formerly Bemi.',
     inNav: false,
     inFooter: true,
   },
@@ -324,6 +340,11 @@ export const siteMap: SitePage[] = [
     ogSlug: '404',
   },
 ];
+/** What a page's social card says: scripts/og-cards.ts draws it and seo.ts versions the card's URL with it. */
+export const ogWords = ({ title, description, ogTitle = title, ogDescription = description }: SitePage) => ({
+  title: ogTitle,
+  description: ogDescription,
+});
 export const staticPages = siteMap.filter((page) => !page.path.includes('$') && page.path !== '/404');
 /**
  * Pages listed in the sitemap and llms.txt. A function, not a snapshot, so it always reflects each page's current

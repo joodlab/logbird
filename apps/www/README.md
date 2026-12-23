@@ -99,6 +99,8 @@ the result; the media build and `asset-versions.test.ts` refuse stale versions, 
 as written with an uncached fetch after a deploy.
 
 OG cards (`scripts/og.ts`, Satori + Resvg, local fonts) render one 1200×630 PNG per manifest slug into `public/og`.
+A card shows the page's title and description, or its `ogTitle` and `ogDescription` when `site-map.ts` sets them. Text is
+never cut: rendering fails when a card's words or shapes don't fit (`src/lib/og-cards.test.ts` checks every card).
 
 ## Verification tools
 

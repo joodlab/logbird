@@ -1,5 +1,7 @@
 # Self-hosting
 
+<a id="five-minute-quickstart"></a>
+
 ## Quickstart
 
 Install Docker Engine and Compose >=2.24.4 (Linux containers). The default stack

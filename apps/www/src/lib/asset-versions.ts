@@ -55,4 +55,4 @@ export const ASSET_VERSIONS: Record<string, string> = {
 };
 
 /** What scripts/og.ts draws besides each card's words (its code, the wordmark, renderer and font versions). */
-export const OG_DESIGN_VERSION = 'cd27fbd1cc';
+export const OG_DESIGN_VERSION = 'ab8f5ed8d6';
