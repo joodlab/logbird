@@ -556,7 +556,7 @@ using var reader = new LogbirdReadClient(new LogbirdReadOptions
 });
 
 var page = await reader.SearchAsync(new EventSearch { Query = "action:invoice.* actor:user_42", Limit = 50 });
-var sent = await reader.SearchAsync(new EventSearch { Query = EventSearch.ChangeAfter("status", "sent") }); // servers newer than 0.6.1
+var sent = await reader.SearchAsync(new EventSearch { Query = EventSearch.ChangeAfter("status", "sent") }); // needs a server with change pairs
 await foreach (var e in reader.SearchAllAsync(EventSearch.ForTrail(targetId: invoice.Id, targetType: "invoice")))
 {
     Console.WriteLine($"{e.Timestamp:u} {e.Actor?.Name} {e.Action}");

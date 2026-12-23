@@ -7,6 +7,11 @@
 - Search for a field and its value on the same change with `change.after:status:PUBLISHED` and `change.before:status:DRAFT`, in the API, the console, exports and webhook filters. The SDKs add `changeTerm` and `EventSearch.ChangeAfter`/`ChangeBefore`. (#410)
 - An event that changes several records can state on each change which `record` it belongs to, that record's version, and what is known about the `commit`. Logbird returns what was stated and never infers it. Both SDKs accept it, and `changesBetween` and `AuditChanges.Between` can add it to every change. [Changes to several records](docs/concepts.md#changes-to-several-records)
 - A list that combines several `changesBetween` or `AuditChanges.Between` results keeps their `changes_truncated` warnings. The TypeScript client reports one for each cut comparison.
+- New package `@logbird/outbox` stores an event in the PostgreSQL transaction of the change it describes and delivers it from a worker. It reports backlog, refused events and lost receipts. `@logbird/sdk/delivery` has the preparing and sending steps for a store of your own. [Outbox](packages/integrations/outbox/README.md)
+- New package `@logbird/investigation` rebuilds what a record held at a version or time, compares two points, follows causes and plans a recovery that your application checks and applies. It relies only on what events state about their commit, for the whole event or on each change, and reports statements that contradict each other. [Investigation](docs/investigation.md)
+- New package `@logbird/embed` shows history inside your product, as an element, in React, in Vue or without markup. The browser reads with short-lived viewer tokens. [Embed](packages/embed/README.md)
+- New package `@logbird/cli`: `logbird init` plans the setup of a TypeScript application, and `logbird coverage` fails a pull request that adds a write without an event. [CLI](packages/cli/README.md) A VS Code extension shows the same report. It is not published: build the VSIX from a checkout. [Extension](packages/editor-extension/README.md)
+- New packages for AI agents: `@logbird/agents` records a run's request, tool attempts, approvals, outputs and cost without prompts or tool data, and `@logbird/mcp` lets an AI client read one scope of the history. [Agents](packages/integrations/agents/README.md) · [MCP server](packages/integrations/mcp/README.md)
 
 ### Upgrade notes
 
@@ -14,6 +19,8 @@
 - `change.after` and `change.before` were attribute lookups. Saved views, webhook filters and the console's recent searches stored before the upgrade keep that meaning: they are shown as `attr.change.after` and find the same events, with nothing to rewrite and no webhook held. The stored text does not change. Code and bookmarks that send the bare names as a query do need `attr.change.after`: a plain value is refused, and a value with a colon reads as a pair.
 - Upgrade the API and the worker together, and save webhook filters with `change.after` or `change.before` pairs only once both run this version. An older worker, also after a rollback, reads such a filter as an attribute lookup, matches nothing and moves past those events. Disable those webhooks before a rollback. [Rolling back](docs/self-hosting.md#webhook-filters-with-change-pairs)
 - `IDENTIFIER_FIELDS` and `Redactor.IdentifierFields` now list the identifiers inside a change's `record` and `commit`, which redaction keeps. Any other key there is still redacted. An object or array sent as one of these identifiers refuses the event.
+- Install the new packages from the release tarballs together with the `@logbird/sdk` of the same version, and check that npm lists a package before you install it from there. [Install](docs/integrating-a-backend.md#install-the-sdk)
+- `changeTerm` and stored per-change records and commits need the upgraded server. Send `metadata.commit` for an investigation that must also work with an older server. [Connecting events](docs/investigation.md)
 
 ## 0.6.1
 

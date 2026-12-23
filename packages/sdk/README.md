@@ -274,7 +274,8 @@ if (horizon.oldestEventAt) {
 ```
 
 `changeTerm` writes the search term for a field that took a value, both on the same change. It is not in
-SDK 0.6.0, and the server must be newer than 0.6.1:
+SDK 0.6.0. The server must support change pairs, which arrived with ClickHouse migration `014_change_attribution.sql`; an
+older one reads the term as an attribute lookup:
 
 ```ts
 trailQuery({ target: { type: 'article', id }, range, q: changeTerm('after', 'status', 'PUBLISHED') });
@@ -702,7 +703,8 @@ audit('rooms.cleaned', {
 
 A combined list keeps the `changes_truncated` warnings, one for each cut comparison, as long as it holds the change objects
 themselves and not copies such as `{ ...change }`. The server also reports more than 256 changes in total. If you confirmed the write, add `commit: { state: 'committed', id: transactionId }`. Leave it out otherwise: Logbird
-never infers it from `outcome`. SDK 0.6.0 has neither. Both need a server newer than 0.6.1; an older one keeps them in the original payload only.
+never infers it from `outcome`. SDK 0.6.0 has neither. Both need
+a server with ClickHouse migration `014_change_attribution.sql` applied; an older one keeps them in the original payload only.
 
 `defineActions({...})` declares an application's actions once (copied and frozen; a declared `targets` list names at
 least one type). `typedAudit(audit, actions)` from `@logbird/sdk/integration` makes TypeScript refuse:
