@@ -17,7 +17,7 @@ const option = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(nam
 const SDK = {
   name: '@logbird/sdk',
   dir: 'packages/sdk',
-  reports: { sdk: 'index.d.mts', 'sdk-integration': 'integration.d.mts', 'sdk-read': 'read.d.mts' },
+  reports: { sdk: 'index.d.mts', 'sdk-integration': 'integration.d.mts', 'sdk-read': 'read.d.mts', 'sdk-delivery': 'delivery.d.mts' },
 };
 const HONO = { name: '@logbird/hono', dir: 'packages/integrations/hono', reports: { hono: 'index.d.mts' } };
 const PRISMA = { name: '@logbird/prisma', dir: 'packages/integrations/prisma', reports: { prisma: 'index.d.mts' } };

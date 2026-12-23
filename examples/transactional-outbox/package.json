@@ -1,0 +1,19 @@
+{
+  "name": "@logbird/example-transactional-outbox",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "prisma generate && tsx index.ts"
+  },
+  "dependencies": {
+    "@logbird/outbox": "workspace:*",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "bullmq": "^6.7.14"
+  },
+  "devDependencies": {
+    "prisma": "7.10.1",
+    "tsx": "4.23.16"
+  },
+  "version": "0.6.1"
+}

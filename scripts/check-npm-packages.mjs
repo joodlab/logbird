@@ -32,7 +32,13 @@ const traverse = babelTraverse.default ?? babelTraverse;
 
 /** Every package that may be packed, with what it may import beyond its declared dependencies and peers. */
 const PACKAGES = {
-  '@logbird/sdk': { dir: 'packages/sdk', dependencies: [], peers: [], alsoImports: [], typedEntrypoints: ['.', './integration', './read'] },
+  '@logbird/sdk': {
+    dir: 'packages/sdk',
+    dependencies: [],
+    peers: [],
+    alsoImports: [],
+    typedEntrypoints: ['.', './integration', './read', './delivery'],
+  },
   '@logbird/hono': { dir: 'packages/integrations/hono', dependencies: ['@logbird/sdk'], peers: ['hono'], alsoImports: [], typedEntrypoints: ['.'] },
   '@logbird/prisma': {
     dir: 'packages/integrations/prisma',

@@ -1,5 +1,6 @@
 export * from './api';
 export * from './auth';
+export * from './capture-health';
 export * from './console';
 export * from './console-routes';
 export * from './events';

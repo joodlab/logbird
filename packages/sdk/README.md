@@ -728,6 +728,15 @@ Turn a preset on only when that edge is the only way in: any other caller can se
 parse `userAgent`; `context.client` (browser, OS, device) is derived on the server, which never overwrites a value you
 sent.
 
+## Build your own durable queue
+
+`@logbird/sdk/delivery` has the two steps [`@logbird/outbox`](../integrations/outbox/README.md) is built on, for a store it
+does not support. `eventPreparer(options)` returns a function that fixes an event's id, time and redacted JSON once, or
+throws a `LogbirdError`. `deliverEvents(options, events)` sends those bytes in one request, once, and returns a
+`delivered`, `rejected` or `unsettled` outcome for each event. It does not retry or split: keep a request within 1000 events
+and `MAX_REQUEST_BYTES`, and send an `unsettled` event again with the same bytes, since it may already be stored.
+`beforeSend` does not run on this path.
+
 ## Event ids and retries
 
 Large numbers: a JavaScript `number` cannot hold integers above 2^53 − 1, and the SDK copies events through JSON.

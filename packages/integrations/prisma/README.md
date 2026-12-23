@@ -175,8 +175,8 @@ outbox when every committed change needs authoritative audit evidence.
 Delivery is in-memory and fail-open. Capture errors go to `onError`. Configure
 the SDK's delivery callbacks for ingest failures and call `client.shutdown()` on
 graceful shutdown. A process crash between commit and delivery can lose an event.
-For guarantees across crashes, use a durable application outbox written in the
-same database transaction.
+For guarantees across crashes, store the event in the same database transaction
+with [`@logbird/outbox`](../outbox/README.md).
 
 ### Request scope
 

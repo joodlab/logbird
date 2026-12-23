@@ -1,0 +1,16 @@
+generator client {
+  provider = "prisma-client"
+  output   = "./src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Booking {
+  id     String @id
+  room   String
+  status String
+
+  @@map("booking")
+}

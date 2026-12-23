@@ -55,6 +55,12 @@ query is forwarded, allowing enforced tenant scope without unsafe string concate
 Vue useAuditTrail accepts a typed fetcher plus reactive selectors/range; it exposes loading, error,
 refresh and loadMore, discards stale responses and renders through an optional headless AuditTimeline.
 
+## Durable delivery
+
+The adapters above queue events in memory. [`@logbird/outbox`](../packages/integrations/outbox/README.md) stores an
+event in your PostgreSQL transaction instead, delivers it from a worker (a BullMQ one is included), and reports the
+backlog, refused events and lost receipts. `examples/transactional-outbox` runs the whole path.
+
 ## Local examples
 
 See examples/hono, examples/tanstack-start, examples/vue and examples/nuxt. Run one at a time on

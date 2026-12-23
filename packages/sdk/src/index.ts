@@ -5,7 +5,8 @@ import { LogbirdError, type LogbirdErrorDetails, safeDiagnostic } from './errors
 import { checkEventBounds, inputBoundReason, stringifyEvent } from './event-bounds';
 import { type LogbirdWarning, partyWarnings } from './party-warnings';
 import { createRedactor, type RedactionOptions } from './redaction';
-import { ACKNOWLEDGEMENT_BYTES, cancelBody, isRedirect, readJson } from './response';
+import { ACKNOWLEDGEMENT_BYTES, cancelBody, isRedirect, readJson, retryAfterSeconds } from './response';
+import { SDK_VERSION } from './version';
 
 export { type ActionCatalogue, type ActionDefinition, type ActionSummary, defineActions } from './actions';
 export { type ChangesOptions, changesBetween, type EventChange } from './changes';
@@ -25,8 +26,6 @@ export {
   type WebhookVerificationReason,
 } from './webhooks';
 
-// Keep in sync with packages/sdk/package.json (verified by index.test.ts).
-const SDK_VERSION = '0.6.1';
 const MAX_SEND_MS = 5 * 60_000;
 const MAX_PENDING_NOTIFICATIONS = 1024;
 const MAX_OUTSTANDING_REQUESTS = 4;
@@ -44,17 +43,6 @@ function pendingDetails(body: unknown, retained: number): LogbirdErrorDetails {
     count: retained,
     serverCode: code === 'ingest_pending' || code === 'ingest_unavailable' ? code : undefined,
   };
-}
-
-function retryAfterSeconds(headers: Headers): number | undefined {
-  try {
-    const header = headers.get('Retry-After');
-    const text = header == null ? '' : String(header).trim();
-    const seconds = text ? Number(text) : Number.NaN;
-    if (Number.isFinite(seconds)) return seconds;
-  } catch {
-    // Use the normal retry backoff when a transport returns an unreadable header.
-  }
 }
 
 /**

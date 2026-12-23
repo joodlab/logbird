@@ -491,9 +491,10 @@ derived on the server.
 `track()` queues synchronously and never throws; it does not wait for storage.
 Keep delivery failure separate from a committed business change's success.
 Monitor errors, drops and queue size without logging payloads. The bounded queue
-is in memory: overflow and process crashes can lose events. For durable capture,
-write an outbox row in the business transaction and deliver the saved event from
-your own dispatcher.
+is in memory: overflow and process crashes can lose events. When an event must
+survive those, store it in the business transaction with
+[`@logbird/outbox`](../packages/integrations/outbox/README.md) (PostgreSQL, with
+node-postgres or Prisma), which also reports what has not been delivered.
 
 The SDK retries network failures, 429 and 5xx with backoff and jitter. It retains
 the identical serialized event, including ID, timestamp and job attempt. After

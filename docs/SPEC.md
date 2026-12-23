@@ -38,6 +38,7 @@ packages/auth        better-auth server/client config (email OTP, organization p
 packages/email       react-email templates (OTP sign-in, invitation) + SMTP sender (Mailpit locally)
 packages/ui          shadcn design system (UI SDK primitives), tokens, charts, shared components
 packages/sdk         `@logbird/sdk` TypeScript client: batching, retries, idempotent ids, flush on exit
+packages/integrations/outbox  `@logbird/outbox`: PostgreSQL transactional outbox for producers, delivery health, recovery
 packages/seed        Fictional hospitality data generator that sends through the public ingest API
 ```
 
@@ -79,6 +80,18 @@ The SDK declares `Logbird-Retry: subset` and retries the identical body unless c
 then resends only unsettled events with byte-identical JSON. Clients without that header receive terminal 202
 rejections for limit-unchecked rows once no other rows need a retry. See [ingest-identity.md](ingest-identity.md) for
 migration, failure classification, permissions, cleanup and proof limits.
+
+**Producer outbox and capture health.** `@logbird/outbox` moves the guarantee of principle 2 back to the producer's
+commit. An event is stored in the producer's own PostgreSQL transaction as the exact JSON text to send, with its id. A
+drain leases due rows, sends them once per attempt and settles each row only from an answer that names it: `ids` →
+delivered, `rejected` → rejected (except `unverified_after_parse_failure`), anything else stays pending and is sent again
+with the same bytes. It never drops an event for a whole-request failure, whatever the status. Rejected rows stay until
+someone corrects them under a new id, requeues or dismisses them.
+
+`captureHealthSchema` (`packages/contracts/src/capture-health.ts`, `logbird.capture-health.v1`) is the report other parts
+consume. Its status is `ok`, `warning`, `critical` or `no_data`, with reasons `events_rejected`, `delivery_refused`,
+`drain_stalled` and `backlog_delayed`. It describes committed outbox rows only: it cannot see an action that was never
+recorded or an event deleted from Logbird later. A consumer treats a missing or old report as unknown.
 
 ## 3. Recommended event envelope
 
