@@ -119,7 +119,7 @@ function queryClient(q: { lang?: string }) {
  * and the tenant (phase 2: a second, database-enforced layer under the query builders' scope predicate). Unscoped
  * reads, and installations without the query user, use the main client as before.
  */
-const readerClient = (scope: s.ReadScope | null) => (scope && queryClickhouse ? ch.withTenant(queryClickhouse, scope.tenantId) : clickhouse);
+export const readerClient = (scope: s.ReadScope | null) => (scope && queryClickhouse ? ch.withTenant(queryClickhouse, scope.tenantId) : clickhouse);
 const query = <T extends z.ZodType>(schema: T) =>
   validator('query', schema, (r, c) => {
     const text = c.req.query('q') ?? '';

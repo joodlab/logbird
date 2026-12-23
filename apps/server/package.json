@@ -26,6 +26,7 @@
     "@logbird/clickhouse": "workspace:*",
     "@logbird/contracts": "workspace:*",
     "@logbird/database": "workspace:*",
+    "@logbird/investigation": "workspace:*",
     "@logbird/sdk": "workspace:*",
     "@logbird/worker": "workspace:*",
     "@scalar/hono-api-reference": "^0.12.31",

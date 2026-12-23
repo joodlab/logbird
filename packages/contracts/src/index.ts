@@ -1,6 +1,7 @@
 export * from './api';
 export * from './auth';
 export * from './capture-health';
+export * from './cases';
 export * from './console';
 export * from './console-routes';
 export * from './events';
@@ -8,6 +9,7 @@ export * from './invitations';
 export * from './json';
 export * from './query';
 export * from './query-syntax';
+export * from './questions';
 export * from './record-selector';
 export * from './routes';
 export * from './setup';

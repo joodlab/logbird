@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { eventSchema } from './events';
 import { QUERY_FIELDS, queryLangSchema } from './query';
 import { MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES } from './query-syntax';
+import { supportQuestionSchema } from './questions';
 export const API_KEY_SCOPES = { read: 'events:read', ingest: 'events:ingest' } as const;
 export const updateWorkspaceSchema = z
   .object({
@@ -608,6 +609,8 @@ export const savedViewSchema = z.object({
     /** Language of `q`; absent = 'query' (views saved before SQL mode). */
     lang: queryLangSchema.optional(),
     range: z.string().optional(), // "24h" | "7d" | "<isoFrom>..<isoTo>"
+    /** The support question `q` was compiled from. Absent once the reader edited the query. */
+    question: supportQuestionSchema.optional(),
     columns: z.array(z.string()).optional(),
     /**
      * Display names for entity terms in `q` (e.g. `tenant:biz_5` → "Bayt Al Rimal"), captured when the view is saved so

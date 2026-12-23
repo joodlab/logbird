@@ -406,6 +406,9 @@ importers:
       '@logbird/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@logbird/investigation':
+        specifier: workspace:*
+        version: link:../../packages/investigation
       '@logbird/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk

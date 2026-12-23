@@ -29,6 +29,9 @@ model User {
   savedViews    SavedView[]
   inviteLinks   InviteLink[]
   webhookEndpoints WebhookEndpoint[]
+  createdCases  InvestigationCase[]
+  addedCaseEvidence CaseEvidence[]
+  caseHistory   CaseHistory[]
 
   @@index([emailHash])
   @@map("user")
@@ -111,6 +114,9 @@ model Member {
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   role           String       @default("member")
   createdAt      DateTime
+  openedCases    InvestigationCase[] @relation("CaseCreator")
+  assignedCases  InvestigationCase[] @relation("CaseAssignee")
+  caseGrants     CaseGrant[]
 
   @@index([organizationId])
   @@index([userId])
@@ -157,6 +163,8 @@ model Project {
   retentionRuns  RetentionRun[]
   webhookEndpoints WebhookEndpoint[]
   webhookClaimRotation WebhookClaimRotation?
+  cases          InvestigationCase[]
+  supportSettings SupportSettings?
 
   @@unique([organizationId, slug])
   @@index([exportDeleteStartedAt, id])
@@ -224,6 +232,87 @@ model SavedView {
   createdAt   DateTime @default(now())
 
   @@index([projectId])
+}
+
+/// A support investigation of one tenant in one environment. It keeps event ids, never event content.
+model InvestigationCase {
+  id               String    @id @default(cuid())
+  projectId        String
+  project          Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title            String
+  tenantId         String
+  environment      String
+  recordType       String?
+  recordId         String?
+  ticketRef        String?
+  question         Json?
+  status           String    @default("open")
+  visibility       String    @default("restricted")
+  /// Optimistic concurrency: every change adds one.
+  revision         Int       @default(1)
+  /// Who opened it, for display. Access follows the membership below, so leaving the workspace ends it for good.
+  createdById      String?
+  createdBy        User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  creatorMemberId  String?
+  creatorMember    Member?   @relation("CaseCreator", fields: [creatorMemberId], references: [id], onDelete: SetNull)
+  assigneeMemberId String?
+  assigneeMember   Member?   @relation("CaseAssignee", fields: [assigneeMemberId], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  grants           CaseGrant[]
+  evidence         CaseEvidence[]
+  history          CaseHistory[]
+
+  @@index([projectId, createdAt, id])
+  @@index([projectId, ticketRef])
+  @@index([creatorMemberId])
+  @@index([assigneeMemberId])
+}
+
+model CaseGrant {
+  caseId   String
+  case     InvestigationCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  memberId String
+  member   Member            @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  access   String
+
+  @@id([caseId, memberId])
+  @@index([memberId])
+}
+
+model CaseEvidence {
+  caseId      String
+  case        InvestigationCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  eventId     String
+  /// Staff chose this event for the customer summary. The project's policy still decides what may be said.
+  forCustomer Boolean           @default(false)
+  addedById   String?
+  addedBy     User?             @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  addedAt     DateTime          @default(now())
+
+  @@id([caseId, eventId])
+}
+
+/// Append-only: a reopened case keeps its earlier resolutions.
+model CaseHistory {
+  id      BigInt            @id @default(autoincrement())
+  caseId  String
+  case    InvestigationCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  type    String
+  actorId String?
+  actor   User?             @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  at      DateTime          @default(now())
+  details Json
+
+  @@index([caseId, id])
+}
+
+model SupportSettings {
+  projectId         String   @id
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  ticketUrlTemplate String?
+  customerPolicy    Json
+  updatedAt         DateTime @updatedAt
 }
 
 model RetentionRun {

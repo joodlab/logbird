@@ -4,6 +4,7 @@ import {
   API_KEY_SCOPES,
   apiErrorSchema,
   apiKeySchema,
+  compileQuestion,
   createApiKeyResponseSchema,
   createApiKeySchema,
   createProjectResponseSchema,
@@ -455,6 +456,12 @@ export const managementRoutes = new Hono<AppEnv>()
         if (!queryClickhouse) throw new ApiError(503, 'sql_mode_unavailable', 'Configure the restricted ClickHouse query user to enable SQL mode.');
         await validateSql(queryClickhouse, state.q);
       } else compileQuery(state.q);
+      // A saved question keeps its form and its query together: they must say the same thing.
+      if (state.question) {
+        const plan = compileQuestion(state.question);
+        if (plan.operationsFrom) throw new ApiError(422, 'question_not_saveable', 'This question runs in two steps. Keep it on a support case.');
+        if (state.lang === 'sql' || plan.q !== state.q) throw new ApiError(422, 'validation_error', 'The query is not the one this question asks.');
+      }
       const view = await prisma.$transaction(async (tx) => {
         const view = await tx.savedView.create({
           data: { ...input, state: storedViewState(state), projectId: c.get('project').id, createdById: c.get('user').id },

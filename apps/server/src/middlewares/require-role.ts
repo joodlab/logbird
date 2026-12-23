@@ -28,6 +28,13 @@ export const mutationPermissions = [
   { method: 'POST', path: /^\/api\/projects\/[^/]+\/keys\/[^/]+\/roll$/, roles: admins },
   { method: 'POST', path: /^\/api\/projects\/[^/]+\/views$/, roles: all },
   { method: 'DELETE', path: /^\/api\/projects\/[^/]+\/views\/[^/]+$/, roles: all },
+  { method: 'PATCH', path: /^\/api\/projects\/[^/]+\/support\/settings$/, roles: admins },
+  // Which case a member may read or change is decided per case (case-access.ts).
+  { method: 'POST', path: /^\/api\/projects\/[^/]+\/support\/lookup$/, roles: all },
+  { method: 'POST', path: /^\/api\/projects\/[^/]+\/cases(?:\/list)?$/, roles: all },
+  { method: 'PATCH', path: /^\/api\/projects\/[^/]+\/cases\/[^/]+$/, roles: all },
+  { method: 'PUT', path: /^\/api\/projects\/[^/]+\/cases\/[^/]+\/grants$/, roles: all },
+  { method: 'POST', path: /^\/api\/projects\/[^/]+\/cases\/[^/]+\/(?:evidence|search|related|resolve|reopen)$/, roles: all },
   { method: 'POST', path: /^\/api\/projects\/[^/]+\/sample-data$/, roles: admins },
   { method: 'DELETE', path: /^\/api\/projects\/[^/]+\/sample-data$/, roles: admins },
   { method: 'POST', path: /^\/api\/projects\/[^/]+\/test-event$/, roles: admins },

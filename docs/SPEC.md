@@ -886,6 +886,17 @@ Keep the SQL guard, including rejection of SETTINGS. Self-hosters re-run
 server. The idempotent script preserves credentials and checks the accepted `SQL_` custom prefix without changing
 server configuration. See the query-language security model for the verification and operational boundaries.
 
+### 5.3 Support cases
+
+Session routes under `/api/projects/:projectId/cases` and `/support`. [Support cases](support-cases.md) describes them;
+`packages/contracts/src/cases.ts` and `questions.ts` define them. Rules an implementation must keep:
+
+- Every event read of a case is scoped to its tenant (as a read scope, outside the query) and its environment.
+- A reference, record id or ticket id travels in a body, so those reads are POST. Case links hold opaque ids only.
+- A change locks the case and reads membership, role, grants and `revision` again before it writes.
+- Only event ids are stored. Both summaries are built from a fresh read and never cached or stored.
+- The `customer` part of a customer summary holds only admin labels, fixed text, plain numbers and times.
+
 ## 6. Postgres model (Prisma)
 
 better-auth tables (user, session, account, verification) + organization plugin (organization, member,
@@ -895,10 +906,16 @@ invitation) + app tables:
   (`scope` non-null = a `scoped-read` key in the API)
   (`replacesKeyId`: set on a rolled key, pointing at the key it replaces; `lastUsedUserAgent`: sampled with `lastUsedAt`)
 - `SavedView { id, projectId, name, description?, state Json, createdById?, createdAt }` — `state` = `{ q?, lang?, range?,
-  columns?, labels? }`; `labels` (≤ 20) are display names for entity terms of `q` (`tenant:biz_5` → "Bayt Al Rimal"),
-  purely presentational. The server also stores `changePairs: true` when `q` uses `change.before` or `change.after` as
+  columns?, labels?, question? }`; `labels` (≤ 20) are display names for entity terms of `q` (`tenant:biz_5` → "Bayt Al Rimal"),
+  purely presentational. `question` is the support question `q` was compiled from (422 unless they say the same). The server also stores `changePairs: true` when `q` uses `change.before` or `change.after` as
   pairs. Without it those names are attributes, as up to 0.6.1: the response spells them `attr.change.after` in `state.q`
   and lists the earlier spellings in `legacyQueries`, which the console uses to open old links. The marker is never returned
+- `InvestigationCase { id, projectId, title, tenantId, environment, recordType?, recordId?, ticketRef?, question Json?,
+  status (open|resolved), visibility (restricted|project), revision, createdById?, creatorMemberId?, assigneeMemberId?,
+  createdAt, updatedAt }`. Access follows the **membership** ids, which end with the membership.
+- `CaseGrant { caseId, memberId, access (view|edit) }`, `CaseEvidence { caseId, eventId, forCustomer, addedById?, addedAt }`
+  (ids only, never event content), `CaseHistory { id, caseId, type, actorId?, at, details Json }` (append-only)
+- `SupportSettings { projectId, ticketUrlTemplate?, customerPolicy Json, updatedAt }`
 - `RetentionRun { id, projectId, kind=retention (retention|ingest_repair), retentionDays, cutoff, startedAt, heartbeatAt?, finishedAt?, status, deletedEvents?, error? }`
 
 ## 7. Auth
@@ -934,6 +951,9 @@ invitation acceptance remain available; organization administration uses its rol
 | POST project keys / POST project key roll / DELETE project key | yes | yes | no |
 | POST project views | yes | yes | yes |
 | DELETE project view | any | any | own only (others return 404) |
+| PATCH support settings | yes | yes | no |
+| POST support lookup / open a case | yes | yes | yes |
+| Read, change, share, resolve or reopen a case | any | any | by case access ([support cases](support-cases.md)); others return 404 |
 | POST / DELETE project sample-data | yes | yes | no |
 | POST project test-event | yes | yes | no |
 | POST workspace invite-links / DELETE workspace invite-link | yes | yes | no |

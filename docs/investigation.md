@@ -11,7 +11,8 @@ It reads through the SDK's scoped reads and adds nothing to the server. It does 
 started, and never writes to Logbird. Read [Read a record's whole history back](reading-history.md) first: the same rules
 about windows, order, outcomes and value kinds apply here.
 
-Run [the example](../examples/investigation) to see these cases on fictional data.
+Run [the example](../examples/investigation) to see these cases on fictional data. [Support cases](support-cases.md) use
+this package on the server to keep an investigation against a ticket.
 
 ## What it will not assume
 

@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { apiReferencePage } from './api-reference';
 import { queueAuditEvent } from './audit-outbox';
 import { recordFailedSignIn } from './auth-activity';
+import { caseRoutes } from './case-routes';
 import { clickhouse } from './clickhouse';
 import { dataRoutes, publicRoutes } from './data-routes';
 import { deleteFailureResponse } from './delete-errors';
@@ -334,6 +335,7 @@ export const routes = app
   .route('/api', dataRoutes)
   .route('/api', managementRoutes)
   .route('/api', webhookRoutes)
+  .route('/api', caseRoutes)
   .route('/v1', publicRoutes);
 let openApiDocument: ReturnType<typeof generateSpecs> | undefined;
 app.get(
