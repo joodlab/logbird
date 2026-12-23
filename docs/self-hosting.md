@@ -401,6 +401,9 @@ restored project's invocation (see the wrapper in Cut over below). A source-buil
 `docker-compose.build.yml` in that invocation: in step 5 it builds the four roles from the new revision one at a time
 instead of pulling, and the image-tag check doesn't apply.
 
+[`logbird preflight`](operator-commands.md#before-an-upgrade-preflight) checks from the new checkout whether an upgrade can
+start, and needs a backup that was restored and compared.
+
 1. Block browser/SDK ingress and run `docker compose stop app server worker`.
    The worker has a five-minute grace period to finish its current job; wait for
    stop to complete and inspect logs if it needed a forced kill.
@@ -633,6 +636,9 @@ These shell blocks use POSIX sh (Linux/macOS or Git Bash on Windows). Use
 `docker compose cp` for binary archives; PowerShell 5 binary redirection can
 corrupt them. These commands assume bundled data services; external database
 operators should use their provider's matched backup/restore procedure.
+
+[`logbird backup` and `logbird restore`](operator-commands.md#back-up-and-prove-it-backup-restore) capture both stores and compare
+a restored copy with the capture. They do not replace the fresh-storage restore, recovery gate and cut over below.
 
 Block browser/SDK ingress, then stop and drain writers before either backup:
 

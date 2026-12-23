@@ -211,6 +211,9 @@ cannot close either gate when logical values disagree. Track them separately in
 
 ## Isolated restore drill
 
+For one Docker host, [`logbird restore`](operator-commands.md#back-up-and-prove-it-backup-restore) compares a restored copy with its
+capture on the same servers. That is a quick check of a set, and not this drill.
+
 Run before launch, monthly thereafter and after changes to engines, schema, access provisioning
 or backup tooling. Start the RTO clock at incident declaration, including destination provisioning,
 downloads, decryption and validation. Never rehearse by importing into production.

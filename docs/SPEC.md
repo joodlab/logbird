@@ -44,7 +44,8 @@ packages/sdk         `@logbird/sdk` TypeScript client: batching, retries, idempo
 packages/integrations/outbox  `@logbird/outbox`: PostgreSQL transactional outbox for producers, delivery health, recovery
 packages/investigation  `@logbird/investigation`: record reconstruction, cause chains and recovery plans from captured events
 packages/embed       `@logbird/embed`: history views for other products, read with short-lived viewer tokens
-packages/cli         `logbird` command: plans an application's setup and compares the writes in its code with a baseline
+packages/cli         `logbird` command: plans an application's setup, compares the writes in its code with a baseline, and checks,
+                     backs up and rehearses upgrades of an installation (docs/operator-commands.md)
 packages/integrations/agents  `@logbird/agents`: capture for AI agent runs, their summary, links to observability tools
 packages/integrations/mcp     `@logbird/mcp`: read-only MCP server (stdio) over one read scope
 packages/editor-extension  `logbird-coverage` VS Code extension: shows what the CLI's coverage reports. Private, built as a local VSIX
