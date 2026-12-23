@@ -37,6 +37,7 @@
     "sdk:generate": "pnpm openapi:export && node --import tsx experiments/hey-api/generate.ts",
     "sdk:verify": "node --env-file=.env --import tsx scripts/verify-sdk.ts",
     "release:check": "pnpm release:version && pnpm typecheck && pnpm check && pnpm test && pnpm build && pnpm openapi:check",
+    "worker:check": "node --env-file=.env --import tsx apps/worker/src/progress.ts",
     "smoke:prod": "node --import tsx scripts/smoke-prod.ts",
     "release:version": "node scripts/check-version-consistency.mjs",
     "release:notes": "node scripts/release-notes.mjs",

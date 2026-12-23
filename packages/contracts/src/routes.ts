@@ -141,6 +141,8 @@ export const routes = {
   exportStatus: { method: 'GET', path: '/api/workspace/exports/:exportId', auth: 'session' },
   /** The signed manifest of a completed export (ExportManifestResponse, ./evidence.ts). */
   exportManifest: { method: 'GET', path: '/api/workspace/exports/:exportId/manifest', auth: 'session' },
+  /** Metered usage and the limits in force (WorkspaceUsage, ./usage.ts). Owners only. */
+  workspaceUsage: { method: 'GET', path: '/api/workspace/usage', auth: 'session' },
   /** Workspace setup summary + resumable onboarding target (WorkspaceSetup, ./setup.ts). */
   workspaceSetup: { method: 'GET', path: '/api/workspace/setup', auth: 'session' },
   /** Onboarding workspace-name pre-fill (WorkspaceNameSuggestion, ./api.ts). */

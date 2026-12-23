@@ -114,3 +114,8 @@ Per minute, fixed windows, with `RateLimit-*` headers on authenticated answers a
 | Failed authentication, per client address | 600 requests | `PUBLIC_RATE_LIMIT_PER_MINUTE` |
 
 Public limits fail open when Redis is unavailable: the request goes through without `RateLimit-*` headers.
+
+### Monthly limits
+
+None by default. An operator can limit the events a workspace stores and the queries it runs per month. Past a limit the
+request answers 429 `quota_exceeded` and stores nothing. See [usage and monthly limits](usage-and-limits.md).

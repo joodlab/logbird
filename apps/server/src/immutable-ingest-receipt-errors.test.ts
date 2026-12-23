@@ -43,6 +43,10 @@ vi.mock('@logbird/clickhouse', () => ({
 }));
 vi.mock('@logbird/worker/ingest-recovery', () => ({ ingestRecoveryRetryAfter: fake.retryAfter }));
 vi.mock('./clickhouse', () => ({ clickhouse: {} }));
+// No limit is set, so the quota only runs the claim.
+vi.mock('./usage-metering', () => ({
+  withEventQuota: async (_tx: object, _org: string, _project: string, _at: Date, claim: () => Promise<{ result: unknown }>) => (await claim()).result,
+}));
 
 import { ApiError } from './errors';
 import { type IngestCandidate, insertImmutableEvents } from './immutable-ingest';

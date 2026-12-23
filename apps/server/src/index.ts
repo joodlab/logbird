@@ -14,6 +14,7 @@ import { ingest } from './ingest';
 import { serveMetrics } from './metrics';
 import { startAuditDrainer } from './outbox-delivery';
 import { rateLimitStore } from './rate-limit';
+import { requestCounts } from './usage-metering';
 
 // Before accepting requests: an unsupported ClickHouse fails here, naming its version, not on the first read (#268).
 await assertSupportedClickHouse(clickhouse);
@@ -74,6 +75,7 @@ function shutdown() {
     await drained;
     await heartbeat.stop();
     await drainExportAudits();
+    await requestCounts.flush();
     const results = await Promise.allSettled([
       closeRetentionQueue(),
       closeProjectLocks(),

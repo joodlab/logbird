@@ -15,4 +15,5 @@ export * from './questions';
 export * from './record-selector';
 export * from './routes';
 export * from './setup';
+export * from './usage';
 export * from './webhooks';

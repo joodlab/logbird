@@ -92,6 +92,7 @@ export const consoleMatrix = [
   ['GET', '/api/workspace/exports/:exportId', 'workspace'],
   ['GET', '/api/workspace/exports/:exportId/manifest', 'workspace'],
   ['GET', '/api/workspace/setup', 'workspace'],
+  ['GET', '/api/workspace/usage', 'owner'],
   ['GET', '/api/onboarding/workspace-name', 'self'],
   ['GET', '/api/invitations/:invitationId', 'invitation-secret'],
   ['GET', '/api/workspace/invite-links', 'admin'],

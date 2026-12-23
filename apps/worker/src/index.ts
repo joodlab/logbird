@@ -3,6 +3,7 @@ import { closeProjectLocks, openScheduledEvidenceRequests, prisma, sweepExpiredA
 import { Queue, Worker } from 'bullmq';
 import { env } from './env';
 import { probeIngestRecovery } from './ingest-recovery';
+import { recordProgress } from './progress-record';
 import { closeRetentionQueue, connection, retentionQueue, retentionQueueName } from './queue';
 import { runReceiptIndexCompaction } from './receipt-index-compaction';
 import { clickhouse, enforceProjectRetention } from './retention';
@@ -25,6 +26,7 @@ const worker = new Worker(
   },
   { connection, prefix: env.BULLMQ_PREFIX, concurrency: 1 },
 );
+recordProgress(worker);
 worker.on('completed', (job) => console.log(JSON.stringify({ level: 'info', event: 'retention.completed', jobId: job.id, name: job.name })));
 worker.on('failed', (job) => console.error(JSON.stringify({ level: 'error', event: 'retention.failed', jobId: job?.id })));
 worker.on('error', () => console.error(JSON.stringify({ level: 'error', event: 'worker.error' })));
@@ -72,6 +74,7 @@ const receiptWorker = new Worker(
   },
   { connection, prefix: env.BULLMQ_PREFIX, concurrency: 1 },
 );
+recordProgress(receiptWorker);
 receiptWorker.on('failed', (job, error) =>
   console.error(
     JSON.stringify({

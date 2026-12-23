@@ -58,7 +58,7 @@ export const mutationPermissions = [
 ] as const;
 
 const forbidden = (roles: readonly string[] = admins) =>
-  new ApiError(403, 'forbidden', roles === owners ? 'Workspace owner access required.' : 'Workspace owner or admin access required.');
+  new ApiError(403, 'forbidden', roles.includes('admin') ? 'Workspace owner or admin access required.' : 'Workspace owner access required.');
 
 export async function requireRole(c: Context<AppEnv>, roles: readonly string[] = admins, organizationId = c.get('activeOrganizationId')) {
   const member = organizationId ? await prisma.member.findFirst({ where: { organizationId, userId: c.get('user').id } }) : null;

@@ -85,3 +85,18 @@ it('keeps the safeguard fences: never dropped, replaced or disabled by a later m
   expect(touches('DROP TRIGGER "Project_deletion_fence" ON "Project";')).toBe(true);
   expect(touches('ALTER TABLE "ExportLease" DISABLE TRIGGER ALL;')).toBe(true);
 });
+
+// Usage metering is a trigger Prisma doesn't model: without it every later month silently reads as no usage.
+it('keeps the usage metering trigger: no later migration drops, disables or replaces it', () => {
+  const createdIn = '20261223190000_workspace_usage';
+  const metering =
+    /(?:DROP|ALTER|REPLACE)\b[^;]*(?:IngestReceipt_meter_confirmed_events|logbird_meter_confirmed_events)|"IngestReceipt"[^;]*DISABLE\s+TRIGGER/i;
+  expect(sql(createdIn)).toMatch(/CREATE TRIGGER "IngestReceipt_meter_confirmed_events" AFTER UPDATE ON "IngestReceipt"/);
+  for (const migration of migrations) expect(metering.test(sql(migration)), migration).toBe(false);
+  for (const statement of [
+    'DROP TRIGGER "IngestReceipt_meter_confirmed_events" ON "IngestReceipt";',
+    'CREATE OR REPLACE FUNCTION "logbird_meter_confirmed_events"() RETURNS trigger AS $$ BEGIN RETURN NULL; END $$ LANGUAGE plpgsql;',
+    'ALTER TABLE "IngestReceipt" DISABLE TRIGGER ALL;',
+  ])
+    expect(metering.test(statement), statement).toBe(true);
+});

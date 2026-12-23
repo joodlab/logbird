@@ -31,6 +31,7 @@ import { beginRollupRead, finishRollupRead } from './project-read';
 import { clientAddress, publicRateLimits } from './rate-limit';
 import { assertNotMasked, fieldMaskSecret, forbidMaskedEvidence, maskEvent, mintViewerToken, scopeWithin } from './read-access';
 import type { AppEnv } from './types';
+import { meterConsoleQuery, meterQuery } from './usage-metering';
 
 const ingestRequestSchema = (await resolver(s.ingestBodySchema).toOpenAPISchema()).schema;
 const viewerTokenRequestSchema = (await resolver(s.viewerTokenRequestSchema).toOpenAPISchema()).schema;
@@ -233,6 +234,7 @@ export const publicRoutes = new Hono<AppEnv>()
     requireReader(),
     publicRateLimits.authenticated('read'),
     publicQueryLanguage,
+    meterQuery,
     projectRead,
     readDoc('Search events', READ_ROUTE_TEXT.search, s.searchResponseSchema),
     query(s.publicSearchQuerySchema),
@@ -249,6 +251,7 @@ export const publicRoutes = new Hono<AppEnv>()
     requireReader(),
     publicRateLimits.authenticated('read'),
     publicQueryLanguage,
+    meterQuery,
     projectRead,
     readDoc('Event detail', READ_ROUTE_TEXT.detail, s.eventDetailSchema, [
       { name: 'eventId', in: 'path', required: true, description: 'The event `id`.', schema: { type: 'string' } },
@@ -272,6 +275,7 @@ export const publicRoutes = new Hono<AppEnv>()
     requireReader(),
     publicRateLimits.authenticated('read'),
     publicQueryLanguage,
+    meterQuery,
     projectRead,
     readDoc('Facets', READ_ROUTE_TEXT.facets, s.facetResponseSchema),
     query(s.publicFacetQuerySchema),
@@ -291,6 +295,7 @@ export const publicRoutes = new Hono<AppEnv>()
     requireReader(),
     publicRateLimits.authenticated('read'),
     publicQueryLanguage,
+    meterQuery,
     projectRead,
     readDoc('History horizon', READ_ROUTE_TEXT.project, s.historyHorizonSchema),
     async (c) => {
@@ -310,6 +315,7 @@ export const publicRoutes = new Hono<AppEnv>()
     requireReader(),
     publicRateLimits.authenticated('read'),
     publicQueryLanguage,
+    meterQuery,
     projectRead,
     routeDoc('Stream CSV or JSONL', { description: READ_ROUTE_TEXT.export, responses: exportResponses }, 'readKeyOrViewerToken'),
     query(s.publicExportQuerySchema),
@@ -642,6 +648,7 @@ export const dataRoutes = new Hono<AppEnv>()
     return c.json(s.exportManifestResponseSchema.parse(await getExportManifest(exportIdParam(c), workspace)));
   })
   .use('/projects/:projectId/*', requireProjectAccess)
+  .use('/projects/:projectId/*', meterConsoleQuery)
   .use('/projects/:projectId/*', projectRead)
   .get('/projects/:projectId/events', doc('Search events', s.searchResponseSchema), query(s.searchQuerySchema), async (c) =>
     c.json(s.searchResponseSchema.parse(await ch.searchEvents(queryClient(c.req.valid('query')), c.get('project').id, c.req.valid('query')))),

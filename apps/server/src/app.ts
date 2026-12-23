@@ -18,6 +18,7 @@ import {
   prisma,
   WORKSPACE_NEEDS_OWNER,
 } from '@logbird/database';
+import { checkWorkerProgress } from '@logbird/worker/progress-check';
 import { failedRepairStatus } from '@logbird/worker/project-repair';
 import { connection } from '@logbird/worker/queue';
 import { type Context, Hono } from 'hono';
@@ -53,6 +54,7 @@ import { sessionMutationOrigin, sessionRoutes } from './session-routes';
 import { setupRoutes } from './setup-routes';
 import { signupModeRoutes } from './signup-mode-routes';
 import type { AppEnv } from './types';
+import { usageRoutes } from './usage-routes';
 import { webhookRoutes } from './webhook-routes';
 
 export const app = new Hono<AppEnv>();
@@ -301,6 +303,7 @@ const probes = {
   redis: boundedProbe(() => redisPing(connection)),
   audit: boundedProbe(() => auditDrainStatus()),
   repairs: boundedProbe(() => failedRepairStatus()),
+  worker: boundedProbe(() => checkWorkerProgress({ redis: connection, prefix: env.BULLMQ_PREFIX, timeoutMs: 1500 })),
 };
 app.get('/readyz', async (c) => {
   const [postgres, ch, redis, audit, repairs] = await Promise.all([
@@ -310,12 +313,26 @@ app.get('/readyz', async (c) => {
     probes.audit().catch(() => ({ unavailable: true })),
     probes.repairs().catch(() => ({ unavailable: true })),
   ]);
-  const ready = postgres && ch && redis;
+  // Opt-in, for an uptime monitor (#55): a stopped worker must alert somebody, not take this server out of routing.
+  const worker =
+    c.req.query('require') === 'worker'
+      ? await probes.worker().then(
+          (report) => report.status,
+          () => 'unknown' as const,
+        )
+      : undefined;
+  const ready = postgres && ch && redis && (worker === undefined || worker === 'ok');
   // Non-failing details: a fenced project needs operator attention, not removal of this replica from routing.
   // Unauthenticated: the details carry only a cross-tenant count (no timestamps, never a project id), and `checks`
   // names the dependency that is down, nothing about it.
   return c.json(
-    { status: ready ? 'ok' : 'degraded', checks: { postgres, clickhouse: ch, redis }, audit, maintenance: { failedIngestRepairs: repairs } },
+    {
+      status: ready ? 'ok' : 'degraded',
+      checks: { postgres, clickhouse: ch, redis },
+      ...(worker ? { worker } : {}),
+      audit,
+      maintenance: { failedIngestRepairs: repairs },
+    },
     ready ? 200 : 503,
   );
 });
@@ -346,6 +363,7 @@ export const routes = app
   .route('/api', inviteLinkRoutes)
   .route('/api', invitationRoutes)
   .route('/api', signupModeRoutes)
+  .route('/api', usageRoutes)
   .route('/api', setupRoutes)
   .route('/api', dataRoutes)
   .route('/api', managementRoutes)

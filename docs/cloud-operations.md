@@ -357,7 +357,7 @@ archived; prune only release-owned completed Jobs under a separate retention pol
 The API uses `/livez` for startup/liveness and `/readyz` for routing. App readiness proxies
 `/readyz`; TCP liveness avoids restarting it just because storage is unavailable. The worker's
 `node dist/health.mjs` checks dependency connectivity and webhook signing configuration in a separate process.
-Check a completed job to confirm the live consumer is polling. Probe failures affect readiness only.
+The [worker check](worker-progress.md) confirms that the live consumer is polling. Probe failures affect readiness only.
 The extra Node readiness process shares the worker's 1 GiB memory limit: measure
 combined peak RSS/cgroup usage with concurrent retention and a probe, and leave
 headroom or change the probe design before qualifying that image (OPS-02).

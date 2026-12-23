@@ -3,6 +3,7 @@ import { Queue, Worker } from 'bullmq';
 import { evaluateAlerts } from './alert-evaluation';
 import { pruneAlerts, sendAlertEmails } from './alert-messages';
 import { env } from './env';
+import { recordProgress } from './progress-record';
 import { connection } from './queue';
 import { deliverWebhooks } from './webhook-delivery';
 import { scanWebhooks } from './webhook-discovery';
@@ -47,6 +48,7 @@ export async function startWebhookQueues(ch: ClickHouseClient, key: Buffer | nul
     const queue = new Queue(name, { ...options, defaultJobOptions: { removeOnComplete: 10, removeOnFail: 20 } });
     await queue.setGlobalConcurrency(1);
     const worker = new Worker(name, run, { ...options, concurrency: 1 });
+    recordProgress(worker);
     worker.on('error', () => console.error(JSON.stringify({ event: 'webhook.worker_error', queue: name })));
     worker.on('failed', () => console.error(JSON.stringify({ event: 'webhook.job_failed', queue: name })));
     await queue.upsertJobScheduler(name, { every: interval }, { name, data: {} });

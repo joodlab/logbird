@@ -30,12 +30,15 @@ apply only to the documented alternative in [cloud operations](cloud-operations.
 
 ## OPS-02 worker progress
 
-- [ ] Heartbeat must reflect the active consumer; collect oldest job age and sweep freshness.
-- [ ] Stopping consumption with healthy stores must fire the canary and alert.
+- [x] Heartbeat must reflect the active consumer; collect oldest job age and sweep freshness.
+  2026-12-23, local: [worker progress](worker-progress.md#evidence).
+- [ ] Stopping consumption with healthy stores must fire the canary and alert. The canary fires
+  (2026-12-23, local). Open: connect a monitor to the hosted deployment and record the alert arriving.
 - [ ] Prove lease recovery and drain within the 300-second Pod grace, or change the contract.
 - [ ] Measure combined worker + exec-readiness Node process memory during retention;
   qualify headroom below the 1 GiB cgroup limit or redesign the probe.
-- [ ] Write and rehearse the **worker-stuck runbook (TBD)** before activating that alert.
+- [ ] Rehearse the [worker runbook](worker-progress.md#when-it-is-late) on the hosted deployment
+  before activating that alert. A killed worker and its restart were rehearsed locally only.
 
 ## OPS-03 recovery
 

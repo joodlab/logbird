@@ -10,6 +10,8 @@ export * from './membership-roles';
 export * from './receipt-index-maintenance';
 export * from './safeguards';
 export * from './server-heartbeat';
+export * from './usage';
+export * from './worker-progress';
 
 const databaseUrl = keys().DATABASE_URL;
 const poolLimit = Number(new URL(databaseUrl).searchParams.get('connection_limit') ?? 10);

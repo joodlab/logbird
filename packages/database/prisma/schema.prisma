@@ -101,6 +101,10 @@ model Organization {
   projects    Project[]
   inviteLinks InviteLink[]
   ingestReceipts IngestReceipt[]
+  eventDays WorkspaceEventDay[]
+  eventMonths WorkspaceEventMonth[]
+  requestMonths WorkspaceRequestMonth[]
+  limit WorkspaceLimit?
 
   @@map("organization")
 }
@@ -177,6 +181,8 @@ model Project {
   @@index([exportDeleteStartedAt, id])
 }
 
+/// The statement trigger "IngestReceipt_meter_confirmed_events" (migration 20261223190000_workspace_usage, not visible to
+/// Prisma) counts each receipt into WorkspaceEventDay and WorkspaceEventMonth when it is confirmed.
 model IngestReceipt {
   projectId String
   eventId String
@@ -808,4 +814,60 @@ model CaptureHealthReport {
   report Json?
 
   @@id([projectId, source])
+}
+
+/// One row: when this database began to count usage. Usage before it is unknown, never zero.
+model UsageMetering {
+  id        Int      @id @default(1)
+  startedAt DateTime
+}
+
+/// Confirmed events per project and UTC day of receipt. Rows outlive their project.
+model WorkspaceEventDay {
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  projectId      String
+  day            DateTime     @db.Date
+  shard          Int          @db.SmallInt
+  events         BigInt
+
+  @@id([organizationId, day, projectId, shard])
+}
+
+model WorkspaceEventMonth {
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  month          DateTime     @db.Date
+  shard          Int          @db.SmallInt
+  events         BigInt
+
+  @@id([organizationId, month, shard])
+}
+
+model WorkspaceRequestMonth {
+  organizationId      String
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  month               DateTime     @db.Date
+  queries             BigInt       @default(0)
+  refusedQueries      BigInt       @default(0)
+  refusedEvents       BigInt       @default(0)
+  rateLimitedRequests BigInt       @default(0)
+
+  @@id([organizationId, month])
+}
+
+/// Limits an operator set for one workspace, replacing the server defaults. Null is unlimited.
+model WorkspaceLimit {
+  organizationId String       @id
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  monthlyEvents  BigInt?
+  monthlyQueries BigInt?
+  updatedAt      DateTime
+}
+
+/// The last outcome of each scheduled worker job, written after the worker consumed it (#55).
+model WorkerProgress {
+  job         String    @id
+  succeededAt DateTime?
+  failedAt    DateTime?
 }

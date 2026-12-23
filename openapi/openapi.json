@@ -39673,6 +39673,605 @@
         ]
       }
     },
+    "/api/workspace/usage": {
+      "get": {
+        "operationId": "console_workspace_usage_and_limits",
+        "parameters": [
+          {
+            "description": "UTC calendar month, `YYYY-MM`. Defaults to the current one.",
+            "in": "query",
+            "name": "month",
+            "schema": {
+              "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "events": {
+                      "additionalProperties": false,
+                      "description": "Events stored and confirmed, by the UTC day Logbird received them. A retried event counts once. Deleting a project or expiring events does not lower it.",
+                      "properties": {
+                        "basis": {
+                          "enum": [
+                            "measured",
+                            "at_least",
+                            "estimated",
+                            "unknown"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "basis"
+                      ],
+                      "type": "object"
+                    },
+                    "limits": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "events": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "limit": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Per UTC calendar month. Null: unlimited."
+                                },
+                                "remaining": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "source": {
+                                  "enum": [
+                                    "none",
+                                    "server",
+                                    "workspace"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "limit",
+                                "remaining",
+                                "source"
+                              ],
+                              "type": "object"
+                            },
+                            "queries": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "limit": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Per UTC calendar month. Null: unlimited."
+                                },
+                                "remaining": {
+                                  "anyOf": [
+                                    {
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0,
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "source": {
+                                  "enum": [
+                                    "none",
+                                    "server",
+                                    "workspace"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "limit",
+                                "remaining",
+                                "source"
+                              ],
+                              "type": "object"
+                            },
+                            "resetsAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "events",
+                            "queries",
+                            "resetsAt"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The limits in force now. Null for a past month."
+                    },
+                    "meteredSince": {
+                      "description": "When this Logbird instance began to count. Usage before it is unknown.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "period": {
+                      "additionalProperties": false,
+                      "description": "UTC calendar month; `to` is exclusive.",
+                      "properties": {
+                        "from": {
+                          "type": "string"
+                        },
+                        "month": {
+                          "type": "string"
+                        },
+                        "to": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "month",
+                        "from",
+                        "to"
+                      ],
+                      "type": "object"
+                    },
+                    "projects": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "days": {
+                            "description": "UTC days with events.",
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "day": {
+                                  "type": "string"
+                                },
+                                "events": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "day",
+                                "events"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "events": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "basis": {
+                                "enum": [
+                                  "measured",
+                                  "at_least",
+                                  "estimated",
+                                  "unknown"
+                                ],
+                                "type": "string"
+                              },
+                              "value": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "basis"
+                            ],
+                            "type": "object"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "description": "Null once the project is deleted.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "storage": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "basis": {
+                                "enum": [
+                                  "measured",
+                                  "at_least",
+                                  "estimated",
+                                  "unknown"
+                                ],
+                                "type": "string"
+                              },
+                              "value": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "basis"
+                            ],
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "events",
+                          "storage",
+                          "days"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "queries": {
+                      "additionalProperties": false,
+                      "description": "Requests that read event data, from the console, keys and viewer tokens, including failed ones.",
+                      "properties": {
+                        "basis": {
+                          "enum": [
+                            "measured",
+                            "at_least",
+                            "estimated",
+                            "unknown"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "basis"
+                      ],
+                      "type": "object"
+                    },
+                    "rateLimits": {
+                      "additionalProperties": false,
+                      "description": "Requests per minute: per project, and for `viewerRead` per minting key and tenant.",
+                      "properties": {
+                        "ingest": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "read": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        },
+                        "viewerRead": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "ingest",
+                        "read",
+                        "viewerRead"
+                      ],
+                      "type": "object"
+                    },
+                    "refused": {
+                      "additionalProperties": false,
+                      "description": "Refused by a monthly limit, and requests refused by the per-minute rate limits. A retried refusal counts again.",
+                      "properties": {
+                        "events": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "basis": {
+                              "enum": [
+                                "measured",
+                                "at_least",
+                                "estimated",
+                                "unknown"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "basis"
+                          ],
+                          "type": "object"
+                        },
+                        "queries": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "basis": {
+                              "enum": [
+                                "measured",
+                                "at_least",
+                                "estimated",
+                                "unknown"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "basis"
+                          ],
+                          "type": "object"
+                        },
+                        "rateLimitedRequests": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "basis": {
+                              "enum": [
+                                "measured",
+                                "at_least",
+                                "estimated",
+                                "unknown"
+                              ],
+                              "type": "string"
+                            },
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "basis"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "events",
+                        "queries",
+                        "rateLimitedRequests"
+                      ],
+                      "type": "object"
+                    },
+                    "storage": {
+                      "additionalProperties": false,
+                      "description": "Bytes on disk now, not in the period: each project's share, by rows, of the compressed event data it shares with other projects. Leaves out indexes, rollups and backups.",
+                      "properties": {
+                        "basis": {
+                          "enum": [
+                            "measured",
+                            "at_least",
+                            "estimated",
+                            "unknown"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "value",
+                        "basis"
+                      ],
+                      "type": "object"
+                    },
+                    "unsettledEvents": {
+                      "description": "Events in flight or awaiting recovery. They count toward the limit until they are confirmed or found not stored.",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "workspaceId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "workspaceId",
+                    "period",
+                    "meteredSince",
+                    "events",
+                    "unsettledEvents",
+                    "queries",
+                    "storage",
+                    "refused",
+                    "limits",
+                    "rateLimits",
+                    "projects"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Workspace usage and limits"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {},
+                    "error": {
+                      "items": {},
+                      "type": "array"
+                    },
+                    "success": {
+                      "enum": [
+                        false
+                      ],
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Workspace usage and limits",
+        "tags": [
+          "console"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "system_postgres_and_clickhouse_readiness",

@@ -100,6 +100,7 @@ One .env.example serves source development and containers. Empty URL overrides l
 | AUTH_RATE_LIMIT_PER_MINUTE / PUBLIC_RATE_LIMIT_PER_MINUTE | 30 / 600 per client: sign-in requests and failed public-API authentications |
 | INGEST_RATE_LIMIT_PER_MINUTE / READ_RATE_LIMIT_PER_MINUTE | 3000 / 1200 per project key (shared Redis limits) |
 | VIEWER_READ_RATE_LIMIT_PER_MINUTE / VIEWER_TOKEN_MINT_RATE_LIMIT_PER_MINUTE | 300 per minting key and tenant (viewer-token reads, on top of the project read limit) / 600 viewer tokens minted per key. See [scoped read access](scoped-read-access.md) |
+| WORKSPACE_MONTHLY_EVENT_LIMIT / WORKSPACE_MONTHLY_QUERY_LIMIT | Empty: unlimited. Events stored and queries run per workspace and month. See [usage and monthly limits](usage-and-limits.md) |
 | LOGBIRD_BIND / LOGBIRD_HTTP_PORT | 127.0.0.1 / 4600; only app is published |
 | LOGBIRD_IMAGE_REGISTRY / LOGBIRD_VERSION | ghcr.io/joodlab / 0.6.0; pulls `<registry>/logbird-<role>:<version>` |
 | LOGBIRD_SOURCE_VERSION | local; only the source-build override uses this tag |
@@ -525,6 +526,16 @@ rollback, disable all alert rules and let pending deliveries finish. Leave the n
 
 [Alerts](alerts.md) need no settings. The worker sends alert emails with the same `SMTP_*`, `MAIL_FROM` and `APP_URL` as
 webhook notices.
+
+### Usage metering on upgrade
+
+The Postgres migration `20261223190000_workspace_usage` adds tables and a trigger on `IngestReceipt`. Creating the trigger
+waits for running ingest requests and blocks new ones for a moment. Counting starts when it commits, also for servers of
+the previous version. Nothing is limited until you [set a limit](usage-and-limits.md#set-a-limit), and a server of the
+previous version does not enforce one: replace every API server first. On a rollback, leave the tables and the trigger in
+place.
+
+The worker now records its progress. Point a monitor at [the worker check](worker-progress.md#watch-it).
 
 ### Webhook delivery on upgrade
 

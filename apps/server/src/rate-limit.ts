@@ -5,6 +5,7 @@ import Redis from 'ioredis';
 import { parseTrustedHops, pickClientAddress } from './client-address';
 import { env } from './env';
 import type { AppEnv } from './types';
+import { requestCounts } from './usage-metering';
 
 const trustedHops = parseTrustedHops(env.TRUST_PROXY);
 
@@ -93,6 +94,11 @@ export function createPublicRateLimits({
     c.header('Retry-After', String(retryAfter(minute)));
     return c.json({ error: { code: 'rate_limited', message: 'Too many requests. Retry shortly.' } }, 429);
   };
+  /** A valid credential over its budget: counted, so the workspace's owner can see it. */
+  const refused = (c: Context<AppEnv>, minute: number) => {
+    requestCounts.add(c.get('project').organizationId, { rateLimitedRequests: 1 });
+    return denied(c, minute);
+  };
   return {
     /**
      * Only credentials which cannot authenticate can be rejected before lookup. Returns the 429 response (computed from
@@ -162,14 +168,14 @@ export function createPublicRateLimits({
             c.header('RateLimit-Limit', String(tighter ? viewerReadLimit : limit));
             c.header('RateLimit-Remaining', String(tighter ? tenantRemaining : projectRemaining));
             c.header('RateLimit-Reset', String(retryAfter(minute)));
-            if (Number(projectCount) < 0 || Number(projectCount) > limit) return denied(c, minute);
+            if (Number(projectCount) < 0 || Number(projectCount) > limit) return refused(c, minute);
             return next();
           }
           const count = Number(await store.eval(script, 1, projectKey, 120_000));
           c.header('RateLimit-Limit', String(limit));
           c.header('RateLimit-Remaining', String(Math.max(0, limit - count)));
           c.header('RateLimit-Reset', String(retryAfter(minute)));
-          if (count > limit) return denied(c, minute);
+          if (count > limit) return refused(c, minute);
         } catch {
           storageError();
         }
