@@ -61,6 +61,12 @@ The adapters above queue events in memory. [`@logbird/outbox`](../packages/integ
 event in your PostgreSQL transaction instead, delivers it from a worker (a BullMQ one is included), and reports the
 backlog, refused events and lost receipts. `examples/transactional-outbox` runs the whole path.
 
+## Showing and investigating history
+
+[`@logbird/embed`](../packages/embed/README.md) shows history inside your product from the browser, with short-lived
+viewer tokens instead of a read key. [`@logbird/investigation`](investigation.md) rebuilds what a record held from
+captured events. These two and the outbox are [not in a release yet](integrating-a-backend.md#install-the-sdk).
+
 ## Local examples
 
 See examples/hono, examples/tanstack-start, examples/vue and examples/nuxt. Run one at a time on

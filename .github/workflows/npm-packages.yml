@@ -9,6 +9,8 @@ on:
     paths:
       - 'packages/sdk/**'
       - 'packages/integrations/**'
+      - 'packages/investigation/**'
+      - 'packages/embed/**'
       - 'packages/contracts/**'
       - 'packages/tsconfig/**'
       - 'package.json'
@@ -30,6 +32,8 @@ on:
     paths:
       - 'packages/sdk/**'
       - 'packages/integrations/**'
+      - 'packages/investigation/**'
+      - 'packages/embed/**'
       - 'packages/contracts/**'
       - 'packages/tsconfig/**'
       - 'package.json'

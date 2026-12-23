@@ -6,15 +6,23 @@ there is no event. Works with node-postgres and with Prisma 6 and 7.
 
 Use it when losing an event in a crash is not acceptable. Otherwise the [SDK](../../sdk/README.md) alone is simpler.
 
-> Not on npm yet. It runs from this repository.
+## Install
+
+`@logbird/outbox` is not in a release yet, on npm or on GitHub.
+[Build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs) and install `logbird-outbox` and
+`logbird-sdk` from the same build. It needs Node 20 or later and is an ES module. `bullmq` (6.7.14 or later in 6.x) is an
+optional peer. Install it only if you use `@logbird/outbox/bullmq`, together with `ioredis`, which BullMQ 6 needs for
+connection options and does not install itself.
 
 ## Set up the table
 
-The library never changes your schema. Print the SQL from `packages/integrations/outbox` and add it to your migrations:
+The library never changes your schema. Print the SQL and add it to your migrations:
 
 ```sh
-node --import tsx -e "import('@logbird/outbox').then((o) => console.log(o.outboxSchemaSql()))"
+node -e "import('@logbird/outbox').then((o) => console.log(o.outboxSchemaSql()))"
 ```
+
+In a Logbird checkout, run it from `packages/integrations/outbox` with `node --import tsx`.
 
 Pass a name, optionally with a schema, for another table: `outboxSchemaSql('audit.logbird_outbox')`, with the same
 `table` option in `createOutbox`.

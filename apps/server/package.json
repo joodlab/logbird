@@ -46,6 +46,7 @@
     "tsdown": "^0.23.10",
     "tsx": "4.23.16",
     "typescript": "^7.0.2",
+    "@logbird/investigation": "workspace:*",
     "@logbird/outbox": "workspace:*",
     "@prisma/client": "7.10.1"
   }

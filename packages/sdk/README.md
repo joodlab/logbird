@@ -730,6 +730,8 @@ sent.
 
 ## Build your own durable queue
 
+This entry point is not in 0.6.0. [Build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs) to use it.
+
 `@logbird/sdk/delivery` has the two steps [`@logbird/outbox`](../integrations/outbox/README.md) is built on, for a store it
 does not support. `eventPreparer(options)` returns a function that fixes an event's id, time and redacted JSON once, or
 throws a `LogbirdError`. `deliverEvents(options, events)` sends those bytes in one request, once, and returns a

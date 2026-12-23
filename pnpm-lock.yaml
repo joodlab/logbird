@@ -440,6 +440,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@logbird/investigation':
+        specifier: workspace:*
+        version: link:../../packages/investigation
       '@logbird/outbox':
         specifier: workspace:*
         version: link:../../packages/integrations/outbox
@@ -1210,19 +1213,22 @@ importers:
 
   packages/investigation:
     dependencies:
-      '@logbird/contracts':
-        specifier: workspace:*
-        version: link:../contracts
       '@logbird/sdk':
         specifier: workspace:*
         version: link:../sdk
     devDependencies:
+      '@logbird/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@logbird/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
+      tsdown:
+        specifier: 0.23.10
+        version: 0.23.10(tsx@4.23.16)(typescript@7.0.2)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

@@ -2,25 +2,59 @@
   "name": "@logbird/investigation",
   "version": "0.6.1",
   "license": "MIT",
-  "private": true,
-  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joodlab/logbird.git",
+    "directory": "packages/investigation"
+  },
+  "homepage": "https://github.com/joodlab/logbird/tree/master/packages/investigation#readme",
+  "bugs": {
+    "url": "https://github.com/joodlab/logbird/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "sideEffects": false,
+  "type": "module",
   "exports": {
     ".": "./src/index.ts",
     "./collect": "./src/collect.ts",
     "./recovery": "./src/recovery.ts"
   },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      },
+      "./collect": {
+        "types": "./dist/collect.d.mts",
+        "import": "./dist/collect.mjs"
+      },
+      "./recovery": {
+        "types": "./dist/recovery.d.mts",
+        "import": "./dist/recovery.mjs"
+      }
+    }
+  },
   "scripts": {
+    "build": "tsdown",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
-    "@logbird/contracts": "workspace:*",
     "@logbird/sdk": "workspace:*"
   },
   "devDependencies": {
+    "@logbird/contracts": "workspace:*",
     "@logbird/tsconfig": "workspace:*",
     "@types/node": "^22.20.8",
+    "tsdown": "0.23.10",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

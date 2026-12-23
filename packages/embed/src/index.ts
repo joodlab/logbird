@@ -30,6 +30,7 @@ export {
   type EventReader,
   type EventState,
   type History,
+  type HistoryFilters,
   type HistorySource,
   type HistoryState,
   type Period,

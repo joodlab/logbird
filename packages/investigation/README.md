@@ -4,9 +4,17 @@ Answers questions about a record's past from Logbird's audit history: what cause
 a record held at a given time or version, how two points differ, and how to put a field back. Every answer cites the
 events it rests on and names what it could not establish.
 
-It is a private workspace package. The full guide, including how to connect your own event schema, is
-[docs/investigation.md](../../docs/investigation.md). A runnable consumer is in
-[examples/investigation](../../examples/investigation).
+The full guide, including how to connect your own event schema, is
+[docs/investigation.md](https://github.com/joodlab/logbird/blob/master/docs/investigation.md). A runnable consumer is in
+[examples/investigation](https://github.com/joodlab/logbird/tree/master/examples/investigation).
+
+## Install
+
+`@logbird/investigation` is not in a release yet, on npm or on GitHub.
+[Build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs) and install `logbird-investigation` and
+`logbird-sdk` from the same build. It needs Node 20 or later and is an ES module.
+
+## Use
 
 | Import | Runs | Holds |
 | --- | --- | --- |
@@ -27,5 +35,5 @@ const evidence = createEvidence({ ...collected, interpret: commitMetadata });
 const state = reconstruct(evidence, booking, { time: '2026-11-02T09:12:00.000Z' });
 ```
 
-Run the checks with `pnpm --filter @logbird/investigation typecheck` and `pnpm --filter @logbird/investigation test`.
+In a Logbird checkout, run the checks with `pnpm --filter @logbird/investigation typecheck` and `pnpm --filter @logbird/investigation test`.
 They need no services.

@@ -13,7 +13,7 @@ import { type ViewerClient, ViewerError, type ViewerEventDetail, type ViewerSear
 
 /** The last days before now, fixed bounds, or everything the token can read. */
 export type Period = { days: number } | { from: RangeBound; to?: RangeBound } | 'all';
-interface Filters {
+export interface HistoryFilters {
   /** A Logbird query that narrows the history further. */
   q?: string;
   outcome?: string;
@@ -22,7 +22,7 @@ interface Filters {
   period?: Period;
 }
 /** What a history shows. `name` is only used for headings; records and people are always selected by id. */
-export type HistorySource = Filters &
+export type HistorySource = HistoryFilters &
   (
     | { kind: 'activity' }
     | { kind: 'record'; record: { type: string; id: string; name?: string } }

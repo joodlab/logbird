@@ -7,15 +7,18 @@
 // - a known package (PACKAGES below), at the same version as the others (and the expected version, when given), with
 //   no `workspace:` specifier left anywhere in its manifest;
 // - `repository.directory` naming the package's folder, `license` MIT and a LICENSE file, `engines.node` set;
-// - every `exports` target present in the tarball, explicit declaration and runtime exports for the SDK and Hono,
+// - every `exports` target present in the tarball, explicit declaration and runtime exports where listed below,
 //   and nothing shipped but `dist/` JavaScript, declarations and source
 //   maps, `package.json`, the README, LICENSE and CHANGELOG (no source anywhere: `src/`, `lib/helper.ts`, `dist/x.ts`);
-// - its `dependencies` and `peerDependencies` exactly the allowed ones, every @logbird dependency at the same version,
-//   no optional or bundled dependencies, and `zod` / `@logbird/contracts` in none of those fields;
+// - its `dependencies` and `peerDependencies` exactly the allowed ones, exactly the allowed peers marked optional, every
+//   @logbird dependency at the same version, no optional or bundled dependencies, and `zod` / `@logbird/contracts` in
+//   none of those fields;
 // - every bare import in its built JavaScript and declarations (`dist/**/*.mjs`, `*.d.mts`, `*.d.ts`), read from the
 //   parsed file (static, type, side-effect, dynamic, `require`, re-export), declared as a dependency or peer dependency,
 //   or a Node built-in, or listed for that package below. Never `zod` and never `@logbird/contracts`: the SDK bundles
 //   what it needs from contracts, so the published packages do not depend on it;
+// - each `standalone` file present and importing nothing: a page loads it without a bundler, and no `exports` entry
+//   names it;
 // - no source map whose `sources` or `sourceRoot` is an absolute path (POSIX, drive, UNC or file: URL), as a local
 //   build would leave.
 // The tarballs are read here (gzip, then the tar headers); the code is parsed with @babel/parser.
@@ -46,6 +49,30 @@ const PACKAGES = {
     peers: ['@prisma/client'],
     alsoImports: [],
     typedEntrypoints: ['.'],
+  },
+  '@logbird/outbox': {
+    dir: 'packages/integrations/outbox',
+    dependencies: ['@logbird/sdk'],
+    peers: ['bullmq'],
+    optionalPeers: ['bullmq'],
+    alsoImports: [],
+    typedEntrypoints: ['.', './bullmq'],
+  },
+  '@logbird/investigation': {
+    dir: 'packages/investigation',
+    dependencies: ['@logbird/sdk'],
+    peers: [],
+    alsoImports: [],
+    typedEntrypoints: ['.', './collect', './recovery'],
+  },
+  '@logbird/embed': {
+    dir: 'packages/embed',
+    dependencies: ['@logbird/sdk'],
+    peers: ['react', 'vue'],
+    optionalPeers: ['react', 'vue'],
+    alsoImports: [],
+    typedEntrypoints: ['.', './dom', './react', './vue', './server'],
+    standalone: ['dist/standalone.js'],
   },
   '@logbird/vue': { dir: 'packages/integrations/vue', dependencies: ['@logbird/sdk'], peers: ['vue'], alsoImports: [] },
   '@logbird/tanstack-start': {
@@ -435,6 +462,11 @@ function main(folder, expected) {
     if (!same(dependencies, known.dependencies)) fail(`dependencies are [${dependencies.sort()}], expected [${[...known.dependencies].sort()}]`);
     const peers = Object.keys(manifest.peerDependencies ?? {});
     if (!same(peers, known.peers)) fail(`peerDependencies are [${peers.sort()}], expected [${[...known.peers].sort()}]`);
+    const meta = Object.entries(manifest.peerDependenciesMeta ?? {});
+    const optionalPeers = meta.filter(([, { optional }]) => optional === true).map(([name]) => name);
+    if (!same(optionalPeers, known.optionalPeers ?? []))
+      fail(`optional peers are [${optionalPeers.sort()}], expected [${[...(known.optionalPeers ?? [])].sort()}]`);
+    for (const path of known.standalone ?? []) if (!files.has(path)) fail(`does not carry ${path}`);
     for (const field of ['optionalDependencies', 'bundleDependencies', 'bundledDependencies']) {
       const value = manifest[field];
       // `true` bundles every dependency (npm accepts both spellings); false, absent and an empty list or object are fine.
@@ -466,6 +498,7 @@ function main(folder, expected) {
           fail(`${path} cannot be parsed, so its imports cannot be checked: ${error.message}`);
           continue;
         }
+        if (known.standalone?.includes(path) && specifiers.length) fail(`${path} must import nothing, but imports ${specifiers.join(', ')}`);
         for (const specifier of specifiers) {
           const name = specifier.startsWith('#') ? specifier : packageOf(specifier);
           if (FORBIDDEN.includes(name)) fail(`${path} imports ${specifier}: the published packages must not depend on ${name}`);

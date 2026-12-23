@@ -8,7 +8,9 @@ import { latestIsNewer, publishAssets } from './npm-publish.mjs';
 import { writeSums } from './npm-release-assets.mjs';
 
 const version = '1.2.3';
-const files = ['sdk', 'hono', 'vue', 'nuxt', 'tanstack-start', 'prisma'].map((name) => `logbird-${name}-${version}.tgz`);
+const files = ['sdk', 'hono', 'vue', 'nuxt', 'tanstack-start', 'prisma', 'outbox', 'investigation', 'embed'].map(
+  (name) => `logbird-${name}-${version}.tgz`,
+);
 
 function fixture(t) {
   const folder = mkdtempSync(join(tmpdir(), 'npm-publish-'));
@@ -18,7 +20,7 @@ function fixture(t) {
   return folder;
 }
 
-test('publishes SDK first, then adapters, all with latest', async (t) => {
+test('publishes SDK first, then the packages that depend on it, all with latest', async (t) => {
   const published = [];
   await publishAssets(
     fixture(t),
@@ -32,7 +34,7 @@ test('publishes SDK first, then adapters, all with latest', async (t) => {
   );
 });
 
-test('skips a matching SDK on a retry and completes the adapters', async (t) => {
+test('skips a matching SDK on a retry and completes the others', async (t) => {
   const published = [];
   const sdkIntegrity = `sha512-${createHash('sha512').update(files[0]).digest('base64')}`;
   await publishAssets(
@@ -81,7 +83,7 @@ test('a re-run of an older release leaves latest on the newer version', async (t
   );
 });
 
-test('reports Prisma first-publish failure after publishing the other five packages', async (t) => {
+test('a failed first publish stops there, after the packages before it', async (t) => {
   const failure = new Error('npm publish failed');
   const published = [];
   await assert.rejects(
@@ -90,7 +92,7 @@ test('reports Prisma first-publish failure after publishing the other five packa
       version,
       (name) => ({ missing: name === '@logbird/prisma' }),
       (path, tag) => {
-        if (basename(path) === files.at(-1)) throw failure;
+        if (basename(path) === files[5]) throw failure;
         published.push([basename(path), tag]);
       },
     ),
@@ -98,7 +100,7 @@ test('reports Prisma first-publish failure after publishing the other five packa
   );
   assert.deepEqual(
     published,
-    files.slice(0, -1).map((file) => [file, 'latest']),
+    files.slice(0, 5).map((file) => [file, 'latest']),
   );
 });
 

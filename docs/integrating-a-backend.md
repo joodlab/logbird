@@ -36,6 +36,10 @@ using the [tarball instructions](#install-from-tarballs). This version is unavai
 For later releases, check
 `pnpm view @logbird/prisma versions` before installing from npm.
 
+`@logbird/outbox`, `@logbird/investigation`, `@logbird/embed` and the SDK's `@logbird/sdk/delivery`
+entry point are not in 0.6.0, on npm or on its GitHub Release. Until a release carries them,
+[build the tarballs from a checkout](#install-from-tarballs).
+
 #### Requirements for 0.6.0
 
 - The SDK, Hono, Vue and Prisma packages require Node 20+. Nuxt requires Node
@@ -143,7 +147,9 @@ With **npm**, add it to `package.json`:
 With the SDK alone you need no override: `pnpm add ./vendor/logbird/logbird-sdk-X.Y.Z.tgz`
 (or `npm install …`) writes the `file:` dependency for you.
 
-For Vue, Nuxt or TanStack Start, use the matching adapter tarball and the same SDK override.
+For Vue, Nuxt, TanStack Start, the outbox, investigation or embed, use the matching tarball and the same SDK override.
+`bullmq` (for `@logbird/outbox/bullmq`) and `react` or `vue` (for `@logbird/embed/react` and `/vue`) are optional
+peers: npm and pnpm do not install them for you. BullMQ 6 also needs `ioredis`.
 Nuxt also depends on `@logbird/vue`. Verify `logbird-vue-X.Y.Z.tgz` and override
 `@logbird/vue` to its local file alongside the SDK override.
 

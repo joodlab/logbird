@@ -11,17 +11,9 @@ You need Logbird 0.4.1 or later. React 18.3 or 19 and Vue 3.5.22 or later are op
 
 ## Install
 
-```sh
-npm install @logbird/embed
-```
-
-If the package is not on npm yet, build it from a Logbird checkout and install the two files:
-
-```sh
-pnpm --filter @logbird/sdk --filter @logbird/embed build
-pnpm --filter @logbird/sdk --filter @logbird/embed exec pnpm pack --pack-destination /path/to/your-app
-npm install ./logbird-sdk-0.6.1.tgz ./logbird-embed-0.6.1.tgz
-```
+`@logbird/embed` is not in a release yet, on npm or on GitHub.
+[Build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs) and install `logbird-embed` and
+`logbird-sdk` from the same build. `react` and `vue` are optional peers: install the one you use, or neither.
 
 ## 1. Allow your site
 
@@ -68,7 +60,8 @@ app.post('/history-token', async (c) => {
 ></logbird-history>
 ```
 
-`logbird-embed.js` is `dist/standalone.js` from the package. Serve it from your own site. With a bundler, call
+`logbird-embed.js` is a copy of `node_modules/@logbird/embed/dist/standalone.js`, which needs no other file. Serve it from
+your own site. With a bundler, call
 `defineHistoryElement()` from `@logbird/embed/dom` instead.
 
 | `view` | Attributes |
