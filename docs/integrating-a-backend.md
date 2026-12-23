@@ -39,8 +39,8 @@ using the [tarball instructions](#install-from-tarballs). This version is unavai
 For later releases, check
 `pnpm view @logbird/prisma versions` before installing from npm.
 
-`@logbird/outbox`, `@logbird/investigation`, `@logbird/embed` and the SDK's `@logbird/sdk/delivery`
-entry point are not in 0.6.0, on npm or on its GitHub Release. Until a release carries them,
+`@logbird/outbox`, `@logbird/investigation`, `@logbird/embed`, `@logbird/cli`, the SDK's `@logbird/sdk/delivery`
+entry point, `changeTerm`, and `record` and `commit` on a change are not in 0.6.0, on npm or on its GitHub Release. Until a release carries them,
 [build the tarballs from a checkout](#install-from-tarballs).
 
 #### Requirements for 0.6.0

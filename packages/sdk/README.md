@@ -13,7 +13,8 @@ pnpm add --save-exact @logbird/sdk@0.6.0
 ```
 
 See the [0.6.0 API](https://github.com/joodlab/logbird/blob/v0.6.0/packages/sdk/README.md#capture) for this release.
-This guide also covers unreleased features, including `ingest_warning` and `LogbirdError.serverCode`.
+This guide also covers features that 0.6.0 does not have: `@logbird/sdk/delivery`, `changeTerm`, `record` and `commit`
+on a change, `ingest_warning` and `LogbirdError.serverCode`.
 To try them, [build and install local tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
 
 The SDK ships ES modules only. TypeScript 6 and 7 check the declarations under `nodenext`
@@ -272,7 +273,8 @@ if (horizon.oldestEventAt) {
 }
 ```
 
-`changeTerm` writes the search term for a field that took a value, both on the same change (servers newer than 0.6.1):
+`changeTerm` writes the search term for a field that took a value, both on the same change. It is not in
+SDK 0.6.0, and the server must be newer than 0.6.1:
 
 ```ts
 trailQuery({ target: { type: 'article', id }, range, q: changeTerm('after', 'status', 'PUBLISHED') });
@@ -700,7 +702,7 @@ audit('rooms.cleaned', {
 
 A combined list keeps the `changes_truncated` warnings, one for each cut comparison, as long as it holds the change objects
 themselves and not copies such as `{ ...change }`. The server also reports more than 256 changes in total. If you confirmed the write, add `commit: { state: 'committed', id: transactionId }`. Leave it out otherwise: Logbird
-never infers it from `outcome`. Both need a server newer than 0.6.1; an older one keeps them in the original payload only.
+never infers it from `outcome`. SDK 0.6.0 has neither. Both need a server newer than 0.6.1; an older one keeps them in the original payload only.
 
 `defineActions({...})` declares an application's actions once (copied and frozen; a declared `targets` list names at
 least one type). `typedAudit(audit, actions)` from `@logbird/sdk/integration` makes TypeScript refuse:

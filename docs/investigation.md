@@ -162,17 +162,15 @@ The digest shows that a plan was not altered after approval. It is not a signatu
 
 ## Connecting other work
 
-- **Changes to the read API.** The engine takes the SDK's `AuditEvent`. If a later release adds commit or version fields
-  to it, read them in an interpreter. Nothing else depends on where a fact comes from.
 - **Exact change queries.** `collectEvidence` reads whole record histories. A narrower query can supply events directly to
   `createEvidence`, with a matching `ReadCoverage` entry. Mark a read of a `record` complete only if it returned every event
   of that record in its window.
 - **Transactional capture.** An event that `enqueue` of [`@logbird/outbox`](../packages/integrations/outbox/README.md)
   stores exists only if its transaction committed, so its `metadata.commit` can state `committed` with the version that
   transaction wrote. `commitMetadata` reads it unchanged. `at` is then the time you give, set before the commit.
-- **A change-attribution contract.** `metadata.commit` is one record per event. A contract that attributes each change to
-  a record and version is planned separately. Until it exists, read several records from one event with your own
-  `Interpret`; once it does, it needs an interpreter beside `commitMetadata`, not a change to the engine.
+- **Changes to several records.** `metadata.commit` is one record per event. A change can also state its own `record` and
+  `commit` ([contract](concepts.md#changes-to-several-records)). This package does not read those two yet, so use your own
+  `Interpret` for them. A ready-made one would sit beside `commitMetadata`, and the engine would stay as it is.
 - **User interface.** The main entry point is pure and runs in a browser on events your server collected. Collecting,
   planning and executing belong on the server.
 
