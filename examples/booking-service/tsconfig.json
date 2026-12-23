@@ -1,0 +1,5 @@
+{
+  "extends": "@logbird/tsconfig/hono.json",
+  "compilerOptions": { "lib": ["ES2023", "DOM"] },
+  "include": ["src", "test"]
+}

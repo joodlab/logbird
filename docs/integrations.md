@@ -1,7 +1,7 @@
 # First-party integrations
 
 We maintain integrations for the stacks we use first: Hono, TanStack Start, Vue and Nuxt.
-Express, Next.js, Laravel and Django follow when we use them. Generated clients remain deferred;
+Next.js and NestJS have [examples](#nextjs-and-nestjs) to copy from instead of a package. Express, Laravel and Django follow when we use them. Generated clients remain deferred;
 these adapters use the hand-maintained TypeScript SDK.
 
 For an existing Node service, start with [Integrating an existing backend](integrating-a-backend.md).
@@ -61,6 +61,10 @@ The adapters above queue events in memory. [`@logbird/outbox`](../packages/integ
 event in your PostgreSQL transaction instead, delivers it from a worker (a BullMQ one is included), and reports the
 backlog, refused events and lost receipts. `examples/transactional-outbox` runs the whole path.
 
+[`examples/transactional-outbox`](../examples/transactional-outbox) uses it next to the automatic Prisma adapter, and
+shows how to record each change once. The adapter states on each change which record it belongs to and whether its
+transaction committed: see [what each change states](../packages/integrations/prisma/README.md#what-each-change-states).
+
 ## Showing and investigating history
 
 [`@logbird/embed`](../packages/embed/README.md) shows history inside your product from the browser, with short-lived
@@ -76,6 +80,16 @@ data, and your application keeps authorizing every call.
 [`@logbird/mcp`](../packages/integrations/mcp/README.md) is a read-only MCP server that lets an AI client investigate one
 scope of the history. Both can link events to your trace, error and deployment tools. Neither is [in a
 release yet](integrating-a-backend.md#install-the-sdk). `examples/agents` runs them together without services.
+
+## Next.js and NestJS
+
+These examples run from a source checkout only. No package is published for either framework: each has one file of helpers
+to copy, and an `AGENTS.md` with instructions for coding agents.
+
+- [`examples/nextjs`](../examples/nextjs): Route Handlers and Server Actions of the App Router.
+- [`examples/nestjs`](../examples/nestjs): a middleware, a guard and parameter decorators.
+- [`examples/booking-service`](../examples/booking-service): the application both use. It has the session's tenant in every
+  query, the event in the same transaction as the change, private fields, and a retried job linked to its request.
 
 ## Local examples
 
