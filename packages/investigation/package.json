@@ -1,0 +1,27 @@
+{
+  "name": "@logbird/investigation",
+  "version": "0.6.1",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./collect": "./src/collect.ts",
+    "./recovery": "./src/recovery.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@logbird/contracts": "workspace:*",
+    "@logbird/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

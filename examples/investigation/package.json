@@ -1,0 +1,24 @@
+{
+  "name": "@logbird/example-investigation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@logbird/clickhouse": "workspace:*",
+    "@logbird/contracts": "workspace:*",
+    "@logbird/investigation": "workspace:*",
+    "@logbird/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "^22.20.8",
+    "tsx": "4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "version": "0.6.1"
+}

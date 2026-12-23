@@ -630,6 +630,37 @@ importers:
         specifier: 4.23.16
         version: 4.23.16
 
+  examples/investigation:
+    dependencies:
+      '@logbird/clickhouse':
+        specifier: workspace:*
+        version: link:../../packages/clickhouse
+      '@logbird/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@logbird/investigation':
+        specifier: workspace:*
+        version: link:../../packages/investigation
+      '@logbird/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+    devDependencies:
+      '@logbird/tsconfig':
+        specifier: workspace:*
+        version: link:../../packages/tsconfig
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
+
   examples/nuxt:
     dependencies:
       '@logbird/nuxt':
@@ -1081,6 +1112,28 @@ importers:
       vue:
         specifier: 3.5.47
         version: 3.5.47(typescript@7.0.2)
+
+  packages/investigation:
+    dependencies:
+      '@logbird/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@logbird/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+    devDependencies:
+      '@logbird/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/sdk:
     devDependencies:
