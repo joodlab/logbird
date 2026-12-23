@@ -16,7 +16,10 @@ what changed*.
    improve their instrumentation, but we never drop data for being off-standard.
 2. **Capture is the client's job.** We ship an SDK, docs and recommended patterns. The guarantee starts at our
    `202`: once acknowledged, an event is durably in ClickHouse and searchable within seconds.
-3. **History starts the day capture starts.** No backfill / reconstruction tooling.
+3. **History starts the day capture starts.** Logbird never invents or backfills events: nothing is written into the
+   history to stand for something that was not captured. Tools may reconstruct what a record held from captured facts,
+   such as explicit commit statements and checkpoints. Every reconstructed value cites the evidence it rests on, and
+   what the evidence does not establish is reported as such, never guessed.
 4. **Retention = permanent deletion.** Each project has `retentionDays`; older events are deleted for good.
    Lowering retention requires typing the project slug and immediately purges data beyond the new window.
 5. **Dogfood.** Logbird records its own management actions (project created, key created/revoked, retention
@@ -39,6 +42,8 @@ packages/email       react-email templates (OTP sign-in, invitation) + SMTP send
 packages/ui          shadcn design system (UI SDK primitives), tokens, charts, shared components
 packages/sdk         `@logbird/sdk` TypeScript client: batching, retries, idempotent ids, flush on exit
 packages/integrations/outbox  `@logbird/outbox`: PostgreSQL transactional outbox for producers, delivery health, recovery
+packages/investigation  `@logbird/investigation`: record reconstruction, cause chains and recovery plans from captured events
+packages/embed       `@logbird/embed`: history views for other products, read with short-lived viewer tokens
 packages/seed        Fictional hospitality data generator that sends through the public ingest API
 ```
 
