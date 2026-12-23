@@ -169,6 +169,9 @@ model Project {
   supportSettings SupportSettings?
   alertRules AlertRule[]
   captureHealthReports CaptureHealthReport[]
+  safeguards ProjectSafeguard[]
+  evidenceRequests EvidenceRequest[]
+  evidenceSchedules EvidenceSchedule[]
 
   @@unique([organizationId, slug])
   @@index([exportDeleteStartedAt, id])
@@ -411,6 +414,95 @@ model ExportLease {
   @@index([namespace, userId, expiresAt])
   @@index([namespace, workspaceId, expiresAt])
   @@index([projectId, expiresAt])
+}
+
+/// The signed manifest (compact JWS) of a completed export, written with its confirmed outcome. No FK: like the outcome,
+/// it outlives its project.
+model ExportManifest {
+  exportId String @id
+  namespace String
+  organizationId String
+  projectId String
+  /// Set for API exports: only this key, or this viewer token, may read the manifest through /v1.
+  apiKeyId String?
+  viewerTokenId String?
+  kid String
+  jws String
+  createdAt DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+}
+
+/// Opt-in retention lock, legal hold or export approval rule; active until `releasedAt`. Raw SQL Prisma cannot see
+/// (migration 20261223120000_export_evidence): a CHECK that two different people release it, and the trigger
+/// "Project_safeguard_fence", which refuses a retention decrease, a project delete and, under a legal hold, any new
+/// destructive-maintenance fence (SQLSTATE LB423).
+model ProjectSafeguard {
+  id String @id @default(cuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind String
+  reason String
+  createdById String
+  createdByName String
+  createdAt DateTime @default(now())
+  deletionPendingAtStart Boolean @default(false)
+  releaseRequestedById String?
+  releaseRequestedByName String?
+  releaseRequestedAt DateTime?
+  releasedById String?
+  releasedByName String?
+  releasedAt DateTime?
+
+  @@index([projectId, releasedAt, kind])
+}
+
+/// People are stored by id and name, not FK: the record of who asked and who decided survives account deletion.
+/// A CHECK (same migration) refuses an approval by the requester.
+model EvidenceRequest {
+  id String @id @default(cuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scheduleId String?
+  format String
+  from DateTime
+  to DateTime
+  q String @default("")
+  reason String
+  /// pending | approved | rejected | canceled
+  status String @default("pending")
+  requestedById String
+  requestedByName String
+  createdAt DateTime @default(now())
+  decidedById String?
+  decidedByName String?
+  decidedAt DateTime?
+  decisionNote String?
+  expiresAt DateTime?
+  lastExportId String?
+  lastExportedAt DateTime?
+
+  @@unique([scheduleId, from])
+  @@index([projectId, createdAt])
+}
+
+model EvidenceSchedule {
+  id String @id @default(cuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  cadence String
+  format String
+  q String @default("")
+  reason String
+  createdById String
+  createdByName String
+  createdAt DateTime @default(now())
+  /// End of the current period; null once disabled.
+  nextRunAt DateTime?
+  disabledReason String?
+
+  @@index([projectId])
+  @@index([nextRunAt])
 }
 
 // Membership-independent failed-auth staging. Legacy encrypted identities are quarantined; new rows hold only HMACs.

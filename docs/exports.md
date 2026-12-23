@@ -98,6 +98,10 @@ record to `Get-FileHash -Algorithm SHA256 <file>` and `(Get-Item <file>).Length`
 and `wc -c <file>` elsewhere. Matching those values establishes that the file matches the producer's output;
 it does not establish who saved it or when it reached a client's disk.
 
+With a signing key configured, a completed export also has a [signed manifest](export-evidence.md) that can be checked
+offline. Projects can require [an approved request](export-evidence.md#export-approval-and-evidence-requests) for every
+export; one without it is refused at admission (`403 export_approval_required`) and leaves no activity record.
+
 ## Audit lifecycle and failures
 
 Admission refusals (`429 export_busy`, `503 export_project_busy`) are not exports and leave no activity record.

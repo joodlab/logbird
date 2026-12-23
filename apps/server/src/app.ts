@@ -9,7 +9,15 @@ import {
   StoreOverloadedError,
 } from '@logbird/clickhouse';
 import { queryErrorDetailsSchema } from '@logbird/contracts';
-import { isWorkspaceNeedsOwnerError, Prisma, ProjectBusyError, prisma, WORKSPACE_NEEDS_OWNER } from '@logbird/database';
+import {
+  isProjectHeldError,
+  isWorkspaceNeedsOwnerError,
+  Prisma,
+  ProjectBusyError,
+  ProjectHeldError,
+  prisma,
+  WORKSPACE_NEEDS_OWNER,
+} from '@logbird/database';
 import { failedRepairStatus } from '@logbird/worker/project-repair';
 import { connection } from '@logbird/worker/queue';
 import { type Context, Hono } from 'hono';
@@ -30,6 +38,7 @@ import { dataRoutes, publicRoutes } from './data-routes';
 import { deleteFailureResponse } from './delete-errors';
 import { env } from './env';
 import { ApiError } from './errors';
+import { evidenceRoutes } from './evidence-routes';
 import { ingestReceiptFailureResponse } from './ingest-receipt-errors';
 import { invitationRoutes } from './invitation-routes';
 import { inviteLinkRoutes } from './invite-link-routes';
@@ -72,14 +81,14 @@ const EXPOSED_HEADERS = [
   'Retry-After',
 ];
 /**
- * Browser access with viewer tokens (#138) to GET /v1/events[/:id], /v1/facets, /v1/export and /v1/project. No cookies
+ * Browser access with viewer tokens (#138) to GET /v1/events[/:id], /v1/facets, /v1/export, its manifest and /v1/project. No cookies
  * are ever used (no Allow-Credentials). The preflight carries no Authorization header, so it is answered for any origin;
  * the actual response is readable only by an origin on the minting key's `embedOrigins` (other origins get 403
  * origin_not_allowed from requireReader). A 401 is readable by any origin so an embed can tell it must refresh its
  * token. Read keys never get CORS: they belong on servers.
  */
 const viewerReadPath = (c: Context) =>
-  /^\/v1\/(?:events(?:\/[^/]+)?|facets|export|project)$/.test(c.req.path) &&
+  /^\/v1\/(?:events(?:\/[^/]+)?|facets|export|exports\/[^/]+\/manifest|project)$/.test(c.req.path) &&
   (c.req.method === 'GET' || (c.req.method === 'OPTIONS' && c.req.header('access-control-request-method') === 'GET'));
 app.use('/v1/*', async (c, next) => {
   const origin = c.req.header('origin');
@@ -178,6 +187,11 @@ app.onError(async (error, c) => {
       { error: { code: 'key_restricted', message: 'A replacement key must keep the scope and the expiry of the key it replaces.' } },
       409,
     );
+  // A retention lock or legal hold, refused by the API or by the database backstop behind it.
+  if (isProjectHeldError(error)) {
+    const { code, message } = error instanceof ProjectHeldError ? error : new ProjectHeldError();
+    return c.json({ error: { code, message } }, 409);
+  }
   // The member trigger refusing to leave a workspace without an owner, reached outside better-auth.
   if (isWorkspaceNeedsOwnerError(error)) return c.json({ error: { ...WORKSPACE_NEEDS_OWNER } }, 409);
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
@@ -338,6 +352,7 @@ export const routes = app
   .route('/api', webhookRoutes)
   .route('/api', caseRoutes)
   .route('/api', alertRoutes)
+  .route('/api', evidenceRoutes)
   .route('/v1', publicRoutes);
 let openApiDocument: ReturnType<typeof generateSpecs> | undefined;
 app.get(

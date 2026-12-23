@@ -24,6 +24,7 @@ vi.mock('@logbird/database', () => ({
   },
   // The database clock (retention reads cutoffs from it, never the worker's clock).
   databaseClock: async () => new Date(),
+  onLegalHold: async () => false,
   ProjectBusyError: class extends Error {},
   // Every API server supports background retention (the capability gate, #296).
   BACKGROUND_RETENTION_CAPABILITY: 'background-retention-v1',

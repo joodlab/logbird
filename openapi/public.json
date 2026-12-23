@@ -2814,6 +2814,180 @@
         ]
       }
     },
+    "/v1/exports/{exportId}/manifest": {
+      "get": {
+        "description": "The signed manifest of a completed export: its SHA-256, byte and row counts, applied range, scope, masks, requester, approval and stated limits, as a compact JWS (EdDSA). Only the key or viewer token that ran the export can read it. 409 export_pending just after the download ends (retry), 409 export_not_completed for a failed or unconfirmed export, 404 manifest_unavailable when no signing key was configured. Check it offline with packages/evidence/verify-export.mjs and a public key you obtained separately; docs/export-evidence.md says what it does and does not establish.",
+        "operationId": "public_export_manifest",
+        "parameters": [
+          {
+            "description": "The X-Logbird-Export-Id of the export.",
+            "in": "path",
+            "name": "exportId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "exportId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "kid": {
+                      "type": "string"
+                    },
+                    "manifest": {
+                      "description": "Compact JWS. Save it next to the export file and check both with the offline verifier.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "exportId",
+                    "kid",
+                    "manifest"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Export manifest",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests per minute of the tightest bucket that applies: the project bucket for its key kind; for viewer-token reads the minting key + tenant bucket when it is tighter; for minting, the per-key mint bucket",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests remaining in this window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the fixed window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "a request budget is exhausted (the project bucket; for viewer tokens the minting key + tenant bucket; for minting the per-key bucket) or the peer authentication-failure budget is. Public limits fail open if Redis is unavailable.",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests per minute of the tightest bucket that applies: the project bucket for its key kind; for viewer-token reads the minting key + tenant bucket when it is tighter; for minting, the per-key mint bucket",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests remaining in this window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the fixed window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Retry-After": {
+                "description": "Seconds before retrying; budget headers apply only after authentication",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "readKey": []
+          },
+          {
+            "viewerToken": []
+          }
+        ],
+        "summary": "Export manifest",
+        "tags": [
+          "public/v1"
+        ]
+      }
+    },
     "/v1/facets": {
       "get": {
         "description": "Counts of the most frequent values of `field` (optionally split `by` a second field) among the events in one time window that match `q`. Same window rules as search: without `from` it is at most the 24 hours before `to` (the store limits, 1900-01-01T00:00:00.000Z to 2299-12-31T23:59:59.999Z, can shorten it), and the response states the window it applied as `range`. Values are ordered by count, most frequent first.",
@@ -3280,6 +3454,107 @@
         "summary": "Facets",
         "tags": [
           "public/v1"
+        ]
+      }
+    },
+    "/v1/integrity/keys": {
+      "get": {
+        "description": "The public Ed25519 key that signs export manifests, as a JWK Set (empty when signing is off). Keep your own copy from a channel you trust: a key is not trustworthy because the server that signed with it also serves it.",
+        "operationId": "system_manifest_signing_keys",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "keys": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "alg": {
+                            "const": "EdDSA",
+                            "type": "string"
+                          },
+                          "crv": {
+                            "const": "Ed25519",
+                            "type": "string"
+                          },
+                          "kid": {
+                            "type": "string"
+                          },
+                          "kty": {
+                            "const": "OKP",
+                            "type": "string"
+                          },
+                          "use": {
+                            "const": "sig",
+                            "type": "string"
+                          },
+                          "x": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kty",
+                          "crv",
+                          "x",
+                          "kid",
+                          "alg",
+                          "use"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "keys"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "JWK Set"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          }
+        },
+        "security": [],
+        "summary": "Manifest signing keys",
+        "tags": [
+          "system"
         ]
       }
     },

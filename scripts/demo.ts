@@ -1,7 +1,7 @@
 ﻿import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { createClickHouseClient, purgeProject } from '@logbird/clickhouse';
-import { prisma, withProjectLock } from '@logbird/database';
+import { assertDeletionAllowed, prisma, withProjectLock } from '@logbird/database';
 import { Logbird } from '@logbird/sdk';
 import { generateEvents, SEED_PROFILES, type SeedProfile } from '@logbird/seed';
 import { generateApiKey } from '../apps/server/src/keys';
@@ -48,7 +48,10 @@ try {
       update: { name, retentionDays },
       create: { organizationId: org.id, name, slug, retentionDays },
     });
-    await withProjectLock(project.id, async () => purgeProject(ch, project.id));
+    await withProjectLock(project.id, async () => {
+      await assertDeletionAllowed(project.id);
+      await purgeProject(ch, project.id);
+    });
     const material = generateApiKey('ingest');
     await prisma.apiKey.create({
       data: { projectId: project.id, name: 'Demo run', kind: 'ingest', hash: material.hash, prefix: material.prefix, createdById: user.id },

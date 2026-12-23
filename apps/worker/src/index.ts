@@ -1,5 +1,5 @@
 import { assertSupportedClickHouse } from '@logbird/clickhouse';
-import { closeProjectLocks, prisma, sweepExpiredAuthRecords, sweepIngestReceipts } from '@logbird/database';
+import { closeProjectLocks, openScheduledEvidenceRequests, prisma, sweepExpiredAuthRecords, sweepIngestReceipts } from '@logbird/database';
 import { Queue, Worker } from 'bullmq';
 import { env } from './env';
 import { probeIngestRecovery } from './ingest-recovery';
@@ -58,6 +58,12 @@ const receiptWorker = new Worker(
       );
       return;
     }
+    if (job.name === 'evidence-schedules.open') {
+      // Postgres-only as well, and usually finds nothing due.
+      const result = await openScheduledEvidenceRequests();
+      if (result.opened || result.disabled) console.log(JSON.stringify({ level: 'info', event: 'evidence.requests_opened', ...result }));
+      return;
+    }
     const started = Date.now();
     const result = await sweepIngestReceipts();
     console.log(
@@ -70,7 +76,12 @@ receiptWorker.on('failed', (job, error) =>
   console.error(
     JSON.stringify({
       level: 'error',
-      event: job?.name === 'auth-records.sweep' ? 'auth.records_sweep_failed' : 'ingest.receipt_sweep_failed',
+      event:
+        job?.name === 'auth-records.sweep'
+          ? 'auth.records_sweep_failed'
+          : job?.name === 'evidence-schedules.open'
+            ? 'evidence.requests_failed'
+            : 'ingest.receipt_sweep_failed',
       jobId: job?.id,
       // Prisma prefixes its own preamble, so keep the end of the message, where the database's reason is.
       code: (error as { code?: unknown } | undefined)?.code,
@@ -83,6 +94,7 @@ receiptWorker.on('failed', (job, error) =>
 receiptWorker.on('error', () => console.error(JSON.stringify({ level: 'error', event: 'ingest.receipt_worker_error' })));
 await receiptQueue.upsertJobScheduler('ingest-receipts-minute', { every: 60_000 }, { name: 'ingest-receipts.prune', data: {} });
 await receiptQueue.upsertJobScheduler('auth-records-hourly', { every: 3_600_000 }, { name: 'auth-records.sweep', data: {} });
+await receiptQueue.upsertJobScheduler('evidence-schedules-minute', { every: 60_000 }, { name: 'evidence-schedules.open', data: {} });
 // Recovery and fence lifting have their own worker; an online rebuild cannot occupy their queue.
 const compactionQueueName = 'ingest-receipt-index-compaction';
 const compactionQueue = new Queue(compactionQueueName, {

@@ -24,7 +24,7 @@
  */
 import { parseArgs } from 'node:util';
 import { createClickHouseClient, deleteAndVerify, purgeProject } from '@logbird/clickhouse';
-import { prisma, withProjectLock } from '@logbird/database';
+import { assertDeletionAllowed, prisma, withProjectLock } from '@logbird/database';
 
 export const THROWAWAY_EMAIL = /^(newcomer|ui-smoke|smoke|e2e|invite|invited|foundation|qa)-[\w.+-]*@(logbird\.local|example\.test)$/i;
 export const SMOKE_PROJECT = [/^Backend gaps [0-9a-f-]{36}$/i, /^Smoke (project|fixture)$/i];
@@ -112,7 +112,11 @@ try {
   if (!apply) {
     console.log('\nDry run: nothing changed. Re-run with --yes to apply.');
   } else {
-    const purge = (projectId: string) => withProjectLock(projectId, () => purgeProject(ch, projectId));
+    const purge = (projectId: string) =>
+      withProjectLock(projectId, async () => {
+        await assertDeletionAllowed(projectId);
+        await purgeProject(ch, projectId);
+      });
     for (const p of dropProjects) {
       await purge(p.id);
       await prisma.project.delete({ where: { id: p.id } });

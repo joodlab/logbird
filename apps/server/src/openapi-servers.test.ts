@@ -76,9 +76,12 @@ it('documents the project-access 409 on every console project operation so every
         'webhook_disabled',
         'webhook_delivery_pending',
         'webhook_secret_overlap_limit',
+        'project_held',
+        'evidence_request_not_approved',
+        'already_decided',
       ])
         expect(schema && admits(schema, code), `${path} admits ${code}`).toBe(true);
     }
   }
-  expect(operations).toBe(62);
+  expect(operations).toBe(76);
 });

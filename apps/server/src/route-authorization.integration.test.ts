@@ -109,6 +109,23 @@ it('denies anonymous and foreign-project requests through every concrete route; 
       },
     });
     const range = { from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date(Date.now() + 60_000).toISOString() };
+    const evidenceExportId = '00000000-0000-4000-8000-000000000072';
+    const evidence = await prisma.evidenceRequest.create({
+      data: {
+        projectId: allowed,
+        format: 'jsonl',
+        from: range.from,
+        to: range.to,
+        reason: 'QA matrix',
+        requestedById: actor.id,
+        requestedByName: 'QA requester',
+        status: 'approved',
+        decidedById: 'qa-other-person',
+        decidedByName: 'QA approver',
+        decidedAt: new Date(),
+        expiresAt: new Date(Date.now() + 3_600_000),
+      },
+    });
     const pathFor = (pattern: string, project: string) => {
       const path = pattern
         .replace(':projectId', project)
@@ -116,11 +133,12 @@ it('denies anonymous and foreign-project requests through every concrete route; 
         .replace(':id', webhook.id)
         .replace(':caseId', supportCase.id)
         .replace(':ruleId', rule.id)
-        .replace(':exportId', '00000000-0000-4000-8000-000000000072')
+        .replace(':exportId', evidenceExportId)
+        .replace(':requestId', evidence.id)
         .replace(':operationId', 'shared-operation')
         .replace(':kind', 'actor')
         .replace(':entityId', 'shared-actor')
-        .replace(/:(?:keyId|viewId|linkId|invitationId|token)/g, 'unknown');
+        .replace(/:(?:keyId|viewId|linkId|invitationId|token|safeguardId|scheduleId)/g, 'unknown');
       return `${path}?${new URLSearchParams({ ...range, since: range.from, field: 'action', kind: path.endsWith('/preview') ? 'match' : 'actor', format: 'jsonl' })}`;
     };
     for (const [method, pattern, policy] of consoleMatrix) {
@@ -163,7 +181,7 @@ it('denies anonymous and foreign-project requests through every concrete route; 
       data: { id: randomUUID(), userId: owner.id, organizationId: allowedOrganization, role: 'owner', createdAt: new Date() },
     });
     await prisma.member.update({ where: { id: membership.id }, data: { role: 'member' } });
-    for (const [method, pattern] of consoleMatrix.filter(([, , policy]) => policy === 'admin')) {
+    for (const [method, pattern] of consoleMatrix.filter(([, , policy]) => policy === 'admin' || policy === 'owner')) {
       const response = await request(pathFor(pattern, allowed), method, actor.cookie, method === 'GET' || method === 'DELETE' ? undefined : {});
       expect(response.status, `member ${method} ${pattern}`).toBe(403);
       await response.text();
@@ -174,7 +192,20 @@ it('denies anonymous and foreign-project requests through every concrete route; 
       ['ingest', ingestKey],
       ['read', readKey],
     ] as const) {
-      await prisma.apiKey.create({ data: { projectId: allowed, name: 'QA matrix', kind, hash: key.hash, prefix: key.prefix } });
+      const { id } = await prisma.apiKey.create({ data: { projectId: allowed, name: 'QA matrix', kind, hash: key.hash, prefix: key.prefix } });
+      // Only the key that ran an export reads its manifest.
+      if (kind === 'read')
+        await prisma.exportManifest.create({
+          data: {
+            exportId: evidenceExportId,
+            namespace: process.env.BULLMQ_PREFIX ?? '{logbird}',
+            organizationId: allowedOrganization,
+            projectId: allowed,
+            apiKeyId: id,
+            kid: 'qa-matrix',
+            jws: 'qa.matrix.manifest',
+          },
+        });
     }
     const compositeId = encodeURIComponent('record:section:shared-record');
     const entityPath = `/api/projects/${allowed}/entities/target/${compositeId}`;
@@ -198,7 +229,7 @@ it('denies anonymous and foreign-project requests through every concrete route; 
       expect(response.status).toBe(401);
       await response.text();
     }
-    for (const [method, pattern, policy] of consoleMatrix.filter(([, path]) => path.startsWith('/v1/'))) {
+    for (const [method, pattern, policy] of consoleMatrix.filter(([, path, policy]) => path.startsWith('/v1/') && policy !== 'public')) {
       const ingestRoute = policy === 'ingest-key';
       const body =
         pattern === '/v1/viewer-tokens'
@@ -258,6 +289,7 @@ it('denies anonymous and foreign-project requests through every concrete route; 
     for (const project of projects) await purgeProject(clickhouse, project);
     for (const organization of organizations) {
       await prisma.exportLease.deleteMany({ where: { workspaceId: organization } });
+      await prisma.exportManifest.deleteMany({ where: { organizationId: organization } });
       await prisma.auditOutbox.deleteMany({ where: { stream: `ws:${organization}` } });
       await purgeProject(clickhouse, `ws:${organization}`);
       await prisma.organization.deleteMany({ where: { id: organization } });

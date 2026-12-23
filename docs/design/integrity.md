@@ -1,6 +1,8 @@
 # Record integrity: options and a recommendation
 
-Status: proposal for the owner's decision, 2026-11-29. Nothing here is built. Until a phase below ships, Logbird
+Status: proposal for the owner's decision, 2026-11-29. Of phase 1, signed manifests and an offline verifier are built
+(2026-12-23, [export evidence](../export-evidence.md)). They cover the exported file only: `eventsRoot`, comparing two
+exports event by event, publishing retired keys and an npm package are not built, and neither is any later phase. Logbird
 claims no tamper evidence, and the marketing guards that enforce that (`apps/www/src/content/comparisons.ts` lists
 "Tamper evidence: None"; the content tests reject "tamper", "immutable", "integrity" and "proof" near the export
 digest) stay as they are.

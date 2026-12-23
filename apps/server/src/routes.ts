@@ -21,7 +21,7 @@ import {
   updateWorkspaceSchema,
   workspaceSchema,
 } from '@logbird/contracts';
-import { Prisma, prisma, withProjectLock } from '@logbird/database';
+import { assertDeletionAllowed, onLegalHold, Prisma, prisma, withProjectLock } from '@logbird/database';
 import { retentionQueue } from '@logbird/worker/queue';
 import { enforceProjectRetention } from '@logbird/worker/retention';
 import { Hono } from 'hono';
@@ -189,15 +189,17 @@ export const managementRoutes = new Hono<AppEnv>()
     }),
     async (c) => {
       const project = c.get('project');
-      const [stats, lastRun, scheduler] = await Promise.all([
+      const [stats, lastRun, scheduler, purgePaused] = await Promise.all([
         retentionStats(clickhouse, project.id, c.req.valid('query').preview),
         prisma.retentionRun.findFirst({ where: { projectId: project.id, kind: 'retention' }, orderBy: { startedAt: 'desc' } }),
         retentionQueue.getJobScheduler('retention-hourly'),
+        onLegalHold(project.id),
       ]);
       return c.json(
         retentionStatusSchema.parse({
           retentionDays: project.retentionDays,
           ...stats,
+          purgePaused,
           nextPurgeAt: scheduler?.next ? new Date(scheduler.next).toISOString() : null,
           lastRun: lastRun
             ? {
@@ -226,6 +228,7 @@ export const managementRoutes = new Hono<AppEnv>()
           const current = await tx.project.findUniqueOrThrow({ where: { id } });
           if (input.retentionDays !== undefined && input.retentionDays < current.retentionDays && confirm !== current.slug)
             throw new ApiError(422, 'confirmation_required', 'Type the project slug to lower retention.');
+          if (input.retentionDays !== undefined && input.retentionDays < current.retentionDays) await assertDeletionAllowed(id, tx);
           const project = await tx.project.update({
             where: { id },
             data: {
@@ -284,6 +287,7 @@ export const managementRoutes = new Hono<AppEnv>()
       const projectId = c.get('project').id;
       // Exclusive project lock: ingest (shared lock) cannot claim or insert for this project until it is gone.
       await withProjectLock(projectId, async () => {
+        await assertDeletionAllowed(projectId);
         await beginDestructiveMaintenance(projectId);
         // Any failure leaves the fence: an ambiguous CH response can outlive this lock.
         await stopMaintenance(projectId);

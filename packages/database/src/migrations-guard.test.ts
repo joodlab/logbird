@@ -63,3 +63,16 @@ it('keeps the ApiKey roll fence: created once, never dropped, replaced or disabl
     expect(dropsFence(statement), statement).toBe(true);
   expect(dropsFence('CREATE INDEX "ApiKey_projectId_idx" ON "ApiKey" ("projectId");')).toBe(false);
 });
+
+// #141: the backstop for retention locks and legal holds is raw SQL too.
+it('keeps the project safeguard fence: created once and never dropped, replaced or disabled by a later migration', () => {
+  const createdIn = '20261223120000_export_evidence';
+  const fence = 'Project_safeguard_fence';
+  const touches = (text: string) =>
+    new RegExp(`(?:DROP|ALTER|REPLACE)[^;]*(?:${fence}|logbird_project_safeguard_fence)`, 'i').test(text) ||
+    /ALTER\s+TABLE[^;]*"Project"[^;]*DISABLE\s+TRIGGER/i.test(text);
+  expect(sql(createdIn)).toContain(`CREATE TRIGGER "${fence}"`);
+  for (const migration of migrations.filter((m) => m !== createdIn)) expect(touches(sql(migration)), migration).toBe(false);
+  expect(touches(`DROP TRIGGER "${fence}" ON "Project";`)).toBe(true);
+  expect(touches('ALTER TABLE "Project" DISABLE TRIGGER ALL;')).toBe(true);
+});

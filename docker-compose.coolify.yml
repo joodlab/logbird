@@ -89,6 +89,7 @@ services:
     environment:
       <<: *runtime
       PORT: '4601'
+      LOGBIRD_INTEGRITY_SIGNING_KEY: ${LOGBIRD_INTEGRITY_SIGNING_KEY:-}
     depends_on:
       migrate: {condition: service_completed_successfully}
     restart: unless-stopped

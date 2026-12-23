@@ -2,6 +2,7 @@ import { ASYNC_INSERT_FLUSH_BOUND_MS, INGEST_CLAIM_LEASE_MS } from '@logbird/cli
 import {
   type AuditPayload,
   auditNamespace,
+  exportApprovalRequired,
   freezeAuditEvent,
   Prisma,
   ProjectBusyError,
@@ -12,6 +13,7 @@ import {
 } from '@logbird/database';
 import { ApiError } from './errors';
 import { retryExportBoundary } from './export-lifecycle';
+import { recordCompletedExport } from './export-manifest';
 
 const EXPORT_LEASE_MS = 60_000;
 const EXPORT_CONCURRENCY = 2;
@@ -101,6 +103,17 @@ export async function validateExportMembership(projectId: string, initial: strin
   });
 }
 
+/** Every export is admitted here, console and /v1 alike, so the approval rule has one gate. Under the project lock. */
+async function requireExportApproval(tx: Prisma.TransactionClient, projectId: string, requestId: string | undefined, now: Date) {
+  if (requestId) {
+    if (
+      !(await tx.evidenceRequest.findFirst({ where: { id: requestId, projectId, status: 'approved', expiresAt: { gt: now } }, select: { id: true } }))
+    )
+      throw new ApiError(409, 'evidence_request_not_approved', 'This evidence request is not approved, or its approval has expired.');
+  } else if (await exportApprovalRequired(projectId, tx))
+    throw new ApiError(403, 'export_approval_required', 'Exports of this project need an approved evidence request.');
+}
+
 /** Requested evidence, unknown-outcome fallback and cross-replica admission commit together. */
 export async function stageExport(
   input: {
@@ -113,6 +126,8 @@ export async function stageExport(
     unknown: AuditPayload;
     sql?: boolean;
     receivedBefore?: Date;
+    /** The approved evidence request this export carries out. */
+    evidenceRequestId?: string;
     signal?: AbortSignal;
   },
   at?: Date,
@@ -124,6 +139,7 @@ export async function stageExport(
       exportBoundary(input.projectId, async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${namespace}:exports`},0))`;
         const now = await leaseClock(tx, at);
+        await requireExportApproval(tx, input.projectId, input.evidenceRequestId, now);
         let membership: string | null;
         // Why the project is unreadable, said to the caller after the request is recorded (e.g. retention finishing).
         let unreadable: ApiError | undefined;
@@ -185,7 +201,7 @@ export async function renewExport(id: string, at?: Date) {
 }
 export async function confirmExportOutcome(id: string, action: 'export.completed' | 'export.failed') {
   await prisma.$transaction(async (tx) => {
-    const rows = await tx.$queryRaw<{ pendingOutcome: AuditPayload | null }[]>`SELECT "pendingOutcome" FROM "AuditOutbox"
+    const rows = await tx.$queryRaw<{ pendingOutcome: AuditPayload | null; stream: string }[]>`SELECT "pendingOutcome", stream FROM "AuditOutbox"
       WHERE id=${`${id}-outcome`} AND namespace=${auditNamespace()} AND "confirmedAt" IS NULL FOR UPDATE`;
     if (rows[0]) {
       // A failed cancellation UPDATE must never accidentally confirm the earlier completion draft.
@@ -199,6 +215,7 @@ export async function confirmExportOutcome(id: string, action: 'export.completed
           pendingOutcome: Prisma.DbNull,
         },
       });
+      if (action === 'export.completed' && pending?.action === action) await recordCompletedExport(tx, rows[0].stream, pending);
     }
   });
 }
@@ -210,13 +227,38 @@ export async function releaseExport(id: string, action: 'export.completed' | 'ex
   await releaseExportAdmission(id);
 }
 
-export async function getExportStatus(id: string, stream: string) {
+/** `owner`: only an export run by this key, or by this viewer token of it. */
+export async function getExportStatus(id: string, stream: string, owner?: { projectId: string; keyId: string; tokenId: string | null }) {
   const row = await prisma.auditOutbox.findFirst({ where: { id: `${id}-outcome`, namespace: auditNamespace(), stream } });
-  if (!row) throw new ApiError(404, 'not_found', 'Export record not found.');
+  const metadata = (
+    row?.payload as { metadata?: { access?: { apiKeyId?: string; jti?: string | null }; export?: { projectId?: string } } } | undefined
+  )?.metadata;
+  const owned =
+    !owner ||
+    (metadata?.export?.projectId === owner.projectId && metadata.access?.apiKeyId === owner.keyId && (metadata.access.jti ?? null) === owner.tokenId);
+  if (!row || !owned) throw new ApiError(404, 'not_found', 'Export record not found.');
   if (!row.confirmedAt) return { exportId: id, state: 'pending' as const, reason: null, description: null };
   const payload = row.payload as { action?: string; description?: string; metadata?: { export?: { reason?: string } } };
   const state = payload.action === 'export.completed' ? 'completed' : payload.action === 'export.failed' ? 'failed' : 'unknown';
   return { exportId: id, state, reason: payload.metadata?.export?.reason ?? null, description: payload.description ?? null };
+}
+
+/** `owner`: a /v1 caller reads only manifests of its own exports: the same key, and for a viewer token the same token. */
+export async function getExportManifest(exportId: string, workspaceId: string, owner?: { projectId: string; keyId: string; tokenId: string | null }) {
+  const stored = await prisma.exportManifest.findFirst({
+    where: {
+      exportId,
+      namespace: auditNamespace(),
+      organizationId: workspaceId,
+      ...(owner ? { projectId: owner.projectId, apiKeyId: owner.keyId, viewerTokenId: owner.tokenId } : {}),
+    },
+  });
+  if (stored) return { exportId, kid: stored.kid, manifest: stored.jws };
+  const { state } = await getExportStatus(exportId, `ws:${workspaceId}`, owner);
+  if (state === 'pending') throw new ApiError(409, 'export_pending', 'The export has not finished yet. Retry shortly.', undefined, 1);
+  if (state !== 'completed')
+    throw new ApiError(409, 'export_not_completed', 'This export did not complete, so it has no manifest. Discard the file.');
+  throw new ApiError(404, 'manifest_unavailable', 'This export has no signed manifest: no signing key was configured when it completed.');
 }
 
 /** The frozen event is retried exactly; a failed UPDATE always leaves the durable unknown fallback. */

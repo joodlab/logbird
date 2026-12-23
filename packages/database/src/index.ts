@@ -5,8 +5,10 @@ import { keys } from './keys';
 
 export * from './generated/client';
 export * from './ingest-receipts';
+export * from './evidence-schedules';
 export * from './membership-roles';
 export * from './receipt-index-maintenance';
+export * from './safeguards';
 export * from './server-heartbeat';
 
 const databaseUrl = keys().DATABASE_URL;

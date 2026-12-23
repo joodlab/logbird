@@ -19,6 +19,7 @@ import {
   BACKGROUND_RETENTION_CAPABILITY,
   cancelStagedRetention,
   databaseClock,
+  onLegalHold,
   type Prisma,
   ProjectBusyError,
   prisma,
@@ -40,7 +41,7 @@ import {
   settleProjectInserts,
   settleProjectReceiptsAfterRepair,
 } from './ingest-recovery';
-import { heartbeatMaintenanceRun } from './project-repair';
+import { heartbeatMaintenanceRun, rebuildProjectReadModel } from './project-repair';
 import { enqueueProjectRetention } from './queue';
 import {
   baselineAtFenceB,
@@ -131,6 +132,13 @@ export async function enforceProjectRetention(projectId: string) {
     const cutoff = new Date(now - project.retentionDays * 86_400_000);
     // The synchronous purge also rewrites rollups. An unresolved insert must settle before any DELETE or rebuild.
     if (!(await settleProjectInserts(clickhouse, projectId, tx))) throw new ProjectBusyError();
+    if (await onLegalHold(projectId, tx)) {
+      // Events stay. An interrupted run still needs its rollups rebuilt, or reads and exports would stay refused for as
+      // long as the hold lasts.
+      if (previous?.status === 'failed' || (await tx.retentionRun.count({ where: unfinishedRepair(projectId) })))
+        await rebuildProjectReadModel(clickhouse, projectId);
+      return;
+    }
     const run = await prisma.$transaction(async (db) => {
       const startedAt = await databaseClock(db);
       await beginDestructiveMaintenance(projectId, db);
@@ -191,7 +199,7 @@ export async function enforceProjectRetention(projectId: string) {
 // the project's size. The run is `staging` between the fences and `materializing` until ClickHouse finishes the DELETEs;
 // neither refuses ingest or reads. The server's destructive-maintenance reconciler completes it (finishMaterializedRetention).
 
-export type BackgroundRetentionOutcome = 'nothing_expired' | 'synchronous' | 'deferred' | 'canceled' | 'materializing' | 'skipped';
+export type BackgroundRetentionOutcome = 'nothing_expired' | 'held' | 'synchronous' | 'deferred' | 'canceled' | 'materializing' | 'skipped';
 
 /**
  * A fence time F under the exclusive lock. Every insert accepted before the lock was granted was stamped at or before
@@ -283,6 +291,7 @@ export async function runBackgroundRetention(projectId: string, hooks: Backgroun
     await enforceProjectRetention(projectId);
     return 'synchronous';
   }
+  if (await onLegalHold(projectId)) return 'held';
   if (!(await underPendingBound())) {
     console.warn(JSON.stringify({ level: 'warn', event: 'retention.deferred_pending_deletes', projectId, bound: RETENTION_MAX_PENDING_DELETES }));
     return 'deferred';
@@ -354,6 +363,10 @@ export async function runBackgroundRetention(projectId: string, hooks: Backgroun
       const project = await tx.project.findUnique({ where: { id: projectId } });
       if (!project || project.retentionDays !== run.retentionDays) {
         await cancelRun(run.id, 'The retention period changed during the run; the next run uses the new period.');
+        return 'canceled' as const;
+      }
+      if (await onLegalHold(projectId, tx)) {
+        await cancelRun(run.id, 'A legal hold was placed during the run; no events were deleted.');
         return 'canceled' as const;
       }
       if (String(project.maintenanceGeneration) !== generationsAtA?.maintenance || String(project.exportGeneration) !== generationsAtA?.export) {

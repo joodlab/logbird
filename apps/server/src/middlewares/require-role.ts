@@ -7,6 +7,7 @@ import { projectAccess } from './require-project-access';
 import { requireSession } from './require-session';
 
 const all = ['owner', 'admin', 'member'] as const;
+const owners = ['owner'] as const;
 
 export { hasAdminRole } from '@logbird/database';
 // All console mutations must be listed here, including self-only session endpoints.
@@ -43,15 +44,25 @@ export const mutationPermissions = [
   { method: 'POST', path: /^\/api\/projects\/[^/]+\/sample-data$/, roles: admins },
   { method: 'DELETE', path: /^\/api\/projects\/[^/]+\/sample-data$/, roles: admins },
   { method: 'POST', path: /^\/api\/projects\/[^/]+\/test-event$/, roles: admins },
+  { method: 'POST', path: /^\/api\/projects\/[^/]+\/safeguards$/, roles: admins },
+  { method: 'POST', path: /^\/api\/projects\/[^/]+\/safeguards\/[^/]+\/release-request$/, roles: owners },
+  { method: 'DELETE', path: /^\/api\/projects\/[^/]+\/safeguards\/[^/]+\/release-request$/, roles: owners },
+  { method: 'POST', path: /^\/api\/projects\/[^/]+\/safeguards\/[^/]+\/release$/, roles: owners },
+  { method: 'POST', path: /^\/api\/projects\/[^/]+\/evidence-requests$/, roles: all },
+  { method: 'POST', path: /^\/api\/projects\/[^/]+\/evidence-requests\/[^/]+\/(?:approve|reject)$/, roles: admins },
+  { method: 'POST', path: /^\/api\/projects\/[^/]+\/evidence-requests\/[^/]+\/cancel$/, roles: all },
+  { method: 'POST', path: /^\/api\/projects\/[^/]+\/evidence-schedules$/, roles: admins },
+  { method: 'DELETE', path: /^\/api\/projects\/[^/]+\/evidence-schedules\/[^/]+$/, roles: admins },
   { method: 'POST', path: /^\/api\/workspace\/invite-links$/, roles: admins },
   { method: 'DELETE', path: /^\/api\/workspace\/invite-links\/[^/]+$/, roles: admins },
 ] as const;
 
-const forbidden = () => new ApiError(403, 'forbidden', 'Workspace owner or admin access required.');
+const forbidden = (roles: readonly string[] = admins) =>
+  new ApiError(403, 'forbidden', roles === owners ? 'Workspace owner access required.' : 'Workspace owner or admin access required.');
 
 export async function requireRole(c: Context<AppEnv>, roles: readonly string[] = admins, organizationId = c.get('activeOrganizationId')) {
   const member = organizationId ? await prisma.member.findFirst({ where: { organizationId, userId: c.get('user').id } }) : null;
-  if (!member || !hasWorkspaceRole(member.role, roles)) throw forbidden();
+  if (!member || !hasWorkspaceRole(member.role, roles)) throw forbidden(roles);
   return member;
 }
 

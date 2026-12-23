@@ -86,6 +86,7 @@ One .env.example serves source development and containers. Empty URL overrides l
 | CLICKHOUSE_URL / CLICKHOUSE_USER / CLICKHOUSE_DATABASE | http://clickhouse:8123 / logbird / logbird; keep database logbird because restricted policies name it explicitly |
 | GEOIP_DATABASE_PATH | Optional server path to a local GeoIP2 or GeoLite2 City or Country `.mmdb` file. Empty disables IP lookup. |
 | METRICS_PORT / METRICS_HOST | Empty (off) / 127.0.0.1; separate port for [request metrics](#request-metrics), served without authentication. Never publish it |
+| LOGBIRD_INTEGRITY_SIGNING_KEY | Optional, API server only: Ed25519 key that signs a manifest for every completed export ([export evidence](export-evidence.md#turn-it-on)). Empty signs nothing |
 | REDIS_URL / BULLMQ_PREFIX | redis://redis:6379/0 / {logbird} |
 | CLICKHOUSE_MAINTENANCE_MAX_EXECUTION_SECONDS | 600; per-statement ClickHouse budget for migration copies and cold maintenance, 600-86400. Raise only for very large histories ([upgrade copy limits](#upgrade-copy-limits)) |
 | SMTP_HOST / SMTP_PORT / SMTP_SECURE | No host default / 587 / false (STARTTLS); true for implicit TLS, usually 465 |

@@ -1,6 +1,7 @@
 {
   "extends": "@logbird/tsconfig/hono.json",
   "compilerOptions": {
+    "allowJs": true,
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM"]
   },

@@ -11,6 +11,7 @@ export default defineConfig({
       'src/export-stream.test.ts',
       'src/export-lifecycle.test.ts',
       'src/export-outcomes.test.ts',
+      'src/export-manifest.test.ts',
       'src/delete-errors.test.ts',
       'src/ingest-receipt-errors.test.ts',
       'src/receipt-maintenance-boundary.test.ts',

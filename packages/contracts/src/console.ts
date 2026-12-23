@@ -40,6 +40,8 @@ export const retentionStatusSchema = z.object({
   oldestEventAt: z.string().nullable(),
   /** Next registered hourly scheduler occurrence; null if no scheduler is registered. */
   nextPurgeAt: z.string().nullable(),
+  /** True while a legal hold stops retention from deleting events. Absent from older servers. */
+  purgePaused: z.boolean().optional(),
   /** Stored rows older than the candidate cutoff; null when preview was omitted. */
   previewDeletedEvents: z.number().int().nullable(),
   lastRun: z

@@ -82,6 +82,28 @@ export const routes = {
     export: { method: 'GET', path: '/api/projects/:projectId/export', auth: 'session' }, // exportQuerySchema; streamed
     testEvent: { method: 'POST', path: '/api/projects/:projectId/test-event', auth: 'session' },
   },
+  /** Opt-in locks, legal holds and the export approval rule (./evidence.ts). Release takes two workspace owners. */
+  safeguards: {
+    list: { method: 'GET', path: '/api/projects/:projectId/safeguards', auth: 'session' },
+    create: { method: 'POST', path: '/api/projects/:projectId/safeguards', auth: 'session' },
+    requestRelease: { method: 'POST', path: '/api/projects/:projectId/safeguards/:safeguardId/release-request', auth: 'session' },
+    withdrawRelease: { method: 'DELETE', path: '/api/projects/:projectId/safeguards/:safeguardId/release-request', auth: 'session' },
+    release: { method: 'POST', path: '/api/projects/:projectId/safeguards/:safeguardId/release', auth: 'session' },
+  },
+  /** Exports someone else approved first (./evidence.ts). `export` streams exactly what the request pinned. */
+  evidenceRequests: {
+    list: { method: 'GET', path: '/api/projects/:projectId/evidence-requests', auth: 'session' },
+    create: { method: 'POST', path: '/api/projects/:projectId/evidence-requests', auth: 'session' },
+    approve: { method: 'POST', path: '/api/projects/:projectId/evidence-requests/:requestId/approve', auth: 'session' },
+    reject: { method: 'POST', path: '/api/projects/:projectId/evidence-requests/:requestId/reject', auth: 'session' },
+    cancel: { method: 'POST', path: '/api/projects/:projectId/evidence-requests/:requestId/cancel', auth: 'session' },
+    export: { method: 'GET', path: '/api/projects/:projectId/evidence-requests/:requestId/export', auth: 'session' },
+  },
+  evidenceSchedules: {
+    list: { method: 'GET', path: '/api/projects/:projectId/evidence-schedules', auth: 'session' },
+    create: { method: 'POST', path: '/api/projects/:projectId/evidence-schedules', auth: 'session' },
+    remove: { method: 'DELETE', path: '/api/projects/:projectId/evidence-schedules/:scheduleId', auth: 'session' },
+  },
   overview: { method: 'GET', path: '/api/projects/:projectId/overview', auth: 'session' },
   entities: {
     list: { method: 'GET', path: '/api/projects/:projectId/entities', auth: 'session' },
@@ -117,6 +139,8 @@ export const routes = {
   /** Logbird's own management actions (project/key/retention/member changes), dogfooded into ClickHouse. */
   workspaceActivity: { method: 'GET', path: '/api/workspace/activity', auth: 'session' },
   exportStatus: { method: 'GET', path: '/api/workspace/exports/:exportId', auth: 'session' },
+  /** The signed manifest of a completed export (ExportManifestResponse, ./evidence.ts). */
+  exportManifest: { method: 'GET', path: '/api/workspace/exports/:exportId/manifest', auth: 'session' },
   /** Workspace setup summary + resumable onboarding target (WorkspaceSetup, ./setup.ts). */
   workspaceSetup: { method: 'GET', path: '/api/workspace/setup', auth: 'session' },
   /** Onboarding workspace-name pre-fill (WorkspaceNameSuggestion, ./api.ts). */
@@ -155,6 +179,10 @@ export const routes = {
     facets: { method: 'GET', path: '/v1/facets', auth: 'readKeyOrViewerToken' }, // publicFacetQuerySchema → FacetResponse
     /** Streamed csv | jsonl | jsonl-evidence (refused with 422 for masked scopes); audited as export.requested, then export.completed or export.failed. */
     export: { method: 'GET', path: '/v1/export', auth: 'readKeyOrViewerToken' }, // publicExportQuerySchema
+    /** The signed manifest of an export this same key (or this same viewer token) completed. */
+    exportManifest: { method: 'GET', path: '/v1/exports/:exportId/manifest', auth: 'readKeyOrViewerToken' },
+    /** Public manifest-signing keys as a JWK Set. Pin your own copy: a key is not trustworthy because this server serves it. */
+    integrityKeys: { method: 'GET', path: '/v1/integrity/keys', auth: 'none' },
     /** The history horizon (→ HistoryHorizon): the retention policy and the oldest event search finds for the caller, in its scope, or null. */
     project: { method: 'GET', path: '/v1/project', auth: 'readKeyOrViewerToken' },
     /** Mint a short-lived viewer token (viewerTokenRequestSchema → ViewerTokenResponse) with a read or scoped-read key. */

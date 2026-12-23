@@ -2,6 +2,7 @@ import { DEFAULT_ALERT_RULES_PER_PROJECT } from '@logbird/contracts';
 import { webhookSecretKey } from '@logbird/database/webhooks';
 import { createEnv } from '@t3-oss/env-core';
 import { z } from 'zod';
+import { loadManifestSigner } from './manifest-signer';
 export const env = createEnv({
   server: {
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -43,6 +44,21 @@ export const env = createEnv({
             return false;
           }
         }, 'WEBHOOK_SECRET_KEY must be base64 encoding of 32 bytes')
+        .optional(),
+    ),
+    /** Optional: signs a manifest for every completed export (docs/export-evidence.md). */
+    LOGBIRD_INTEGRITY_SIGNING_KEY: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z
+        .string()
+        .refine((v) => {
+          try {
+            loadManifestSigner(v);
+            return true;
+          } catch {
+            return false;
+          }
+        }, 'LOGBIRD_INTEGRITY_SIGNING_KEY must be base64 of a PKCS#8 DER Ed25519 private key')
         .optional(),
     ),
     WEBHOOKS_ALLOW_HTTP: z

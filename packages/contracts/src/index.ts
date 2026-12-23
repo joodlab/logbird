@@ -6,6 +6,7 @@ export * from './cases';
 export * from './console';
 export * from './console-routes';
 export * from './events';
+export * from './evidence';
 export * from './invitations';
 export * from './json';
 export * from './query';

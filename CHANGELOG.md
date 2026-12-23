@@ -19,6 +19,8 @@
 - .NET applications on EF Core and PostgreSQL can store an audit event in the same transaction as the change and deliver it from a worker, with health and repair. See the [EF Core outbox](sdks/dotnet/src/Logbird.EntityFrameworkCore/README.md), which is not on nuget.org: reference the project or pack it locally. It can share one table with the TypeScript outbox. For other databases, `Logbird.Delivery` has `EventPreparer` and `EventSender`.
 - SDKs for Python (Django, FastAPI, SQLAlchemy), PHP (Laravel) and Java, with an example application for each. They are not on PyPI, Packagist or Maven Central: use them from a checkout. [SDK comparison](docs/sdk-compatibility.md)
 - A Go SDK with a transactional PostgreSQL outbox, `net/http` request identity, redaction and tenant-scoped record history, and an example service. It runs from a source checkout and is not released as a module. [Go SDK](sdks/go/README.md)
+- Set `LOGBIRD_INTEGRITY_SIGNING_KEY` to get a signed manifest for every completed export, and check a file against it offline with `packages/evidence/verify-export.mjs`. The manifest states its own limits. [Export evidence](docs/export-evidence.md) (#141)
+- Projects can opt in to a retention lock, a legal hold that pauses retention, and two-person approval for exports. Evidence requests can be opened on a schedule. These are API-only for now. (#141)
 
 ### Upgrade notes
 
@@ -28,6 +30,7 @@
 - `IDENTIFIER_FIELDS` and `Redactor.IdentifierFields` now list the identifiers inside a change's `record` and `commit`, which redaction keeps. Any other key there is still redacted. An object or array sent as one of these identifiers refuses the event.
 - Install the new packages from the release tarballs together with the `@logbird/sdk` of the same version, and check that npm lists a package before you install it from there. [Install](docs/integrating-a-backend.md#install-the-sdk)
 - `changeTerm` and stored per-change records and commits need the upgraded server. Send `metadata.commit` for an investigation that must also work with an older server. [Connecting events](docs/investigation.md)
+- Apply the additive `export_evidence` Postgres migration before starting the API and worker. Nothing changes for a project without a safeguard.
 
 ## 0.6.1
 

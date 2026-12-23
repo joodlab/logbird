@@ -51,6 +51,7 @@ packages/integrations/mcp     `@logbird/mcp`: read-only MCP server (stdio) over 
 packages/editor-extension  `logbird-coverage` VS Code extension: shows what the CLI's coverage reports. Private, built as a local VSIX
 packages/pilots      `@logbird/pilots`: six fictional customer histories for tests and demos. Private
 sdks/                .NET, Python, Go, PHP and Java SDKs. What each one does and whether it is published: docs/sdk-compatibility.md
+packages/evidence    Standalone offline verifier for signed export manifests (one dependency-free file)
 packages/seed        Fictional hospitality data generator that sends through the public ingest API
 ```
 
@@ -504,6 +505,7 @@ The **route table and every request/response schema live in `packages/contracts`
 oldestEventAt (null for an empty project), nextPurgeAt (next registered scheduler
 occurrence, null when unregistered), and lastRun for kind=retention only (startedAt, finishedAt, status,
 cutoff, deletedEvents, error). Status uses the worker values running/completed/failed.
+`purgePaused` is true while a legal hold stops retention.
 previewDeletedEvents counts stored rows older than the candidate cutoff, or is null
 when preview is omitted. This is an approximate logical event count because storage
 is at least once; this endpoint never deletes data. Preview accepts integer days 1-3650.
@@ -942,6 +944,11 @@ invitation) + app tables:
 - `SupportSettings { projectId, ticketUrlTemplate?, customerPolicy Json, updatedAt }`
 - `AlertRule`, `AlertIncident`, `AlertNotification`, `AlertEmail` and `CaptureHealthReport`: see [alerts](alerts.md)
 - `RetentionRun { id, projectId, kind=retention (retention|ingest_repair), retentionDays, cutoff, startedAt, heartbeatAt?, finishedAt?, status, deletedEvents?, error? }`
+- `ExportManifest { exportId, namespace, organizationId, projectId, apiKeyId?, viewerTokenId?, kid, jws, createdAt }` — no
+  project foreign key: it outlives the project
+- `ProjectSafeguard { id, projectId, kind (retention_lock|legal_hold|export_approval), reason, created*, deletionPendingAtStart, releaseRequested*?, released*? }`
+- `EvidenceRequest { id, projectId, scheduleId?, format, from, to, q, reason, status (pending|approved|rejected|canceled), requested*, decided*?, expiresAt?, lastExportId? }`
+- `EvidenceSchedule { id, projectId, cadence (daily|weekly|monthly), format, q, reason, created*, nextRunAt?, disabledReason? }`
 
 ## 7. Auth
 
@@ -983,17 +990,25 @@ invitation acceptance remain available; organization administration uses its rol
 | Read, change, share, resolve or reopen a case | any | any | by case access ([support cases](support-cases.md)); others return 404 |
 | POST / DELETE project sample-data | yes | yes | no |
 | POST project test-event | yes | yes | no |
+| POST project safeguards | yes | yes | no |
+| POST / DELETE safeguard release-request, POST safeguard release | yes; asking and confirming take two different owners | no | no |
+| POST evidence-requests | yes | yes | yes |
+| POST evidence-request approve / reject | yes, not own | yes, not own | no |
+| POST evidence-request cancel | any | any | own only |
+| GET evidence-request export | own only | own only | own only |
+| POST / DELETE evidence-schedules | yes | yes | no |
 | POST workspace invite-links / DELETE workspace invite-link | yes | yes | no |
 | POST invite-links/:token/accept | valid invitation | valid invitation | valid invitation |
 | GET export, workspace activity and other workspace/project reads | yes | yes | yes |
 | GET workspace invite-links | yes | yes | no (contains bearer invitations) |
 
-See [event exports](exports.md) for complete original payloads, CSV/JSONL schemas, fixed query clocks and file-to-record verification.
+See [event exports](exports.md) for complete original payloads, CSV/JSONL schemas, fixed query clocks and file-to-record verification, and
+[export evidence](export-evidence.md) for signed manifests, export approval, evidence schedules, retention locks and legal holds.
 
 Link acceptance requires a session and valid token, domain, expiry and remaining
 uses, independent of an existing workspace role. Public invitation previews remain
 public. Role denials return 403 with code `forbidden` and message
-`Workspace owner or admin access required.` Tenancy misses return 404 without project data.
+`Workspace owner or admin access required.` (`Workspace owner access required.` for a safeguard release). Tenancy misses return 404 without project data.
 `GET /api/me` exposes fresh stored membership roles, including comma-separated roles.
 All project updates are administrative, even setup flags. Saved views are shared
 for reading, but members can delete only their own; admins can moderate any view.
