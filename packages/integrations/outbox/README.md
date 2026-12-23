@@ -72,9 +72,32 @@ fails your transaction, for:
 - an id already used with different content. When you choose the id yourself, set `occurredAt` too, or a repeated
   `enqueue` differs by its time.
 
-The outbox does not run the SDK's `beforeSend` or the request context of the framework adapters: put the actor, tenant and
-`context.operationId` on the event, or in `defaults`. `@logbird/prisma` captures model writes separately and still
-delivers from memory. Skip a model there if you store its events here, or both will be recorded.
+The outbox does not run the SDK's `beforeSend`. `@logbird/prisma` captures model writes separately and still delivers from
+memory. Skip a model there if you store its events here, or both will be recorded.
+
+### Request identity and commit evidence
+
+`enqueue` does not know the request. `transactionAudit` adds its actor, tenant and correlation ids, from the carrier of
+any SDK `audit` function:
+
+```ts
+const carrier = await audit.carrier();
+await prisma.$transaction(async (tx) => {
+  const record = transactionAudit(outbox, tx, carrier);
+  const booking = await tx.booking.update({ where: { id }, data: { status: 'confirmed', revision: { increment: 1 } } });
+  await record('booking.confirmed', {
+    targets: [{ type: 'booking', id }],
+    changes: [{ field: 'status', before: 'held', after: 'confirmed', record: { type: 'booking', id, version: booking.revision } }],
+  });
+});
+```
+
+It also adds `commit: { state: 'committed', id }` to every change that states none, with the id of the Postgres
+transaction. This is written before the commit, but it can only be read after it: a rollback removes the event too. Pass
+only changes that this transaction wrote. While Postgres still keeps the transaction's status,
+`SELECT pg_xact_status('<id>'::xid8)` confirms it.
+
+In a worker, pass the carrier the job was given and an `executor` with its `jobId` and `attempt`.
 
 ## Deliver them
 

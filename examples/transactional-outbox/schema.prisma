@@ -8,9 +8,18 @@ datasource db {
 }
 
 model Booking {
-  id     String @id
-  room   String
-  status String
+  id       String @id
+  roomId   String @map("room_id")
+  status   String @default("held")
+  revision Int    @default(1)
 
   @@map("booking")
+}
+
+model Room {
+  id       String @id
+  state    String @default("free")
+  revision Int    @default(1)
+
+  @@map("room")
 }

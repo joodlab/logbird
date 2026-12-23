@@ -12,3 +12,4 @@ export {
   type ReconcileReport,
 } from './outbox';
 export { OutboxError, type OutboxErrorCode, outboxSchemaSql, type PgClient, type PrismaSqlClient, type SqlClient } from './sql';
+export { type TransactionAudit, type TransactionIdentity, transactionAudit } from './transaction';

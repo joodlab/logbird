@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { captureHealthSchema } from '@logbird/contracts';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { createOutbox, type OutboxOptions } from '../src/index';
+import { createOutbox, type OutboxOptions, transactionAudit } from '../src/index';
 import { accept, json, scratchSchema, scriptedIngest } from './fixture';
 
 let db: Awaited<ReturnType<typeof scratchSchema>>;
@@ -56,6 +56,51 @@ it('stores the event if and only if the business transaction commits', async () 
   await expect(book('undone', { fail: true })).rejects.toThrow('payment refused');
   expect((await db.pool.query('SELECT id FROM booking')).rows).toEqual([{ id: 'kept' }]);
   expect(await states()).toEqual({ kept: 'pending' });
+});
+
+it('gives events the request identity and the transaction that committed them', async () => {
+  const outbox = open({ defaults: { source: 'booking-api', executor: { type: 'api', id: 'booking-api' } } });
+  const identity = { operationId: 'op-1', requestId: 'req-1', actor: { type: 'user', id: 'usr_lina' }, tenant: { id: 'azure-hotels' } };
+  const confirm = async (id: string, end: 'COMMIT' | 'ROLLBACK') => {
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query('SELECT pg_current_xact_id()::text AS id');
+      const audit = transactionAudit(outbox, client, identity);
+      const elsewhere = { field: 'invoice', commit: { state: 'unknown' as const } };
+      const change = { field: 'status', after: 'confirmed', record: { type: 'booking', id, version: 2 } };
+      await audit('booking.confirmed', { id, changes: [change, elsewhere], context: { parentEventId: 'evt-parent' } });
+      await audit('booking.noted', { id: `${id}-note`, actor: { type: 'system', id: 'importer' } });
+      await client.query(end);
+      return rows[0].id as string;
+    } finally {
+      client.release();
+    }
+  };
+  const committed = await confirm('kept', 'COMMIT');
+  const undone = await confirm('undone', 'ROLLBACK');
+
+  expect(Object.keys(await states())).toEqual(['kept', 'kept-note']);
+  const read = async (id: string) => JSON.parse((await outbox.get(id))?.body ?? 'null');
+  expect(await read('kept')).toMatchObject({
+    actor: { id: 'usr_lina' },
+    tenant: { id: 'azure-hotels' },
+    source: 'booking-api',
+    executor: { id: 'booking-api' },
+    context: { operationId: 'op-1', requestId: 'req-1', parentEventId: 'evt-parent' },
+    changes: [
+      { field: 'status', record: { type: 'booking', id: 'kept', version: 2 }, commit: { state: 'committed', id: committed } },
+      { field: 'invoice', commit: { state: 'unknown' } },
+    ],
+  });
+  const note = await read('kept-note');
+  expect(note.actor).toEqual({ type: 'system', id: 'importer' });
+  expect(note).not.toHaveProperty('changes');
+  // The id is one Postgres itself can answer for.
+  const status = async (id: string) => (await db.pool.query('SELECT pg_xact_status($1::xid8) AS status', [id])).rows[0].status;
+  expect(await status(committed)).toBe('committed');
+  expect(await status(undone)).toBe('aborted');
+  expect(() => transactionAudit(outbox, db.pool)).toThrow(expect.objectContaining({ code: 'transaction_required' }));
 });
 
 it('refuses to enqueue outside a transaction', async () => {

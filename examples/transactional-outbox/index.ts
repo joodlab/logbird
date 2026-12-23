@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { createOutbox, outboxSchemaSql } from '@logbird/outbox';
 import { startOutboxWorker } from '@logbird/outbox/bullmq';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from './src/generated/client';
+import { Logbird } from '@logbird/sdk';
+import { createAudit } from '@logbird/sdk/integration';
+import { openHotel } from './hotel';
 
 function required(name: string): string {
   const value = process.env[name];
@@ -11,41 +11,28 @@ function required(name: string): string {
   return value;
 }
 
-const schema = 'logbird_outbox_example';
-const table = `${schema}.logbird_outbox`;
-const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: required('DATABASE_URL') }, { schema }) });
-const outbox = createOutbox({
-  db,
-  table,
-  name: 'hotel-bookings',
-  endpoint: required('LOGBIRD_ENDPOINT'),
-  apiKey: required('LOGBIRD_INGEST_KEY'),
-  defaults: { source: 'hotel-bookings', executor: { type: 'api', id: 'booking-api' } },
-});
+const endpoint = required('LOGBIRD_ENDPOINT');
+const apiKey = required('LOGBIRD_INGEST_KEY');
+const logbird = new Logbird({ endpoint, apiKey, onError: ({ code }) => console.error('Automatic capture:', code) });
+const hotel = openHotel({ databaseUrl: required('DATABASE_URL'), schema: 'logbird_outbox_demo', logbird, endpoint, apiKey });
+const { db, outbox } = hotel;
 
-/** A real application puts these statements in its own migrations. */
-async function createTables() {
-  const [found] = await db.$queryRaw<{ ready: boolean }[]>`SELECT to_regclass(${table}) IS NOT NULL AS ready`;
-  if (found?.ready) return;
-  await db.$executeRawUnsafe(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
-  await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS ${schema}.booking (id text PRIMARY KEY, room text NOT NULL, status text NOT NULL)`);
-  // Prisma sends one statement at a time.
-  for (const statement of outboxSchemaSql(table).split(/;\n/)) if (statement.trim()) await db.$executeRawUnsafe(statement);
-}
+/** Stands in for a framework adapter, which makes one `audit` function for each authenticated request. */
+const request = () =>
+  createAudit(
+    {
+      client: logbird,
+      actor: () => ({ type: 'user', id: 'usr_lina', name: 'Lina Haddad' }),
+      tenant: () => ({ id: 'azure-hotels', name: 'Azure Hotels' }),
+    },
+    undefined,
+    new Request('http://hotel.example/bookings', { method: 'POST' }),
+  );
 
-async function confirmBooking(id: string, room: string, cardAccepted: boolean) {
-  await db.$transaction(async (tx) => {
-    await tx.booking.create({ data: { id, room, status: 'confirmed' } });
-    await outbox.enqueue(tx, {
-      action: 'booking.confirmed',
-      actor: { type: 'user', id: 'usr_lina', name: 'Lina Haddad' },
-      tenant: { id: 'azure-hotels', name: 'Azure Hotels' },
-      targets: [{ type: 'booking', id }],
-      changes: [{ field: 'status', before: 'held', after: 'confirmed' }],
-      context: { operationId: `confirm-${id}` },
-    });
-    if (!cardAccepted) throw new Error('card declined');
-  });
+async function confirm(id: string, chargeCard: () => Promise<void>) {
+  const audit = await request();
+  const confirmed = await hotel.confirmBooking(audit, id, chargeCard);
+  console.log(`${id.slice(9)}: ${confirmed ? 'confirmed' : 'nothing to confirm'}`);
 }
 
 async function report(moment: string) {
@@ -55,11 +42,23 @@ async function report(moment: string) {
 }
 
 try {
-  await createTables();
+  await hotel.createTables();
   const run = randomUUID().slice(0, 8);
-  await confirmBooking(`${run}-sea-view`, 'Sea view', true);
-  await confirmBooking(`${run}-garden`, 'Garden', false).catch((error: Error) => console.log(`Garden booking rolled back: ${error.message}`));
-  console.log(`Bookings stored: ${await db.booking.count({ where: { id: { startsWith: run } } })}`);
+  const [sea, garden] = [`${run}-sea-view`, `${run}-garden`];
+  await db.room.createMany({ data: [{ id: sea }, { id: garden }] });
+  await db.booking.createMany({
+    data: [
+      { id: sea, roomId: sea },
+      { id: garden, roomId: garden },
+    ],
+  });
+
+  const paid = async () => undefined;
+  await confirm(sea, paid);
+  await confirm(sea, paid);
+  await confirm(garden, async () => {
+    throw new Error('card declined');
+  }).catch((error: Error) => console.log(`garden: rolled back, ${error.message}`));
   await report('Before the worker starts');
 
   const url = new URL(required('REDIS_URL'));
@@ -92,5 +91,7 @@ try {
     } while (after);
   }
 } finally {
-  await db.$disconnect();
+  // Sends the automatic events that are still in memory. If Logbird is down they are lost here, unlike the outbox's.
+  await logbird.shutdown().catch(() => undefined);
+  await hotel.close();
 }

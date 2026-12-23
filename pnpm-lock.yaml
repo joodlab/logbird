@@ -890,6 +890,12 @@ importers:
       '@logbird/outbox':
         specifier: workspace:*
         version: link:../../packages/integrations/outbox
+      '@logbird/prisma':
+        specifier: workspace:*
+        version: link:../../packages/integrations/prisma
+      '@logbird/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@prisma/adapter-pg':
         specifier: 7.10.1
         version: 7.10.1
@@ -903,12 +909,27 @@ importers:
         specifier: ^6.1.1
         version: 6.1.1(supports-color@10.2.2)
     devDependencies:
+      '@logbird/tsconfig':
+        specifier: workspace:*
+        version: link:../../packages/tsconfig
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      dotenv-cli:
+        specifier: ^11.1.0
+        version: 11.1.0
       prisma:
         specifier: 7.10.1
         version: 7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2)
       tsx:
         specifier: 4.23.16
         version: 4.23.16
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
 
   examples/vue:
     dependencies:
