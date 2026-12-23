@@ -46,6 +46,7 @@ import { audit, requireProjectReadable } from './ingest';
 import { requireProjectAccess, requireSession } from './middlewares';
 import { doc } from './openapi';
 import type { AppEnv } from './types';
+import { chargeQuery } from './usage-metering';
 
 const base = '/projects/:projectId/cases';
 const one = `${base}/:caseId` as const;
@@ -60,13 +61,17 @@ const scopeOf = (c: Context<AppEnv>, row: Pick<CaseRow, 'tenantId' | 'environmen
   tenantId: row.tenantId,
   environment: row.environment,
 });
-/** Opens a case for a read of its events, once the project's store is readable. */
+/** Opens a case for a read of its events, once the project's store is readable. Counts as one query of the workspace. */
 async function readable(c: Context<AppEnv>) {
   const { row } = await openCase(c);
+  await chargeQuery(c);
   await requireProjectReadable(row.projectId);
   return { row, scope: scopeOf(c, row) };
 }
-/** Every id must be readable inside the case right now. The answer does not say why one is not. */
+/**
+ * Every id must be readable inside the case right now. The answer does not say why one is not. It returns no event data,
+ * so it is not a query: a case can still be changed and resolved at the monthly query limit.
+ */
 async function requireReadable(scope: CaseScope, ids: readonly string[]) {
   if (!ids.length) return;
   await requireProjectReadable(scope.projectId);
@@ -124,6 +129,7 @@ export const caseRoutes = new Hono<AppEnv>()
     doc('Find the customer behind a reference', supportLookupResponseSchema),
     json(supportLookupSchema),
     async (c) => {
+      await chargeQuery(c);
       await requireProjectReadable(c.get('project').id);
       return c.json(await lookupReference(c.get('project').id, c.req.valid('json')));
     },

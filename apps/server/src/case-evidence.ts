@@ -17,6 +17,7 @@ import {
   type SupportLookupResponse,
 } from '@logbird/contracts';
 import { quoteQueryValue } from '@logbird/contracts/record-selector';
+import { retentionPaused } from '@logbird/database';
 import { affectedRecords, changeAttribution, createEvidence, type Evidence, traceCause } from '@logbird/investigation';
 import { collectEvidence } from '@logbird/investigation/collect';
 import type { ReadOptions } from '@logbird/sdk/read';
@@ -75,10 +76,10 @@ function groups(values: readonly string[]): string[][] {
 /**
  * Reads the named events as they are now. An id that is not in the answer is not stored, belongs to another tenant or
  * environment, or is past the project's retention: the answer never says which. Retention counts from the policy, not
- * from when the cleanup last ran.
+ * from when the cleanup last ran, and while a `retention_pause` holds nothing expires.
  */
 export async function readCaseEvents(scope: CaseScope, ids: readonly string[]): Promise<Map<string, AuditEvent>> {
-  const cutoff = Date.now() - scope.retentionDays * DAY_MS;
+  const cutoff = (await retentionPaused(scope.projectId)) ? Number.NEGATIVE_INFINITY : Date.now() - scope.retentionDays * DAY_MS;
   const found = new Map<string, AuditEvent>();
   for (const group of groups([...new Set(ids)])) {
     const page = await search(scope, `id:(${group.map(quoteQueryValue).join(' OR ')})`, { ...STORE, limit: GROUP.terms, order: 'asc' });

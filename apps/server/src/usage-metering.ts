@@ -11,6 +11,7 @@ import {
   type RequestCounts,
   workspaceLimits,
 } from '@logbird/database';
+import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { env } from './env';
 import { ApiError } from './errors';
@@ -99,6 +100,12 @@ export const meterQuery = createMiddleware<AppEnv>(async (c, next) => {
   await countQuery(c.get('project').organizationId);
   await next();
 });
+
+/**
+ * For a console read that `meterConsoleQuery` cannot place: one that is a POST, or that has its own permission. Call it
+ * once per request, after the permission check, so that a refused caller is not charged and learns nothing from a limit.
+ */
+export const chargeQuery = (c: Context<AppEnv>) => countQuery(c.get('project').organizationId);
 
 const CONSOLE_QUERY =
   /^\/api\/projects\/[^/]+\/(?:events|live|histogram|facets|overview|entities|suggest|fields|operations|export|alerts\/preview)(?:\/|$)/;

@@ -90,6 +90,10 @@ Logbird answers 429 `quota_exceeded` with `limit`, `used`, `requested` and `rese
   statements they need, each holding a database connection while it waits (5 seconds at most). A workspace without a
   limit takes no such lock.
 - Settings, usage and other pages that do not read events keep working at the query limit.
+- In a [support case](support-cases.md), a lookup, a search, related evidence and each summary count as one query each,
+  however many reads they need. Opening, changing, sharing and resolving a case do not count, so a case can be finished at
+  the limit. Someone who may not open the case is not charged.
+- Exporting an approved evidence request counts as one query. At the limit it is refused and the approval stays valid.
 
 If Postgres is unavailable, ingest and reads already answer a retryable error, so nothing passes a limit uncounted. If a
 limit cannot be checked in time, ingest answers 503 `ingest_unavailable` and a query 503 `usage_unavailable`. The

@@ -36,13 +36,13 @@ const ago = (seconds: number) => new Date(Date.now() - seconds * 1000);
 
 beforeAll(async () => {
   await prisma.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
-  for (const table of ['WorkerProgress', 'Project', 'RetentionRun'])
+  for (const table of ['WorkerProgress', 'Project', 'RetentionRun', 'ProjectSafeguard'])
     await prisma.$executeRawUnsafe(`CREATE TABLE "${schema}"."${table}" (LIKE public."${table}" INCLUDING ALL)`);
   // Nothing below may run against the configured tables.
   expect(await prisma.$queryRaw`SELECT current_schemas(false)::text AS path`).toEqual([{ path: `{${schema}}` }]);
 });
 beforeEach(async () => {
-  await sql`TRUNCATE "WorkerProgress", "Project", "RetentionRun"`;
+  await sql`TRUNCATE "WorkerProgress", "Project", "RetentionRun", "ProjectSafeguard"`;
   for (const { job } of EXPECTED_JOBS) await recordWorkerProgress(job, 'succeeded');
 });
 afterEach(async () => {
@@ -107,18 +107,19 @@ it('records a job only once a worker consumed it', async () => {
   await worker.close();
 });
 
+const project = async (createdAt: Date, run?: { status: string; finishedSecondsAgo: number }) => {
+  const id = randomUUID();
+  await sql`INSERT INTO "Project" ("id", "organizationId", "name", "slug", "createdAt", "updatedAt") VALUES (${id}, 'qa', 'QA', ${id}, ${createdAt}, ${createdAt})`;
+  if (run) {
+    const at = ago(run.finishedSecondsAgo);
+    await sql`INSERT INTO "RetentionRun" ("id", "projectId", "retentionDays", "cutoff", "startedAt", "finishedAt", "status")
+      VALUES (${randomUUID()}, ${id}, 90, ${at}, ${at}, ${at}, ${run.status})`;
+  }
+  return id;
+};
+const old = ago(86_400 * 400);
+
 it('names projects whose retention deadline passed, however the run ended', async () => {
-  const project = async (createdAt: Date, run?: { status: string; finishedSecondsAgo: number }) => {
-    const id = randomUUID();
-    await sql`INSERT INTO "Project" ("id", "organizationId", "name", "slug", "createdAt", "updatedAt") VALUES (${id}, 'qa', 'QA', ${id}, ${createdAt}, ${createdAt})`;
-    if (run) {
-      const at = ago(run.finishedSecondsAgo);
-      await sql`INSERT INTO "RetentionRun" ("id", "projectId", "retentionDays", "cutoff", "startedAt", "finishedAt", "status")
-        VALUES (${randomUUID()}, ${id}, 90, ${at}, ${at}, ${at}, ${run.status})`;
-    }
-    return id;
-  };
-  const old = ago(86_400 * 400);
   await project(old, { status: 'completed', finishedSecondsAgo: 60 });
   await project(new Date());
   expect((await check()).retention).toMatchObject({ status: 'ok', overdueProjects: 0, longestOverdue: [] });
@@ -129,6 +130,27 @@ it('names projects whose retention deadline passed, however the run ended', asyn
   expect(retention).toMatchObject({ status: 'late', overdueProjects: 2 });
   // Never completed, so overdue since it was created: the longest. Exactly these two: no other project is seen.
   expect(retention.longestOverdue.map((entry) => entry.projectId)).toEqual([failing, stale]);
+});
+
+it('does not call a project overdue because its retention is paused, and starts its deadline again at the release', async () => {
+  const lateRun = { status: 'completed', finishedSecondsAgo: RETENTION_LATE_AFTER_SECONDS * 10 };
+  // A release names two different owners.
+  const hold = (projectId: string, kind: string, releasedAt: Date | null) =>
+    sql`INSERT INTO "ProjectSafeguard" ("id", "projectId", "kind", "reason", "createdById", "createdByName", "createdAt", "releaseRequestedById", "releasedById", "releasedAt")
+      VALUES (${randomUUID()}, ${projectId}, ${kind}, 'QA', 'qa', 'QA', ${old}, 'qa-one', ${releasedAt && 'qa-two'}, ${releasedAt})`;
+  const held = await project(old, lateRun);
+  await hold(held, 'retention_pause', ago(86_400));
+  await hold(held, 'retention_pause', null);
+  await hold(await project(old, lateRun), 'retention_pause', ago(60));
+  expect((await check()).retention).toMatchObject({ status: 'ok', overdueProjects: 0, longestOverdue: [] });
+  // Released long enough ago, or held by a safeguard that does not stop retention: overdue like any other project.
+  const released = await project(old, lateRun);
+  await hold(released, 'retention_pause', ago(RETENTION_LATE_AFTER_SECONDS + 60));
+  const locked = await project(old, lateRun);
+  await hold(locked, 'retention_lock', null);
+  const { retention } = await check();
+  expect(retention.longestOverdue.map((entry) => entry.projectId)).toEqual([locked, released]);
+  expect(retention.longestOverdue[1]?.secondsAgo).toBeLessThan(RETENTION_LATE_AFTER_SECONDS + 120);
 });
 
 it('answers unknown, in bounded time, when Redis cannot be reached', async () => {

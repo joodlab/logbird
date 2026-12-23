@@ -31,7 +31,7 @@ import { beginRollupRead, finishRollupRead } from './project-read';
 import { clientAddress, publicRateLimits } from './rate-limit';
 import { assertNotMasked, fieldMaskSecret, forbidMaskedEvidence, maskEvent, mintViewerToken, scopeWithin } from './read-access';
 import type { AppEnv } from './types';
-import { meterConsoleQuery, meterQuery } from './usage-metering';
+import { chargeQuery, meterConsoleQuery, meterQuery } from './usage-metering';
 
 const ingestRequestSchema = (await resolver(s.ingestBodySchema).toOpenAPISchema()).schema;
 const viewerTokenRequestSchema = (await resolver(s.viewerTokenRequestSchema).toOpenAPISchema()).schema;
@@ -772,6 +772,8 @@ export const dataRoutes = new Hono<AppEnv>()
       // Checked again, with the approval's expiry, when the export is admitted (stageExport).
       if (row.status !== 'approved' || !row.decidedAt || !row.decidedById)
         throw new ApiError(409, 'evidence_request_not_approved', 'This evidence request is not approved, or its approval has expired.');
+      // At the monthly query limit the approval stays as it is, for a later try.
+      await chargeQuery(c);
       const input = { format: s.exportFormatSchema.parse(row.format), from: row.from.toISOString(), to: row.to.toISOString(), q: row.q };
       return runExport(c, input, {
         actor: { type: 'user', id: user.id, name: user.name || user.email },

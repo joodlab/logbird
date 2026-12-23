@@ -85,6 +85,9 @@ A case stores event ids, never event content. Summaries read the events again ea
 retention is left out, even when the cleanup has not run yet, and is reported as unavailable. Logbird does not say whether an
 event is gone, belongs to another tenant, or never existed.
 
+While a [retention pause](export-evidence.md#retention-lock-and-retention-pause) holds, nothing expires: the case keeps
+reading its evidence. When the pause is released, evidence past retention is unavailable at once.
+
 Resolving with `cause_confirmed`, `fixed` or `expected_behaviour` needs at least one event of the case that can still be
 read. Reopening needs a note. The history keeps every earlier resolution with its outcome and event ids.
 

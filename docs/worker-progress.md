@@ -16,7 +16,9 @@ a job never seen, is `unknown` and never counts as healthy. After the first upgr
 job has run once.
 
 Every hourly sweep records a completed run for every project, even when nothing expired. A project without one for 3 hours
-may therefore still store events past its retention.
+may therefore still store events past its retention. A project with a
+[retention pause](export-evidence.md#retention-lock-and-retention-pause) is not overdue while the pause holds. Its 3 hours start
+again when the pause is released.
 
 ## Watch it
 
