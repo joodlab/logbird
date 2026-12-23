@@ -43,6 +43,10 @@
     // Check private package subpaths without treating the published SDK or adapters as internal APIs.
     "packages/auth": { "includeSubpathExports": true },
     "packages/ui": { "includeSubpathExports": true },
+    "packages/cli": {
+      // The integration files that `logbird init` writes import these. The tests check and run them.
+      "ignoreDependencies": ["@logbird/hono", "@logbird/prisma", "bullmq", "hono"],
+    },
     "packages/clickhouse": { "entry": ["scripts/bench*.ts"], "includeEntryExports": true },
     "packages/database": {
       // Analyze the config without executing its DATABASE_URL validation.

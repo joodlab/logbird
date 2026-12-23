@@ -1,0 +1,51 @@
+{
+  "name": "@logbird/cli",
+  "version": "0.6.1",
+  "license": "MIT",
+  "description": "Set up Logbird in an application and check which writes its code records.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joodlab/logbird.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/joodlab/logbird/tree/master/packages/cli#readme",
+  "bugs": {
+    "url": "https://github.com/joodlab/logbird/issues"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  },
+  "type": "module",
+  "private": true,
+  "bin": {
+    "logbird": "./src/cli.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "bin": {
+      "logbird": "./dist/cli.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@babel/parser": "8.1.7"
+  },
+  "devDependencies": {
+    "@logbird/hono": "workspace:*",
+    "@logbird/prisma": "workspace:*",
+    "@logbird/sdk": "workspace:*",
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "22.20.8",
+    "bullmq": "6.7.14",
+    "hono": "4.13.26",
+    "tsdown": "0.23.10",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

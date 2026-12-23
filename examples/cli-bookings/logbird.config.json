@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "app": "@logbird/example-cli-bookings",
+  "source": ["."],
+  "schema": ["prisma/schema.prisma"],
+  "privacy": "src/logbird/privacy.json",
+  "baseline": "logbird.baseline.json",
+  "exclude": [
+    {
+      "item": "route POST /healthz",
+      "reason": "A probe, which changes no business record."
+    },
+    {
+      "item": "model RoomNight",
+      "reason": "Nights are written only with their booking, which records booking.nights_reserved."
+    }
+  ]
+}

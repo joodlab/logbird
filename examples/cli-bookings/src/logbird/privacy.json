@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "models": {
+    "Booking": {
+      "capture": "full",
+      "fields": {
+        "id": "safe",
+        "status": "safe",
+        "guestId": "safe",
+        "notes": "personal",
+        "createdAt": "safe"
+      }
+    },
+    "Guest": {
+      "capture": "full",
+      "fields": {
+        "id": "safe",
+        "email": "personal",
+        "tier": "safe"
+      }
+    },
+    "RoomNight": {
+      "capture": "full",
+      "fields": {
+        "id": "safe",
+        "bookingId": "safe",
+        "date": "safe",
+        "rate": "safe"
+      }
+    },
+    "Session": {
+      "capture": "skip",
+      "reason": "Holds sign-in credentials."
+    }
+  }
+}

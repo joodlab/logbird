@@ -614,6 +614,58 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
 
+  examples/cli-bookings:
+    dependencies:
+      '@hono/node-server':
+        specifier: 2.1.11
+        version: 2.1.11(hono@4.13.26)
+      '@logbird/hono':
+        specifier: workspace:*
+        version: link:../../packages/integrations/hono
+      '@logbird/prisma':
+        specifier: workspace:*
+        version: link:../../packages/integrations/prisma
+      '@logbird/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@prisma/adapter-pg':
+        specifier: 7.10.1
+        version: 7.10.1
+      '@prisma/client':
+        specifier: 7.10.1
+        version: 7.10.1(prisma@7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(typescript@7.0.2)
+      bullmq:
+        specifier: 6.7.14
+        version: 6.7.14(ioredis@6.1.1(supports-color@10.2.2))(pg@8.23.1)
+      hono:
+        specifier: 4.13.26
+        version: 4.13.26
+    devDependencies:
+      '@logbird/cli':
+        specifier: workspace:*
+        version: link:../../packages/cli
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      prisma:
+        specifier: 7.10.1
+        version: 7.10.1(@types/node@22.20.8)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2)
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
+
   examples/embed:
     dependencies:
       '@hono/node-server':
@@ -842,6 +894,43 @@ importers:
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
+
+  packages/cli:
+    dependencies:
+      '@babel/parser':
+        specifier: 8.1.7
+        version: 8.1.7
+    devDependencies:
+      '@logbird/hono':
+        specifier: workspace:*
+        version: link:../integrations/hono
+      '@logbird/prisma':
+        specifier: workspace:*
+        version: link:../integrations/prisma
+      '@logbird/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@logbird/tsconfig':
+        specifier: workspace:*
+        version: link:../tsconfig
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      bullmq:
+        specifier: 6.7.14
+        version: 6.7.14(ioredis@6.1.1(supports-color@10.2.2))(pg@8.23.1)
+      hono:
+        specifier: 4.13.26
+        version: 4.13.26
+      tsdown:
+        specifier: 0.23.10
+        version: 0.23.10(tsx@4.23.16)(typescript@7.0.2)
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/clickhouse:
     dependencies:
