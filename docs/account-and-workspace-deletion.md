@@ -66,6 +66,28 @@ account can be deleted.
 Deleting an account does not erase a person from recorded events. That is a separate request, for the workspace that
 holds the events.
 
+## Find orphaned events
+
+Before Logbird 0.3.0, deleting a workspace through better-auth could remove its Postgres rows and leave its events in
+ClickHouse, where retention no longer reaches them. To look for such events:
+
+```sh
+pnpm orphans
+```
+
+This is a dry run and changes nothing. It lists every stored project id, in any ClickHouse table, that no project or
+workspace owns, with its row counts and first and last arrival times.
+
+```sh
+pnpm orphans --purge ID --confirm ID --events N
+```
+
+This removes one of them. It takes the project lock, checks again that Postgres has no such project or workspace, and
+refuses if the number of events differs from `N`, the number the dry run listed.
+
+**Removal only works on test databases for now:** both servers must be local and both database names must contain
+`scratch`. Nothing removes orphaned events by itself, at startup or on upgrade.
+
 ## Backups
 
 A restored backup brings back accounts and workspaces deleted after it was taken. `WorkspaceDeletion` and
