@@ -211,7 +211,7 @@ export const developers = {
   samples: { install, dotnetInstall, honoInstall, quickstart, dotnetQuickstart, http, smallest, worked, hono, workers, read, webhookReceiver },
   hero: {
     eyebrow: 'Developers',
-    title: 'Add an audit log in an afternoon. Keep it for years.',
+    title: 'Send your first event with one HTTP request.',
     lead: 'Send events with the TypeScript SDK, the .NET SDK or plain HTTP. Only `action` is required, so you can start with one line and fill in the envelope as you go. This page covers both SDKs, the envelope, workers, delivery guarantees and limits.',
     quickstartAction: 'Quickstart',
     selfHostAction: 'Self-host a server',

@@ -34,7 +34,7 @@ sourced web research dated 2026-11-07 (see `compare/`). The voice follows `docs/
 | [`compare/retraced.md`](compare/retraced.md) | Logbird and Retraced | `/compare/retraced` |
 | [`compare/workos-audit-logs.md`](compare/workos-audit-logs.md) | Logbird and WorkOS Audit Logs | `/compare/workos-audit-logs` |
 | [`compare/pangea.md`](compare/pangea.md) | Logbird and Pangea Secure Audit Log | `/compare/pangea` |
-| [`compare/bemi.md`](compare/bemi.md) | Logbird and Bemi | `/compare/bemi` |
+| [`compare/bemi.md`](compare/bemi.md) | Logbird and PgStack Audit (formerly Bemi) | `/compare/bemi` |
 | [`about.md`](about.md) | About | `/about` |
 | [`contact.md`](contact.md) | Contact and waitlist | `/contact` |
 | [`changelog.md`](changelog.md) | Changelog and build log | `/changelog` |

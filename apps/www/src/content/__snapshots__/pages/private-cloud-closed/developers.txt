@@ -2,7 +2,7 @@ title: Developers · Logbird
 description: Send audit events from TypeScript, Hono, TanStack Start, Nuxt or any HTTP client, and show history with the Vue helpers. Envelope guide, workers, delivery semantics and limits.
 
 headings:
-h1 Add an audit log in an afternoon. Keep it for years.
+h1 Send your first event with one HTTP request.
 h2 Install, create a client, track an event.
 h2 One request, one to a thousand events.
 h2 The fields that make an audit log useful.
@@ -21,7 +21,7 @@ h2 Start with one event.
 text:
 [shell: skip link, header — see _shell.txt]
 Developers
-Add an audit log in an afternoon. Keep it for years.
+Send your first event with one HTTP request.
 Send events with the TypeScript SDK, the .NET SDK or plain HTTP. Only action is required, so you can start with one line and fill in the envelope as you go. This page covers both SDKs, the envelope, workers, delivery guarantees and limits.
 Quickstart
 Self-host a server

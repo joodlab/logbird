@@ -1,6 +1,6 @@
 ---
 title: Logbird and Pangea Secure Audit Log compared
-description: Pangea Secure Audit Log is a hosted, tamperproof audit log with Merkle-tree proofs. How it compares with Logbird, sourced and dated.
+description: Pangea Secure Audit Log is a hosted audit log with cryptographic proofs, owned by CrowdStrike. Compared with Logbird, with sources and dates.
 path: /compare/pangea
 ---
 
@@ -13,14 +13,16 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
 - **id:** `summary`
 - **eyebrow:** Compare
 - **heading (H1):** Logbird and Pangea Secure Audit Log
-- **body:** Pangea Secure Audit Log is a managed service built around tamper evidence. Every event goes into a Merkle
-  tree. Pangea publishes the tree's root hashes to Arweave, a public, append-only ledger, and every search result can
-  come with a proof that it hasn't been altered. Events can also be signed. Logs move through hot, warm and cold
-  storage, and an embeddable React viewer lets your customers search and verify their logs. If you need to *prove*
-  that logs weren't changed, that's what it was built for, and Logbird doesn't do it. [P1–P4]
-- **status note (shown as a callout titled "Ownership, as of 7 November 2026"):** As of 7 November 2026: CrowdStrike completed
-  its acquisition of Pangea on 26 September 2025, and Pangea's product and signup pages redirect to CrowdStrike, while
-  the Secure Audit Log documentation and API are still published. Check current availability with CrowdStrike. [P5–P7]
+- **body:** The Pangea Secure Audit Log documentation describes a hosted service with tamper evidence. Each event
+  goes into a Merkle tree, and the tree's root hashes are published to Arweave, a public ledger. Search results can
+  include a proof for each event, and events can be signed. Logs move through hot, warm and cold storage. A React
+  viewer lets your customers search their logs and check the proofs. Logbird has no tamper evidence. [P1, P2, P3,
+  P4, P9]
+- **status note (shown as a callout titled "Ownership and availability on 23 December 2026"):** CrowdStrike
+  completed its acquisition of Pangea on 26 September 2025. Pangea's Secure Audit Log service page and signup page
+  now redirect to CrowdStrike's Falcon Guardian page, which doesn't mention Secure Audit Log. The Secure Audit Log
+  documentation is still online. We couldn't confirm that new customers can buy the service. Ask CrowdStrike before
+  you choose it. [P5, P6, P7]
 - **visual:** none
 
 ## table
@@ -39,7 +41,7 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
   - You need **cryptographic proof** that audit events haven't been changed, with verifiable published roots.
   - You want **event signing** with managed or imported keys.
   - You want a **ready-made, embeddable viewer** that also verifies integrity.
-  - You want **tiered storage** for very long retention and don't need to self-host.
+  - You want **hot, warm and cold storage** in a hosted service.
 - **visual:** none
 
 ## choose-us
@@ -48,9 +50,10 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
 - **heading:** When to choose Logbird
 - **bullets:**
   - Your events must **stay on your own servers**, under an MIT licence.
-  - You want to **send any shape** without designing a fixed schema first.
-  - Your team investigates with an **operator console**: entity pages, operation trees, workers and retries, and SQL.
-  - You want **SQL-level questions** answered against your own ClickHouse, under limits you can read in the code. <!-- private build: "under documented limits" -->
+  - You want to **start with only an action name** and add fields later.
+  - Your team needs an **operator console** with entity pages, operation trees, workers and retries, and SQL.
+  - You want **SQL-level questions** answered against your own ClickHouse, under limits you can read in the code.
+    <!-- private build: "under documented limits" -->
 - **cta:** Self-host it → `/self-hosting` · Join the waitlist → `/contact`
 - **visual:** none
 

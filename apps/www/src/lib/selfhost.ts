@@ -2,7 +2,7 @@ import { GITHUB_URL } from '../env';
 import { latestRelease } from './releases';
 
 /**
- * The self-host quickstart, checked against docs/self-hosting.md § Five-minute quickstart: clone the latest release tag,
+ * The self-host quickstart, checked against docs/self-hosting.md § Quickstart: clone the latest release tag,
  * whose Compose file defaults LOGBIRD_VERSION to that version, then pull the published GHCR images (no source build).
  * Only rendered once the repository is public (WEB_GITHUB_PUBLIC); the URL comes from config.
  */

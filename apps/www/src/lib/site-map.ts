@@ -165,8 +165,7 @@ export const siteMap: SitePage[] = [
   {
     path: '/compare',
     title: 'Compare',
-    description:
-      'Fair, sourced comparisons of Logbird with Retraced, WorkOS Audit Logs, Pangea Secure Audit Log and Bemi, including when to choose them.',
+    description: 'Logbird compared with Retraced, WorkOS Audit Logs, Pangea Secure Audit Log and PgStack (formerly Bemi), with sources and dates.',
     section: 'compare',
     priority: 0.8,
     changefreq: 'monthly',
@@ -179,7 +178,7 @@ export const siteMap: SitePage[] = [
   {
     path: '/compare/retraced',
     title: 'Retraced',
-    description: 'Retraced is an Apache-2.0 audit log service with an embeddable React viewer. How it compares with Logbird, sourced and dated.',
+    description: 'Retraced is a self-hosted Apache-2.0 audit log service with a React viewer. Compared with Logbird, with sources and dates.',
     section: 'compare',
     priority: 0.7,
     changefreq: 'monthly',
@@ -192,7 +191,7 @@ export const siteMap: SitePage[] = [
     path: '/compare/workos-audit-logs',
     title: 'WorkOS Audit Logs',
     description:
-      'WorkOS Audit Logs is a hosted audit log API with an Admin Portal viewer and SIEM log streams. How it compares with Logbird, sourced.',
+      'WorkOS Audit Logs is a hosted audit log API with an Admin Portal viewer and SIEM log streams. Compared with Logbird, with sources and dates.',
     section: 'compare',
     priority: 0.7,
     changefreq: 'monthly',
@@ -205,7 +204,7 @@ export const siteMap: SitePage[] = [
     path: '/compare/pangea',
     title: 'Pangea',
     description:
-      'Pangea Secure Audit Log, now part of CrowdStrike, is a hosted, tamperproof audit log. How it compares with Logbird, sourced and dated.',
+      'Pangea Secure Audit Log is a hosted audit log with cryptographic proofs, owned by CrowdStrike. Compared with Logbird, with sources and dates.',
     section: 'compare',
     priority: 0.7,
     changefreq: 'monthly',
@@ -216,9 +215,9 @@ export const siteMap: SitePage[] = [
   },
   {
     path: '/compare/bemi',
-    title: 'Bemi',
+    title: 'PgStack (formerly Bemi)',
     description:
-      'Bemi captures every Postgres row change automatically. Logbird records the actions your app reports. Different tools, sometimes used together.',
+      'PgStack Audit, formerly Bemi, records row changes in Postgres tables. Logbird records the actions your app sends. Compared with sources and dates.',
     section: 'compare',
     priority: 0.7,
     changefreq: 'monthly',

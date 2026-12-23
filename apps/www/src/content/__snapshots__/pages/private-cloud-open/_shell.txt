@@ -51,7 +51,7 @@ All comparisons
 Retraced
 WorkOS Audit Logs
 Pangea
-Bemi
+PgStack (formerly Bemi)
 Resources
 Changelog
 Company
@@ -100,7 +100,7 @@ All comparisons → /compare
 Retraced → /compare/retraced
 WorkOS Audit Logs → /compare/workos-audit-logs
 Pangea → /compare/pangea
-Bemi → /compare/bemi
+PgStack (formerly Bemi) → /compare/bemi
 Changelog → /changelog
 Security → /security
 About → /about

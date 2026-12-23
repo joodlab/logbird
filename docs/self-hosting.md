@@ -1,6 +1,6 @@
 # Self-hosting
 
-## Five-minute quickstart
+## Quickstart
 
 Install Docker Engine and Compose >=2.24.4 (Linux containers). The default stack
 pulls the four published GHCR images for `LOGBIRD_VERSION=0.6.0`; it does not

@@ -12,7 +12,7 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
 
 - **id:** `intro`
 - **eyebrow:** Developers
-- **heading (H1):** Add an audit log in an afternoon. Keep it for years.
+- **heading (H1):** Send your first event with one HTTP request.
 - **body:** Send events with the TypeScript SDK, the .NET SDK or plain HTTP. Only `action` is required, so you can start with one line
   and fill in the envelope as you go. This page covers both SDKs, the envelope, workers, delivery guarantees and limits.
 - **cta:** Quickstart ↓ `#quickstart` · Self-host a server → `/self-hosting`
