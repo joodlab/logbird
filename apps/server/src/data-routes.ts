@@ -7,6 +7,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import { type DescribeRouteOptions, resolver, validator } from 'hono-openapi';
 import { z } from 'zod';
+import { storeCaptureHealth } from './capture-health';
 import { cancelExportQuery, clickhouse, queryClickhouse } from './clickhouse';
 import { ApiError } from './errors';
 import { startExportHeartbeat } from './export-lifecycle';
@@ -31,6 +32,7 @@ import type { AppEnv } from './types';
 
 const ingestRequestSchema = (await resolver(s.ingestBodySchema).toOpenAPISchema()).schema;
 const viewerTokenRequestSchema = (await resolver(s.viewerTokenRequestSchema).toOpenAPISchema()).schema;
+const captureHealthRequestSchema = (await resolver(s.captureHealthSchema).toOpenAPISchema()).schema;
 const CSV_COLUMNS_TEXT = ch.CSV_COLUMNS.join(', ');
 const rangeHeaders = {
   [s.RANGE_FROM_HEADER]: {
@@ -192,6 +194,34 @@ export const publicRoutes = new Hono<AppEnv>()
         }),
         202,
       ),
+  )
+  .post(
+    '/capture-health',
+    requireApiKey('ingest'),
+    publicRateLimits.authenticated('ingest'),
+    publicQueryLanguage,
+    bodyLimit({
+      maxSize: s.REQUEST_LIMITS.captureHealthBodyBytes,
+      onError: (c) => c.json({ error: { code: 'payload_too_large', message: 'Request exceeds 64 KB.' } }, 413),
+    }),
+    routeDoc(
+      'Report capture health',
+      {
+        description:
+          'Store the latest health report of a producer outbox: the unchanged output of `outbox.health()`, sent on a schedule. Logbird treats a missing, unreadable, old or `no_data` report as unknown, never as healthy. A report that names its `source` but cannot be read answers 422 and still sets that source to unknown. A report older than the stored one is ignored (`accepted: false`).',
+        requestBody: { required: true, content: { 'application/json': { schema: captureHealthRequestSchema } } },
+        responses: {
+          202: { description: 'Report received', content: { 'application/json': { schema: resolver(s.captureHealthReceiptSchema) } } },
+        },
+      },
+      'ingestKey',
+    ),
+    async (c) => {
+      const body: unknown = await c.req.json().catch(() => {
+        throw new ApiError(400, 'invalid_json', 'A JSON body is required.');
+      });
+      return c.json(s.captureHealthReceiptSchema.parse(await storeCaptureHealth(c.get('project').id, body)), 202);
+    },
   )
   .get(
     '/events',

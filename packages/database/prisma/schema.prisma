@@ -32,6 +32,8 @@ model User {
   createdCases  InvestigationCase[]
   addedCaseEvidence CaseEvidence[]
   caseHistory   CaseHistory[]
+  alertRules AlertRule[]
+  acknowledgedIncidents AlertIncident[]
 
   @@index([emailHash])
   @@map("user")
@@ -165,6 +167,8 @@ model Project {
   webhookClaimRotation WebhookClaimRotation?
   cases          InvestigationCase[]
   supportSettings SupportSettings?
+  alertRules AlertRule[]
+  captureHealthReports CaptureHealthReport[]
 
   @@unique([organizationId, slug])
   @@index([exportDeleteStartedAt, id])
@@ -539,8 +543,11 @@ model WebhookDelivery {
   endpointId String
   endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
   eventId String
-  // Null identifies a synthetic test. The receive clock pins the original event identity on resend.
+  // Null identifies a synthetic test or an alert message. The receive clock pins the original event identity on resend.
   receivedAt DateTime?
+  // An alert message: the body is the notification's, and eventId is its id.
+  alertNotificationId String?
+  alertNotification AlertNotification? @relation(fields: [alertNotificationId], references: [id], onDelete: Cascade)
   // Legacy deliveries and test pings derive their signed ID from eventId.
   webhookId String?
   createdAt DateTime @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)"))
@@ -554,6 +561,7 @@ model WebhookDelivery {
   attempts WebhookAttempt[]
 
   @@unique([endpointId, eventId, receivedAt])
+  @@unique([alertNotificationId, endpointId])
   @@index([endpointId, id])
   @@index([endpointId, status, nextAttemptAt, id])
   @@index([expiresAt])
@@ -586,4 +594,125 @@ model WebhookDisableNotice {
   @@index([endpointId])
   @@index([nextAttemptAt])
   @@index([createdAt])
+}
+
+model AlertRule {
+  id String @id @default(cuid())
+  projectId String
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name String
+  description String?
+  kind String
+  q String @default("")
+  // The kind's own settings (alertCondition in packages/contracts).
+  condition Json
+  cooldownMinutes Int
+  emailUserIds String[] @default([])
+  webhookEndpointIds String[] @default([])
+  enabled Boolean @default(true)
+  muted Boolean @default(false)
+  mutedUntil DateTime?
+  createdById String?
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt DateTime
+  updatedAt DateTime
+  // Every edit and evaluation compares and advances this, so an evaluation of older settings or state cannot commit.
+  version Int @default(0)
+  // Evaluation started here: creation, the last enable, or the last change of the condition.
+  activeFrom DateTime
+  // Null while the rule cannot decide yet.
+  armedAt DateTime?
+  // Exclusive arrival-time end of the last evaluation.
+  evaluatedThrough DateTime?
+  lastEvaluatedAt DateTime?
+  lastMatchAt DateTime?
+  // Logbird may not have been accepting events before this time, so their absence before it proves nothing.
+  observedFrom DateTime?
+  evaluationError String?
+  channelError String?
+  incidents AlertIncident[]
+  notifications AlertNotification[]
+
+  @@index([projectId])
+  @@index([enabled, projectId])
+}
+
+model AlertIncident {
+  id String @id @default(cuid())
+  ruleId String
+  rule AlertRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  groupKey String?
+  // "<ruleId>:<hash of groupKey>" while open, null once resolved: at most one open incident per rule and group.
+  openKey String? @unique
+  openedAt DateTime
+  resolvedAt DateTime?
+  resolvedReason String?
+  openValue Float
+  peakValue Float
+  lastValue Float
+  expectedValue Float?
+  captureProblem String?
+  // Consecutive evaluations back within bounds.
+  clearCount Int @default(0)
+  sampleEventIds String[] @default([])
+  // Occurrence-time range of the matching events, for the explorer.
+  evidenceFrom DateTime
+  evidenceTo DateTime
+  notifiedAt DateTime?
+  suppressedReason String?
+  acknowledgedAt DateTime?
+  acknowledgedById String?
+  acknowledgedBy User? @relation(fields: [acknowledgedById], references: [id], onDelete: SetNull)
+  acknowledgeNote String?
+
+  @@index([ruleId, openedAt, id])
+  @@index([ruleId, notifiedAt])
+  @@index([resolvedAt])
+}
+
+// One message. Written with the state change it reports, in one transaction; its channels deliver it independently.
+model AlertNotification {
+  id String @id @default(cuid())
+  ruleId String
+  rule AlertRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  type String
+  body Json
+  createdAt DateTime
+  emails AlertEmail[]
+  deliveries WebhookDelivery[]
+
+  @@index([ruleId, type, createdAt])
+  @@index([createdAt])
+}
+
+model AlertEmail {
+  id String @id @default(cuid())
+  notificationId String
+  notification AlertNotification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  // No foreign key: membership is checked when it is sent.
+  userId String
+  projectId String
+  // pending | sent | failed | skipped
+  status String @default("pending")
+  attempts Int @default(0)
+  createdAt DateTime
+  nextAttemptAt DateTime
+  sentAt DateTime?
+
+  @@unique([notificationId, userId])
+  @@index([status, nextAttemptAt])
+  @@index([projectId, createdAt])
+}
+
+// The last logbird.capture-health.v1 report of each producer outbox.
+model CaptureHealthReport {
+  projectId String
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  source String
+  receivedAt DateTime
+  // Null: the last report could not be read. report then still holds the last readable one.
+  checkedAt DateTime?
+  report Json?
+
+  @@id([projectId, source])
 }

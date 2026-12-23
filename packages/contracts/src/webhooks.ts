@@ -179,7 +179,7 @@ export const webhookAttemptSchema = z.object({
 export const webhookDeliverySchema = z.object({
   id: z.string(),
   eventId: z.string(),
-  kind: z.enum(['event', 'test']),
+  kind: z.enum(['event', 'test', 'alert']).describe('`alert`: a `logbird.alert.*` message (./alerts.ts); eventId is its notification id.'),
   status: webhookDeliveryStatusSchema,
   createdAt: z.iso.datetime(),
   nextAttemptAt: z.iso.datetime().nullable(),

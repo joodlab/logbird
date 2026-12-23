@@ -1,3 +1,4 @@
+import { DEFAULT_ALERT_RULES_PER_PROJECT } from '@logbird/contracts';
 import { webhookSecretKey } from '@logbird/database/webhooks';
 import { createEnv } from '@t3-oss/env-core';
 import { z } from 'zod';
@@ -21,6 +22,8 @@ export const env = createEnv({
     VIEWER_TOKEN_MINT_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(600),
     /** Reads per minute with viewer tokens, per minting key and tenant (they also count toward the project read limit). */
     VIEWER_READ_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(300),
+    /** Alert rules per project (#139): each one is evaluated every minute. */
+    ALERT_RULES_PER_PROJECT: z.coerce.number().int().min(1).max(200).default(DEFAULT_ALERT_RULES_PER_PROJECT),
     PORT: z.coerce.number().int().min(1).max(65_535).default(4601),
     GEOIP_DATABASE_PATH: z.string().optional(),
     /** Request metrics on a port of their own, without authentication. Unset or empty: neither collected nor served. */

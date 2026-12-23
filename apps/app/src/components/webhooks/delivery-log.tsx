@@ -20,6 +20,7 @@ import { shortZoneLabel } from '@/lib/time-zone';
 import {
   ATTEMPT_STATUS_LABEL,
   attemptWhy,
+  DELIVERY_KIND_LABEL,
   DELIVERY_STATUS_LABEL,
   displayUrl,
   isHoldRefusal,
@@ -285,7 +286,7 @@ function DeliveryRow({
     <li className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <TypePill tone={statusTone(delivery.status)}>{DELIVERY_STATUS_LABEL[delivery.status] ?? delivery.status}</TypePill>
-        <span className="text-sm">{delivery.kind === 'test' ? 'Test ping' : 'Event'}</span>
+        <span className="text-sm">{DELIVERY_KIND_LABEL[delivery.kind]}</span>
         {delivery.kind === 'event' ? (
           <Link
             className="min-w-0 truncate font-mono text-muted-foreground text-xs underline-offset-2 hover:underline"

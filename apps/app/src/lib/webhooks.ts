@@ -478,6 +478,11 @@ export function storedScope(e: WebhookEndpoint) {
   };
 }
 
+export const DELIVERY_KIND_LABEL: Record<z.infer<typeof webhookDeliverySchema>['kind'], string> = {
+  alert: 'Alert',
+  event: 'Event',
+  test: 'Test ping',
+};
 export const DELIVERY_STATUS_LABEL: Record<string, string> = {
   pending: 'Pending',
   succeeded: 'Delivered',

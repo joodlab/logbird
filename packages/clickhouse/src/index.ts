@@ -1,3 +1,4 @@
+export * from './alerts';
 export * from './client';
 export { CSV_COLUMNS } from './export';
 export * from './field-mask';

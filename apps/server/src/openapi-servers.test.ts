@@ -80,5 +80,5 @@ it('documents the project-access 409 on every console project operation so every
         expect(schema && admits(schema, code), `${path} admits ${code}`).toBe(true);
     }
   }
-  expect(operations).toBe(52);
+  expect(operations).toBe(62);
 });

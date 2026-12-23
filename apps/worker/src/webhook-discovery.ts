@@ -81,7 +81,8 @@ export async function webhookEvent(
   return present ? 'scope_mismatch' : null;
 }
 
-async function captureScanBounds(projectId: string) {
+/** Every accepted event that arrived up to `watermark` is stored and visible. */
+export async function captureScanBounds(projectId: string) {
   // Capture after current admissions commit their receipts. Their ClickHouse writes can still be in flight.
   return withIngestReceiptGate(projectId, 'exclusive', async (db) => {
     const [row] = await db.$queryRaw<{ now: Date; pending: Date | null }[]>`
@@ -248,7 +249,7 @@ export async function discoverWebhookDeliveries(
   if (rows.length < DISCOVERY_PAGE_SIZE) await commit(sliceEnd, null);
 }
 
-function permanentFilterError(error: unknown) {
+export function permanentFilterError(error: unknown) {
   if (!error || typeof error !== 'object') return false;
   const { code, type } = error as { code?: unknown; type?: unknown };
   return PERMANENT_FILTER_ERRORS.has(String(code)) || PERMANENT_FILTER_ERRORS.has(String(type));

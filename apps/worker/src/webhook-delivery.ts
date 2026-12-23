@@ -578,6 +578,13 @@ async function attemptDelivery(
   if (scope?.mask?.includes('actor_email') && !options.maskKey) return { error: 'signing_failed' } as const;
   const transportTimeout = options.transport?.totalTimeoutMs ?? TOTAL_TIMEOUT_MS;
   let event: Awaited<ReturnType<typeof webhookEvent>> | ReturnType<typeof testEvent>;
+  let alert: Prisma.JsonValue | undefined;
+  if (delivery.alertNotificationId) {
+    // The endpoint may have been scoped after the alert was queued. A project-wide alert must not reach one tenant.
+    if (scope) return { error: 'scope_mismatch' };
+    alert = (await prisma.alertNotification.findUnique({ where: { id: delivery.alertNotificationId }, select: { body: true } }))?.body;
+    if (!alert) return { error: 'event_unavailable' };
+  }
   if (delivery.receivedAt) {
     // The event read runs before the HTTP timer. Stop it while the lease still fits the dispatch, the request and
     // settlement. A slow read then becomes a retryable lookup failure with a later attempt time, so it cannot hold
@@ -593,7 +600,7 @@ async function attemptDelivery(
   if (!event) return { error: 'event_unavailable' } as const;
   if (event === 'scope_mismatch') return { error: event };
   const webhookId = delivery.webhookId ?? legacyWebhookHeaderId(delivery.eventId);
-  const body = JSON.stringify(maskEvent(event, scope?.mask, options.maskKey));
+  const body = JSON.stringify(alert ?? maskEvent(event, scope?.mask, options.maskKey));
   return postWebhook(
     endpoint.url,
     webhookId,

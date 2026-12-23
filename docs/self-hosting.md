@@ -509,6 +509,16 @@ using the migrated table. Kinds are unknown for events written before 0.4.1 (or 
 omit the kind properties for those events. The new API checks for the columns before listening
 and reports a startup error if it cannot read them.
 
+### Alerts on upgrade
+
+The Postgres migration `20261223150000_alerts` adds tables and one nullable column on `WebhookDelivery`. Building its
+unique index blocks writes to that table for a moment, longer if the delivery log is large. Stop workers of the previous
+version before you create alert rules: they do not know alert messages and would deliver one as a test event. Before a
+rollback, disable all alert rules and let pending deliveries finish. Leave the new tables in place.
+
+[Alerts](alerts.md) need no settings. The worker sends alert emails with the same `SMTP_*`, `MAIL_FROM` and `APP_URL` as
+webhook notices.
+
 ### Webhook delivery on upgrade
 
 Apply the Postgres migration `20261214160000_webhook_destination_revision` before starting the updated API or worker.

@@ -210,6 +210,9 @@ user-agent context where available. Keys and session tokens are never recorded. 
 | `api_key.created`, `api_key.revoked` | api_key | user / key **and project** | kind, scope, safe prefix, state; `reason: project_deleted` for active keys revoked during deletion; a rolled key is `api_key.created` with `reason: rotation`, `replaces {id, prefix}` and the replaced key as an extra target (the old key stays valid until its own `api_key.revoked`) |
 | `webhook.created`, `webhook.updated`, `webhook.deleted`, `webhook.secret_rotated` | webhook | user / webhook and project | updated field names; URL origin only, never its path, query or any secret |
 | `webhook.disabled`, `webhook.enabled` | webhook | user / webhook and project | manual PATCH state changes; `reason: manual`, URL origin only |
+| `alert_rule.created`, `alert_rule.updated`, `alert_rule.deleted`, `alert_rule.muted`, `alert_rule.unmuted`, `alert_rule.test_queued` | alert_rule | user / rule and project | rule kind, updated field names |
+| `alert.fired`, `alert.resolved` | alert | system `logbird-worker` / rule and project | rule kind, number of incidents, up to 20 incident ids, resolve reason; never event contents or group values |
+| `alert.acknowledged` | alert | user / rule and project | rule kind, number of incidents, up to 20 incident ids; not the note |
 | `saved_view.created`, `saved_view.deleted` | saved_view | user / saved view | saved view display name |
 | `organization.created` | organization | user / workspace | workspace display name |
 | `organization.updated` | organization | user / workspace | actual name/slug before → after, plain old → new description |

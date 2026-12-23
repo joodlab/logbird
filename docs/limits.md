@@ -94,6 +94,7 @@ To stay under the limits, split a bulk operation into several events that share 
 | Search count (`total`) | 10001 | `total` stops there and `totalExact` is false |
 | Detail parent walk | 100 parents | `parents` holds at most the 100 nearest ancestors (furthest first). The walk also stops at a parent that is not stored or not visible to the reader. |
 | Viewer-token request body | 16384 bytes (16 KiB) | 413 `payload_too_large` |
+| Capture-health report body | 65536 bytes (64 KiB) | 413 `payload_too_large` |
 | Viewer-token lifetime (`ttlSeconds`) | 60 to 3600 seconds (default 900) | 422 `validation_error` |
 | Facet attribute path (`attr.<path>`) | 4096 characters after the prefix | 422 `validation_error` |
 | Exports running at once | 1 per API key or console user, 2 per workspace, and a server-wide cap | 429 `export_busy` until one ends |

@@ -24,6 +24,7 @@ export const env = createEnv({
     WEBHOOKS_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(16),
     WEBHOOKS_ENDPOINT_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(4),
     WEBHOOKS_FAILURE_LIMIT: z.coerce.number().int().min(1).max(1000).default(50),
+    ALERT_EMAILS_PER_HOUR: z.coerce.number().int().min(1).max(10_000).default(60),
   },
   runtimeEnv: process.env,
 });

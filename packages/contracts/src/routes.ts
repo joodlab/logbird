@@ -49,6 +49,19 @@ export const routes = {
     deliveries: { method: 'GET', path: '/api/projects/:projectId/webhooks/:id/deliveries', auth: 'session' },
     resend: { method: 'POST', path: '/api/projects/:projectId/webhooks/:id/deliveries/:deliveryId/resend', auth: 'session' },
   },
+  /** Alert rules, incidents and the alerts dashboard (./alerts.ts). Owners and admins manage rules; members read and acknowledge. */
+  alerts: {
+    list: { method: 'GET', path: '/api/projects/:projectId/alerts', auth: 'session' },
+    create: { method: 'POST', path: '/api/projects/:projectId/alerts', auth: 'session' },
+    overview: { method: 'GET', path: '/api/projects/:projectId/alerts/overview', auth: 'session' },
+    preview: { method: 'GET', path: '/api/projects/:projectId/alerts/preview', auth: 'session' },
+    get: { method: 'GET', path: '/api/projects/:projectId/alerts/:ruleId', auth: 'session' },
+    update: { method: 'PATCH', path: '/api/projects/:projectId/alerts/:ruleId', auth: 'session' },
+    remove: { method: 'DELETE', path: '/api/projects/:projectId/alerts/:ruleId', auth: 'session' },
+    incidents: { method: 'GET', path: '/api/projects/:projectId/alerts/:ruleId/incidents', auth: 'session' },
+    acknowledge: { method: 'POST', path: '/api/projects/:projectId/alerts/:ruleId/acknowledge', auth: 'session' },
+    test: { method: 'POST', path: '/api/projects/:projectId/alerts/:ruleId/test', auth: 'session' },
+  },
   keys: {
     list: { method: 'GET', path: '/api/projects/:projectId/keys', auth: 'session' },
     create: { method: 'POST', path: '/api/projects/:projectId/keys', auth: 'session' },
@@ -134,6 +147,8 @@ export const routes = {
    */
   public: {
     ingest: { method: 'POST', path: '/v1/events', auth: 'ingestKey' },
+    /** A producer outbox's `logbird.capture-health.v1` report (./capture-health.ts → CaptureHealthReceipt). */
+    captureHealth: { method: 'POST', path: '/v1/capture-health', auth: 'ingestKey' },
     search: { method: 'GET', path: '/v1/events', auth: 'readKeyOrViewerToken' }, // publicSearchQuerySchema → SearchResponse
     get: { method: 'GET', path: '/v1/events/:eventId', auth: 'readKeyOrViewerToken' }, // → EventDetail (payload null when masked)
     /** Count/group by any field, including `attr.*` (#140). Not under /v1/events/: an event id may be "facets". */

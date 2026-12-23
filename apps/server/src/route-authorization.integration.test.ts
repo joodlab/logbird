@@ -4,6 +4,7 @@ import { purgeProject } from '@logbird/clickhouse';
 import { prisma } from '@logbird/database';
 import { expect, it, vi } from 'vitest';
 import { app } from './app';
+import { captureReport } from './capture-health-fixture';
 import { clickhouse } from './clickhouse';
 import { ingest } from './ingest';
 import { generateApiKey } from './keys';
@@ -94,6 +95,19 @@ it('denies anonymous and foreign-project requests through every concrete route; 
     const supportCase = await prisma.investigationCase.create({
       data: { projectId: allowed, title: 'QA matrix case', tenantId: 'shared-tenant', environment: 'production' },
     });
+    const rule = await prisma.alertRule.create({
+      data: {
+        projectId: allowed,
+        name: 'QA matrix',
+        kind: 'match',
+        condition: { quietMinutes: 15 },
+        cooldownMinutes: 0,
+        enabled: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        activeFrom: new Date(),
+      },
+    });
     const range = { from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date(Date.now() + 60_000).toISOString() };
     const pathFor = (pattern: string, project: string) => {
       const path = pattern
@@ -101,12 +115,13 @@ it('denies anonymous and foreign-project requests through every concrete route; 
         .replace(':eventId', eventId)
         .replace(':id', webhook.id)
         .replace(':caseId', supportCase.id)
+        .replace(':ruleId', rule.id)
         .replace(':exportId', '00000000-0000-4000-8000-000000000072')
         .replace(':operationId', 'shared-operation')
         .replace(':kind', 'actor')
         .replace(':entityId', 'shared-actor')
         .replace(/:(?:keyId|viewId|linkId|invitationId|token)/g, 'unknown');
-      return `${path}?${new URLSearchParams({ ...range, since: range.from, field: 'action', kind: 'actor', format: 'jsonl' })}`;
+      return `${path}?${new URLSearchParams({ ...range, since: range.from, field: 'action', kind: path.endsWith('/preview') ? 'match' : 'actor', format: 'jsonl' })}`;
     };
     for (const [method, pattern, policy] of consoleMatrix) {
       const anonymous = await request(pathFor(pattern, allowed), method, '', method === 'GET' || method === 'DELETE' ? undefined : {});
@@ -185,7 +200,12 @@ it('denies anonymous and foreign-project requests through every concrete route; 
     }
     for (const [method, pattern, policy] of consoleMatrix.filter(([, path]) => path.startsWith('/v1/'))) {
       const ingestRoute = policy === 'ingest-key';
-      const body = pattern === '/v1/viewer-tokens' ? { scope: { tenantId: 'qa-matrix' } } : { action: 'key.scope' };
+      const body =
+        pattern === '/v1/viewer-tokens'
+          ? { scope: { tenantId: 'qa-matrix' } }
+          : pattern === '/v1/capture-health'
+            ? captureReport('qa-matrix')
+            : { action: 'key.scope' };
       const wrong = await request(
         pathFor(pattern, allowed),
         method,

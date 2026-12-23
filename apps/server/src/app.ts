@@ -20,6 +20,7 @@ import { requestId } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
 import { generateSpecs } from 'hono-openapi';
 import { z } from 'zod';
+import { alertRoutes } from './alert-routes';
 import { apiReferencePage } from './api-reference';
 import { queueAuditEvent } from './audit-outbox';
 import { recordFailedSignIn } from './auth-activity';
@@ -336,6 +337,7 @@ export const routes = app
   .route('/api', managementRoutes)
   .route('/api', webhookRoutes)
   .route('/api', caseRoutes)
+  .route('/api', alertRoutes)
   .route('/v1', publicRoutes);
 let openApiDocument: ReturnType<typeof generateSpecs> | undefined;
 app.get(

@@ -4,6 +4,7 @@
 import nodemailer from 'nodemailer';
 import { env } from './env';
 import { type EmailDefinition, type RenderedEmail, renderEmail } from './render';
+import { type AlertEmailProps, alert } from './templates/alert';
 import { type InvitationEmailProps, invitation } from './templates/invitation';
 import { type MemberJoinedEmailProps, memberJoined } from './templates/member-joined';
 import { type RoleChangedEmailProps, roleChanged } from './templates/role-changed';
@@ -19,6 +20,8 @@ if (env.AUTH_LOG_SIGN_IN_CODES === 'true')
       message: 'WARNING: sign-in codes are written to logs. Anyone with log access can sign in. Disable AUTH_LOG_SIGN_IN_CODES after SMTP setup.',
     }),
   );
+
+export type { AlertMessage } from './templates/alert';
 
 type SmtpSettings = Pick<typeof env, 'SMTP_HOST' | 'SMTP_PORT' | 'SMTP_SECURE' | 'SMTP_REQUIRE_TLS' | 'SMTP_USER' | 'SMTP_PASSWORD'>;
 
@@ -64,8 +67,15 @@ export interface SentEmail extends RenderedEmail {
   messageId: string;
 }
 
-/** Render `email` with `props` and send it to the address in its recipient prop. */
-export async function sendEmail<P extends { appUrl: string }>(email: EmailDefinition<P>, props: SendProps<P>, bcc?: string[]): Promise<SentEmail> {
+/**
+ * Render `email` with `props` and send it to the address in its recipient prop. A caller that may repeat a send passes
+ * the same `messageKey`, so mail clients can recognize the copy by its Message-ID.
+ */
+export async function sendEmail<P extends { appUrl: string }>(
+  email: EmailDefinition<P>,
+  props: SendProps<P>,
+  { bcc, messageKey }: { bcc?: string[]; messageKey?: string } = {},
+): Promise<SentEmail> {
   if (!env.SMTP_HOST) throw new Error('SMTP_HOST is not configured');
   const full = { ...props, appUrl: props.appUrl ?? env.APP_URL } as P;
   const to = String(full[email.recipient]);
@@ -76,6 +86,7 @@ export async function sendEmail<P extends { appUrl: string }>(email: EmailDefini
     subject: rendered.subject,
     html: rendered.html,
     text: rendered.text,
+    ...(messageKey && { messageId: `<${messageKey}@${new URL(full.appUrl).hostname}>` }),
     // RFC 3834: tells mail servers and vacation responders not to auto-reply.
     headers: { 'Auto-Submitted': 'auto-generated', 'X-Logbird-Email': email.id },
   });
@@ -94,7 +105,8 @@ export const sendMemberJoined = (props: SendProps<MemberJoinedEmailProps>) => se
 export const sendRoleChanged = (props: SendProps<RoleChangedEmailProps>) => sendEmail(roleChanged, props);
 export const sendWebhookDisabled = (props: SendProps<WebhookDisabledEmailProps>) => sendEmail(webhookDisabled, props);
 export const sendWebhookFilterReview = (props: SendProps<WebhookFilterReviewEmailProps>, recipients: string[]) =>
-  sendEmail(webhookFilterReview, props, recipients);
+  sendEmail(webhookFilterReview, props, { bcc: recipients });
+export const sendAlert = (props: SendProps<AlertEmailProps>, messageKey: string) => sendEmail(alert, props, { messageKey });
 
 /** SMTP settings safe to print (never credentials). */
 export const smtpTarget = () => ({ host: env.SMTP_HOST, port: env.SMTP_PORT, tls: smtpTlsMode(env), from: env.MAIL_FROM, appUrl: env.APP_URL });

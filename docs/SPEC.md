@@ -803,6 +803,25 @@ response code, and a body preview, with no response headers. The worker
 keeps completed attempt history for 30 days from the attempt. Delivery records expire 30 days
 after terminal settlement. Pending deliveries remain available while an endpoint is disabled.
 
+### Alerts and capture health (#139)
+
+Full behaviour: [alerts](alerts.md). Contracts: `packages/contracts/src/alerts.ts` and `capture-health.ts`.
+
+`GET/POST /api/projects/:projectId/alerts`, `GET/PATCH/DELETE .../alerts/:ruleId`, `GET .../alerts/overview`,
+`GET .../alerts/preview`, `GET .../alerts/:ruleId/incidents`, and `POST .../alerts/:ruleId/acknowledge` and
+`.../test` manage rules of the kinds `match`, `threshold`, `spike`, `silence` and `capture_health`.
+`POST /v1/capture-health` (ingest key) stores the latest `logbird.capture-health.v1` report of a producer outbox.
+
+- The worker evaluates every minute, up to the settled watermark that webhook discovery uses, so an event counts once it
+  is certain to be stored. A rule whose condition is an absence opens nothing while evaluation lags, while no API server
+  has a recent heartbeat, or before it has watched one full window after an outage.
+- One evaluation commits rule state, incidents, audit events and queued messages in one transaction. It compares and
+  advances `AlertRule.version`, which every edit advances too. `AlertIncident.openKey` is unique, so a rule and group
+  have at most one open incident.
+- Webhook messages are `WebhookDelivery` rows with an `alertNotificationId`. The delivery worker sends the stored
+  notification body and skips an endpoint that has a scope. Emails are `AlertEmail` rows, claimed before SMTP.
+- A missing, unreadable, stale or `no_data` report is `unknown`, never `ok`.
+
 ### 5.1 Query language (`q`)
 
 Full reference: [query language and SQL expressions](query-language.md).
@@ -921,6 +940,7 @@ invitation) + app tables:
 - `CaseGrant { caseId, memberId, access (view|edit) }`, `CaseEvidence { caseId, eventId, forCustomer, addedById?, addedAt }`
   (ids only, never event content), `CaseHistory { id, caseId, type, actorId?, at, details Json }` (append-only)
 - `SupportSettings { projectId, ticketUrlTemplate?, customerPolicy Json, updatedAt }`
+- `AlertRule`, `AlertIncident`, `AlertNotification`, `AlertEmail` and `CaptureHealthReport`: see [alerts](alerts.md)
 - `RetentionRun { id, projectId, kind=retention (retention|ingest_repair), retentionDays, cutoff, startedAt, heartbeatAt?, finishedAt?, status, deletedEvents?, error? }`
 
 ## 7. Auth
@@ -954,6 +974,8 @@ invitation acceptance remain available; organization administration uses its rol
 | PATCH project: name, description, retentionDays, setupDismissed, retentionReviewed | yes | yes | no |
 | DELETE project | yes | yes | no |
 | POST project keys / POST project key roll / DELETE project key | yes | yes | no |
+| POST / PATCH / DELETE project alert rule, POST alert test | yes | yes | no |
+| POST project alert acknowledge, GET project alerts | yes | yes | yes |
 | POST project views | yes | yes | yes |
 | DELETE project view | any | any | own only (others return 404) |
 | PATCH support settings | yes | yes | no |

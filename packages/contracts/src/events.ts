@@ -77,6 +77,8 @@ export const REQUEST_LIMITS = {
   queryDepth: 16,
   /** Body of a viewer-token request (413 payload_too_large above). */
   viewerTokenBodyBytes: 16 * 1024,
+  /** Body of a capture-health report (413 payload_too_large above). */
+  captureHealthBodyBytes: 64 * 1024,
   /** Search `total` stops counting here (`totalExact: false`). */
   countCap: 10_001,
   /** Parents an event detail walks up `context.parentEventId`. */

@@ -1,5 +1,7 @@
 import { type ClickHouseClient, fieldMaskKey } from '@logbird/clickhouse';
 import { Queue, Worker } from 'bullmq';
+import { evaluateAlerts } from './alert-evaluation';
+import { pruneAlerts, sendAlertEmails } from './alert-messages';
 import { env } from './env';
 import { connection } from './queue';
 import { deliverWebhooks } from './webhook-delivery';
@@ -36,6 +38,9 @@ export async function startWebhookQueues(ch: ClickHouseClient, key: Buffer | nul
       },
     },
     { name: 'webhook-retention', interval: 60_000, run: () => pruneWebhookLogs() },
+    { name: 'alert-evaluation', interval: 60_000, run: () => evaluateAlerts(ch) },
+    { name: 'alert-email', interval: 10_000, run: () => sendAlertEmails() },
+    { name: 'alert-retention', interval: 3_600_000, run: () => pruneAlerts() },
   ];
   const close: (() => Promise<void>)[] = [];
   for (const { name, interval, run } of jobs) {
