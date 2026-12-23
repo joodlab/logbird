@@ -1,6 +1,7 @@
 /**
  * Shows or sets one workspace's monthly limits. Its own limits replace the server defaults (WORKSPACE_MONTHLY_*_LIMIT)
- * for both metrics. Takes effect on the next request; the change is recorded in the workspace's activity.
+ * for both metrics. Takes effect on the next request. The change is recorded in the workspace's activity without its
+ * figures: every member reads that, and limits are for owners. This command prints them.
  *
  *   node --env-file=.env --import tsx scripts/workspace-limits.ts WORKSPACE_ID
  *   … WORKSPACE_ID --events 100000 --queries unlimited
@@ -45,11 +46,10 @@ try {
         `ws:${organizationId}`,
         {
           action: 'organization.limits_updated',
-          description: `Changed the monthly limits of ${workspace.name}`,
+          description: `Changed the monthly limits of ${workspace.name}. Its owners can see them.`,
           actor: { type: 'system', id: 'operator', name: 'Server operator' },
           executor: { type: 'cli', id: 'workspace-limits' },
           targets: [{ type: 'organization', id: organizationId, name: workspace.name }],
-          changes,
         },
         tx,
       );
@@ -58,7 +58,7 @@ try {
         workspaceId: organizationId,
         events: text(after?.monthlyEvents),
         queries: text(after?.monthlyQueries),
-        changed: changes.length > 0,
+        changes,
       }),
     );
   });

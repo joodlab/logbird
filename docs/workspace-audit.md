@@ -215,7 +215,7 @@ user-agent context where available. Keys and session tokens are never recorded. 
 | `alert.acknowledged` | alert | user / rule and project | rule kind, number of incidents, up to 20 incident ids; not the note |
 | `saved_view.created`, `saved_view.deleted` | saved_view | user / saved view | saved view display name |
 | `organization.created` | organization | user / workspace | workspace display name |
-| `organization.limits_updated` | organization | server operator / workspace | monthly event and query limits before → after |
+| `organization.limits_updated` | organization | server operator / workspace | that the monthly limits changed; not the figures, which only owners may see |
 | `organization.updated` | organization | user / workspace | actual name/slug before → after, plain old → new description |
 | `member.invited` | member | user / invitation | invitation id/name |
 | `member.invitation.accepted`, `.rejected`, `.canceled`, `.resent` | member | acting user / invitation | invitation id/name |

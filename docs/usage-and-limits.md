@@ -72,8 +72,9 @@ A change applies to requests that start after it. Requests already in progress a
 earlier in the month count toward it. Those another server still holds in memory are added when it writes them, normally
 within 5 seconds, so the month can end that far above a limit set in the middle of it.
 
-A change is recorded in the workspace's activity as `organization.limits_updated`. Owners can see their limits but not
-change them.
+A change is recorded in the workspace's activity as `organization.limits_updated`, without the figures, because every
+member can read the activity. The command prints the figures before and after. Owners can see their limits but not change
+them.
 
 ## At the limit
 
