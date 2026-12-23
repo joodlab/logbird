@@ -21,5 +21,5 @@ export {
   type Settlement,
 } from './evidence';
 export { type FieldState, type Gap, type Reason, reconstruct, type RecordState, type StateAt, type StateOptions } from './state';
-export type { Side, Value } from './values';
+export { readSide, sameValue, type Side, type Value } from './values';
 export type { CompareVersions } from './versions';

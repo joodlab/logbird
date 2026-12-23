@@ -11,6 +11,10 @@ const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString()
 export const palm = { id: 'hotel_palm', name: 'Palm House (fictional)' };
 const oak = { id: 'hotel_oak', name: 'Oak Court (fictional)' };
 export const site = { type: 'site', id: 'site_1' };
+/** Two sites that one event can change together. */
+export const lodge = { type: 'site', id: 'site_lodge' };
+const annex = { type: 'site', id: 'site_annex' };
+const committed = (record: object) => ({ record, commit: { state: 'committed' } });
 const worker = { type: 'worker', id: 'channel-sync', jobId: 'job_77' };
 export const nour = { type: 'user', id: 'usr_nour', name: 'Nour (fictional)', email: 'nour@example.test' };
 
@@ -81,6 +85,58 @@ export const events = [
     tenant: oak,
     targets: [site],
     changes: [{ field: 'rooms', before: 9, after: 1 }],
+  },
+  {
+    id: 'evt_two_sites',
+    action: 'availability.changed',
+    occurredAt: ago(3.5),
+    tenant: palm,
+    targets: [annex, lodge],
+    changes: [
+      { field: 'rooms', before: 777, after: 888, ...committed(annex) },
+      { field: 'rooms', before: 4, after: 2, ...committed(lodge) },
+      { field: 'plan:tier', before: 'A:1', after: 'B*2', ...committed(annex) },
+    ],
+  },
+  {
+    id: 'evt_mixed',
+    action: 'availability.changed',
+    occurredAt: ago(3.4),
+    tenant: palm,
+    targets: [lodge],
+    changes: [
+      { field: 'status', before: 'open', after: 'closed', record: lodge, commit: { state: 'rolled_back' } },
+      { field: 'rooms', before: 2, after: 6, ...committed(lodge) },
+      { field: 'card', before: '[redacted]', after: '****1111', ...committed(lodge) },
+    ],
+  },
+  {
+    id: 'evt_unclear',
+    action: 'availability.changed',
+    occurredAt: ago(3.3),
+    tenant: palm,
+    targets: [annex, lodge],
+    changes: [{ field: 'rooms', before: 555, after: 666, commit: { state: 'committed' } }],
+  },
+  {
+    // Each value is here, but no change went from one to the other.
+    id: 'evt_split',
+    action: 'review.changed',
+    occurredAt: ago(3.2),
+    tenant: palm,
+    targets: [lodge],
+    changes: [
+      { field: 'review', before: 'approved', after: 'sent' },
+      { field: 'review', before: 'draft', after: 'rejected' },
+    ],
+  },
+  {
+    id: 'evt_rejected',
+    action: 'review.changed',
+    occurredAt: ago(3.1),
+    tenant: palm,
+    targets: [lodge],
+    changes: [{ field: 'review', before: 'approved', after: 'rejected' }],
   },
   { id: 'evt_staging', action: 'availability.changed', occurredAt: ago(2), environment: 'staging', tenant: palm, targets: [site] },
   {

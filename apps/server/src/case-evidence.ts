@@ -6,20 +6,21 @@ import {
   caseSearchSchema,
   compileQuestion,
   eventDetailSchema,
-  eventMeetsQuestion,
   historyHorizonSchema,
   inOperations,
   publicSearchQuerySchema,
   QUESTION_LIMITS,
+  type QuestionPlan,
   type RelatedEvidenceResponse,
   searchResponseSchema,
   type SupportLookup,
   type SupportLookupResponse,
 } from '@logbird/contracts';
 import { quoteQueryValue } from '@logbird/contracts/record-selector';
-import { affectedRecords, commitMetadata, createEvidence, type Evidence, traceCause } from '@logbird/investigation';
+import { affectedRecords, changeAttribution, createEvidence, type Evidence, traceCause } from '@logbird/investigation';
 import { collectEvidence } from '@logbird/investigation/collect';
 import type { ReadOptions } from '@logbird/sdk/read';
+import { eventMeetsQuestion, evidenceGaps, gapList, readChanges } from './case-changes';
 import { clickhouse } from './clickhouse';
 import { readerClient } from './data-routes';
 import { ApiError } from './errors';
@@ -90,7 +91,7 @@ export const evidenceOf = (scope: CaseScope, events: Iterable<AuditEvent>): Evid
   createEvidence({
     scope: { tenant: scope.tenantId, environment: scope.environment },
     events: [...events],
-    interpret: commitMetadata,
+    interpret: changeAttribution,
     reads: [],
     horizon: null,
   });
@@ -107,7 +108,7 @@ export const historyHorizon = async (scope: CaseScope) => {
 export async function searchCase(scope: CaseScope, input: CaseSearch): Promise<CaseSearchResponse> {
   const { question, order, limit, cursor, ...rest } = caseSearchSchema.parse(input);
   const range = windowOf(rest);
-  const plan = question ? compileQuestion(question) : { q: rest.q as string, limits: [], operationsFrom: undefined };
+  const plan: QuestionPlan = question ? compileQuestion(question) : { q: rest.q as string, limits: ['edited_query'] };
   // On its own first: the query must stand without the terms around it, and an error then points into what the reader wrote.
   ch.compileQuery(plan.q);
   let { q } = plan;
@@ -125,10 +126,11 @@ export async function searchCase(scope: CaseScope, input: CaseSearch): Promise<C
     firstStep?.operations === 0
       ? { data: [], nextCursor: null, total: 0, totalExact: true, range }
       : await search(scope, q, { ...range, limit, order, cursor });
+  const changes = question && readChanges(evidenceOf(scope, page.data));
   const verdicts = page.data.map((event) => {
-    if (!question) return null;
+    if (!changes) return null;
     const started = startedAt.get(event.context.operationId);
-    return started === undefined ? eventMeetsQuestion(question, event) : event.timestamp >= started ? 'yes' : 'no';
+    return started === undefined ? eventMeetsQuestion(question, event, changes) : event.timestamp >= started ? 'yes' : 'no';
   });
   const named = (verdict: 'yes' | 'undecided') => page.data.filter((_, index) => verdicts[index] === verdict).map((event) => event.id);
   return {
@@ -225,7 +227,7 @@ export async function relatedEvidence(scope: CaseScope, eventId: string, signal:
     if (deadline.aborted) throw new ApiError(503, 'query_unavailable', 'Reading the related events took too long. Try again.', undefined, 5);
     throw error;
   });
-  const evidence = createEvidence({ ...collected, interpret: commitMetadata });
+  const evidence = createEvidence({ ...collected, interpret: changeAttribution });
   const chain = traceCause(evidence, eventId);
   const impact = affectedRecords(evidence, eventId);
   const reasons = new Set(collected.reads.flatMap((read) => (read.reason ? [read.reason] : [])));
@@ -265,6 +267,8 @@ export async function relatedEvidence(scope: CaseScope, eventId: string, signal:
       links: links.flatMap(({ relation, event, effect }) => (event.kind === 'event' ? [{ relation, eventId: event.eventId, effect }] : [])),
     })),
     retry,
+    // The attempts of the job are listed, not interpreted: only events around the start are.
+    gaps: gapList(evidenceGaps(evidence, readChanges(evidence), null)),
     range,
     complete: reasons.size === 0,
     reasons: [...reasons],

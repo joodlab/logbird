@@ -1,5 +1,6 @@
 import {
   apiKeySchema,
+  compileQuestion,
   explicitAttributeQuery,
   isChangePairField,
   isEnrichmentQueryKey,
@@ -7,6 +8,7 @@ import {
   QueryError,
   type SavedView as SavedViewResponse,
   savedViewSchema,
+  supportQuestionSchema,
   usesChangePairs,
 } from '@logbird/contracts';
 import type { ApiKey, Project, SavedView } from '@logbird/database';
@@ -37,9 +39,21 @@ export const serializeKey = (key: ApiKey & Creator) =>
 /** Without `changePairs`, a stored view's `change.before` and `change.after` are attribute names, as up to 0.6.1. */
 export const storedViewState = (state: SavedViewResponse['state']) =>
   state.q && state.lang !== 'sql' && usesChangePairs(state.q) ? { ...state, changePairs: true } : state;
+/**
+ * A view keeps its question only while the question still asks the stored query. After the query for a question changes,
+ * the older view runs what it always ran and no longer claims to be that question.
+ */
+function withCurrentQuestion(state: SavedView['state']): SavedView['state'] {
+  if (!state || typeof state !== 'object' || Array.isArray(state) || state.question === undefined) return state;
+  const question = supportQuestionSchema.safeParse(state.question);
+  if (question.success && compileQuestion(question.data).q === state.q) return state;
+  const { question: _, ...rest } = state;
+  return rest;
+}
 export const serializeView = (view: SavedView & Creator) => {
   const saved = savedViewSchema.parse({
     ...view,
+    state: withCurrentQuestion(view.state),
     createdBy: view.createdBy ? { ...view.createdBy, name: view.createdBy.name || view.createdBy.email } : null,
     createdAt: view.createdAt.toISOString(),
   });

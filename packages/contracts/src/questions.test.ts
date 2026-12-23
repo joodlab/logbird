@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { casePath, createCaseSchema, resolveCaseSchema, ticketRefSchema, ticketUrl, ticketUrlTemplateSchema } from './index';
-import { compileQuestion, eventMeetsQuestion, inOperations, type SupportQuestion } from './questions';
+import { compileQuestion, inOperations, type SupportQuestion, supportQuestionSchema } from './questions';
 import { parseQueryExpression } from './query-syntax';
-
-const change = (field: string, before: string, after: string, kind: 'string' | 'number' = 'string') => ({
-  field,
-  before,
-  after,
-  beforeKind: kind,
-  afterKind: kind,
-});
+import { formatChangeTerm } from './record-selector';
 
 describe('support questions', () => {
   const booking = { type: 'booking', id: 'bkg "1" OR tenant:*' };
@@ -37,7 +30,7 @@ describe('support questions', () => {
 
   it('writes the query a reader would', () => {
     expect(compileQuestion({ id: 'value_changed', field: 'status', before: 'approved', after: 'rejected' }).q).toBe(
-      'changes.field:"status" AND changes.before:"approved" AND changes.after:"rejected"',
+      'change.before:"status:approved" AND change.after:"status:rejected"',
     );
     expect(compileQuestion({ id: 'failed_after', action: 'payment.captured' })).toMatchObject({
       q: 'outcome:(failure OR denied OR partial)',
@@ -45,25 +38,22 @@ describe('support questions', () => {
     });
   });
 
-  it('needs one change to hold the field and both values', () => {
-    const question = { id: 'value_changed', field: 'status', before: 'approved', after: 'rejected' } as const;
-    expect(eventMeetsQuestion(question, { changes: [change('status', 'approved', 'rejected')] })).toBe('yes');
-    // The query matches this event too: the field from one change, the values from another.
-    expect(eventMeetsQuestion(question, { changes: [change('status', 'draft', 'sent'), change('review', 'approved', 'rejected')] })).toBe('no');
-    expect(eventMeetsQuestion({ id: 'value_changed', field: 'status' }, { changes: [] })).toBeNull();
+  it('ties each value to its own field, whatever the field and the value contain', () => {
+    const plan = compileQuestion({ id: 'value_changed', field: 'plan:tier\\x', before: ' A:1', after: 'B*"2' });
+    expect(() => parseQueryExpression(plan.q)).not.toThrow();
+    expect(plan.q).toBe(
+      [formatChangeTerm('change.before', 'plan:tier\\x', ' A:1'), formatChangeTerm('change.after', 'plan:tier\\x', 'B*"2')].join(' AND '),
+    );
+    // A space is part of a value, so it is not trimmed off the question either.
+    expect(supportQuestionSchema.parse({ id: 'value_changed', field: 'a', before: ' x ' })).toMatchObject({ before: ' x ' });
   });
 
-  it.each([
-    ['100', '120', 'yes'],
-    ['100.00', '99.99', 'no'],
-    ['-2', '-1.5', 'yes'],
-    ['9007199254740992', '9007199254740993', 'yes'],
-    ['100', '100.0', 'no'],
-    ['EUR 10', 'EUR 20', 'undecided'],
-    ['1e2', '1e3', 'undecided'],
-  ])('compares %s with %s exactly', (before, after, verdict) => {
-    const question = { id: 'number_changed', field: 'price', direction: 'increased' } as const;
-    expect(eventMeetsQuestion(question, { changes: [change('price', before, after)] })).toBe(verdict);
+  it('says what a record or a value in the query cannot show', () => {
+    const limits = (question: SupportQuestion) => compileQuestion(question).limits;
+    expect(limits({ id: 'value_changed', field: 'status' })).toEqual(['recorded_only']);
+    expect(limits({ id: 'value_changed', field: 'status', before: 'a' })).toEqual(['recorded_only', 'hidden_not_found']);
+    expect(limits({ id: 'value_changed', field: 'status', before: 'a', after: 'b' })).toContain('one_change_checked');
+    expect(limits({ id: 'changed', record: booking })).toEqual(['recorded_only', 'one_change_checked', 'listed_records']);
   });
 });
 

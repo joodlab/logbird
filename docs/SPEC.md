@@ -896,6 +896,9 @@ Session routes under `/api/projects/:projectId/cases` and `/support`. [Support c
 - A change locks the case and reads membership, role, grants and `revision` again before it writes.
 - Only event ids are stored. Both summaries are built from a fresh read and never cached or stored.
 - The `customer` part of a customer summary holds only admin labels, fixed text, plain numbers and times.
+- Changes are read one by one, each with its own record and commit. A match, a confirmation or a shown value needs one
+  change of the asked record to hold all of it. A change whose record is not settled counts as undecided, never as a match,
+  and a case about a record never shows the values of another.
 
 ## 6. Postgres model (Prisma)
 
@@ -907,7 +910,9 @@ invitation) + app tables:
   (`replacesKeyId`: set on a rolled key, pointing at the key it replaces; `lastUsedUserAgent`: sampled with `lastUsedAt`)
 - `SavedView { id, projectId, name, description?, state Json, createdById?, createdAt }` — `state` = `{ q?, lang?, range?,
   columns?, labels?, question? }`; `labels` (≤ 20) are display names for entity terms of `q` (`tenant:biz_5` → "Bayt Al Rimal"),
-  purely presentational. `question` is the support question `q` was compiled from (422 unless they say the same). The server also stores `changePairs: true` when `q` uses `change.before` or `change.after` as
+  purely presentational; `question` is the support question `q` was compiled from (422 unless they say the same;
+  left out of the response once it compiles to another query).
+  The server also stores `changePairs: true` when `q` uses `change.before` or `change.after` as
   pairs. Without it those names are attributes, as up to 0.6.1: the response spells them `attr.change.after` in `state.q`
   and lists the earlier spellings in `legacyQueries`, which the console uses to open old links. The marker is never returned
 - `InvestigationCase { id, projectId, title, tenantId, environment, recordType?, recordId?, ticketRef?, question Json?,

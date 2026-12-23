@@ -1,13 +1,14 @@
 import {
-  CASE_GAPS,
+  type AuditEvent,
+  type CASE_GAPS,
   type CaseRecordRef,
   CUSTOMER_GAPS,
   type CustomerPolicy,
   type CustomerSummary,
   type InternalSummary,
-  TRUNCATED_ATTRIBUTES,
 } from '@logbird/contracts';
-import type { Evidence, Fact } from '@logbird/investigation';
+import type { Evidence, Settlement, Side } from '@logbird/investigation';
+import { belongsTo, changesCut, disputedChanges, type EvidenceChange, evidenceGaps, gapList, readChanges, settlementsOf } from './case-changes';
 
 /** Both summaries are built on request from evidence read a moment ago. Nothing here is stored, so nothing outlives it. */
 export interface SummaryInput {
@@ -19,16 +20,7 @@ export interface SummaryInput {
   now: Date;
 }
 
-type Change = Fact['changes'][number];
-
-/** What an event states about its changes: the producer's commit statement when it makes one. */
-function factOf(evidence: Evidence, eventId: string): Fact | undefined {
-  const facts = evidence.facts.filter((fact) => fact.eventId === eventId);
-  return facts.find((fact) => fact.statedBy !== null) ?? facts[0];
-}
-const sameRecord = (a: CaseRecordRef, b: CaseRecordRef) => a.type === b.type && a.id === b.id;
-
-function side(value: Change['before']): InternalSummary['facts'][number]['changes'][number]['before'] {
+function side(value: Side): InternalSummary['facts'][number]['changes'][number]['before'] {
   if (value.stated === 'hidden') return { state: 'hidden' };
   if (value.stated !== 'value') return { state: 'not_stated' };
   if (value.value.kind === 'not_set') return { state: 'not_set' };
@@ -36,9 +28,10 @@ function side(value: Change['before']): InternalSummary['facts'][number]['change
 }
 
 export function internalSummary(input: SummaryInput, history: InternalSummary['history']): InternalSummary {
-  const { evidence } = input;
+  const { evidence, record } = input;
+  const changes = readChanges(evidence);
   const facts = [...evidence.events.values()].map((event) => {
-    const fact = factOf(evidence, event.id);
+    const [settlement = 'unknown', ...others] = settlementsOf(evidence, changes, event, record);
     return {
       eventId: event.id,
       at: event.timestamp,
@@ -54,66 +47,90 @@ export function internalSummary(input: SummaryInput, history: InternalSummary['h
         attempt: event.executor.attempt,
       },
       records: event.targets.map(({ type, id }) => ({ type, id })),
-      changes: (fact?.changes ?? []).map((change) => ({ field: change.field, before: side(change.before), after: side(change.after) })),
-      settlement: fact?.settlement ?? ('unknown' as const),
+      changes: (changes.get(event.id) ?? []).flatMap((change) => {
+        const owned = belongsTo(change, record);
+        if (owned === 'no') return [];
+        const shown = (value: Side) => (owned === 'yes' ? side(value) : { state: 'withheld' as const });
+        return [
+          { field: change.field, before: shown(change.before), after: shown(change.after), record: change.owner, settlement: change.settlement },
+        ];
+      }),
+      settlement: others.length ? ('mixed' as const) : settlement,
       operationId: event.context.operationId || null,
       causedBy: event.context.parentEventId || null,
     };
   });
-  const cut = [TRUNCATED_ATTRIBUTES.changes, TRUNCATED_ATTRIBUTES.changeFields];
-  const found: Record<keyof typeof CASE_GAPS, string[]> = {
-    no_evidence: [],
-    evidence_unavailable: input.selected.map((entry) => entry.eventId).filter((id) => !evidence.events.has(id)),
-    commit_not_stated: facts.filter((fact) => fact.changes.length && fact.settlement === 'unknown').map((fact) => fact.eventId),
-    value_hidden: facts
-      .filter((fact) => fact.changes.some((change) => change.before.state === 'hidden' || change.after.state === 'hidden'))
-      .map((fact) => fact.eventId),
-    changes_cut: facts
-      .filter((fact) => cut.some((key) => Object.hasOwn(evidence.events.get(fact.eventId)?.attributes ?? {}, key)))
-      .map((fact) => fact.eventId),
-    cause_not_stated: facts.filter((fact) => !fact.causedBy).map((fact) => fact.eventId),
-    cause_not_in_case: facts.filter((fact) => fact.causedBy && !evidence.events.has(fact.causedBy)).map((fact) => fact.eventId),
-  };
+  const gaps = new Map<keyof typeof CASE_GAPS, Iterable<string>>(evidenceGaps(evidence, changes, record));
+  const add = (code: keyof typeof CASE_GAPS, eventIds: string[]) => eventIds.length && gaps.set(code, eventIds);
+  if (!input.selected.length) gaps.set('no_evidence', []);
+  add(
+    'evidence_unavailable',
+    input.selected.map((entry) => entry.eventId).filter((id) => !evidence.events.has(id)),
+  );
+  add(
+    'cause_not_stated',
+    facts.filter((fact) => !fact.causedBy).map((fact) => fact.eventId),
+  );
+  add(
+    'cause_not_in_case',
+    facts.filter((fact) => fact.causedBy && !evidence.events.has(fact.causedBy)).map((fact) => fact.eventId),
+  );
   return {
     audience: 'internal',
     generatedAt: input.now.toISOString(),
     facts,
-    gaps: (Object.keys(CASE_GAPS) as (keyof typeof CASE_GAPS)[])
-      .filter((code) => found[code].length || (code === 'no_evidence' && !input.selected.length))
-      .map((code) => ({ code, text: CASE_GAPS[code], eventIds: found[code] })),
+    gaps: gapList(gaps),
     history,
   };
 }
 
+type Withheld = CustomerSummary['review']['valuesWithheld'][number]['reason'];
 type CustomerFact = CustomerSummary['customer']['facts'][number];
 type Show = CustomerPolicy['actions'][number]['fields'][number]['show'];
 const STATUS_TEXT: Record<CustomerFact['status'], string> = {
   confirmed: 'confirmed',
+  partly_confirmed: 'partly confirmed',
   recorded: 'recorded, not confirmed',
   did_not_happen: 'did not take effect',
   failed: 'reported as not successful',
 };
 
-function statusOf(fact: Fact | undefined, outcome: string): CustomerFact['status'] {
-  if (fact?.settlement === 'committed') return 'confirmed';
-  if (fact?.settlement === 'not_committed' || fact?.settlement === 'rolled_back') return 'did_not_happen';
+function statusOf(settlements: ReadonlySet<Settlement>, outcome: string): CustomerFact['status'] {
+  if (settlements.has('committed')) return settlements.size === 1 ? 'confirmed' : 'partly_confirmed';
+  if (settlements.size && [...settlements].every((entry) => entry === 'not_committed' || entry === 'rolled_back')) return 'did_not_happen';
   return outcome === 'failure' || outcome === 'denied' ? 'failed' : 'recorded';
 }
 
 /** A plain number, or the administrator's own word for the value. Any other text from an event returns null. */
-function customerValue(value: Change['after'], show: Show): string | null {
+function customerValue(value: Side, show: Show): string | null {
   if (value.stated !== 'value' || !('text' in value.value) || value.value.kind === 'json') return null;
   const { text } = value.value;
   if (show === 'number') return /^-?\d{1,30}(?:\.\d{1,30})?$/.test(text) ? text : null;
   return Object.hasOwn(show, text) ? (show[text] ?? null) : null;
 }
 
+/** Withheld because the evidence does not settle the value, not because of the policy or another record. */
+const UNCERTAIN: readonly Withheld[] = ['record_not_stated', 'several_records', 'conflicting', 'changes_cut', 'value_hidden', 'not_stated'];
+/** Whether an event without changes is about a record: the one its commit names, or else one of its targets. */
+function isAbout(evidence: Evidence, event: AuditEvent, record: CaseRecordRef): boolean {
+  const stated = evidence.facts.filter((fact) => fact.eventId === event.id);
+  return (stated.length ? stated.map((fact) => fact.record) : event.targets).some(({ type, id }) => type === record.type && id === record.id);
+}
+/** Why a side has no text for the customer. */
+const leftOut = (value: Side): Withheld =>
+  value.stated === 'hidden' ? 'value_hidden' : value.stated === 'value' ? 'value_not_allowed' : 'not_stated';
+/** The producer says the field had no value, or does not mention one. Nothing is kept from the customer then. */
+const isEmpty = (value: Side) => value.stated === 'nothing' || (value.stated === 'value' && value.value.kind === 'not_set');
+
 /**
  * Only an event that staff selected, whose action an administrator allowed, and that is about the case's record is
- * described. Its words are the administrator's labels; its values appear only when the application stated a commit.
+ * described. Its words are the administrator's labels. A value appears only when the application states that this very
+ * change, of this record, committed, and nothing in the case's evidence disagrees.
  */
 export function customerSummary(input: SummaryInput, policy: CustomerPolicy): CustomerSummary {
   const { evidence, record } = input;
+  const read = readChanges(evidence);
+  const disputed = disputedChanges(read);
   const allowed = new Map(policy.actions.map((entry) => [entry.action, entry]));
   const review: CustomerSummary['review'] = { included: [], withheld: [], valuesWithheld: [] };
   const facts: CustomerFact[] = [];
@@ -122,27 +139,56 @@ export function customerSummary(input: SummaryInput, policy: CustomerPolicy): Cu
   for (const { eventId, forCustomer } of selected) {
     const event = evidence.events.get(eventId);
     const entry = event && allowed.get(event.action);
-    const fact = event && factOf(evidence, eventId);
-    const about =
-      !event || !record || (fact?.statedBy ? sameRecord(fact.record, record) : event.targets.some((target) => sameRecord(target, record)));
-    const reason = !forCustomer ? 'not_selected' : !event ? 'unavailable' : !entry ? 'action_not_allowed' : about ? null : 'other_record';
+    const all = read.get(eventId) ?? [];
+    const own = all.filter((change) => belongsTo(change, record) === 'yes');
+    const reason = !forCustomer
+      ? 'not_selected'
+      : !event
+        ? 'unavailable'
+        : !entry
+          ? 'action_not_allowed'
+          : own.length || !record
+            ? null
+            : all.some((change) => belongsTo(change, record) === 'unclear')
+              ? 'record_not_stated'
+              : !all.length && isAbout(evidence, event, record)
+                ? null
+                : 'other_record';
     if (reason || !event || !entry) {
       review.withheld.push({ eventId, reason: reason ?? 'unavailable' });
       continue;
     }
-    const status = statusOf(fact, event.outcome);
+    const status = statusOf(settlementsOf(evidence, read, event, record), event.outcome);
+    const owners = new Set(all.map(({ owner }) => owner && JSON.stringify([owner.type, owner.id])));
+    /** Why no part of this change may be shown, or null. */
+    const blocked = (change: EvidenceChange): Withheld | null => {
+      const owned = belongsTo(change, record);
+      if (owned === 'no') return 'other_record';
+      if (!change.owner) return 'record_not_stated';
+      // Nothing in the summary could say which record a value is from.
+      if (!record && owners.size > 1) return 'several_records';
+      if (change.settlement === 'conflicting' || disputed.has(change)) return 'conflicting';
+      if (change.settlement !== 'committed') return 'not_confirmed';
+      return changesCut(event) ? 'changes_cut' : null;
+    };
     const changes: CustomerFact['changes'] = [];
-    for (const field of entry.fields) {
-      for (const change of (fact?.changes ?? []).filter((item) => item.field === field.field)) {
-        const before = customerValue(change.before, field.show);
-        const after = customerValue(change.after, field.show);
-        if (status === 'confirmed' && after !== null) changes.push({ label: field.label, before, after });
-        const beforeLeftOut = before === null && side(change.before).state !== 'not_set' && change.before.stated !== 'nothing';
-        if (status !== 'confirmed' || after === null || beforeLeftOut) review.valuesWithheld.push({ eventId, field: field.field });
+    for (const { field, label, show } of entry.fields)
+      for (const change of all.filter((item) => item.field === field)) {
+        const block = blocked(change);
+        const before = customerValue(change.before, show);
+        const after = customerValue(change.after, show);
+        if (!block && after !== null) changes.push({ label, before, after });
+        const withheld =
+          block ?? (after === null ? leftOut(change.after) : before === null && !isEmpty(change.before) ? leftOut(change.before) : null);
+        if (withheld) review.valuesWithheld.push({ eventId, field, reason: withheld });
       }
-    }
     review.included.push(eventId);
-    const at = status === 'confirmed' && fact?.at ? new Date(fact.at).toISOString() : event.timestamp;
+    // One commit time for everything described, or the time of the event.
+    const times = new Set(
+      all.length ? own.map((change) => change.at) : evidence.facts.filter((fact) => fact.eventId === eventId).map((fact) => fact.at),
+    );
+    const [time] = times;
+    const at = status === 'confirmed' && times.size === 1 && time ? new Date(time).toISOString() : event.timestamp;
     facts.push({ at, label: entry.label, status, statusText: STATUS_TEXT[status], changes });
   }
   facts.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
@@ -150,8 +196,9 @@ export function customerSummary(input: SummaryInput, policy: CustomerPolicy): Cu
   const withheld = new Set(review.withheld.map((entry) => entry.reason));
   const codes: Record<keyof typeof CUSTOMER_GAPS, boolean> = {
     nothing_to_describe: facts.length === 0,
-    not_confirmed: facts.some((fact) => fact.status === 'recorded' || fact.status === 'failed'),
-    not_described: withheld.has('not_selected') || withheld.has('action_not_allowed') || withheld.has('other_record'),
+    not_confirmed: facts.some((fact) => ['recorded', 'failed', 'partly_confirmed'].includes(fact.status)),
+    values_left_out: review.valuesWithheld.some(({ reason }) => UNCERTAIN.includes(reason)),
+    not_described: [...withheld].some((reason) => reason !== 'unavailable'),
     unavailable: withheld.has('unavailable'),
     no_cause: facts.length > 0,
   };

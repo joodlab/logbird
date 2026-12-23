@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { appliedRangeSchema } from './api';
 import { eventSchema } from './events';
+import { MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES } from './query-syntax';
 import { recordRefSchema, supportQuestionSchema } from './questions';
 
 /**
@@ -189,7 +190,7 @@ export const caseSearchSchema = z
   .strictObject({
     question: supportQuestionSchema.optional(),
     /** An edited query. It runs inside the case's tenant and environment and cannot widen them. */
-    q: z.string().min(1).max(4096).optional(),
+    q: z.string().min(1).max(MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES).optional(),
     ...range,
     order: z.enum(['asc', 'desc']).default('desc'),
     limit: z.number().int().min(1).max(CASE_LIMITS.search).default(50),
@@ -210,15 +211,43 @@ export const caseSearchResponseSchema = z.object({
   nextCursor: z.string().nullable(),
   total: z.number().int(),
   totalExact: z.boolean(),
-  /** Which events of this page meet the whole question. Null when every event the query finds does. */
+  /**
+   * Which events of this page hold one change that meets the whole question: field, values and record together.
+   * `undecided`: a hidden value, an unstated record or a cut list leaves it open. An event in neither list does not meet
+   * it. Null when every event the query finds does, and for an edited query, which is not checked.
+   */
   matches: z.object({ yes: z.array(z.string()), undecided: z.array(z.string()) }).nullable(),
   limits: z.array(z.string()),
 });
 export type CaseSearchResponse = z.infer<typeof caseSearchResponseSchema>;
 
+/* ---- What evidence leaves open ---- */
+
+export const CASE_GAPS = {
+  no_evidence: 'No evidence has been added to this case.',
+  evidence_unavailable: 'Not stored any more, or outside this case.',
+  record_not_stated: 'The event does not settle which record a change belongs to.',
+  other_record: 'The event also changed another record. Those changes are left out.',
+  commit_not_stated: 'No commit statement: recorded, but not confirmed that it took effect.',
+  conflicting_statements: 'Statements about a change contradict each other, so none of them is used.',
+  conflicting_values: 'Two committed changes of one field do not agree on its values.',
+  statement_refused: 'A commit statement could not be used, for example because it names a record the event does not.',
+  value_hidden: 'A value was hidden before it reached Logbird.',
+  changes_cut: 'The event had more changes than Logbird indexes.',
+  cause_not_stated: 'The event names no cause.',
+  cause_not_in_case: 'The event names a cause that is not part of this case’s evidence.',
+} as const;
+export const caseGapSchema = z.object({
+  code: z.enum(Object.keys(CASE_GAPS) as [keyof typeof CASE_GAPS]),
+  text: z.string(),
+  eventIds: z.array(z.string()),
+});
+export type CaseGap = z.infer<typeof caseGapSchema>;
+
 /* ---- Related evidence ---- */
 
-export const SETTLEMENTS = ['committed', 'not_committed', 'rolled_back', 'unknown'] as const;
+/** `conflicting`: the statements about a change cannot all be true, so it is never settled. */
+export const SETTLEMENTS = ['committed', 'not_committed', 'rolled_back', 'unknown', 'conflicting'] as const;
 export const relatedEvidenceSchema = z.strictObject({ eventId });
 export const relatedEvidenceResponseSchema = z.object({
   eventId: z.string(),
@@ -252,6 +281,8 @@ export const relatedEvidenceResponseSchema = z.object({
     .nullable(),
   /** The window searched for effects, operations and attempts. Stated causes are read by id, whatever their time. */
   range: appliedRangeSchema,
+  /** What the events themselves leave open, whatever was read. */
+  gaps: z.array(caseGapSchema),
   /** False when a limit or a failed read may have left something out. `reasons` says why. */
   complete: z.boolean(),
   reasons: z.array(z.string()),
@@ -260,16 +291,8 @@ export type RelatedEvidenceResponse = z.infer<typeof relatedEvidenceResponseSche
 
 /* ---- Summaries ---- */
 
-export const CASE_GAPS = {
-  evidence_unavailable: 'Not stored any more, or outside this case.',
-  commit_not_stated: 'No commit statement: recorded, but not confirmed that it took effect.',
-  value_hidden: 'A value was hidden before it reached Logbird.',
-  changes_cut: 'The event had more changes than Logbird indexes.',
-  cause_not_stated: 'The event names no cause.',
-  cause_not_in_case: 'The event names a cause that is not part of this case’s evidence.',
-  no_evidence: 'No evidence has been added to this case.',
-} as const;
-const side = z.object({ state: z.enum(['value', 'not_set', 'hidden', 'not_stated']), text: z.string().optional() });
+/** `withheld`: the change may belong to a record that is not the case's, so its value is not shown. */
+const side = z.object({ state: z.enum(['value', 'not_set', 'hidden', 'not_stated', 'withheld']), text: z.string().optional() });
 
 /** For the team. It is read live and names the event behind every line. */
 export const internalSummarySchema = z.object({
@@ -286,26 +309,48 @@ export const internalSummarySchema = z.object({
       onBehalfBy: person.nullable(),
       executor: z.object({ type: z.string(), id: z.string(), jobId: z.string(), attempt: z.number() }).nullable(),
       records: z.array(recordRefSchema),
-      changes: z.array(z.object({ field: z.string(), before: side, after: side })),
-      /** What the application says became of the change. Never derived from `outcome`. */
-      settlement: z.enum(SETTLEMENTS),
+      /** Only the changes that belong, or may belong, to the case's record. `gaps` names the events with others. */
+      changes: z.array(
+        z.object({
+          field: z.string(),
+          before: side,
+          after: side,
+          /** The record this change belongs to. Null when the event does not settle which. */
+          record: recordRefSchema.nullable(),
+          settlement: z.enum(SETTLEMENTS),
+        }),
+      ),
+      /** What the application says became of these changes. Never derived from `outcome`. `mixed`: see each change. */
+      settlement: z.enum([...SETTLEMENTS, 'mixed']),
       operationId: z.string().nullable(),
       causedBy: z.string().nullable(),
     }),
   ),
-  gaps: z.array(z.object({ code: z.enum(Object.keys(CASE_GAPS) as [keyof typeof CASE_GAPS]), text: z.string(), eventIds: z.array(z.string()) })),
+  gaps: z.array(caseGapSchema),
   history: z.object({ retentionDays: z.number().int(), oldestEventAt: z.string().nullable() }),
 });
 export type InternalSummary = z.infer<typeof internalSummarySchema>;
 
 export const CUSTOMER_GAPS = {
   not_confirmed: 'Some of this was recorded, but we have not confirmed that it took effect.',
+  values_left_out: 'Some details are left out because we cannot state them with certainty.',
   not_described: 'Our records hold other activity that this summary does not describe.',
   unavailable: 'Some earlier records are no longer available.',
   no_cause: 'This summary lists what was recorded. It does not say what caused it.',
   nothing_to_describe: 'There is nothing we can describe here yet.',
 } as const;
-export const WITHHELD_REASONS = ['not_selected', 'action_not_allowed', 'unavailable', 'other_record'] as const;
+export const WITHHELD_REASONS = ['not_selected', 'action_not_allowed', 'unavailable', 'other_record', 'record_not_stated'] as const;
+export const VALUE_WITHHELD_REASONS = [
+  'other_record',
+  'record_not_stated',
+  'several_records',
+  'not_confirmed',
+  'conflicting',
+  'changes_cut',
+  'value_hidden',
+  'not_stated',
+  'value_not_allowed',
+] as const;
 
 /**
  * `customer` is the only part meant for a customer. All its words come from Logbird or from the labels an administrator
@@ -319,9 +364,10 @@ export const customerSummarySchema = z.object({
       z.object({
         at: z.string(),
         label: z.string(),
-        status: z.enum(['confirmed', 'recorded', 'did_not_happen', 'failed']),
+        /** `partly_confirmed`: the event holds other changes that are not confirmed. */
+        status: z.enum(['confirmed', 'partly_confirmed', 'recorded', 'did_not_happen', 'failed']),
         statusText: z.string(),
-        /** Only for a confirmed change. */
+        /** Only confirmed changes of the case's record, one entry per change. */
         changes: z.array(z.object({ label: z.string(), before: z.string().nullable(), after: z.string().nullable() })),
       }),
     ),
@@ -332,7 +378,7 @@ export const customerSummarySchema = z.object({
     included: z.array(z.string()),
     withheld: z.array(z.object({ eventId: z.string(), reason: z.enum(WITHHELD_REASONS) })),
     /** Fields of included events whose value was left out, for staff to check. */
-    valuesWithheld: z.array(z.object({ eventId: z.string(), field: z.string() })),
+    valuesWithheld: z.array(z.object({ eventId: z.string(), field: z.string(), reason: z.enum(VALUE_WITHHELD_REASONS) })),
   }),
 });
 export type CustomerSummary = z.infer<typeof customerSummarySchema>;

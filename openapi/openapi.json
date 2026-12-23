@@ -7736,8 +7736,50 @@
                                   ],
                                   "type": "string"
                                 },
+                                "commit": {
+                                  "additionalProperties": false,
+                                  "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "enum": [
+                                        "committed",
+                                        "rolled_back",
+                                        "unknown"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "state"
+                                  ],
+                                  "type": "object"
+                                },
                                 "field": {
                                   "type": "string"
+                                },
+                                "record": {
+                                  "additionalProperties": false,
+                                  "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "description": "The record's version once this change applied, as the source reported it.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "id"
+                                  ],
+                                  "type": "object"
                                 }
                               },
                               "required": [
@@ -8010,6 +8052,46 @@
                       },
                       "type": "array"
                     },
+                    "gaps": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "no_evidence",
+                              "evidence_unavailable",
+                              "record_not_stated",
+                              "other_record",
+                              "commit_not_stated",
+                              "conflicting_statements",
+                              "conflicting_values",
+                              "statement_refused",
+                              "value_hidden",
+                              "changes_cut",
+                              "cause_not_stated",
+                              "cause_not_in_case"
+                            ],
+                            "type": "string"
+                          },
+                          "eventIds": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "text",
+                          "eventIds"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "range": {
                       "additionalProperties": false,
                       "description": "The time window this read applied: events with `range.from` <= `timestamp` < `range.to`. Without `from`, the server uses at most the 24 hours before `to`, so compare this with the window you meant. Absent from servers older than 0.4.1.",
@@ -8055,6 +8137,7 @@
                                     "not_committed",
                                     "rolled_back",
                                     "unknown",
+                                    "conflicting",
                                     "named"
                                   ],
                                   "type": "string"
@@ -8185,6 +8268,7 @@
                     "records",
                     "retry",
                     "range",
+                    "gaps",
                     "complete",
                     "reasons"
                   ],
@@ -10292,7 +10376,7 @@
                     "type": "string"
                   },
                   "q": {
-                    "maxLength": 4096,
+                    "maxLength": 4416,
                     "minLength": 1,
                     "type": "string"
                   },
@@ -10763,8 +10847,50 @@
                                   ],
                                   "type": "string"
                                 },
+                                "commit": {
+                                  "additionalProperties": false,
+                                  "description": "What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "enum": [
+                                        "committed",
+                                        "rolled_back",
+                                        "unknown"
+                                      ],
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "state"
+                                  ],
+                                  "type": "object"
+                                },
                                 "field": {
                                   "type": "string"
+                                },
+                                "record": {
+                                  "additionalProperties": false,
+                                  "description": "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string"
+                                    },
+                                    "version": {
+                                      "description": "The record's version once this change applied, as the source reported it.",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "id"
+                                  ],
+                                  "type": "object"
                                 }
                               },
                               "required": [
@@ -11778,6 +11904,7 @@
                               "status": {
                                 "enum": [
                                   "confirmed",
+                                  "partly_confirmed",
                                   "recorded",
                                   "did_not_happen",
                                   "failed"
@@ -11806,6 +11933,7 @@
                               "code": {
                                 "enum": [
                                   "not_confirmed",
+                                  "values_left_out",
                                   "not_described",
                                   "unavailable",
                                   "no_cause",
@@ -11858,11 +11986,26 @@
                               },
                               "field": {
                                 "type": "string"
+                              },
+                              "reason": {
+                                "enum": [
+                                  "other_record",
+                                  "record_not_stated",
+                                  "several_records",
+                                  "not_confirmed",
+                                  "conflicting",
+                                  "changes_cut",
+                                  "value_hidden",
+                                  "not_stated",
+                                  "value_not_allowed"
+                                ],
+                                "type": "string"
                               }
                             },
                             "required": [
                               "eventId",
-                              "field"
+                              "field",
+                              "reason"
                             ],
                             "type": "object"
                           },
@@ -11880,7 +12023,8 @@
                                   "not_selected",
                                   "action_not_allowed",
                                   "unavailable",
-                                  "other_record"
+                                  "other_record",
+                                  "record_not_stated"
                                 ],
                                 "type": "string"
                               }
@@ -12125,7 +12269,8 @@
                                         "value",
                                         "not_set",
                                         "hidden",
-                                        "not_stated"
+                                        "not_stated",
+                                        "withheld"
                                       ],
                                       "type": "string"
                                     },
@@ -12146,7 +12291,8 @@
                                         "value",
                                         "not_set",
                                         "hidden",
-                                        "not_stated"
+                                        "not_stated",
+                                        "withheld"
                                       ],
                                       "type": "string"
                                     },
@@ -12161,12 +12307,51 @@
                                 },
                                 "field": {
                                   "type": "string"
+                                },
+                                "record": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "id": {
+                                          "maxLength": 256,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        },
+                                        "type": {
+                                          "maxLength": 64,
+                                          "minLength": 1,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "id"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "settlement": {
+                                  "enum": [
+                                    "committed",
+                                    "not_committed",
+                                    "rolled_back",
+                                    "unknown",
+                                    "conflicting"
+                                  ],
+                                  "type": "string"
                                 }
                               },
                               "required": [
                                 "field",
                                 "before",
-                                "after"
+                                "after",
+                                "record",
+                                "settlement"
                               ],
                               "type": "object"
                             },
@@ -12269,7 +12454,9 @@
                               "committed",
                               "not_committed",
                               "rolled_back",
-                              "unknown"
+                              "unknown",
+                              "conflicting",
+                              "mixed"
                             ],
                             "type": "string"
                           }
@@ -12299,13 +12486,18 @@
                         "properties": {
                           "code": {
                             "enum": [
+                              "no_evidence",
                               "evidence_unavailable",
+                              "record_not_stated",
+                              "other_record",
                               "commit_not_stated",
+                              "conflicting_statements",
+                              "conflicting_values",
+                              "statement_refused",
                               "value_hidden",
                               "changes_cut",
                               "cause_not_stated",
-                              "cause_not_in_case",
-                              "no_evidence"
+                              "cause_not_in_case"
                             ],
                             "type": "string"
                           },

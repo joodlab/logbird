@@ -1,47 +1,9 @@
 import type { AuditEvent, CustomerPolicy } from '@logbird/contracts';
-import { commitMetadata, createEvidence } from '@logbird/investigation';
 import { describe, expect, it } from 'vitest';
+import { change, committed, event, evidenceOf, named, of, otherSite, site } from './case-fixture';
 import { customerSummary, internalSummary } from './case-summary';
 
-const site = { type: 'site', id: 'site_palm' };
 const now = new Date('2026-12-20T12:00:00.000Z');
-const committed = (state = 'committed', record = site) => ({
-  'metadata.commit.record.type': record.type,
-  'metadata.commit.record.id': record.id,
-  'metadata.commit.state': state,
-  'metadata.commit.at': '2026-12-20T09:00:01.000Z',
-});
-const rooms = (before: string, after: string): AuditEvent['changes'] => [
-  { field: 'rooms', before, after, beforeKind: 'number', afterKind: 'number' },
-];
-
-function event(id: string, patch: Partial<AuditEvent> = {}): AuditEvent {
-  return {
-    id,
-    projectId: 'prj',
-    timestamp: '2026-12-20T09:00:00.000Z',
-    receivedAt: '2026-12-20T09:00:02.000Z',
-    environment: 'production',
-    action: 'availability.changed',
-    category: 'availability',
-    outcome: 'success',
-    severity: 'info',
-    description: 'SECRET-DESCRIPTION call +15550100',
-    actor: { type: 'user', id: 'usr_secret', name: 'SECRET-NAME', email: 'secret@example.test' },
-    impersonator: null,
-    executor: null,
-    tenant: { id: 'hotel_palm', name: 'SECRET-TENANT' },
-    source: null,
-    targets: [{ ...site, name: 'SECRET-SITE' }],
-    changes: rooms('5', '0'),
-    context: { operationId: '', parentEventId: '', requestId: '', traceId: '', ip: '192.0.2.1', userAgent: '' },
-    attributes: committed(),
-    conformance: 100,
-    schemaVersion: '1',
-    sdk: 'test',
-    ...patch,
-  };
-}
 const policy: CustomerPolicy = {
   actions: [
     {
@@ -62,13 +24,7 @@ const input = (
   selected,
   record,
   now,
-  evidence: createEvidence({
-    scope: { tenant: 'hotel_palm', environment: 'production' },
-    events,
-    interpret: commitMetadata,
-    reads: [],
-    horizon: null,
-  }),
+  evidence: evidenceOf(...events),
 });
 
 describe('customer summary', () => {
@@ -98,7 +54,7 @@ describe('customer summary', () => {
     const { customer, review } = customerSummary(input([event('evt_1', patch)]), policy);
     expect(customer.facts).toMatchObject([{ status, changes: [] }]);
     expect(customer.text).not.toMatch(/\b5\b/);
-    expect(review.valuesWithheld).toEqual([{ eventId: 'evt_1', field: 'rooms' }]);
+    expect(review.valuesWithheld).toEqual([{ eventId: 'evt_1', field: 'rooms', reason: 'not_confirmed' }]);
   });
 
   it('never repeats text or a hidden value from an event', () => {
@@ -110,7 +66,9 @@ describe('customer summary', () => {
     for (const after of ['Call +15550100 now', '[redacted]', 'constructor']) {
       const summary = customerSummary(input([event('evt_1', { changes: text('open', after) })]), policy);
       expect(summary.customer.facts[0]?.changes, after).toEqual([]);
-      expect(summary.review.valuesWithheld).toEqual([{ eventId: 'evt_1', field: 'status' }]);
+      expect(summary.review.valuesWithheld).toMatchObject([
+        { eventId: 'evt_1', field: 'status', reason: after === '[redacted]' ? 'value_hidden' : 'value_not_allowed' },
+      ]);
     }
   });
 
@@ -143,6 +101,111 @@ describe('customer summary', () => {
     expect(customer.gaps.map((gap) => gap.code)).toEqual(['not_described', 'unavailable', 'nothing_to_describe']);
   });
 
+  /** Two sites in one event, the other one first: what is read first must not decide anything. */
+  const both = event('evt_both', {
+    targets: named(otherSite, site),
+    attributes: {},
+    changes: [
+      change('rooms', '777', '888', of(otherSite)),
+      change('rooms', '4', '2', of(site)),
+      change('status', 'open', 'closed', of(otherSite, 'rolled_back')),
+    ],
+  });
+
+  it('shows only the changes of the case’s record', () => {
+    const { customer, review } = customerSummary(input([both]), policy);
+    expect(customer.facts).toMatchObject([{ status: 'confirmed', changes: [{ label: 'Rooms available', before: '4', after: '2' }] }]);
+    expect(JSON.stringify(customer)).not.toMatch(/777|888|closed/i);
+    expect(review.valuesWithheld).toEqual([
+      { eventId: 'evt_both', field: 'rooms', reason: 'other_record' },
+      { eventId: 'evt_both', field: 'status', reason: 'other_record' },
+    ]);
+    expect(customerSummary(input([both], undefined, { type: 'site', id: 'site_none' }), policy).review.withheld).toEqual([
+      { eventId: 'evt_both', reason: 'other_record' },
+    ]);
+  });
+
+  it('gives no values of an event about several records when the case names none', () => {
+    const { customer, review } = customerSummary(input([both], undefined, null), policy);
+    expect(customer.facts).toMatchObject([{ status: 'partly_confirmed', changes: [] }]);
+    expect(customer.gaps.map((gap) => gap.code)).toEqual(['not_confirmed', 'values_left_out', 'no_cause']);
+    expect(new Set(review.valuesWithheld.map((entry) => entry.reason))).toEqual(new Set(['several_records']));
+  });
+
+  it('confirms the committed change of a mixed event and nothing else in it', () => {
+    const mixed = event('evt_1', {
+      attributes: {},
+      changes: [change('status', 'open', 'closed', of(site, 'rolled_back')), change('rooms', '4', '2', of(site))],
+    });
+    const { customer, review } = customerSummary(input([mixed]), policy);
+    expect(customer.facts).toMatchObject([{ status: 'partly_confirmed', changes: [{ label: 'Rooms available', before: '4', after: '2' }] }]);
+    expect(review.valuesWithheld).toEqual([{ eventId: 'evt_1', field: 'status', reason: 'not_confirmed' }]);
+  });
+
+  it.each<[string, Partial<AuditEvent>, string, string]>([
+    [
+      'a commit that names no record',
+      { targets: named(site, otherSite), attributes: {}, changes: [change('rooms', '4', '2', { commit: { state: 'committed' } })] },
+      'withheld',
+      'record_not_stated',
+    ],
+    ['a masked record id', { changes: [change('rooms', '4', '2', of({ type: 'site', id: '****palm' }))] }, 'withheld', 'record_not_stated'],
+    [
+      'a masked id in the event’s own commit',
+      { attributes: committed('committed', { type: 'site', id: '[redacted]' }) },
+      'withheld',
+      'record_not_stated',
+    ],
+    ['a cut record list', { attributes: { 'logbird.truncated.targets': '70' } }, 'withheld', 'record_not_stated'],
+    ['a change against the event’s commit', { changes: [change('rooms', '4', '2', of(site, 'rolled_back'))] }, 'value', 'conflicting'],
+    [
+      'a commit id that was also rolled back',
+      {
+        attributes: {},
+        changes: [change('rooms', '4', '2', of(site, 'committed', 'tx_1')), change('note', 'a', 'b', of(site, 'rolled_back', 'tx_1'))],
+      },
+      'value',
+      'conflicting',
+    ],
+    [
+      'two results for one field',
+      { attributes: {}, changes: [change('rooms', '4', '2', of(site)), change('rooms', '4', '3', of(site))] },
+      'value',
+      'conflicting',
+    ],
+    [
+      'a result next to a hidden one',
+      { attributes: {}, changes: [change('rooms', '4', '2', of(site)), change('rooms', '[redacted]', '[redacted]', of(site))] },
+      'value',
+      'conflicting',
+    ],
+    ['a partly masked value', { changes: [change('rooms', '4', '****1111')] }, 'value', 'value_hidden'],
+    ['a cut change list', { attributes: { ...committed(), 'logbird.truncated.changes': '300' } }, 'value', 'changes_cut'],
+  ])('claims no value for %s', (_, patch, kind, reason) => {
+    const { customer, review } = customerSummary(input([event('evt_1', patch)]), policy);
+    expect(customer.facts.flatMap((fact) => fact.changes)).toEqual([]);
+    expect(
+      kind === 'value' ? new Set(review.valuesWithheld.map((entry) => entry.reason)) : new Set(review.withheld.map((entry) => entry.reason)),
+    ).toEqual(new Set([reason]));
+    expect(customer.gaps.map((gap) => gap.code)).toContain(kind === 'value' ? 'values_left_out' : 'not_described');
+  });
+
+  it('keeps back a value that another event of the case contradicts at the same version', () => {
+    const at = (id: string, after: string, version = '4') =>
+      event(id, { attributes: {}, changes: [change('rooms', '5', after, of({ ...site, version }))] });
+    const shown = (...events: AuditEvent[]) =>
+      customerSummary(input(events), policy).customer.facts.flatMap((fact) => fact.changes.map(({ after }) => after));
+    expect(shown(at('evt_1', '0'), at('evt_2', '1'))).toEqual([]);
+    expect(shown(at('evt_1', '0'), at('evt_2', '0'))).toEqual(['0', '0']);
+    expect(shown(at('evt_1', '0'), at('evt_2', '1', '5'))).toEqual(['0', '1']);
+  });
+
+  it('describes a committed event that lists no changes', () => {
+    expect(customerSummary(input([event('evt_1', { changes: [] })]), policy).customer.facts).toMatchObject([
+      { at: '2026-12-20T09:00:01.000Z', status: 'confirmed', changes: [] },
+    ]);
+  });
+
   it('describes nothing without a policy', () => {
     expect(customerSummary(input([event('evt_1')]), { actions: [] }).customer.facts).toEqual([]);
   });
@@ -163,7 +226,9 @@ describe('internal summary', () => {
       ['evt_1', 'committed'],
       ['evt_2', 'unknown'],
     ]);
-    expect(summary.facts[1]?.changes).toEqual([{ field: 'token', before: { state: 'hidden' }, after: { state: 'hidden' } }]);
+    expect(summary.facts[1]?.changes).toEqual([
+      { field: 'token', before: { state: 'hidden' }, after: { state: 'hidden' }, record: site, settlement: 'unknown' },
+    ]);
     expect(Object.fromEntries(summary.gaps.map((gap) => [gap.code, gap.eventIds]))).toEqual({
       evidence_unavailable: ['evt_old'],
       commit_not_stated: ['evt_2'],
@@ -173,6 +238,51 @@ describe('internal summary', () => {
     });
     // Free text from an event stays in the event.
     expect(JSON.stringify(summary)).not.toContain('SECRET-DESCRIPTION');
+  });
+
+  it('leaves other records out and withholds a value whose record is unclear', () => {
+    const events = [
+      event('evt_1', {
+        targets: named(otherSite, site),
+        attributes: {},
+        changes: [change('rooms', '777', '888', of(otherSite)), change('rooms', '4', '2', of(site)), change('status', '555', '666')],
+      }),
+    ];
+    const summary = internalSummary(input(events), { retentionDays: 30, oldestEventAt: null });
+    expect(summary.facts).toMatchObject([
+      {
+        settlement: 'mixed',
+        changes: [
+          { field: 'rooms', before: { text: '4' }, after: { text: '2' }, record: site, settlement: 'committed' },
+          { field: 'status', before: { state: 'withheld' }, after: { state: 'withheld' }, record: null, settlement: 'unknown' },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(summary)).not.toMatch(/777|888|555|666/);
+    expect(summary.gaps.map((gap) => gap.code)).toEqual(['record_not_stated', 'other_record', 'commit_not_stated', 'cause_not_stated']);
+    // Without a record on the case, every value stands next to the record it is about.
+    const open = internalSummary(input(events, undefined, null), { retentionDays: 30, oldestEventAt: null });
+    expect(open.facts[0]?.changes.map((entry) => [entry.after.text, entry.record])).toEqual([
+      ['888', otherSite],
+      ['2', site],
+      ['666', null],
+    ]);
+  });
+
+  it('names statements that contradict each other or cannot be used', () => {
+    const events = [
+      event('evt_1', { changes: [change('rooms', '4', '2', of(site, 'rolled_back'))] }),
+      event('evt_2', { attributes: committed('committed', otherSite) }),
+      event('evt_3', { attributes: {}, changes: [change('rooms', '4', '2', of(site)), change('rooms', '2', '1', of(site))] }),
+    ];
+    const summary = internalSummary(input(events), { retentionDays: 30, oldestEventAt: null });
+    expect(summary.facts.map((fact) => fact.settlement)).toEqual(['conflicting', 'unknown', 'committed']);
+    expect(Object.fromEntries(summary.gaps.map((gap) => [gap.code, gap.eventIds]))).toMatchObject({
+      conflicting_statements: ['evt_1'],
+      record_not_stated: ['evt_2'],
+      statement_refused: ['evt_2'],
+      conflicting_values: ['evt_3'],
+    });
   });
 
   it('says when a case holds no evidence', () => {

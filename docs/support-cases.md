@@ -44,14 +44,20 @@ A question is a form that compiles to a [Logbird query](query-language.md). Noth
 | `on_behalf` | What people did on behalf of someone else |
 
 - `q` is the query that found the events. Edit it and send it back as `q` instead of `question`.
-- For `value_changed`, `number_changed` and `failed_after` the query finds more than the question asks. `matches.yes` names
-  the events that meet the whole question. A query alone can match a field name in one change and a value in another
-  (#410).
+- One event can hold several changes, of several records. The query pairs each value with its field
+  (`change.before:"status:approved"`), but "from" and "to" can still come from two changes, and `record:` matches the event,
+  not the change. `matches.yes` names the events where **one change** meets the whole question: field, both values and
+  record. An event that only `data` holds is not proof.
+- `matches.undecided` names events that leave it open: a hidden value, a change that does not say which record it
+  belongs to, or a cut change list. `matches` is null when the query alone is exact, and for an edited query, which is not
+  checked.
+- A value is compared exactly, spaces included. A mask such as `****1111` is never a match.
 - `failed_after` runs in two steps. `firstStep` shows the first query, how many operations it found and whether that was
   all of them. It looks in at most 40 operations.
 - `limits` says in words what the answer cannot show.
 
-Save a question as a view: send `state.question` with exactly the query it compiles to. `failed_after` cannot be saved,
+Save a question as a view: send `state.question` with exactly the query it compiles to. A view saved before that query
+changed keeps running its old query and is returned without `question`; save the question again to get the new one. `failed_after` cannot be saved,
 because one query does not hold it.
 
 ## Who can do what
@@ -84,19 +90,32 @@ read. Reopening needs a note. The history keeps every earlier resolution with it
 
 ## Two summaries
 
+Both read the record and the commit [stated on each change](investigation.md), and the event's own `metadata.commit`. A
+change counts only for the record it belongs to:
+
+| The event | What a case about one of its records shows |
+| --- | --- |
+| Names the record on the change, or names only one record | The change, with its own commit state |
+| Changed another record too | Nothing of the other change. Gap `other_record` |
+| Does not settle which record, or masks its id | No values. Gap `record_not_stated` |
+| Contradicts itself, or another event of the case about the same commit id | `conflicting`: never confirmed. Gap `conflicting_statements` |
+| Has two committed changes that disagree on a field, at one stated version or in one event | Both to the team, none to the customer. Gap `conflicting_values` |
+
 **Internal** (`…/summaries/internal`) lists what each event states, with its id, and the gaps: missing evidence, no commit
-statement, hidden values, no stated cause. `settlement` comes only from the application's own
-[commit statement](investigation.md), never from `outcome: success`.
+statement, hidden values, no stated cause. Every change has its own `settlement` and `record`. The event's `settlement` is
+`mixed` when they differ. It never comes from `outcome: success`.
 
 **Customer** (`…/summaries/customer`) describes an event only when all of these hold:
 
 - it is evidence of the case and staff marked it `forCustomer`
 - an admin allowed its action in the support settings
-- it can still be read, and it is about the case's record
+- it can still be read, and at least one of its changes belongs to the case's record
 
-Its words are the admin's labels and Logbird's fixed sentences. A value appears only for a committed change, and only as a
-plain number or as the admin's own word for it. Text from an event never appears: no names, ids, descriptions or notes.
-The `review` part tells staff what was left out and why. Do not send it to the customer.
+Its words are the admin's labels and Logbird's fixed sentences. A value appears only when that very change of the case's
+record is committed, nothing in the case disagrees with it, and it is a plain number or has the admin's own word. An
+event with other, unconfirmed changes is "partly confirmed". A case without a record gets no values from an event that
+changed several records, because the reply could not say which one they belong to. Text from an event never appears: no names, ids, descriptions or notes.
+The `review` part tells staff what was left out and why, also for each value (`valuesWithheld`). Do not send it to the customer.
 
 Logbird sends nothing. Copy `customer.text` into your reply.
 
@@ -129,5 +148,8 @@ Until an admin sets a policy, the customer summary describes nothing.
 | Lookup | The latest 200 matching events. `complete: false` when there are more |
 | Related evidence | 30 days either side of the event, 2 rounds, 40 reads, 200 events, 100 attempts, 20 seconds |
 | Case | 100 events, 50 people |
+
+Related evidence lists what its events leave open in `gaps`, for all the records they name. Contradictions are only found
+among the events that were read: the case's evidence for a summary, the related events here.
 
 Related evidence that met a limit says `complete: false` and gives the reasons.

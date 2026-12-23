@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { CaseDetail, CaseSearchResponse, CustomerSummary, InternalSummary, RelatedEvidenceResponse, SupportQuestion } from '@logbird/contracts';
 import { prisma } from '@logbird/database';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { answered, events, nour, openScenario, palm, type Person, site } from './support-scenario';
+import { answered, events, lodge, nour, openScenario, palm, type Person, site } from './support-scenario';
 
 vi.hoisted(() => {
   process.env.AUTH_RATE_LIMIT_PER_MINUTE = '10000';
@@ -75,18 +75,54 @@ describe('finding the customer and the answer', () => {
     // An edited query cannot leave the case.
     const edited = await ok<CaseSearchResponse>(call(agent, `/cases/${id}/search`, 'POST', { q: 'action:* OR tenant:hotel_oak OR env:staging' }));
     expect(edited.data.map((event) => event.id)).not.toEqual(expect.arrayContaining(['evt_oak']));
+    expect(edited).toMatchObject({ matches: null, limits: [expect.stringContaining('not proof')] });
     expect(edited.data.every((event) => event.tenant?.id === palm.id && event.environment === 'production')).toBe(true);
     await refused(call(agent, `/cases/${id}/search`, 'POST', { q: 'action:x) OR (env:staging' }), 422, 'invalid_query');
   });
 
+  it('matches a field, its values and the record on one change', async () => {
+    const { id } = await openCase(agent);
+    const ask = async (question: SupportQuestion) => {
+      const found = await ok<CaseSearchResponse>(call(agent, `/cases/${id}/search`, 'POST', { question }));
+      return { found: found.data.map((event) => event.id), ...found.matches };
+    };
+    const annex = { type: 'site', id: 'site_annex' };
+    const value = (field: string, before?: string, after?: string) => ({ id: 'value_changed', field, before, after }) as const;
+    expect(await ask(value('review', 'approved', 'rejected'))).toEqual({
+      found: ['evt_rejected', 'evt_split'],
+      yes: ['evt_rejected'],
+      undecided: [],
+    });
+    expect(await ask({ ...value('rooms', '777', '888'), record: lodge })).toEqual({ found: ['evt_two_sites'], yes: [], undecided: [] });
+    expect(await ask({ ...value('rooms', '4', '2'), record: lodge })).toMatchObject({ yes: ['evt_two_sites'] });
+    expect(await ask({ ...value('rooms', '555'), record: lodge })).toEqual({ found: ['evt_unclear'], yes: [], undecided: ['evt_unclear'] });
+    expect(await ask({ ...value('plan:tier', 'A:1', 'B*2'), record: annex })).toMatchObject({ yes: ['evt_two_sites'] });
+    expect((await ask(value('plan', 'tier:A:1'))).found).toEqual([]);
+    expect(await ask(value('card', undefined, '****1111'))).toEqual({ found: ['evt_mixed'], yes: [], undecided: ['evt_mixed'] });
+    expect(await ask({ id: 'number_changed', field: 'rooms', direction: 'increased', record: lodge })).toEqual({
+      found: ['evt_unclear', 'evt_mixed', 'evt_two_sites'],
+      yes: ['evt_mixed'],
+      undecided: ['evt_unclear'],
+    });
+  });
+
   it('saves a question as a view whose query is exactly what the question asks', async () => {
     const question = { id: 'value_changed', field: 'status', before: 'approved', after: 'rejected' };
-    const q = 'changes.field:"status" AND changes.before:"approved" AND changes.after:"rejected"';
+    const q = 'change.before:"status:approved" AND change.after:"status:rejected"';
     const saved = await ok<{ id: string; state: object }>(
       call(agent, '/views', 'POST', { name: 'Rejections', description: null, state: { q, question } }),
       201,
     );
     expect(saved.state).toMatchObject({ q, question });
+    // A view saved before questions paired a field with its value keeps its query and stops claiming to be the question.
+    const loose = 'changes.field:"status" AND changes.before:"approved" AND changes.after:"rejected"';
+    const old = await prisma.savedView.create({
+      data: { projectId: f.project, createdById: agent.userId, name: 'Old rejections', state: { q: loose, question } },
+    });
+    const views = await ok<{ data: { id: string; state: { q: string; question?: object } }[] }>(call(agent, '/views'));
+    expect(views.data.find((view) => view.id === saved.id)?.state).toMatchObject({ q, question });
+    expect(views.data.find((view) => view.id === old.id)?.state).toMatchObject({ q: loose });
+    expect(views.data.find((view) => view.id === old.id)?.state).not.toHaveProperty('question');
     await refused(call(agent, '/views', 'POST', { name: 'Edited', description: null, state: { q: 'action:x', question } }), 422, 'validation_error');
     await refused(
       call(agent, '/views', 'POST', {
@@ -105,6 +141,13 @@ describe('finding the customer and the answer', () => {
     expect(related).toMatchObject({ causes: ['evt_mapping'], causesEnd: 'no_parent_stated', complete: true, reasons: [] });
     expect(related.retry).toMatchObject({ jobId: 'job_77', attempts: [{ attempt: 1, outcome: 'failure' }, { attempt: 3 }], missing: [2] });
     expect(related.records[0]?.links.find((link) => link.eventId === 'evt_rooms')).toMatchObject({ relation: 'itself', effect: 'committed' });
+    expect(related.gaps.map((gap) => gap.code)).toContain('value_hidden');
+    const several = await ok<RelatedEvidenceResponse>(call(agent, `/cases/${id}/related`, 'POST', { eventId: 'evt_unclear' }));
+    expect(several.records.map((entry) => entry.links.map((link) => link.effect))).toEqual([['unknown'], ['unknown']]);
+    expect(several.gaps).toMatchObject([
+      { code: 'record_not_stated', eventIds: ['evt_unclear'] },
+      { code: 'commit_not_stated', eventIds: ['evt_unclear'] },
+    ]);
     const cause = await ok<RelatedEvidenceResponse>(call(agent, `/cases/${id}/related`, 'POST', { eventId: 'evt_mapping' }));
     expect(cause.effects.map((effect) => effect.eventId).sort()).toEqual(['evt_rooms', 'evt_sync_1']);
     for (const eventId of ['evt_oak', 'evt_staging', 'evt_old', 'evt_never'])
@@ -250,6 +293,32 @@ describe('evidence, summaries and resolution', () => {
     expect(reopened.evidence.map((entry) => entry.eventId)).toContain('evt_price');
     expect(reopened.history.map((entry) => entry.type)).toEqual(['opened', 'evidence_changed', 'resolved', 'reopened']);
     expect(reopened.history[2]).toMatchObject({ outcome: 'cause_confirmed', evidenceIds: ['evt_rooms'], note: 'Mapping put back.' });
+  });
+
+  it('keeps another record’s values out of both summaries', async () => {
+    const ids = ['evt_two_sites', 'evt_mixed', 'evt_unclear'];
+    const opened = await openCase(agent, { record: lodge, evidenceIds: ids });
+    const path = `/cases/${opened.id}`;
+    await ok(call(agent, `${path}/evidence`, 'POST', { revision: 1, set: ids.map((eventId) => ({ eventId, forCustomer: true })) }));
+    const internal = await ok<InternalSummary>(call(agent, `${path}/summaries/internal`));
+    expect(internal.facts.map((fact) => [fact.eventId, fact.settlement])).toEqual([
+      ['evt_two_sites', 'committed'],
+      ['evt_mixed', 'mixed'],
+      ['evt_unclear', 'unknown'],
+    ]);
+    expect(Object.fromEntries(internal.gaps.map((gap) => [gap.code, gap.eventIds]))).toMatchObject({
+      other_record: ['evt_two_sites'],
+      record_not_stated: ['evt_unclear'],
+      value_hidden: ['evt_mixed'],
+    });
+    const { customer, review } = await ok<CustomerSummary>(call(agent, `${path}/summaries/customer`));
+    expect(customer.facts).toMatchObject([
+      { status: 'confirmed', changes: [{ before: '4', after: '2' }] },
+      { status: 'partly_confirmed', changes: [{ before: '2', after: '6' }] },
+    ]);
+    expect(review.withheld).toEqual([{ eventId: 'evt_unclear', reason: 'record_not_stated' }]);
+    expect(review.valuesWithheld).toEqual([{ eventId: 'evt_two_sites', field: 'rooms', reason: 'other_record' }]);
+    expect(JSON.stringify([internal, customer, review])).not.toMatch(/777|888|555|666|1111|B\*2/);
   });
 
   it('drops evidence from both summaries as soon as it is past retention', async () => {
