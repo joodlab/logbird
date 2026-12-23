@@ -18,6 +18,7 @@
 - Examples for the Next.js App Router and NestJS, with helpers and agent instructions to copy, and a Prisma example that records some models durably and others automatically. They run from a source checkout. [Next.js and NestJS](docs/integrations.md#nextjs-and-nestjs)
 - .NET applications on EF Core and PostgreSQL can store an audit event in the same transaction as the change and deliver it from a worker, with health and repair. See the [EF Core outbox](sdks/dotnet/src/Logbird.EntityFrameworkCore/README.md), which is not on nuget.org: reference the project or pack it locally. It can share one table with the TypeScript outbox. For other databases, `Logbird.Delivery` has `EventPreparer` and `EventSender`.
 - SDKs for Python (Django, FastAPI, SQLAlchemy), PHP (Laravel) and Java, with an example application for each. They are not on PyPI, Packagist or Maven Central: use them from a checkout. [SDK comparison](docs/sdk-compatibility.md)
+- A Go SDK with a transactional PostgreSQL outbox, `net/http` request identity, redaction and tenant-scoped record history, and an example service. It runs from a source checkout and is not released as a module. [Go SDK](sdks/go/README.md)
 
 ### Upgrade notes
 

@@ -96,6 +96,13 @@ to copy, and an `AGENTS.md` with instructions for coding agents.
 - [`examples/booking-service`](../examples/booking-service): the application both use. It has the session's tenant in every
   query, the event in the same transaction as the change, private fields, and a retried job linked to its request.
 
+## Go
+
+The [Go SDK](../sdks/go/README.md) runs from a source checkout only and has no released version. It stores events in the
+PostgreSQL transaction of their change, in the table that `@logbird/outbox` uses, and gives `net/http` requests their
+verified identity. [`examples/go-booking`](../examples/go-booking) is the hotel above as a Go service, with a retried job
+and history that is limited to the tenant of the session.
+
 ## Local examples
 
 See examples/hono, examples/tanstack-start, examples/vue and examples/nuxt. Run one at a time on
