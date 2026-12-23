@@ -12,6 +12,7 @@
 - New package `@logbird/embed` shows history inside your product, as an element, in React, in Vue or without markup. The browser reads with short-lived viewer tokens. [Embed](packages/embed/README.md)
 - New package `@logbird/cli`: `logbird init` plans the setup of a TypeScript application, and `logbird coverage` fails a pull request that adds a write without an event. [CLI](packages/cli/README.md) A VS Code extension shows the same report. It is not published: build the VSIX from a checkout. [Extension](packages/editor-extension/README.md)
 - New packages for AI agents: `@logbird/agents` records a run's request, tool attempts, approvals, outputs and cost without prompts or tool data, and `@logbird/mcp` lets an AI client read one scope of the history. [Agents](packages/integrations/agents/README.md) · [MCP server](packages/integrations/mcp/README.md)
+- `@logbird/prisma` states on each change the `record` it belongs to when the primary key is known, an optional `version` column, and whether the write's transaction committed. It says `unknown` when it cannot tell. A root write after a raw `BEGIN` is now reported as uncertain. [What each change states](packages/integrations/prisma/README.md#what-each-change-states)
 
 ### Upgrade notes
 

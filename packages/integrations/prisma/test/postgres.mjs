@@ -37,7 +37,12 @@ before(async () => {
   }
   const [db] = await base.$queryRaw`SELECT current_database() AS name`;
   assert.equal(db.name, database);
-  await base.$executeRaw`CREATE TABLE "Record" ("id" text PRIMARY KEY, "label" text NOT NULL)`;
+  await base.$executeRaw`CREATE TABLE "Record" ("id" text PRIMARY KEY, "label" text NOT NULL, "revision" integer NOT NULL DEFAULT 1)`;
+  // Fails at COMMIT, after the statement itself has succeeded.
+  await base.$executeRawUnsafe(`CREATE FUNCTION refuse_late() RETURNS trigger LANGUAGE plpgsql AS
+    $$ BEGIN IF NEW.label = 'refused at commit' THEN RAISE EXCEPTION 'refused at commit'; END IF; RETURN NULL; END $$`);
+  await base.$executeRawUnsafe(`CREATE CONSTRAINT TRIGGER refuse_late AFTER INSERT OR UPDATE ON "Record"
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION refuse_late()`);
 });
 beforeEach(async () => {
   events.length = 0;
@@ -61,7 +66,9 @@ after(async () => {
 const data = (id) => ({ id, label: id });
 const ids = () => events.map(({ targets }) => targets?.[0]?.id);
 const stored = async () => (await base.record.findMany({ orderBy: { id: 'asc' }, select: { id: true } })).map(({ id }) => id);
+const commits = () => Object.fromEntries(events.map((event) => [event.targets[0].id, event.changes[0].commit.state]));
 function uncertain(event) {
+  for (const change of event?.changes ?? []) assert.equal(change.commit.state, 'unknown');
   assert.equal(event?.metadata?.transaction, 'uncommitted-unknown');
   assert.equal(event?.outcome, 'unknown');
 }
@@ -302,6 +309,82 @@ test('honors native Prisma 7 savepoint settlement', { skip: major !== '7' }, asy
   assert.deepEqual(await stored(), ['savepoint-commit']);
   assert.deepEqual(ids(), ['savepoint-commit']);
   assert.equal(events[0].outcome, 'success');
+});
+
+test('never calls a write committed when COMMIT itself fails', async () => {
+  const db = base.$extends(logbirdPrisma(options));
+  const refused = (id) => ({ data: { id, label: 'refused at commit' } });
+  await assert.rejects(db.$transaction((tx) => tx.record.create(refused('interactive'))));
+  await assert.rejects(db.$transaction([db.record.create(refused('batch'))]));
+  await assert.rejects(db.record.create(refused('root')));
+  assert.deepEqual(await stored(), []);
+  assert.ok(ids().includes('interactive'));
+  events.forEach(uncertain);
+});
+
+test('never calls a write committed after a caught SQL error inside a savepoint', { skip: major !== '7' }, async () => {
+  const db = base.$extends(logbirdPrisma(options));
+  await db
+    .$transaction(async (tx) => {
+      await tx.record.create({ data: data('outer') });
+      await tx
+        .$transaction(async (inner) => {
+          await inner.record.create({ data: data('inner') });
+          await assert.rejects(inner.record.create({ data: data('inner') }), { code: 'P2002' });
+        })
+        .catch(() => undefined);
+      await tx.record.create({ data: data('last') }).catch(() => undefined);
+    })
+    .catch(() => undefined);
+  const rows = await stored();
+  for (const [id, state] of Object.entries(commits())) if (state === 'committed') assert.ok(rows.includes(id), `${id} is not stored`);
+  // And nothing stored went unreported.
+  for (const id of rows) assert.ok(ids().includes(id), `${id} has no event`);
+});
+
+test('does not call a root write committed inside a transaction opened with raw SQL', async () => {
+  let single;
+  if (major === '7') {
+    const { PrismaPg } = await import('@prisma/adapter-pg');
+    single = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.href, max: 1 }) });
+  } else {
+    single = new PrismaClient({ datasourceUrl: `${url.href}?connection_limit=1` });
+  }
+  try {
+    const db = single.$extends(logbirdPrisma(options));
+    await db.$executeRawUnsafe('BEGIN');
+    await db.record.create({ data: data('open') });
+    assert.deepEqual(await stored(), []);
+    assert.deepEqual(commits(), { open: 'unknown' });
+    await db.$executeRawUnsafe('ROLLBACK');
+    assert.deepEqual(await stored(), []);
+  } finally {
+    await single.$disconnect();
+  }
+});
+
+test('pairs each change with its record and the version the write returned', async () => {
+  const db = base.$extends(
+    logbirdPrisma({ ...options, readBefore: true, models: { Record: { capture: 'full', version: 'revision', fields: { include: ['label'] } } } }),
+  );
+  await db.$transaction(async (tx) => {
+    for (const id of ['red', 'blue']) await tx.record.create({ data: data(id) });
+    await tx.record.update({ where: { id: 'red' }, data: { label: 'crimson', revision: { increment: 1 } } });
+  });
+  await db.record.update({ where: { id: 'blue' }, data: { label: 'navy' }, select: { label: true } });
+  await db.record.delete({ where: { id: 'red' } });
+  const commit = { state: 'committed' };
+  const record = (id, version) => ({ type: 'Record', id, ...(version ? { version } : {}) });
+  assert.deepEqual(
+    events.map(({ changes }) => changes),
+    [
+      [{ field: 'label', after: 'red', record: record('red', 1), commit }],
+      [{ field: 'label', after: 'blue', record: record('blue', 1), commit }],
+      [{ field: 'label', before: 'red', after: 'crimson', record: record('red', 2), commit }],
+      [{ field: 'label', before: 'blue', after: 'navy', record: record('blue'), commit }],
+      [{ field: 'label', before: 'crimson', record: record('red'), commit }],
+    ],
+  );
 });
 
 test('emits projected writes and returning bulk counts without changing delegate results', async () => {

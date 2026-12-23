@@ -95,6 +95,41 @@ count. Returning operations use the returned row count. Bulk summaries omit
 row targets and values. Nested writes, cascades and raw SQL writes such as
 `$executeRaw` require explicit audit events.
 
+### What each change states
+
+> Newer than 0.6.1 and not released yet: use it from a source checkout. Servers up to 0.6.1 keep these fields in the
+> original payload only.
+
+With `capture: 'full'`, every entry of `changes` says which record it belongs to and what is known of the commit:
+
+```jsonc
+{
+  "field": "status", "before": "HELD", "after": "CONFIRMED",
+  "record": { "type": "Booking", "id": "bkg_501", "version": 4 },
+  "commit": { "state": "committed" }
+}
+```
+
+| Stated | When | Otherwise |
+| --- | --- | --- |
+| `record` | The write concerns one row and its primary key is known. It equals the event's target. | Left out |
+| `record.version` | You set `version` to the model's version column and the write returned it as text or a whole number. | Left out |
+| `commit.state: 'committed'` | The write ran outside a transaction and succeeded, or its outermost `$transaction` resolved with nothing in it that puts the commit in doubt. | `'unknown'`, with the uncertainty marker described [below](#transactions-and-delivery) |
+
+```ts
+Booking: { capture: 'full', version: 'revision', fields: { include: ['status', 'roomId'] } },
+```
+
+- The adapter only reads the version column. Your application increments it. A deletion states no version, because no
+  version follows it. A date such as `updatedAt` is not used as a version.
+- `rolled_back` never appears: the events of a rolled-back transaction are discarded.
+- There is no `commit.id`: Prisma's transaction ID cannot be looked up in the database.
+- `names-only` changes state the record and the commit, still without values. Bulk and `summary` events have no
+  `changes`, so they state neither.
+- A transaction opened with raw SQL outside `$transaction` (`$executeRaw` with `BEGIN`) makes every later root write on
+  that client `unknown`. A transaction opened on the driver itself, behind Prisma, cannot be seen: do not share such a
+  connection with the captured client.
+
 ### Before values
 
 By default, creates emit returned scalar values including nulls. Updates emit
@@ -177,6 +212,18 @@ the SDK's delivery callbacks for ingest failures and call `client.shutdown()` on
 graceful shutdown. A process crash between commit and delivery can lose an event.
 For guarantees across crashes, store the event in the same database transaction
 with [`@logbird/outbox`](../outbox/README.md).
+
+Choose one of the two for each model, or its writes are recorded twice:
+
+| | This adapter | `@logbird/outbox` |
+| --- | --- | --- |
+| Records | Every single-row write, automatically | What you pass to `enqueue` |
+| Event leaves the process | After the commit, from memory | From a table row that committed with the write |
+| A crash after the commit | Can lose the event | Cannot |
+| Setting for the model | `full` or `summary` | `skip` |
+
+`skip` applies to the whole model. Its writes outside your `enqueue` calls are then not recorded, so keep them behind one
+function. [The transactional outbox example](../../../examples/transactional-outbox) uses both on one client.
 
 ### Request scope
 

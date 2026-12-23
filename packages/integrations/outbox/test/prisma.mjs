@@ -20,7 +20,9 @@ let prisma;
 
 before(async () => {
   await admin.connect();
-  await admin.query(`CREATE SCHEMA ${schema}; ${outboxSchemaSql(table)} CREATE TABLE ${schema}."Record" (id text PRIMARY KEY, label text NOT NULL)`);
+  await admin.query(
+    `CREATE SCHEMA ${schema}; ${outboxSchemaSql(table)} CREATE TABLE ${schema}."Record" (id text PRIMARY KEY, label text NOT NULL, revision integer NOT NULL DEFAULT 1)`,
+  );
   if (major === '7') {
     const { PrismaPg } = await import('@prisma/adapter-pg');
     prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.href }, { schema }) });
