@@ -18,6 +18,7 @@ class Request:
     path: str
     headers: dict[str, str]
     body: Any
+    raw: bytes = b""
 
 
 @dataclass
@@ -52,6 +53,7 @@ class Stub:
                     self.path,
                     {name.lower(): value for name, value in self.headers.items()},
                     json.loads(raw) if raw else None,
+                    raw,
                 )
                 stub.requests.append(request)
                 answer = stub.handler(request)

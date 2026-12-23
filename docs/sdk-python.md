@@ -12,7 +12,9 @@ Both examples are complete apps that our tests run: [Django](../examples/django)
 
 ## 1. Install
 
-The package is not on PyPI. Install it from a checkout of this repository:
+The package is not published. There is no `logbird` on PyPI, and if one appears there, do not install it unless the
+[SDK comparison](sdk-compatibility.md#what-you-can-install) says that it is ours. Install from a checkout of this
+repository:
 
 ```sh
 git clone https://github.com/joodlab/logbird ../logbird
@@ -160,6 +162,12 @@ lifespan.
 - It is sent at least once, always with the same id and content. Logbird stores one event.
 - It is not sent if nothing runs the outbox. Alert on `outbox.stats().oldest_pending_at`.
 - An event Logbird refuses stays in the table as `rejected` until you resolve it.
+
+### Share the table with a TypeScript service
+
+[`@logbird/outbox`](sdk-compatibility.md#one-table-for-typescript-and-python) uses the same table. Either SDK can send
+what the other one stored, with the same id and text. Create the table once, and give every worker the same endpoint and
+ingest key.
 
 ## 5. Continue in a background job
 

@@ -132,7 +132,7 @@ def test_partial_failure(engine: Engine, outbox: SqlAlchemyOutbox, stub: Stub) -
             "accepted": 1,
             "ids": ["stored"],
             "rejected": [{"index": 1, "reason": "Fictional", "code": "invalid_event"}],
-            "warnings": [{"index": 0, "code": "timestamp_clamped", "message": "Fictional"}],
+            "warnings": [{"index": 0, "code": "timestamp_clamped", "reason": "Fictional"}],
             "indices": [2],
             "eventIds": ["open"],
         }

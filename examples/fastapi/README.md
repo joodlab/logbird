@@ -5,6 +5,8 @@ a background thread. The data is made up. Everything is in `invoices_api.py`.
 
 ## Run it
 
+Install `logbird` from this repository, as below. It is not on PyPI, so a package with that name there is not ours.
+
 You need Python 3.11 or newer, an empty PostgreSQL database and a Logbird server with a disposable project. From this
 folder:
 

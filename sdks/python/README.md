@@ -11,8 +11,8 @@ the [SDK comparison](../../docs/sdk-compatibility.md).
 
 ## Install
 
-The package is not published on PyPI. A package named `logbird` there is not this one. Install it from a checkout of
-this repository, with the extras you need:
+The package is not published. There is no `logbird` on PyPI, and if one appears there, do not install it unless this
+page says that it is ours. Install from a checkout of this repository, with the extras you need:
 
 ```sh
 pip install "./logbird/sdks/python[django]"
@@ -217,7 +217,8 @@ value. Prefer `only` to `ignore`: a column you add later is then not recorded by
 
 When one event changes several records, state the record on each change with `record={"type": "invoice", "id": "7"}`.
 `commit={"state": "committed", "id": "..."}` states what you checked about the write. Nothing is inferred when you leave
-them out. A server up to 0.6.1 keeps both only in the original event, where `reader.get(id).payload` returns them.
+them out. `reader.get(id).payload` returns both. Search results return them only from a server that has
+[migration 014](../../docs/sdk-compatibility.md#what-the-server-needs).
 
 ## Django
 
@@ -395,3 +396,5 @@ ruff format --check . && ruff check . && mypy && pytest
 
 Tests that need PostgreSQL are skipped without `LOGBIRD_TEST_DATABASE_URL`. They create and drop their own database.
 `tests/test_live.py` runs against a real server when the `LOGBIRD_IT_*` variables are set.
+`tests/test_typescript_outbox.py` needs Node and an installed `@logbird/outbox`. It looks in this checkout, or in the
+folder of `LOGBIRD_TEST_TYPESCRIPT_OUTBOX`.

@@ -9,6 +9,7 @@ import time
 import urllib.request
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import TypeVar
 
 import pytest
@@ -17,7 +18,7 @@ from invoices_api import ApiSession, Invoice, create_app, create_tables, token_h
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from logbird import EVERYTHING, Audit, Drop, Logbird, Reader, changes_between, trail_query, uuid7
+from logbird import EVERYTHING, Audit, Drop, Logbird, Reader, Target, changes_between, trail_query, uuid7
 from logbird._http import Endpoint
 from logbird.delivery import Delivered, Rejected, deliver
 from logbird.events import PreparedEvent, Preparer
@@ -29,6 +30,7 @@ ENDPOINT, INGEST_KEY, READ_KEY = LIVE = tuple(
     os.environ.get(f"LOGBIRD_IT_{name}", "") for name in ("ENDPOINT", "INGEST_KEY", "READ_KEY")
 )
 pytestmark = pytest.mark.skipif(not all(LIVE), reason="LOGBIRD_IT_* is not set")
+ATTRIBUTION = Path(__file__).parents[3] / "packages/clickhouse/migrations/014_change_attribution.sql"
 START = datetime.now(UTC) - timedelta(hours=1)
 T = TypeVar("T")
 
@@ -89,6 +91,36 @@ def test_a_round_trip(client: Logbird, reader: Reader, drops: list[Drop]) -> Non
     assert detail.payload["changes"][0]["commit"] == {"state": "committed", "id": "tx-1"}
     assert "fictional-" not in json.dumps(detail.payload)
     assert [event["id"] for event in reader.iterate(query, start=START)] == [event_id]
+
+
+@pytest.mark.skipif(
+    not (ATTRIBUTION.exists() or os.environ.get("LOGBIRD_IT_CHANGE_ATTRIBUTION")),
+    reason="The server has no migration 014_change_attribution.sql",
+)
+def test_search_returns_the_record_and_commit_of_each_change(client: Logbird, reader: Reader) -> None:
+    ours, theirs = f"room-{uuid7()}", f"room-{uuid7()}"
+    changes = [
+        *changes_between(
+            {"state": "dirty"},
+            {"state": "clean"},
+            record={"type": "room", "id": ours, "version": 8},
+            commit={"state": "committed", "id": "tx-1"},
+        ),
+        *changes_between({"state": "busy"}, {"state": "dirty"}, record={"type": "room", "id": theirs}),
+    ]
+    targets: list[Target] = [{"type": "room", "id": ours}, {"type": "room", "id": theirs}]
+    event_id = client.track({"action": "room.swapped", "targets": targets, "changes": changes})
+    client.flush()
+    room = trail_query(target=("room", ours))
+    [found] = eventually(lambda: reader.search(room, start=START).events)
+    assert found["id"] == event_id
+    assert [(change.get("record"), change.get("commit")) for change in found["changes"]] == [
+        ({"type": "room", "id": ours, "version": "8"}, {"state": "committed", "id": "tx-1"}),
+        ({"type": "room", "id": theirs}, None),
+    ]
+    # The field and its value have to be on the same change.
+    assert reader.search(f'{room} change.after:"state:clean"', start=START).events
+    assert reader.search(f'{room} change.after:"state:busy"', start=START).events == []
 
 
 def test_typed_outcomes_of_one_request() -> None:
