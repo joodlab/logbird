@@ -142,6 +142,22 @@ describe('executeRecovery', () => {
     expect(await apply(made, ['later_change:3:total'])).toMatchObject({ status: 'committed' });
   });
 
+  it('refuses unsettled or contradictory evidence even when it is accepted and approved', async () => {
+    const unsettled = plan([...history, { id: 'maybe', changes: [change('total', 54, 61)] }]);
+    const mismatch = plan([...history.slice(0, 2), commit(3, [change('total', 99, 54)])]);
+    for (const [made, id] of [
+      [unsettled, 'unplaced_change:maybe:total'],
+      [mismatch, 'statements_conflict:3:total'],
+    ] as const) {
+      const accepted = made.conflicts.map((conflict) => conflict.id);
+      expect(accepted).toContain(id);
+      const refusal = { status: 'refused', stage: 'plan', reasons: [`${id}: the evidence does not settle what happened`] };
+      expect(await apply(made, accepted)).toMatchObject(refusal);
+      expect(await executeRecovery(host, { plan: made, principal: 'usr_ops', acceptedConflicts: accepted })).toMatchObject(refusal);
+    }
+    expect(host.apply).not.toHaveBeenCalled();
+  });
+
   it('never applies a plan with a blocked field', async () => {
     const hidden = [
       commit(1, [change('total', undefined, 540), change('card', undefined, '[redacted]')]),

@@ -1,4 +1,5 @@
 export { affectedRecords, type AffectedRecord, type CauseChain, type Impact, traceCause } from './cause';
+export { changeAttribution } from './change-attribution';
 export { commitMetadata } from './commit-metadata';
 export { compareRecord, type FieldComparison, type RecordComparison } from './compare';
 export {

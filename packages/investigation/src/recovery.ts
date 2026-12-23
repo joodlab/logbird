@@ -18,9 +18,14 @@ export interface RecoveryStep {
   /** What establishes the value to restore. */
   evidence: readonly EvidenceRef[];
 }
-/** Something the plan would override or cannot rule out. An approver has to accept each one by id. */
+/** Something the plan would override or cannot rule out. */
 export interface RecoveryConflict {
   id: string;
+  /**
+   * True: an approver may accept it by id. False: the evidence does not say, or contradicts itself about, what happened
+   * to the field, and no approval replaces that. The plan is not applied until better evidence settles it.
+   */
+  acceptable: boolean;
   kind:
     /** A version this plan does not reverse also changed the field, and is not known to precede the restored one. */
     | 'later_change'
@@ -30,8 +35,10 @@ export interface RecoveryConflict {
     | 'changes_incomplete'
     /** The store does not hold what the history says it should. */
     | 'store_differs_from_history'
-    /** A change that may have committed names the field. */
-    | 'unplaced_change';
+    /** A change of the field that may have reached the record, and nothing settles whether or as which version. */
+    | 'unplaced_change'
+    /** Statements about a version's change of the field cannot all be true. */
+    | 'statements_conflict';
   field?: string;
   version?: string;
   evidence: readonly EvidenceRef[];
@@ -90,9 +97,12 @@ export function planRecovery(request: PlanRequest): RecoveryPlan {
     if (start >= 0 && !between.includes(node))
       throw new RangeError(`Version ${node.version} does not lie between the version to restore and the current one`);
 
-  const conflicts: RecoveryConflict[] = [];
-  const conflict = (kind: RecoveryConflict['kind'], evidenceRefs: readonly EvidenceRef[], about: { field?: string; version?: string } = {}) =>
-    conflicts.push({ id: [kind, about.version, about.field].filter((part) => part !== undefined).join(':'), kind, ...about, evidence: evidenceRefs });
+  const found = new Map<string, RecoveryConflict>();
+  const conflict = (kind: RecoveryConflict['kind'], evidenceRefs: readonly EvidenceRef[], about: { field?: string; version?: string } = {}) => {
+    const id = [kind, about.version, about.field].filter((part) => part !== undefined).join(':');
+    const acceptable = kind !== 'unplaced_change' && kind !== 'statements_conflict';
+    found.set(id, { id, acceptable, kind, ...about, evidence: evidenceRefs });
+  };
   if (start < 0)
     conflict('history_not_linked', path.at(0) ? nodeRefs(evidence, path[0] as (typeof path)[number]) : [], { version: missing ?? current.version });
   for (const node of between)
@@ -112,10 +122,14 @@ export function planRecovery(request: PlanRequest): RecoveryPlan {
     if (sameValue(from, earlier.value)) continue;
     steps.push({ field, from, to: earlier.value, evidence: earlier.evidence });
 
+    const mismatched = new Set(
+      [...target.gaps, ...(held?.gaps ?? [])].flatMap((gap) => (gap.kind === 'before_mismatch' && gap.field === field ? [gap.version] : [])),
+    );
     for (const node of graph.nodes.values()) {
-      if (reversed.includes(node) || restored.has(node)) continue;
-      if (node.facts.some((fact) => fact.changes.some((change) => change.field === field)))
-        conflict('later_change', nodeRefs(evidence, node), { field, version: node.version });
+      if (!node.facts.some((fact) => fact.changes.some((change) => change.field === field))) continue;
+      const about = { field, version: node.version };
+      if (node.conflict || mismatched.has(node.version)) conflict('statements_conflict', nodeRefs(evidence, node), about);
+      if (!reversed.includes(node) && !restored.has(node)) conflict('later_change', nodeRefs(evidence, node), about);
     }
     const recorded = held && fieldOf(held, field);
     if (recorded?.status === 'known' && !sameValue(recorded.value, from)) conflict('store_differs_from_history', recorded.evidence, { field });
@@ -132,7 +146,7 @@ export function planRecovery(request: PlanRequest): RecoveryPlan {
     expectedVersion: current.version,
     steps,
     blocked,
-    conflicts,
+    conflicts: [...found.values()],
   };
   return { ...plan, digest: digestOf(plan) };
 }
@@ -192,7 +206,7 @@ export type RecoveryResult = { mode: 'dry-run' | 'apply'; digest: string } & (
 export type RecoveryRequest<Principal, Approval> = {
   plan: RecoveryPlan;
   principal: Principal;
-  /** Ids of the plan's conflicts the approver accepts. */
+  /** Ids of the plan's acceptable conflicts that the approver accepts. */
   acceptedConflicts?: readonly string[];
 } & ({ mode?: 'dry-run' } | { mode: 'apply'; approval: Approval });
 
@@ -219,6 +233,8 @@ export async function executeRecovery<Principal, Approval>(
 
   if (digestOf(plan) !== plan.digest) return refuse('plan', 'The plan was changed after it was made');
   if (plan.blocked.length) return refuse('plan', ...plan.blocked.map(({ field, because }) => `${field}: the earlier value is ${because.status}`));
+  const unsettled = plan.conflicts.filter((conflict) => !conflict.acceptable);
+  if (unsettled.length) return refuse('plan', ...unsettled.map(({ id }) => `${id}: the evidence does not settle what happened`));
   if (!plan.steps.length) return refuse('plan', 'Nothing to restore');
 
   const authorized = await ask(() => host.authorize({ principal, plan, mode }));

@@ -1,5 +1,5 @@
 import type { AuditEvent, HistoryHorizon } from '@logbird/sdk/read';
-import { canonical, readSide, type Side, type Value } from './values';
+import { canonical, isHidden, readSide, type Side, type Value } from './values';
 
 export interface RecordRef {
   type: string;
@@ -13,31 +13,34 @@ export interface Scope {
 
 /**
  * What the producer says became of a change. It is never derived from `outcome`, a timestamp or an action name:
- * `success` is what Logbird stores when no outcome was sent.
+ * `success` is what Logbird stores when no outcome was sent. `conflicting`: its statements cannot all be true. Such a
+ * change is never settled, whatever else the evidence holds.
  */
-export type Settlement = 'committed' | 'not_committed' | 'rolled_back' | 'unknown';
+export type Settlement = 'committed' | 'not_committed' | 'rolled_back' | 'unknown' | 'conflicting';
 
 /** What one event states about one record, as the application's event schema defines it. */
 export interface ChangeFact {
   record: RecordRef;
   settlement: Settlement;
-  /** The statement this fact rests on, for a reader: `metadata.commit`, or the rule of your event schema. */
-  statedBy: string;
+  /** The statement this fact rests on, for a reader: `metadata.commit`, or the rule of your event schema. Null for none. */
+  statedBy: string | null;
   /** When the producer says it settled (or, if it did not commit, when it was tried). Leave out when it does not say. */
   at?: string;
   /** The record version this commit produced. */
   version?: string;
   /** The version it replaced. Leave out for a creation, or when the producer does not say. */
   previousVersion?: string;
-  /** Defaults to `update`. */
-  effect?: 'create' | 'update' | 'delete';
+  /** What the producer's own system can look the commit up by. One commit id cannot have both committed and not. */
+  commitId?: string;
+  /** Defaults to `update`. Say `unknown` when the producer does not state it: the record may have been created or deleted. */
+  effect?: 'create' | 'update' | 'delete' | 'unknown';
   /** Which entries of the event's `changes` describe this record; `field` renames one to the record's own field. */
   changes: 'all' | readonly { index: number; field?: string }[];
   /** True only when the producer says the list names every field this version changed. Defaults to false. */
   changesComplete?: boolean;
   /** True only when the producer leaves a side out exactly when the field is not set. Defaults to false. */
   omittedMeansNotSet?: boolean;
-  /** Texts this producer writes for redacted content, besides the SDKs' `[redacted]`. */
+  /** Texts this producer writes for redacted content, besides the SDKs' `[redacted]` and partial masks. */
   hiddenMarkers?: readonly string[];
 }
 
@@ -85,7 +88,7 @@ export type EvidenceRef =
   | { kind: 'checkpoint'; checkpointId: string; source: string; observedAt: string };
 
 export interface EvidenceIssue {
-  kind: 'outside_scope' | 'versions_differ' | 'fact_refused' | 'interpreter_failed' | 'checkpoint_refused';
+  kind: 'outside_scope' | 'versions_differ' | 'fact_refused' | 'interpreter_failed' | 'statements_conflict' | 'checkpoint_refused';
   /** The event or checkpoint it concerns. */
   id: string;
   detail: string;
@@ -115,7 +118,7 @@ export interface Fact extends Omit<ChangeFact, 'changes' | 'statedBy' | 'at'> {
   statedBy: string | null;
   /** Epoch milliseconds. */
   at: number | null;
-  effect: 'create' | 'update' | 'delete';
+  effect: 'create' | 'update' | 'delete' | 'unknown';
   changes: readonly FactChange[];
   changesComplete: boolean;
 }
@@ -131,6 +134,13 @@ export interface Evidence extends Omit<Required<EvidenceInput>, 'events'> {
 
 export const sameRecord = (a: RecordRef, b: RecordRef) => a.type === b.type && a.id === b.id;
 export const recordKey = (record: RecordRef) => JSON.stringify([record.type, record.id]);
+
+/** Every record an event names: its targets, and the records its changes state. */
+export function namedRecords(event: AuditEvent): RecordRef[] {
+  const stated = event.changes.flatMap(({ record }) => (record && !isHidden(record.type) && !isHidden(record.id) ? [record] : []));
+  const records = [...event.targets, ...stated].map(({ type, id }): RecordRef => ({ type, id }));
+  return [...new Map(records.map((record) => [recordKey(record), record])).values()];
+}
 
 /** Epoch milliseconds of an ISO 8601 instant with a time zone. */
 export function instant(value: string): number {
@@ -149,18 +159,18 @@ export function eventRef(evidence: Pick<Evidence, 'events'>, eventId: string, ch
 const changesWereCut = (event: AuditEvent) =>
   Object.hasOwn(event.attributes, 'logbird.truncated.changes') || Object.hasOwn(event.attributes, 'logbird.truncated.changeFields');
 
-const SETTLEMENTS: readonly unknown[] = ['committed', 'not_committed', 'rolled_back', 'unknown'] satisfies Settlement[];
-const EFFECTS: readonly unknown[] = ['create', 'update', 'delete'];
+const SETTLEMENTS: readonly unknown[] = ['committed', 'not_committed', 'rolled_back', 'unknown', 'conflicting'] satisfies Settlement[];
+const EFFECTS: readonly unknown[] = ['create', 'update', 'delete', 'unknown'];
 
 function toFact(event: AuditEvent, stated: ChangeFact): Fact {
   const refuse = (reason: string): never => {
     throw new TypeError(reason);
   };
-  if (!event.targets.some((target) => sameRecord(target, stated.record))) refuse('the event does not name this record among its indexed targets');
+  if (!namedRecords(event).some((record) => sameRecord(record, stated.record))) refuse('neither the indexed targets nor a change names this record');
   if (!SETTLEMENTS.includes(stated.settlement)) refuse('unknown settlement');
   const effect = stated.effect ?? 'update';
   if (!EFFECTS.includes(effect)) refuse('unknown effect');
-  if (stated.version === '' || stated.previousVersion === '') refuse('a version is empty');
+  if (stated.version === '' || stated.previousVersion === '' || stated.commitId === '') refuse('a version or commit id is empty');
   if (stated.version !== undefined && stated.version === stated.previousVersion) refuse('a version replaces itself');
   const chosen = stated.changes === 'all' ? event.changes.map((_, index) => ({ index })) : stated.changes;
   const changes = chosen.map((entry: { index: number; field?: string }): FactChange => {
@@ -188,10 +198,23 @@ function toFact(event: AuditEvent, stated: ChangeFact): Fact {
 const unsettled = (event: AuditEvent): Fact[] =>
   event.changes.length === 0
     ? []
-    : event.targets.map((record) => ({
-        ...toFact(event, { record: { type: record.type, id: record.id }, settlement: 'unknown', statedBy: '', changes: 'all' }),
-        statedBy: null,
-      }));
+    : namedRecords(event).map((record) => toFact(event, { record, settlement: 'unknown', statedBy: null, changes: 'all' }));
+
+/**
+ * One commit either happened or did not. Where events of one source say both of one commit id, none of those statements
+ * can be relied on. Ids of different sources are not compared: two databases can use the same one.
+ */
+function disputeCommits(facts: readonly Fact[], events: ReadonlyMap<string, AuditEvent>): Fact[] {
+  const keyOf = (fact: Fact) => JSON.stringify([events.get(fact.eventId)?.source ?? null, fact.commitId]);
+  const happened = (fact: Fact) =>
+    fact.commitId === undefined || fact.settlement === 'unknown' || fact.settlement === 'conflicting' ? null : fact.settlement === 'committed';
+  const answers = new Map<string, Set<boolean>>();
+  for (const fact of facts) {
+    const answer = happened(fact);
+    if (answer !== null) answers.set(keyOf(fact), (answers.get(keyOf(fact)) ?? new Set()).add(answer));
+  }
+  return facts.map((fact) => (happened(fact) !== null && answers.get(keyOf(fact))?.size === 2 ? { ...fact, settlement: 'conflicting' } : fact));
+}
 
 /**
  * Checks events, reads and checkpoints against one scope and turns the events into facts. Pure: it reads nothing.
@@ -226,10 +249,10 @@ function build(input: EvidenceInput, knownAt: string | null, earlier: readonly E
     [...byId.values()].sort((a, b) => (a.timestamp + a.id < b.timestamp + b.id ? -1 : 1)).map((event): [string, AuditEvent] => [event.id, event]),
   );
 
-  const facts: Fact[] = [];
+  const read: Fact[] = [];
   for (const event of events.values()) {
     if (ambiguous.has(event.id)) {
-      facts.push(...unsettled(event));
+      read.push(...unsettled(event));
       continue;
     }
     let stated: readonly ChangeFact[] | null = null;
@@ -239,16 +262,20 @@ function build(input: EvidenceInput, knownAt: string | null, earlier: readonly E
       issues.push({ kind: 'interpreter_failed', id: event.id, detail: error instanceof Error ? error.name : 'threw' });
     }
     if (stated === null) {
-      facts.push(...unsettled(event));
+      read.push(...unsettled(event));
       continue;
     }
     try {
-      facts.push(...stated.map((fact) => toFact(event, fact)));
+      read.push(...stated.map((fact) => toFact(event, fact)));
     } catch (error) {
       issues.push({ kind: 'fact_refused', id: event.id, detail: error instanceof Error ? error.message : 'invalid' });
-      facts.push(...unsettled(event));
+      read.push(...unsettled(event));
     }
   }
+
+  const facts = disputeCommits(read, events);
+  for (const id of new Set(facts.flatMap((fact) => (fact.settlement === 'conflicting' ? [fact.eventId] : []))))
+    issues.push({ kind: 'statements_conflict', id, detail: 'statements about one change or one commit cannot all be true; none of them is used' });
 
   const checkpoints = (input.checkpoints ?? []).filter((checkpoint) => {
     try {

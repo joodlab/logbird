@@ -84,6 +84,12 @@ heading('Records that cannot be settled');
 print('Room block with concurrent edits', found.block);
 print('Guest with an unacknowledged write', found.guestNow);
 
+heading('One check-in, two records');
+for (const { record, links } of found.checkIn.records)
+  console.log(`  ${name(record)}: ${links.map((link) => `${link.relation} ${link.effect}`).join('; ')}`);
+print('Folio at version 6', found.folioCharged);
+print('Room', found.roomNow);
+
 heading('Recovery of booking 501');
 for (const step of found.plan.steps)
   console.log(`  plan: ${step.field} ${JSON.stringify(step.from)} -> ${JSON.stringify(step.to)} [${cite(step.evidence)}]`);
@@ -95,3 +101,9 @@ print('Booking 501 read back from its history', found.recovered);
 heading('Recovery of booking 502');
 for (const conflict of found.contested.conflicts) console.log(`  conflict: ${conflict.id} [${cite(conflict.evidence)}]`);
 console.log(`  dry run: ${outcome(found.contestedDryRun)}`);
+
+heading('Recovery of the room block and the folio');
+for (const conflict of found.block2a.conflicts) console.log(`  room block conflict: ${conflict.id} [${cite(conflict.evidence)}]`);
+const { order, ...attempts } = found.folioRecovery;
+console.log(`  folio balance, to accept: ${order.join(', ')}`);
+for (const [step, result] of Object.entries(attempts)) console.log(`  ${step}: ${outcome(result)}`);

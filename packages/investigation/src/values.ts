@@ -15,6 +15,10 @@ export type Side =
 
 /** The marker the SDKs write for redacted content. */
 const REDACTED = '[redacted]';
+/** The partial masks their detectors write: a card, phone or IBAN (`****1111`), an email (`m***@***.com`), an IPv4 address. */
+const MASKED = /\*{4}[A-Za-z0-9]{4}|\*{3}@\*{3}\.|(?:\*{3}\.){3}/;
+/** Whether an SDK redacted the text or a part of it. In an id or a version, a marker would pass for one that events share. */
+export const isHidden = (text: string) => text.includes(REDACTED) || MASKED.test(text);
 /** What the SDK's change builder writes where it could not copy content. */
 const NOT_COPIED = /\[(?:Circular|Unreadable|Truncated(?: before| after)?)\]/;
 
@@ -24,7 +28,7 @@ const NOT_COPIED = /\[(?:Circular|Unreadable|Truncated(?: before| after)?)\]/;
  */
 export function readSide(text: string, kind: ChangeValueKind | undefined, omittedMeansNotSet: boolean, hiddenMarkers: readonly string[] = []): Side {
   if (kind === undefined || kind === 'string' || kind === 'json') {
-    if ([REDACTED, ...hiddenMarkers].some((marker) => marker && text.includes(marker))) return { stated: 'hidden' };
+    if (isHidden(text) || hiddenMarkers.some((marker) => marker && text.includes(marker))) return { stated: 'hidden' };
     if (NOT_COPIED.test(text)) return { stated: 'nothing' };
   }
   if (kind === undefined) return { stated: 'kind_unknown' };

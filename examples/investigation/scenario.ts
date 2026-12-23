@@ -7,6 +7,8 @@ export const booking501: RecordRef = { type: 'booking', id: 'bkg_501' };
 export const booking502: RecordRef = { type: 'booking', id: 'bkg_502' };
 export const roomBlock: RecordRef = { type: 'room_block', id: 'blk_7' };
 export const guest: RecordRef = { type: 'guest', id: 'gst_9' };
+export const folio: RecordRef = { type: 'folio', id: 'fol_31' };
+export const room: RecordRef = { type: 'room', id: 'rm_12' };
 
 interface Commit {
   record: RecordRef;
@@ -44,6 +46,23 @@ export function scenario(start: Date, run: string) {
   });
   const committed = (record: RecordRef, version: number): Commit =>
     version === 1 ? { record, state: 'committed', version, effect: 'create' } : { record, state: 'committed', version, previousVersion: version - 1 };
+
+  /** What the front desk system states on each change instead: the record, its version and the transaction. */
+  const stated = (record: RecordRef, version: number, transaction: string) => ({
+    record: { ...record, version },
+    commit: { state: 'committed' as const, id: transaction },
+  });
+  const frontDesk = (name: string, minutes: number, action: string, event: Partial<EventInput>): EventInput => ({
+    id: id(name),
+    occurredAt: at(minutes),
+    action,
+    outcome: 'success',
+    source: 'front-desk',
+    tenant: { id: tenant, name: 'Harbor House' },
+    actor: sam,
+    targets: [{ ...folio }],
+    ...event,
+  });
 
   const requested = id('import_requested');
   const imported = id('rate_v3');
@@ -170,6 +189,33 @@ export function scenario(start: Date, run: string) {
         changes: [{ field: 'phone', before: '555-0100', after: '555-0199' }],
       },
     ),
+    // One check-in changes two records in one transaction, and does not say whose field `keycards` is.
+    frontDesk('checked_in', 100, 'stay.checked_in', {
+      targets: [{ ...folio }, { ...room }],
+      changes: [
+        { field: 'status', before: 'expected', after: 'checked_in', ...stated(folio, 5, 'tx_900') },
+        { field: 'guarantee', after: 'Card [redacted] on file', ...stated(folio, 5, 'tx_900') },
+        { field: 'status', before: 'clean', after: 'occupied', ...stated(room, 11, 'tx_900') },
+        { field: 'keycards', after: 2 },
+      ],
+    }),
+    frontDesk('charged', 102, 'folio.charged', {
+      changes: [
+        { field: 'balance', before: 0, after: 120, ...stated(folio, 6, 'tx_901') },
+        { field: 'status', before: 'checked_in', after: 'in_house', ...stated(folio, 6, 'tx_901') },
+      ],
+    }),
+    frontDesk('adjusted', 104, 'folio.adjusted', {
+      changes: [
+        { field: 'balance', before: 120, after: 12, ...stated(folio, 7, 'tx_902') },
+        { field: 'guarantee', before: 'Card [redacted] on file', after: 'none', ...stated(folio, 7, 'tx_902') },
+      ],
+    }),
+    // The change says it was committed, and the event's own metadata says it was rolled back.
+    frontDesk('checked_out', 106, 'folio.closed', {
+      changes: [{ field: 'status', before: 'in_house', after: 'checked_out', ...stated(folio, 8, 'tx_903') }],
+      metadata: { commit: { record: folio, state: 'rolled_back' } },
+    }),
     // Another hotel's booking with the same id.
     {
       ...about('other_hotel', 15, 'booking.created', committed(booking501, 1), { changes: [{ field: 'total', after: 999 }] }),

@@ -1,4 +1,14 @@
-import { type Checkpoint, type Evidence, type EvidenceRef, eventRef, type Fact, instant, type RecordRef, sameRecord } from './evidence';
+import {
+  type Checkpoint,
+  type Evidence,
+  type EvidenceRef,
+  eventRef,
+  type Fact,
+  type FactChange,
+  instant,
+  type RecordRef,
+  sameRecord,
+} from './evidence';
 import { sameValue, type Side } from './values';
 
 /** Orders two versions of one record, negative when `a` came first. Only the application knows its version scheme. */
@@ -22,15 +32,25 @@ export interface VersionGraph {
 }
 
 const sameSide = (a: Side, b: Side) => (a.stated === 'value' && b.stated === 'value' ? sameValue(a.value, b.value) : a.stated === b.stated);
-/** Two reports of one commit: a retry that sent its event again under a new id repeats everything but the id. */
-const sameCommit = (a: Fact, b: Fact) =>
-  a.previousVersion === b.previousVersion &&
-  a.effect === b.effect &&
-  a.changesComplete === b.changesComplete &&
-  a.changes.length === b.changes.length &&
-  a.changes.every((change) =>
-    b.changes.some((other) => other.field === change.field && sameSide(other.before, change.before) && sameSide(other.after, change.after)),
+const sameChange = (a: FactChange, b: FactChange) => a.field === b.field && sameSide(a.before, b.before) && sameSide(a.after, b.after);
+/** Null for a stated creation, undefined when the statement does not say what the version replaced. */
+const replaced = (fact: Fact) => fact.previousVersion ?? (fact.effect === 'create' ? null : undefined);
+const statedEffect = (fact: Fact) => (fact.effect === 'unknown' ? undefined : fact.effect);
+const differ = (a: string | null | undefined, b: string | null | undefined) => a !== undefined && b !== undefined && a !== b;
+/**
+ * Whether two reports of one version cannot both be true. A retry repeats everything but the event id, and separate
+ * reports can each state a part: what one leaves out contradicts the other only when it claims to list every change.
+ */
+function contradict(a: Fact, b: Fact): boolean {
+  const against = (one: Fact, other: Fact) =>
+    other.changes.some((change) => {
+      const own = one.changes.filter(({ field }) => field === change.field);
+      return own.length ? !own.some((entry) => sameChange(entry, change)) : one.changesComplete;
+    });
+  return (
+    differ(a.commitId, b.commitId) || differ(statedEffect(a), statedEffect(b)) || differ(replaced(a), replaced(b)) || against(a, b) || against(b, a)
   );
+}
 
 export function versionGraph(evidence: Evidence, record: RecordRef): VersionGraph {
   const facts = evidence.facts.filter((fact) => sameRecord(fact.record, record));
@@ -43,21 +63,25 @@ export function versionGraph(evidence: Evidence, record: RecordRef): VersionGrap
   const nodes = new Map<string, VersionNode>();
   for (const version of new Set([...committed.keys(), ...checkpoints.map((checkpoint) => checkpoint.version)])) {
     const reports = committed.get(version) ?? [];
-    const [first, ...repeats] = reports;
-    const previous = new Set(reports.map((fact) => fact.previousVersion ?? null));
+    const previous = new Set(reports.map(replaced).filter((stated) => stated !== undefined));
     nodes.set(version, {
       version,
       previous: previous.size === 1 ? ([...previous][0] ?? null) : null,
       facts: reports,
-      conflict: first !== undefined && !repeats.every((fact) => sameCommit(first, fact)),
+      conflict: reports.some((fact, index) => reports.slice(index + 1).some((other) => contradict(fact, other))),
       checkpoints: checkpoints.filter((checkpoint) => checkpoint.version === version),
     });
   }
+  // An unknown attempt at a version is settled by a commit statement for that version that lists the same changes.
+  const confirmed = (fact: Fact) => {
+    const reports = committed.get(fact.version ?? '')?.filter((report) => !differ(report.commitId, fact.commitId)) ?? [];
+    return reports.length > 0 && fact.changes.every((change) => reports.some((report) => report.changes.some((other) => sameChange(other, change))));
+  };
   const unplaced = facts.filter(
     (fact) =>
-      (fact.settlement === 'unknown' || (fact.settlement === 'committed' && fact.version === undefined)) &&
-      // An unknown attempt whose version another statement confirms is settled by it.
-      !(fact.version !== undefined && nodes.has(fact.version)),
+      fact.settlement === 'conflicting' ||
+      (fact.settlement === 'unknown' && !confirmed(fact)) ||
+      (fact.settlement === 'committed' && fact.version === undefined),
   );
   return { nodes, unplaced };
 }
@@ -97,7 +121,7 @@ export function committedBy(graph: VersionGraph, time: number): { included: Set<
     }
   };
   for (const node of graph.nodes.values()) {
-    const times = new Set(node.facts.map((fact) => fact.at));
+    const times = new Set(node.facts.flatMap((fact) => (fact.at === null ? [] : [fact.at])));
     const at = times.size === 1 ? [...times][0] : null;
     // A checkpoint seen by then proves the version existed; one seen later proves nothing about then.
     const seen = node.checkpoints.some((checkpoint) => instant(checkpoint.observedAt) <= time);

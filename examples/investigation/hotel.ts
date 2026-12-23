@@ -2,7 +2,7 @@ import type { RecordRef, Scope, Value } from '@logbird/investigation';
 import type { ApplyOutcome, CurrentRecord, RecoveryHost } from '@logbird/investigation/recovery';
 import type { EventInput } from '@logbird/sdk';
 
-type Booking = CurrentRecord & { tenant: string; invoiced: boolean };
+type Stored = CurrentRecord & { tenant: string; invoiced: boolean };
 export interface Staff {
   id: string;
   tenant: string;
@@ -22,9 +22,9 @@ const string = (text: string): Value => ({ kind: 'string', text });
  * investigation package never write to it; every recovery decision below is this application's.
  */
 export function hotel(scope: Scope, record: (event: EventInput) => Promise<void>) {
-  const bookings = new Map<string, Booking>([
+  const records = new Map<string, Stored>([
     [
-      'bkg_501',
+      'booking:bkg_501',
       {
         tenant: scope.tenant,
         invoiced: false,
@@ -33,25 +33,30 @@ export function hotel(scope: Scope, record: (event: EventInput) => Promise<void>
       },
     ],
     [
-      'bkg_502',
+      'booking:bkg_502',
       { tenant: scope.tenant, invoiced: true, version: '3', fields: { status: string('confirmed'), nights: number(2), total: number(30) } },
+    ],
+    ['room_block:blk_7', { tenant: scope.tenant, invoiced: false, version: '2', fields: { held: number(6), floor: number(2) } }],
+    [
+      'folio:fol_31',
+      { tenant: scope.tenant, invoiced: false, version: '7', fields: { status: string('in_house'), balance: number(12), guarantee: string('none') } },
     ],
   ]);
   const approvals = new Map<string, Approval>();
   let failNextWrite = false;
   const find = (tenant: string, target: RecordRef) => {
-    const booking = target.type === 'booking' ? bookings.get(target.id) : undefined;
-    return booking?.tenant === tenant ? booking : undefined;
+    const stored = records.get(`${target.type}:${target.id}`);
+    return stored?.tenant === tenant ? stored : undefined;
   };
 
   const host: RecoveryHost<Staff, string> = {
     async authorize({ principal, plan }) {
       const allowed = principal.tenant === plan.scope.tenant && principal.roles.includes('recover');
-      return allowed ? { allowed } : { allowed, reason: `${principal.id} may not recover bookings here` };
+      return allowed ? { allowed } : { allowed, reason: `${principal.id} may not recover records here` };
     },
     async readCurrent(plan) {
-      const booking = find(plan.scope.tenant, plan.record);
-      return booking ? { version: booking.version, fields: { ...booking.fields } } : null;
+      const stored = find(plan.scope.tenant, plan.record);
+      return stored ? { version: stored.version, fields: { ...stored.fields } } : null;
     },
     async validate({ plan }) {
       return find(plan.scope.tenant, plan.record)?.invoiced ? ['An invoice was issued for this total: issue a credit note instead'] : [];
@@ -64,23 +69,23 @@ export function hotel(scope: Scope, record: (event: EventInput) => Promise<void>
       return covered ? { allowed: true } : { allowed: false, reason: 'The approval does not cover every accepted conflict' };
     },
     async apply({ principal, record: target, expectedVersion, steps, idempotencyKey }): Promise<ApplyOutcome> {
-      const booking = find(scope.tenant, target);
-      if (!booking) return { status: 'not_committed', reason: 'The booking is gone' };
+      const stored = find(scope.tenant, target);
+      if (!stored) return { status: 'not_committed', reason: 'The record is gone' };
       // The compare and the write have no await between them, as they would share one database transaction.
-      if (booking.version !== expectedVersion) return { status: 'version_changed', version: booking.version };
-      const fields = { ...booking.fields };
+      if (stored.version !== expectedVersion) return { status: 'version_changed', version: stored.version };
+      const fields = { ...stored.fields };
       for (const step of steps) fields[step.field] = step.to;
       if (failNextWrite) {
         failNextWrite = false;
         return { status: 'not_committed', reason: 'The transaction was rolled back' };
       }
       const version = String(Number(expectedVersion) + 1);
-      bookings.set(target.id, { ...booking, version, fields });
-      // A real store writes this event to an outbox in the same transaction. If sending it fails here, the booking is
+      records.set(`${target.type}:${target.id}`, { ...stored, version, fields });
+      // A real store writes this event to an outbox in the same transaction. If sending it fails here, the record is
       // already changed, and the recovery correctly reports an unknown outcome.
       await record({
         id: `evt_recovery_${idempotencyKey.slice(0, 24)}`,
-        action: 'booking.recovered',
+        action: `${target.type}.recovered`,
         outcome: 'success',
         occurredAt: new Date().toISOString(),
         tenant: { id: scope.tenant },
@@ -106,9 +111,9 @@ export function hotel(scope: Scope, record: (event: EventInput) => Promise<void>
   return {
     host,
     current(target: RecordRef): CurrentRecord {
-      const booking = find(scope.tenant, target);
-      if (!booking) throw new Error('No such booking');
-      return { version: booking.version, fields: { ...booking.fields } };
+      const stored = find(scope.tenant, target);
+      if (!stored) throw new Error('No such record');
+      return { version: stored.version, fields: { ...stored.fields } };
     },
     approve(by: Staff, digest: string, acceptedConflicts: readonly string[] = []) {
       if (!by.roles.includes('approve')) throw new Error(`${by.id} may not approve`);

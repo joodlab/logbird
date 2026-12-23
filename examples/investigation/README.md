@@ -25,6 +25,10 @@ normalizer and query parser.
 | Another hotel has a booking with the same id | It is never read |
 | Recovery | A dry run, refusals (wrong hotel, no approval, own approval), a rollback, one commit, and a refused repeat |
 | A second booking was edited again and invoiced | Its recovery has a conflict to accept, and the hotel's own rule refuses it |
+| One check-in changes a folio and a room, stated on each change | Each record gets its own changes and version. `keycards`, which names no record, stays open for both |
+| A change says it was committed, the event's metadata says it was rolled back | Neither is used, and nobody can approve a recovery of that field |
+| The folio's versions do not say what they replaced | Its balance is restored once an approver accepts `history_not_linked` |
+| A card guarantee was partly redacted | It cannot be restored |
 
 `hotel.ts` is the application's side: its store, permissions, approvals and rules. `scenario.ts` holds the events and
 `investigate.ts` the calls.

@@ -1,5 +1,5 @@
 import type { AuditEvent } from '@logbird/sdk/read';
-import { type Evidence, type EvidenceRef, eventRef, recordKey, type RecordRef, sameRecord, type Settlement } from './evidence';
+import { type Evidence, type EvidenceRef, eventRef, namedRecords, recordKey, type RecordRef, sameRecord, type Settlement } from './evidence';
 
 export interface CauseChain {
   event: EvidenceRef;
@@ -73,7 +73,7 @@ export interface AffectedRecord {
     /** `itself` and `caused` are stated. `same_operation` shares an operation id: related work, not an effect. */
     relation: 'itself' | 'caused' | 'same_operation';
     event: EvidenceRef;
-    /** What the event states about this record. `named`: it is a target, and no change to it is stated. */
+    /** What the event states about this record. `named`: no change to it is stated. */
     effect: Settlement | 'named';
   }[];
 }
@@ -98,8 +98,7 @@ export function affectedRecords(evidence: Evidence, eventId: string): Impact {
   const records = new Map<string, { record: RecordRef; links: AffectedRecord['links'][number][] }>();
   for (const [id, relation] of relations) {
     const facts = evidence.facts.filter((fact) => fact.eventId === id);
-    for (const { type, id: targetId } of required(evidence, id).targets) {
-      const record = { type, id: targetId };
+    for (const record of namedRecords(required(evidence, id))) {
       const entry = records.get(recordKey(record)) ?? { record, links: [] };
       records.set(recordKey(record), entry);
       const effects = new Set(facts.filter((fact) => sameRecord(fact.record, record)).map((fact) => fact.settlement));

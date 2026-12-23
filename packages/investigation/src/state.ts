@@ -176,16 +176,24 @@ function changesOf(node: VersionNode): Map<string, { fact: Fact; change: FactCha
       field,
       node.facts.flatMap((fact): { fact: Fact; change: FactChange | undefined }[] => {
         const own = fact.changes.filter((change) => change.field === field);
-        return own.length ? own.map((change) => ({ fact, change })) : [{ fact, change: undefined }];
+        if (own.length) return own.map((change) => ({ fact, change }));
+        // Only a report that lists every change says something by leaving one out.
+        return fact.changesComplete ? [{ fact, change: undefined }] : [];
       }),
     ]),
   );
 }
+/** A stated value after the change shows the record was there, also when the producer does not say what the commit did. */
+const leavesRecord = (fact: Fact) =>
+  fact.effect === 'update' ||
+  (fact.effect === 'unknown' &&
+    fact.changes.some(({ after }) => after.stated === 'hidden' || (after.stated === 'value' && after.value.kind !== 'not_set')));
 const overlaps = (a: string, b: string) => a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
 
 function applyCommit(state: Working, node: VersionNode, evidence: Evidence) {
   const refs = node.facts.map((fact) => eventRef(evidence, fact.eventId));
   const effects = new Set(node.facts.map((fact) => fact.effect));
+  if (effects.size > 1) effects.delete('unknown');
   const effect = effects.size === 1 ? [...effects][0] : undefined;
   const complete = node.facts.every((fact) => fact.changesComplete);
   if (effect === 'create' || effect === 'delete') {
@@ -199,7 +207,7 @@ function applyCommit(state: Working, node: VersionNode, evidence: Evidence) {
     state.gaps.push({ kind: 'update_after_delete', version: node.version });
     state.existence = 'conflicting';
     state.otherFields = 'unknown';
-  } else state.existence = effect ? 'exists' : 'unknown';
+  } else state.existence = effect && node.facts.some(leavesRecord) ? 'exists' : 'unknown';
 
   const changes = changesOf(node);
   if (!complete) {
@@ -348,7 +356,7 @@ function applyDoubts(
     state.gaps.push({ kind: 'time_unresolved', version });
     if (node.facts.some((fact) => !fact.changesComplete || fact.effect !== 'update') || !node.facts.length) {
       doubtAll(state, 'time_unresolved', refs);
-      state.existence = node.facts.every((fact) => fact.effect === 'update') ? state.existence : 'unknown';
+      state.existence = node.facts.every(leavesRecord) ? state.existence : 'unknown';
     }
     touch(changesOf(node).keys(), 'time_unresolved', refs);
   }
@@ -363,7 +371,7 @@ function applyDoubts(
     )
       continue;
     state.gaps.push({ kind: 'unplaced_change', eventId: fact.eventId, settlement: fact.settlement, mayChangeOtherFields: !fact.changesComplete });
-    if (fact.effect !== 'update') state.existence = 'unknown';
+    if (!leavesRecord(fact)) state.existence = 'unknown';
     touch(
       fact.changes.map((change) => change.field),
       'unplaced_change',

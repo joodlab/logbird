@@ -18,12 +18,12 @@ The full guide, including how to connect your own event schema, is
 
 | Import | Runs | Holds |
 | --- | --- | --- |
-| `@logbird/investigation` | anywhere | `createEvidence`, `evidenceKnownAt`, `reconstruct`, `compareRecord`, `traceCause`, `affectedRecords`, `commitMetadata`. Pure functions. |
+| `@logbird/investigation` | anywhere | `createEvidence`, `evidenceKnownAt`, `reconstruct`, `compareRecord`, `traceCause`, `affectedRecords`, and the interpreters `changeAttribution` and `commitMetadata`. Pure functions. |
 | `@logbird/investigation/collect` | server | `collectEvidence`: bounded reads through `@logbird/sdk/read`. |
 | `@logbird/investigation/recovery` | server | `planRecovery` (pure) and `executeRecovery` (calls functions your application supplies). |
 
 ```ts
-import { commitMetadata, createEvidence, reconstruct } from '@logbird/investigation';
+import { changeAttribution, createEvidence, reconstruct } from '@logbird/investigation';
 import { collectEvidence } from '@logbird/investigation/collect';
 
 const booking = { type: 'booking', id: 'bkg_501' };
@@ -31,7 +31,7 @@ const collected = await collectEvidence(
   { endpoint, readKey }, // a tenant-scoped read key, on your server
   { scope: { tenant: 'biz_harbor', environment: 'production' }, records: [booking] },
 );
-const evidence = createEvidence({ ...collected, interpret: commitMetadata });
+const evidence = createEvidence({ ...collected, interpret: changeAttribution });
 const state = reconstruct(evidence, booking, { time: '2026-11-02T09:12:00.000Z' });
 ```
 

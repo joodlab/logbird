@@ -1,10 +1,10 @@
-import { affectedRecords, commitMetadata, compareRecord, createEvidence, evidenceKnownAt, reconstruct, traceCause } from '@logbird/investigation';
+import { affectedRecords, changeAttribution, compareRecord, createEvidence, evidenceKnownAt, reconstruct, traceCause } from '@logbird/investigation';
 import { collectEvidence } from '@logbird/investigation/collect';
 import { executeRecovery, planRecovery } from '@logbird/investigation/recovery';
 import type { EventInput } from '@logbird/sdk';
 import type { ReadOptions } from '@logbird/sdk/read';
 import { hotel, type Staff } from './hotel';
-import { booking501, booking502, guest, rate, roomBlock, type scenario } from './scenario';
+import { booking501, booking502, folio, guest, rate, room, roomBlock, type scenario } from './scenario';
 
 export interface Deployment {
   reader: ReadOptions;
@@ -18,8 +18,8 @@ export async function investigate({ reader, send }: Deployment, day: ReturnType<
   const { scope, checkpoints, id, at } = day;
   const collect = async () =>
     createEvidence({
-      ...(await collectEvidence(reader, { scope, records: [booking501, booking502, rate, roomBlock, guest] })),
-      interpret: commitMetadata,
+      ...(await collectEvidence(reader, { scope, records: [booking501, booking502, rate, roomBlock, guest, folio, room] })),
+      interpret: changeAttribution,
       checkpoints,
     });
 
@@ -44,13 +44,18 @@ export async function investigate({ reader, send }: Deployment, day: ReturnType<
   const block = reconstruct(evidence, roomBlock);
   const guestNow = reconstruct(evidence, guest);
 
+  // One check-in, two records, each with the changes and version stated for it.
+  const checkIn = affectedRecords(evidence, id('checked_in'));
+  const folioCharged = reconstruct(evidence, folio, { version: '6' });
+  const roomNow = reconstruct(evidence, room);
+
   // Recovery: a dry run first, then every way it can be refused, then one approved write.
   const mina: Staff = { id: 'usr_mina', tenant: scope.tenant, roles: ['recover', 'approve'] };
   const lars: Staff = { id: 'usr_lars', tenant: scope.tenant, roles: ['approve'] };
   const outsider: Staff = { id: 'usr_cedar', tenant: 'biz_cedar', roles: ['recover', 'approve'] };
   const app = hotel(scope, (event) => send([event]));
-  const restore = (record: typeof booking501) =>
-    planRecovery({ evidence, record, reverses: ['2'], restoreTo: { version: '1' }, current: app.current(record) });
+  const restore = (record: typeof booking501, reverses = '2', version = '1', fields?: string[]) =>
+    planRecovery({ evidence, record, reverses: [reverses], restoreTo: { version }, current: app.current(record), ...(fields ? { fields } : {}) });
   const plan = restore(booking501);
   const run = (principal: Staff, approval: string) => executeRecovery(app.host, { plan, principal, mode: 'apply', approval });
 
@@ -68,6 +73,32 @@ export async function investigate({ reader, send }: Deployment, day: ReturnType<
   const contested = restore(booking502);
   const contestedDryRun = await executeRecovery(app.host, { plan: contested, principal: mina });
 
+  // The rival edit of the room block is a conflict. An approver sees it before anything is overwritten.
+  const block2a = restore(roomBlock);
+  // The front desk states versions but not what each replaced, so an approver has to vouch for the order.
+  const balance = restore(folio, '7', '6', ['balance']);
+  const order = balance.conflicts.map((conflict) => conflict.id);
+  const accept = (plan: typeof balance) => {
+    const acceptedConflicts = plan.conflicts.map((conflict) => conflict.id);
+    return executeRecovery(app.host, {
+      plan,
+      principal: mina,
+      mode: 'apply',
+      approval: app.approve(lars, plan.digest, acceptedConflicts),
+      acceptedConflicts,
+    });
+  };
+  // Neither a contradicted change nor a partly redacted value can be approved.
+  const contradicted = await accept(restore(folio, '6', '5', ['status']));
+  const redacted = await accept(restore(folio, '7', '5', ['guarantee']));
+  const balanceUnaccepted = await executeRecovery(app.host, {
+    plan: balance,
+    principal: mina,
+    mode: 'apply',
+    approval: app.approve(lars, balance.digest),
+  });
+  const balanceApplied = await accept(balance);
+
   const recovered = reconstruct(await collect(), booking501);
   return {
     evidence,
@@ -83,6 +114,11 @@ export async function investigate({ reader, send }: Deployment, day: ReturnType<
     recovery: { dryRun, denied, unapproved, ownApproval, rolledBack, afterRollback, applied, again },
     contested,
     contestedDryRun,
+    checkIn,
+    folioCharged,
+    roomNow,
+    block2a,
+    folioRecovery: { order, contradicted, redacted, balanceUnaccepted, balanceApplied },
     recovered,
   };
 }

@@ -1,3 +1,4 @@
+import { redact } from '@logbird/sdk';
 import { describe, expect, it } from 'vitest';
 import type { Checkpoint } from './evidence';
 import { evidenceKnownAt } from './evidence';
@@ -156,6 +157,29 @@ describe('reconstruct', () => {
     ];
     const state = reconstruct(evidenceOf([commit(1, changes, { fact: { hiddenMarkers: ['***'] } })]), booking);
     expect(shown(state)).toEqual({ extras: 'unknown', guest: 'hidden', note: 'hidden', pin: 'hidden' });
+  });
+
+  it('does not present what the SDK detectors leave of a value as the value', () => {
+    const values = {
+      card: 'paid with 4111 1111 1111 1111',
+      email: 'ask mina@example.com',
+      phone: 'call +49 30 12345678',
+      iban: 'DE89 3704 0044 0532 0130 00',
+      ip: 'from 192.0.2.17',
+      nested: { note: 'card 4111111111111111' },
+    };
+    const redacted = redact({ values: { builtins: { email: true, phone: true, iban: true, ipv4: true } } })({
+      action: 'guest.saved',
+      changes: Object.entries(values).map(([field, after]) => ({ field, after })),
+    });
+    const changes = (redacted.changes ?? []).map(({ field, after }) => change(field, undefined, after));
+    const state = reconstruct(evidenceOf([commit(1, [...changes, change('plain', undefined, 'a *** b, **bold**')])]), booking);
+    expect(state.fields.map((entry) => [entry.field, entry.status])).toEqual([
+      ...Object.keys(values)
+        .sort()
+        .map((name) => [name, 'hidden']),
+      ['plain', 'known'],
+    ]);
   });
 
   it('reads an omitted side as not set only when the producer says so', () => {

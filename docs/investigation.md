@@ -21,14 +21,72 @@ Run [the example](../examples/investigation) to see these cases on fictional dat
 | The later timestamp is the later version | Versions are ordered by what each says it replaced. |
 | The event's timestamp is the commit time | A version is placed in time only by a stated commit time, by its links to versions that have one, or by a checkpoint. |
 | Events close together, or in one operation, caused each other | Only `context.parentEventId` is a cause. A shared operation is reported as `same_operation`. |
-| The event's changes belong to all its targets | The interpreter names the record. |
+| The event's changes belong to all its targets | The record is the one stated on the change, or the one your interpreter names. |
+| Version 7 replaced version 6 | Only a stated previous version links two versions. |
 | A field nobody mentioned stayed the same | Only when each version says it lists all its changes. |
 | An empty side means the field was not set | Only when the producer says it leaves a side out for that reason. |
 
 ## 1. Say what your events state
 
-Logbird stores what producers send and has no commit or version field of its own. An `Interpret` function turns one
-event into facts, and is where you connect your own event schema:
+Logbird stores what producers send and does not verify it. An `Interpret` function turns one event into facts. Use the
+ready-made `changeAttribution`, or connect your own event schema.
+
+### Events that state the record and commit on each change
+
+`changeAttribution` reads `changes[].record` (`type`, `id`, `version`) and `changes[].commit` (`state`, `id`). One event can
+change several records:
+
+```jsonc
+"targets": [{ "type": "folio", "id": "fol_31" }, { "type": "room", "id": "rm_12" }],
+"changes": [
+  { "field": "status", "before": "expected", "after": "checked_in",
+    "record": { "type": "folio", "id": "fol_31", "version": 5 }, "commit": { "state": "committed", "id": "tx_900" } },
+  { "field": "status", "before": "clean", "after": "occupied",
+    "record": { "type": "room", "id": "rm_12", "version": 11 }, "commit": { "state": "committed", "id": "tx_900" } },
+  { "field": "keycards", "after": 2 }
+]
+```
+
+Each change counts only for what it states itself:
+
+| The change states | How it counts |
+| --- | --- |
+| Record and commit | For that record, with that state, at that version if one is stated |
+| Record only | A possible change to that record |
+| Commit only | A possible change to every record the event names. A rollback counts for none of them. |
+| Neither (`keycards` above) | A possible change to every record the event names |
+| Something other than `metadata.commit` says | `conflicting` for the records both name, and listed in `issues` |
+
+A possible change makes the fields it names `unconfirmed` or `unknown`. Logbird leaves out a record or commit it cannot use
+and warns the sender, so here it looks as if it was never stated. A redacted id or version also counts as not stated.
+
+These fields do not say what a version replaced, when it was committed, whether the record was created or deleted, or
+whether the list names every changed field. None of that is filled in:
+
+- Two versions stay `unordered_versions`, and a question about a time answers `time_unresolved`.
+- A field is `known` at a version that states it, and `unconfirmed` or `unknown` at later ones.
+- A recovery has a `history_not_linked` conflict for an approver to accept.
+
+To state the rest, send `metadata.commit` as well. It describes one commit of one record, so it adds to the changes only
+when all of them agree with it. Its fields are documented
+[in the source](../packages/investigation/src/commit-metadata.ts). It is this package's convention, not part of the Logbird
+event envelope. `commitMetadata` reads it alone; `changeAttribution` reads both and compares them.
+
+If your own version scheme guarantees more, say so in your interpreter:
+
+```ts
+const interpret: Interpret = (event) =>
+  changeAttribution(event)?.map((fact) =>
+    // The folio service adds one to the version in every transaction.
+    fact.record.type === 'folio' && fact.settlement === 'committed' && Number(fact.version) > 1
+      ? { ...fact, previousVersion: String(Number(fact.version) - 1) }
+      : fact,
+  ) ?? myOwnEvents(event);
+```
+
+`changeAttribution` returns `null` for an event with none of these statements, so another interpreter can follow it.
+
+### Your own event schema
 
 ```ts
 import type { Interpret } from '@logbird/investigation';
@@ -61,14 +119,18 @@ const interpret: Interpret = (event) => {
   `unconfirmed`.
 - When an event changes several records, return one fact for each and pick its changes by index:
   `changes: [{ index: 0, field: 'total' }]`.
-- Any text or JSON value that contains `[redacted]` is hidden. If your redaction writes something else, name it in
-  `hiddenMarkers`. Otherwise it looks like a value, and a recovery could write it back.
-- `createEvidence` checks each fact against its event. A record the event does not name, or a change it does not have, is
-  refused and listed in `issues`.
+- A text or JSON value is hidden when any part of it is `[redacted]` or a mask the SDKs write, such as `****1111` for a
+  card. If your redaction writes something else, name it in `hiddenMarkers`. Otherwise it looks like a value, and a
+  recovery could write it back.
+- Use `effect: 'unknown'` when the producer does not say whether the commit created, updated or deleted the record. Left
+  out, it means `update`.
+- Use `settlement: 'conflicting'` when the event contradicts itself. Nothing settles such a change.
+- `createEvidence` checks each fact against its event. A record that neither a target nor a change names, or a change the
+  event does not have, is refused and listed in `issues`.
 
-If you control the producer, send `metadata.commit` and use the ready-made `commitMetadata` interpreter. Its fields are
-documented [in the source](../packages/investigation/src/commit-metadata.ts). It is this package's convention, not part
-of the Logbird event envelope.
+Statements are also compared across events. Reports of one version can each give a part of it, but not different values,
+commit ids or previous versions. If events from one `source` say that one `commitId` was committed and that it was not,
+all of them become `conflicting`.
 
 ## 2. Collect the evidence
 
@@ -141,8 +203,22 @@ const result = await executeRecovery(host, { plan, principal, mode: 'apply', app
 ```
 
 `planRecovery` restores the fields the reversed versions changed, or the ones you list. A field without a `known`
-earlier value is `blocked`, and a plan with a blocked field is never applied: list the fields you do want. Anything the
-plan would override is a conflict with an id, such as another version that changed the same field.
+earlier value is `blocked`, and a plan with a blocked field is never applied: list the fields you do want.
+
+Anything the plan would override or cannot rule out is a conflict with an id. An approver can accept the ones marked
+`acceptable`:
+
+| Conflict | `acceptable` |
+| --- | --- |
+| `later_change`: another version changed the field, for example a concurrent one | yes |
+| `history_not_linked`, `changes_incomplete`: the history between the two versions has a gap | yes |
+| `store_differs_from_history`: your store holds another value than the history says | yes |
+| `unplaced_change`: a change of the field may have reached the record, or its statements conflict | no |
+| `statements_conflict`: reports of one version disagree on the field, or its `before` does not match | no |
+
+A plan with a conflict that is not acceptable is refused, also in a dry run and whatever was approved. Find out what
+happened, for example by looking up the `commitId` in your database, and state it in your interpreter. This also applies
+to an event that names the field and that your interpreter does not understand.
 
 Your application supplies the `RecoveryHost`. The package has no credentials or database access. `executeRecovery` calls
 it in this order and stops at the first refusal or error:
@@ -162,15 +238,14 @@ The digest shows that a plan was not altered after approval. It is not a signatu
 
 ## Connecting other work
 
+- **Changes to the read API.** The engine takes the SDK's `AuditEvent`. If a later release adds fields to it, read them in
+  an interpreter. Nothing else depends on where a fact comes from.
 - **Exact change queries.** `collectEvidence` reads whole record histories. A narrower query can supply events directly to
   `createEvidence`, with a matching `ReadCoverage` entry. Mark a read of a `record` complete only if it returned every event
   of that record in its window.
 - **Transactional capture.** An event that `enqueue` of [`@logbird/outbox`](../packages/integrations/outbox/README.md)
   stores exists only if its transaction committed, so its `metadata.commit` can state `committed` with the version that
-  transaction wrote. `commitMetadata` reads it unchanged. `at` is then the time you give, set before the commit.
-- **Changes to several records.** `metadata.commit` is one record per event. A change can also state its own `record` and
-  `commit` ([contract](concepts.md#changes-to-several-records)). This package does not read those two yet, so use your own
-  `Interpret` for them. A ready-made one would sit beside `commitMetadata`, and the engine would stay as it is.
+  transaction wrote. `commitMetadata` and `changeAttribution` both read it. `at` is then the time you give, set before the commit.
 - **User interface.** The main entry point is pure and runs in a browser on events your server collected. Collecting,
   planning and executing belong on the server.
 
@@ -178,6 +253,8 @@ The digest shows that a plan was not altered after approval. It is not a signatu
 
 - One investigation covers one project, tenant and environment. One plan covers one record. Restoring several together
   needs your own transaction.
+- `collectEvidence` finds a record's events by their targets. An event that names the record only on a change is used when
+  another read returns it, but is not found by the record's own read. List every changed record in `targets`.
 - Events are read from Logbird's index. A record past the 64th target of an event is not found through that event, and an
   event with cut changes is treated as incomplete. The original payload is not read.
 - Paging is not a snapshot. An event that arrives while the collector reads can be missed; collect again to include it.
