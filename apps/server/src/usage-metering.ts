@@ -60,7 +60,7 @@ export async function withEventQuota<T>(
   const month = monthStart(acceptedAt);
   const { confirmed, unsettled } = await eventUsage(organizationId, month, tx);
   if (confirmed + unsettled > limit) {
-    requestCounts.add(organizationId, { refusedEvents: added });
+    requestCounts.add(organizationId, { refusedEvents: added }, month);
     throw quotaExceeded(
       { metric: 'events', limit, used: confirmed + unsettled - added, requested: added },
       nextMonth(month),
@@ -74,7 +74,8 @@ export async function withEventQuota<T>(
 /**
  * Counts one request that reads event data, before it runs. With a limit, counting and admission are one Postgres
  * statement, and a failure refuses the request as retryable. Without one, counts are added in memory and written every
- * few seconds, so a read waits for no write.
+ * few seconds, so a read waits for no write. Queries this server counted before the limit was set are written first:
+ * they use up the limit too.
  */
 async function countQuery(organizationId: string) {
   const unavailable = () => new ApiError(503, 'usage_unavailable', 'Usage limits cannot be checked. Retry shortly.', undefined, 5);
@@ -84,12 +85,13 @@ async function countQuery(organizationId: string) {
     })
   ).queries;
   if (limit === null) return requestCounts.add(organizationId, { queries: 1 });
-  const { admitted, resetsAt } = await admitQuery(organizationId, limit).catch(() => {
+  if (!(await requestCounts.settleQueries(organizationId))) throw unavailable();
+  const { admitted, month } = await admitQuery(organizationId, limit).catch(() => {
     throw unavailable();
   });
   if (admitted) return;
-  requestCounts.add(organizationId, { refusedQueries: 1 });
-  throw quotaExceeded({ metric: 'queries', limit, used: limit, requested: 1 }, resetsAt, new Date());
+  requestCounts.add(organizationId, { refusedQueries: 1 }, month);
+  throw quotaExceeded({ metric: 'queries', limit, used: limit, requested: 1 }, nextMonth(month), new Date());
 }
 
 /** Mount after the project is set and rate limits passed. */
@@ -108,42 +110,52 @@ export const meterConsoleQuery = createMiddleware<AppEnv>(async (c, next) => {
 
 const EMPTY: RequestCounts = { queries: 0, refusedQueries: 0, refusedEvents: 0, rateLimitedRequests: 0 };
 /**
- * Request counts waiting to be written. A failed write keeps them for the next one. A process that stops abruptly
- * loses at most one interval, which is why these figures are reported as `at_least`.
+ * Request counts waiting to be written, per workspace and the UTC month they were made in (this server's clock, unless
+ * the caller knows the database's month). A failed write keeps them, and their month, for the next one. A process that
+ * stops abruptly loses what it has not written: a few seconds of counts, or everything since writes began to fail.
+ * That is why these figures are reported as `at_least`.
  */
 export function createRequestCounts({ write = addRequestCounts, intervalMs = 5000 } = {}) {
-  const waiting = new Map<string, RequestCounts>();
-  let flushing: Promise<void> | undefined;
+  type Waiting = { organizationId: string; month: Date; counts: RequestCounts };
+  const waiting = new Map<string, Waiting>();
+  /** Taken out of `waiting` and not yet answered. */
+  let writing: Waiting[] = [];
+  let last = Promise.resolve();
   let timer: NodeJS.Timeout | undefined;
-  const add = (organizationId: string, counts: Partial<RequestCounts>) => {
-    const total = waiting.get(organizationId) ?? { ...EMPTY };
-    for (const key of Object.keys(counts) as (keyof RequestCounts)[]) total[key] += counts[key] ?? 0;
-    waiting.set(organizationId, total);
+  const add = (organizationId: string, counts: Partial<RequestCounts>, month = monthStart(new Date())) => {
+    const key = `${month.toISOString()} ${organizationId}`;
+    const entry = waiting.get(key) ?? { organizationId, month, counts: { ...EMPTY } };
+    for (const name of Object.keys(counts) as (keyof RequestCounts)[]) entry.counts[name] += counts[name] ?? 0;
+    waiting.set(key, entry);
     timer ??= setTimeout(() => void flush(), intervalMs).unref();
   };
   const writeAll = async () => {
     clearTimeout(timer);
     timer = undefined;
-    const batch = [...waiting];
+    writing = [...waiting.values()];
     waiting.clear();
-    let failed = false;
-    for (const [organizationId, counts] of batch) {
-      try {
-        await write(organizationId, counts);
-      } catch {
-        failed = true;
-        add(organizationId, counts);
-      }
+    const lost = { failed: 0, uncertain: 0 };
+    while (writing[0]) {
+      const { organizationId, month, counts } = writing[0];
+      const outcome = await write(organizationId, month, counts).catch(() => 'failed' as const);
+      writing.shift();
+      if (outcome === 'failed') add(organizationId, counts, month);
+      if (outcome !== 'written') lost[outcome] += 1;
     }
-    if (failed) console.error(JSON.stringify({ level: 'error', event: 'usage.request_counts_failed' }));
+    if (lost.failed || lost.uncertain) console.error(JSON.stringify({ level: 'error', event: 'usage.request_counts_failed', ...lost }));
   };
-  const flush = async () => {
-    await flushing;
-    flushing = writeAll().finally(() => {
-      flushing = undefined;
-    });
-    await flushing;
+  /** Resolves once everything added before the call was tried. */
+  const flush = () => {
+    last = last.then(writeAll);
+    return last;
   };
-  return { add, flush };
+  const hasQueries = (organizationId: string) =>
+    [...waiting.values(), ...writing].some((entry) => entry.organizationId === organizationId && entry.counts.queries > 0);
+  /** Whether every query counted here for a workspace is in Postgres, after trying to write those that are not. */
+  const settleQueries = async (organizationId: string) => {
+    if (hasQueries(organizationId)) await flush();
+    return !hasQueries(organizationId);
+  };
+  return { add, flush, settleQueries };
 }
 export const requestCounts = createRequestCounts();

@@ -1,7 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { insertEvents, read } from '@logbird/clickhouse';
 import { apiErrorSchema, quotaExceededDetailsSchema, type WorkspaceUsage, workspaceUsageSchema } from '@logbird/contracts';
-import { databaseClock, eventUsage, lockEventQuota, monthStart, nextMonth, prisma, purgeIngestReceipts } from '@logbird/database';
+import {
+  addRequestCounts,
+  admitQuery,
+  databaseClock,
+  eventUsage,
+  lockEventQuota,
+  monthStart,
+  nextMonth,
+  prisma,
+  purgeIngestReceipts,
+  type RequestCounts,
+} from '@logbird/database';
 import { recoverProjectIngest } from '@logbird/worker/ingest-recovery';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { app } from './app';
@@ -9,6 +20,7 @@ import { clickhouse } from './clickhouse';
 import { type ImmutableFixture, immutableFixture } from './immutable-fixture';
 import { ingest } from './ingest';
 import { generateApiKey } from './keys';
+import { createRequestCounts, requestCounts } from './usage-metering';
 import { workspaceUsage } from './usage-routes';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -214,6 +226,103 @@ it('admits exactly the limited number of racing queries across keys and console,
   } finally {
     await neighbor.cleanup();
   }
+});
+
+const QUERIES: RequestCounts = { queries: 0, refusedQueries: 0, refusedEvents: 0, rateLimitedRequests: 0 };
+const requestMonths = async (organizationId = f.org) =>
+  (await prisma.workspaceRequestMonth.findMany({ where: { organizationId }, orderBy: { month: 'asc' } })).map((row) => [
+    row.month,
+    Number(row.queries),
+  ]);
+
+it('counts the queries made before a limit was set toward it', async () => {
+  const get = await readKey();
+  const otherServer = createRequestCounts({ intervalMs: 60_000 });
+  otherServer.add(f.org, { queries: 3 });
+  for (let index = 0; index < 4; index++) expect((await get('/v1/events')).status).toBe(200);
+  await limit(null, 6);
+  // Four are still in this server's memory: only two more fit.
+  const racing = await Promise.all(Array.from({ length: 8 }, () => get('/v1/events')));
+  expect(racing.filter((response) => response.status === 200)).toHaveLength(2);
+  expect((await workspaceUsage(f.org)).queries.value).toBe(6);
+  // What another server had not written yet cannot be known. It is added when it arrives, and nothing more gets in.
+  await otherServer.flush();
+  expect(await workspaceUsage(f.org)).toMatchObject({ queries: { value: 9 }, limits: { queries: { limit: 6, remaining: 0 } } });
+  expect((await get('/v1/events')).status).toBe(429);
+  // Earlier queries that cannot be written leave the limit unchecked: refused as retryable, not admitted.
+  await limit(null, 100);
+  vi.spyOn(requestCounts, 'settleQueries').mockResolvedValueOnce(false);
+  expect(await refusal(await get('/v1/events'))).toMatchObject({ status: 503, code: 'usage_unavailable' });
+  expect((await get('/v1/events')).status).toBe(200);
+});
+
+it('keeps counts of last month out of this month and its limit, when they are written late', async () => {
+  const current = monthStart(await databaseClock());
+  const previous = monthStart(new Date(current.getTime() - 1));
+  let outage = true;
+  const counts = createRequestCounts({
+    intervalMs: 60_000,
+    write: (...args) => (outage ? Promise.reject(new Error('QA outage')) : addRequestCounts(...args)),
+  });
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.useFakeTimers({ toFake: ['Date'], now: current.getTime() - 1000 });
+  try {
+    counts.add(f.org, { queries: 5 });
+    await counts.flush();
+    vi.setSystemTime(current.getTime() + 1000);
+    counts.add(f.org, { queries: 1 });
+    await counts.flush();
+  } finally {
+    vi.useRealTimers();
+  }
+  outage = false;
+  await counts.flush();
+  expect(await requestMonths()).toEqual([
+    [previous, 5],
+    [current, 1],
+  ]);
+  expect((await admitQuery(f.org, 2)).admitted).toBe(true);
+  expect((await admitQuery(f.org, 2)).admitted).toBe(false);
+});
+
+it('does not count twice when the answer to a commit is lost', async () => {
+  const month = monthStart(await databaseClock());
+  const transaction = prisma.$transaction.bind(prisma) as (work: unknown) => Promise<unknown>;
+  vi.spyOn(prisma, '$transaction').mockImplementationOnce(async (work: unknown) => {
+    await transaction(work);
+    throw new Error('QA connection lost');
+  });
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const counts = createRequestCounts({ intervalMs: 60_000 });
+  counts.add(f.org, { queries: 2 }, month);
+  await counts.flush();
+  await counts.flush();
+  expect(await requestMonths()).toEqual([[month, 2]]);
+});
+
+it('drops the counts of a workspace that is gone, and never brings it back', async () => {
+  const month = monthStart(await databaseClock());
+  const gone = randomUUID();
+  await prisma.organization.create({ data: { id: gone, slug: gone, name: 'QA gone', createdAt: new Date() } });
+  const counts = createRequestCounts({ intervalMs: 60_000 });
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  counts.add(gone, { queries: 2 }, month);
+  counts.add(f.org, { queries: 1 }, month);
+  // Deleted between the lookup and the insert: the first try fails, the next one finds nothing to add to.
+  let flushed: Promise<void> | undefined;
+  await prisma.$transaction(async (tx) => {
+    await tx.organization.delete({ where: { id: gone } });
+    flushed = counts.flush();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  await flushed;
+  expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('"failed":1'));
+  await counts.flush();
+  expect(console.error).toHaveBeenCalledOnce();
+  expect(await requestMonths()).toEqual([[month, 1]]);
+  expect(await addRequestCounts(gone, month, { ...QUERIES, queries: 1 })).toBe('written');
+  await expect(admitQuery(gone, 5)).rejects.toThrow();
+  expect(await requestMonths(gone)).toEqual([]);
 });
 
 it('shows owners their usage, and nobody else', async () => {

@@ -8,8 +8,8 @@ import { z } from 'zod';
  * How much a figure can be trusted. A figure that is not known is `unknown` with a null value, never 0.
  *
  * measured  – counted exactly
- * at_least  – counted, but some may be missing: counting began inside the period, or the counter can lose a few
- *             seconds of counts when a server stops abruptly
+ * at_least  – counted, but some may be missing: counting began inside the period, or a server stopped before it wrote
+ *             the counts it held
  * estimated – derived, not counted
  * unknown   – no evidence
  */

@@ -41,8 +41,15 @@ together, so:
 Expired events and deleted projects stay in the count of their month. A deleted project has a `null` name. Logbird's own
 workspace activity is not counted, and neither are the worker's reads for webhooks and alerts.
 
-Request counts are written every few seconds. A server that stops abruptly loses at most that interval, which is why they
-are `at_least`.
+Each server holds its request counts in memory and writes them every 5 seconds, to the UTC month the requests were made
+in, by that server's clock. These figures are `at_least` because some counts can be lost, but none is added twice:
+
+- A write that fails is tried again until it succeeds. A server that stops first loses everything it held: usually a few
+  seconds, but all counts since the writes began to fail during an outage. An orderly stop tries once more.
+- When only the answer to a write is lost, those counts are dropped, because repeating them could count them twice.
+- Counts for a workspace that was deleted meanwhile are dropped.
+
+`usage.request_counts_failed` in the server log reports both kinds of failure.
 
 ## Set a limit
 
@@ -61,8 +68,12 @@ node --env-file=.env --import tsx scripts/workspace-limits.ts WORKSPACE_ID --eve
 node --env-file=.env --import tsx scripts/workspace-limits.ts WORKSPACE_ID --clear
 ```
 
-A change applies to the next request and is recorded in the workspace's activity as `organization.limits_updated`. Owners
-can see their limits but not change them.
+A change applies to requests that start after it. Requests already in progress are not held to a new limit. Queries made
+earlier in the month count toward it. Those another server still holds in memory are added when it writes them, normally
+within 5 seconds, so the month can end that far above a limit set in the middle of it.
+
+A change is recorded in the workspace's activity as `organization.limits_updated`. Owners can see their limits but not
+change them.
 
 ## At the limit
 
@@ -100,6 +111,8 @@ per-minute limits are separate and still fail open when Redis is unavailable.
 | Reconcile crashes | A write whose request died is counted once by recovery. One that never landed is not counted until its retry stores it. |
 | Exact limit under crossing requests | 12 racing batches of 5, two servers, two projects, limit 25: 25 stored and counted, 7 batches refused. Without the lock the same test stores 50. |
 | Query limit | 15 racing queries, limit 6: 6 answered. The console is refused too, a neighbouring workspace is not. |
+| Limit set after queries were made | 4 unwritten queries, then limit 6 and 8 racing queries: 2 answered |
+| Request counts written late | Counts from before midnight, written after two failures in the next month, stay in their month and use none of the new limit. A lost commit answer does not count twice. |
 | Outage policy | While the limit could not be checked: 503, nothing stored, the retry accepted |
 | Owner access | Owner 200; admin and member 403 |
 
