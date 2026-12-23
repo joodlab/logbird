@@ -14,7 +14,7 @@
 - New packages for AI agents: `@logbird/agents` records a run's request, tool attempts, approvals, outputs and cost without prompts or tool data, and `@logbird/mcp` lets an AI client read one scope of the history. [Agents](packages/integrations/agents/README.md) · [MCP server](packages/integrations/mcp/README.md)
 - `@logbird/prisma` states on each change the `record` it belongs to when the primary key is known, an optional `version` column, and whether the write's transaction committed. It says `unknown` when it cannot tell. A root write after a raw `BEGIN` is now reported as uncertain. [What each change states](packages/integrations/prisma/README.md#what-each-change-states)
 - Examples for the Next.js App Router and NestJS, with helpers and agent instructions to copy, and a Prisma example that records some models durably and others automatically. They run from a source checkout. [Next.js and NestJS](docs/integrations.md#nextjs-and-nestjs)
-- .NET applications on EF Core and PostgreSQL can store an audit event in the same transaction as the change and deliver it from a worker, with health and repair. See the [EF Core outbox](sdks/dotnet/src/Logbird.EntityFrameworkCore/README.md), which runs from this repository. For other databases, `Logbird.Delivery` has `EventPreparer` and `EventSender`.
+- .NET applications on EF Core and PostgreSQL can store an audit event in the same transaction as the change and deliver it from a worker, with health and repair. See the [EF Core outbox](sdks/dotnet/src/Logbird.EntityFrameworkCore/README.md), which is not on nuget.org: reference the project or pack it locally. It can share one table with the TypeScript outbox. For other databases, `Logbird.Delivery` has `EventPreparer` and `EventSender`.
 
 ### Upgrade notes
 

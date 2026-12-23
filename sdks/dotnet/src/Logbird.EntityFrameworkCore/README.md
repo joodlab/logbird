@@ -4,17 +4,60 @@ Store an audit event in the same PostgreSQL transaction as the change it describ
 worker. If the transaction commits, the event exists and is retried until Logbird answers for it. If it rolls back,
 there is no event.
 
-Use it when losing an event in a crash is not acceptable. Otherwise [`LogbirdClient.Track`](../../README.md) alone is
-simpler: it keeps events in memory until they are sent.
+Use it when losing an event in a crash is not acceptable. Otherwise
+[`LogbirdClient.Track`](https://github.com/joodlab/logbird/blob/master/sdks/dotnet/README.md) alone is simpler: it keeps events in memory until they are sent.
 
 Needs .NET 8 or later, EF Core 8 or later and `Npgsql.EntityFrameworkCore.PostgreSQL`. The base `Logbird` package does not
 depend on EF Core.
 
-> Used from this repository. There is no NuGet package.
+> Not on nuget.org. Reference the project, or pack it yourself.
+
+With the Logbird repository checked out at `../logbird`, run this from your application's directory:
 
 ```sh
 dotnet add reference ../logbird/sdks/dotnet/src/Logbird.EntityFrameworkCore/Logbird.EntityFrameworkCore.csproj
 ```
+
+### Or as a local package
+
+Pack `Logbird` with it, because the package depends on that version or a later one. Pack `Logbird.AspNetCore` too if you
+use it: it needs exactly the same version. The suffix keeps your build apart from any other `0.6.1`. Raise it each time you
+pack, because NuGet keeps the first package it saw of a version.
+
+```sh
+for project in Logbird Logbird.AspNetCore Logbird.EntityFrameworkCore; do
+  dotnet pack ../logbird/sdks/dotnet/src/$project -c Release --version-suffix local.1 -o ./packages
+done
+```
+
+Put this `nuget.config` next to your solution, so Logbird packages come only from that folder:
+
+```xml
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="logbird-local" value="packages" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="logbird-local">
+      <package pattern="Logbird" />
+      <package pattern="Logbird.*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+```
+
+```sh
+dotnet add package Logbird.EntityFrameworkCore --version 0.6.1-local.1
+dotnet add package Npgsql.EntityFrameworkCore.PostgreSQL   # the version that matches your EF Core
+```
+
+[`tests/outbox-consumer`](https://github.com/joodlab/logbird/tree/master/sdks/dotnet/tests/outbox-consumer) is
+an application that uses only the packages.
 
 ## Set up the table
 
@@ -38,9 +81,10 @@ The migration only creates one table and its indexes. Your existing tables do no
   with every event Logbird has not confirmed. Before you run it, wait until `GetHealthAsync` reports no pending and no
   rejected event.
 - **Without EF Core migrations.** `dotnet ef dbcontext script` prints the SQL.
-- **With the TypeScript outbox.** The table has the same columns, indexes and constraints as that of `@logbird/outbox`. If
-  a TypeScript service already created it, call `modelBuilder.Entity<OutboxEntry>().ToTable(t => t.ExcludeFromMigrations())`
-  after `AddLogbirdOutbox`.
+- **With the TypeScript outbox.** `@logbird/outbox` can use the same table at the same time. Either one delivers, retries,
+  repairs and reports what the other stored, with the same bytes. If the TypeScript service creates the table, call
+  `modelBuilder.Entity<OutboxEntry>().ToTable(t => t.ExcludeFromMigrations())` after `AddLogbirdOutbox`. Only the kind of
+  identity differs: `seq` is `BY DEFAULT` here and `ALWAYS` there, and neither outbox writes it.
 - **Permissions.** The process that stores events needs `INSERT` and `SELECT` on the table. The worker also needs `UPDATE`,
   and `DELETE` to prune.
 
@@ -85,7 +129,8 @@ fail your transaction, for an event without an action, over 256 KB, or with an i
 
 **Repeated operations.** `EnqueueAsync` stores the same id with the same content once, and throws `IdConflict` for other
 content. If a request can be repeated, set both `Id` and `OccurredAt` on the event from the request, or the second one
-differs by its time. With `Add`, a used id makes `SaveChanges` fail.
+differs by its time. With `Add`, a used id makes `SaveChanges` fail. Repeat an operation from the application that stored it
+first: the TypeScript outbox can write the same event with its keys in another order, which counts as other content.
 
 **Retrying execution strategies** (`EnableRetryOnFailure`). Create the event outside the delegate and set its `Id` and
 `OccurredAt`, and use a new context for each attempt. A repeated attempt then cannot store a second event.
@@ -124,8 +169,18 @@ foreach (var item in new[] { from, to })
 `Between` compares every mapped property, the version too. Choose with `Only` or `Ignore`. A database-generated version such
 as `xmin` has no new value before `SaveChanges`, so leave `Version` out for those.
 
-Leave `ChangesOptions.Commit` unset. This code runs before the commit, so it cannot confirm one, and neither the outbox nor
-Logbird fills it in.
+Neither the outbox nor Logbird fills in `Commit`. To state it, open the transaction yourself and name it:
+
+```csharp
+await using var transaction = await db.Database.BeginTransactionAsync();
+var id = await db.Database.SqlQuery<string>($"SELECT pg_current_xact_id()::text AS \"Value\"").SingleAsync();
+var commit = new ChangeCommit(ChangeCommitState.Committed) { Id = id };
+// … new ChangesOptions { Record = record, Commit = commit }, outbox.Add, SaveChangesAsync, CommitAsync
+```
+
+That is evidence and not a prediction, because the event is a row of the same transaction: if it does not commit, the
+statement does not exist. Use it only on changes this transaction wrote. `SELECT pg_xact_status('<id>'::xid8)` looks the
+transaction up while PostgreSQL still remembers it.
 
 ## Deliver them
 
@@ -220,6 +275,9 @@ It deletes at most 10,000 rows a call, and never a pending or rejected one.
 
 ## Example and tests
 
-[`examples/efcore-outbox`](../../../../examples/efcore-outbox/README.md) runs the whole path. The tests skip without a
-database. To run them, set `LOGBIRD_IT_POSTGRES` to an Npgsql connection string of a disposable database. They create a
-schema of their own and drop it.
+[`examples/efcore-outbox`](https://github.com/joodlab/logbird/blob/master/examples/efcore-outbox/README.md) runs the whole path.
+
+Most tests skip without a database. To run them, set `LOGBIRD_IT_POSTGRES` to an Npgsql connection string of a disposable
+database. They create a schema of their own and drop it. The tests with the TypeScript outbox also need
+`LOGBIRD_IT_TS_OUTBOX`, the root of a checkout that has `packages/integrations/outbox`, after `pnpm install`. CI names both in
+`LOGBIRD_IT_REQUIRED=postgres,typescript`, which makes a missing one a failure.

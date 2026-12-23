@@ -1,11 +1,11 @@
 # Changing the .NET SDK's public API
 
-The public API of `Logbird` and `Logbird.AspNetCore` is checked in three layers. Read this before a change that adds,
-removes or alters anything public, and read by hand what no layer catches.
+The public API of `Logbird`, `Logbird.AspNetCore` and `Logbird.EntityFrameworkCore` is checked in three layers. Read this
+before a change that adds, removes or alters anything public, and read by hand what no layer catches.
 
-`Logbird.EntityFrameworkCore` has the first two layers as well. It is not packed or published (`IsPackable` is false), so the
-third does not apply. It uses only public members of `Logbird`. Publishing it needs an entry in `check-packages.py` and in the
-.NET and release workflows first.
+`Logbird.EntityFrameworkCore` is packed and tested by CI but never published: the release job packs and pushes the other two by
+name, and `check-packages.py` refuses the third there. It uses only public members of `Logbird`, so do not give it
+`InternalsVisibleTo`: its package accepts later versions of `Logbird`.
 
 ## The layers
 

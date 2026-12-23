@@ -34,8 +34,8 @@ internal sealed class StockTransfer(BookshopContext db, AuditOutbox<BookshopCont
     }
 
     /// <summary>
-    /// Says which record each change belongs to and the version the record has after it. Commit stays unset: this code runs
-    /// before the commit, so it cannot know the outcome.
+    /// Says which record each change belongs to and the version the record has after it. Commit stays unset: this
+    /// code has no transaction of its own to name. The outbox guide shows how.
     /// </summary>
     private void Record(AuditEvent auditEvent, StockItem item)
     {

@@ -429,6 +429,8 @@ publishes a package:
   repository when no repository variable has that name. When the variable is unset or `false`, the job is
   skipped. When it is another spelling of true (such as `TRUE`), or the secret is
   missing, the job runs, ends with a notice and publishes nothing.
+- It never packs or pushes `Logbird.EntityFrameworkCore`. CI packs that one only to test it. Publishing it is a decision
+  of its own: add it to this job after `Logbird`, and pass `--with-outbox` to `check-packages.py`.
 - It builds, runs the unit tests, packs both packages, and checks that each packed
   manifest carries the release version.
 - It pushes `Logbird` first, then waits (up to an hour) until nuget.org serves that

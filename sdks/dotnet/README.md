@@ -212,8 +212,8 @@ navigation getters out of the comparison.
 `Track` keeps events in memory, so a crash loses what was not sent yet. If that is not acceptable, store each event in your
 database in the same transaction as the change, and send it from there. For EF Core and PostgreSQL, the
 [outbox project](https://github.com/joodlab/logbird/blob/master/sdks/dotnet/src/Logbird.EntityFrameworkCore/README.md) in the
-Logbird repository does all of this. For any other database, `Logbird.Delivery` has the two parts that must be exact. Both
-work on .NET Framework too:
+Logbird repository does all of this. It is not on nuget.org. For any other database, `Logbird.Delivery` has the two parts
+that must be exact. Both work on .NET Framework too:
 
 ```csharp
 using Logbird.Delivery;
