@@ -43,20 +43,26 @@ internal static class CrashChild
 internal sealed class SilentServer : IDisposable
 {
     private readonly HttpListener _listener = new();
+    private readonly Uri _endpoint;
 
-    public SilentServer()
+    public SilentServer() => _endpoint = Listen(_listener);
+
+    public string Endpoint => _endpoint.AbsoluteUri;
+
+    /// <summary>Starts a listener on a free port of this machine.</summary>
+    public static Uri Listen(HttpListener listener)
     {
+        string endpoint;
         using (var free = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0))
         {
             free.Start();
-            Endpoint = $"http://127.0.0.1:{((IPEndPoint)free.LocalEndpoint).Port}/";
+            endpoint = $"http://127.0.0.1:{((IPEndPoint)free.LocalEndpoint).Port}/";
         }
 
-        _listener.Prefixes.Add(Endpoint);
-        _listener.Start();
+        listener.Prefixes.Add(endpoint);
+        listener.Start();
+        return new Uri(endpoint);
     }
-
-    public string Endpoint { get; }
 
     public async Task<string> ReceiveAsync()
     {

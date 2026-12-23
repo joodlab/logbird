@@ -225,6 +225,33 @@ public sealed class AuditOutboxTests(WarehouseDatabase database) : IClassFixture
     }
 
     [PostgresFact]
+    public async Task An_event_can_name_the_transaction_that_committed_it()
+    {
+        using var outbox = Outbox();
+        var transactions = new List<string>();
+        foreach (var id in new[] { "kept", "undone" })
+        {
+            await using var db = database.Open();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            var transactionId = await db.Database.SqlQuery<string>($"SELECT pg_current_xact_id()::text AS \"Value\"").SingleAsync();
+            transactions.Add(transactionId);
+            var received = Received(id);
+            received.Changes.Add(new AuditChange("quantity", null, 1).AttributedTo(null, new ChangeCommit(ChangeCommitState.Committed) { Id = transactionId }));
+            outbox.Add(db, received);
+            await db.SaveChangesAsync();
+            await (id == "kept" ? transaction.CommitAsync() : transaction.RollbackAsync());
+        }
+
+        // The statement exists only where it is true, and PostgreSQL can answer for the id.
+        Assert.Equal("kept:Pending", await States());
+        Assert.Contains($"\"commit\":{{\"state\":\"committed\",\"id\":\"{transactions[0]}\"}}", (await Entry("kept")).Body, StringComparison.Ordinal);
+        await using var check = database.Open();
+        Assert.Equal(
+            ["committed", "aborted"],
+            await check.Database.SqlQuery<string>($"SELECT pg_xact_status(id::xid8) AS \"Value\" FROM unnest({transactions}) WITH ORDINALITY AS t(id, at) ORDER BY at").ToListAsync());
+    }
+
+    [PostgresFact]
     public async Task Only_the_unsettled_part_of_a_partial_answer_is_retried_with_the_same_bytes()
     {
         using var outbox = Outbox();

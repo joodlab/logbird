@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 
@@ -33,12 +34,15 @@ internal sealed class WarehouseContext(DbContextOptions<WarehouseContext> option
 /// <summary>A schema of its own for each test class, in the database named by <c>LOGBIRD_IT_POSTGRES</c>.</summary>
 internal sealed record WarehouseSchema(string Name);
 
-/// <summary>A fact that needs a PostgreSQL database it may create a schema in.</summary>
+/// <summary>
+/// A fact that needs a PostgreSQL database it may create a schema in. It is skipped without one, unless
+/// <c>LOGBIRD_IT_REQUIRED</c> contains <c>postgres</c>: CI sets it, so a lost variable fails there.
+/// </summary>
 public sealed class PostgresFactAttribute : FactAttribute
 {
     public PostgresFactAttribute()
     {
-        if (string.IsNullOrEmpty(WarehouseDatabase.ConnectionString))
+        if (WarehouseDatabase.ConnectionString is null && !WarehouseDatabase.IsRequired("postgres"))
         {
             Skip = "Set LOGBIRD_IT_POSTGRES to an Npgsql connection string of a disposable database to run against PostgreSQL.";
         }
@@ -50,7 +54,10 @@ public sealed class WarehouseDatabase : IAsyncLifetime
 {
     public const string Variable = "LOGBIRD_IT_POSTGRES";
 
-    public static readonly string? ConnectionString = Environment.GetEnvironmentVariable(Variable);
+    public static readonly string? ConnectionString = Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } value ? value : null;
+
+    public static bool IsRequired(string service)
+        => Environment.GetEnvironmentVariable("LOGBIRD_IT_REQUIRED")?.Split(',').Contains(service) == true;
 
     internal WarehouseSchema Schema { get; } = new("outbox_test_" + Guid.NewGuid().ToString("N")[..12]);
 
@@ -61,6 +68,13 @@ public sealed class WarehouseDatabase : IAsyncLifetime
             .UseNpgsql(ConnectionString ?? "Host=localhost", npgsql => _ = retry ? npgsql.EnableRetryOnFailure(2) : npgsql)
             .ReplaceService<Microsoft.EntityFrameworkCore.Infrastructure.IModelCacheKeyFactory, PerSchemaModel>().Options, schema);
 
+    /// <summary>The statements of the EF Core model that create the outbox table and its indexes.</summary>
+    public string CreateOutboxSql()
+    {
+        using var db = Open();
+        return string.Join(';', db.Database.GenerateCreateScript().Split(';').Where(statement => statement.Contains("logbird_outbox", StringComparison.Ordinal)));
+    }
+
     public async Task<int> Sql(string sql)
     {
         await using var db = Open();
@@ -69,6 +83,11 @@ public sealed class WarehouseDatabase : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
+        if (ConnectionString is null && IsRequired("postgres"))
+        {
+            throw new InvalidOperationException($"LOGBIRD_IT_REQUIRED names postgres, but {Variable} is not set.");
+        }
+
         if (ConnectionString is not null)
         {
             await using var db = Open();
