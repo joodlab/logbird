@@ -20,9 +20,11 @@ apply only to the documented alternative in [cloud operations](cloud-operations.
 
 ## OPS-01 telemetry
 
-- [ ] Define actual metrics/log names, units, bounded route labels and access policy;
-  proposed names in [alerts](alerts-status.md) are not implemented collectors.
-- [ ] Test secret exclusion, normalized route labels and milliseconds-to-seconds conversion.
+- [x] Define the API request metrics: names, units, bounded route labels and
+  [access policy](self-hosting.md#request-metrics). Other proposed names in
+  [alerts](alerts-status.md) are not implemented collectors.
+- [x] Test secret exclusion, normalized route labels and milliseconds-to-seconds conversion
+  (`apps/server/src/metrics.test.ts`; local scrape of a source server, 2026-12-23).
 - [ ] Prove external collection, absent-scrape/outage alerts and primary/backup delivery.
 - [ ] Commission the independent status page and test access during a cluster/mail outage.
 

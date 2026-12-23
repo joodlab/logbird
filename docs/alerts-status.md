@@ -1,7 +1,7 @@
 # Alerts and status-page plan
 
-Status: proposed thresholds and metric names, 2026-11-07. This document configures no exporter,
-scrape endpoint, alert receiver or status page. Thresholds need a fictional-load baseline and
+Status: proposed thresholds, 2026-11-07; API request metrics available since 2026-12-23, off by default.
+This document configures no scraper, alert rule, alert receiver or status page. Thresholds need a fictional-load baseline and
 owner acceptance. Do not treat absent telemetry as zero failures or publish an uptime percentage
 without a measured interval and explicit exclusions.
 
@@ -14,8 +14,25 @@ successful ingest/readback, restricted query grants or worker consumption.
 durationMs; `rate-limit.ts` emits `rate_limit.storage_error`. Worker startup emits `worker.ready`,
 and its consumer emits `retention.completed`, `retention.failed`, `worker.error`.
 `apps/worker/src/health.ts` is a separate dependency-check process, not a worker heartbeat.
-The baseline has no Prometheus endpoint; the backend/SRE owner tracks it in OPS-01. All
-`logbird_*` names below are **proposed contracts**, not scrapeable metrics or ready alert rules.
+The API can serve these two metrics in the Prometheus text format when `METRICS_PORT` is set
+([setup and access policy](self-hosting.md#request-metrics)):
+
+| Metric | Type and unit | Labels |
+| --- | --- | --- |
+| `logbird_http_requests_total` | Counter, requests | `method`, `route`, `status` |
+| `logbird_http_request_duration_seconds` | Histogram, seconds, buckets from 0.01 to 30 | `method`, `route` |
+
+Errors are the requests whose `status` is 5xx. `route` is the template in the code, such as
+`/v1/events/:eventId`; all sign-in traffic is `/api/auth/*`, and a request that no handler matched,
+including a CORS preflight, is `unmatched`. `/livez`, `/readyz` and `/health` are counted under their own
+routes, so leave them out of error-rate and latency rules.
+
+Each API process counts for itself and starts again at zero after a restart: scrape every replica and use
+`rate()` or `increase()`. A series exists only after its first request. A failed scrape gives no numbers at
+all, which is not zero errors, so an absent-scrape alert has to come first.
+
+Every other `logbird_*` name below is a **proposed contract**, not a scrapeable metric. No row below is an
+active alert rule.
 
 Operate external HTTPS probes from outside the application host/failure domain. Run a small
 synthetic ingest/readback against an isolated `QA Cloud canary` project with short retention and
@@ -36,8 +53,8 @@ not create one page per Pod. Probe absence, failed scrapes and missed heartbeats
 | --- | --- | --- | --- |
 | Public `/readyz` fails 3 consecutive 30-second probes, or all API replicas unready for 2 minutes | P1 | External HTTPS + Kubernetes state; check all stores and current release, fence changes | [Release acceptance/rollback](cloud-operations.md#acceptance-and-rollback) |
 | Synthetic event accepted but ID cannot be read within 30 seconds, 2 consecutive runs | P1 | External canary receipt; stop rollout and trace request/storage correlation; never report a successful canary on a skipped read | [Release acceptance/rollback](cloud-operations.md#acceptance-and-rollback) |
-| HTTP 5xx > 1% for 5 minutes with >=100 requests; low traffic uses synthetic failures | P1 | Existing structured logs initially; proposed `logbird_http_requests_total{route,method,status}`; inspect release and dependencies | [Release acceptance/rollback](cloud-operations.md#acceptance-and-rollback) |
-| Read/ingest p95 > 2 seconds for 10 minutes with sufficient samples | P2 | Logs initially; proposed `logbird_http_request_duration_seconds` histogram; compare baseline and query/merge pressure | [Maintenance pressure](cloud-operations.md#clickhouse-background-maintenance) |
+| HTTP 5xx > 1% for 5 minutes with >=100 requests; low traffic uses synthetic failures | P1 | Available, not collected: `logbird_http_requests_total{route,method,status}` or structured logs; inspect release and dependencies | [Release acceptance/rollback](cloud-operations.md#acceptance-and-rollback) |
+| Read/ingest p95 > 2 seconds for 10 minutes with sufficient samples | P2 | Available, not collected: `logbird_http_request_duration_seconds` histogram or logs; compare baseline and query/merge pressure | [Maintenance pressure](cloud-operations.md#clickhouse-background-maintenance) |
 | `rate_limit.storage_error` persists for 1 minute or auth 503 increases | P1 | Log alert; Redis failure closes auth/invites but public API limits fail open; restore queue/rate-limit availability | [Worker/queue: runbook TBD, OPS-02](cloud-operations-gaps.md#ops-02-worker-progress) |
 | 429 > 5% for 10 minutes | P2 | HTTP logs/counter; distinguish intended quotas, abuse, shared-NAT/proxy mistakes and capacity before changing limits | [Two-IP/proxy test](cloud-ingress.md#two-ip-rate-limit-acceptance) |
 | Worker heartbeat absent > 2 minutes or oldest waiting job > 10 minutes | P1 | **Missing collector**: proposed `logbird_worker_heartbeat_timestamp_seconds`, `logbird_queue_oldest_waiting_age_seconds`; verify consumer/scheduler, do not infer from dependency health | [Worker stuck: runbook TBD, OPS-02](cloud-operations-gaps.md#ops-02-worker-progress) |
@@ -52,7 +69,8 @@ not create one page per Pod. Probe absence, failed scrapes and missed heartbeats
 
 Metric labels must have bounded cardinality: normalized route template, method, status/class and
 environment only. Never label by tenant/project/user/key/request ID, email, raw path or query.
-Duration is in seconds; event logs currently use milliseconds, so conversion is required.
+The scraper adds the environment label. Metrics are in seconds; the `durationMs` of the request log is in
+milliseconds, so divide it by 1000 before comparing.
 Backup/restore metrics belong to an external verifier so an application outage cannot manufacture
 a successful heartbeat. Implement and test each collector before converting this plan to rules.
 Keep raw counts and measurement windows with any dashboard/SLO report.

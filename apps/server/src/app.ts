@@ -31,6 +31,7 @@ import { ApiError } from './errors';
 import { ingestReceiptFailureResponse } from './ingest-receipt-errors';
 import { invitationRoutes } from './invitation-routes';
 import { inviteLinkRoutes } from './invite-link-routes';
+import { createHttpMetrics } from './metrics';
 import { authorizeMutation } from './middlewares/require-role';
 import { doc, documentProjectAccess, routeDoc } from './openapi';
 import { auditDrainStatus } from './outbox-delivery';
@@ -44,6 +45,9 @@ import type { AppEnv } from './types';
 import { webhookRoutes } from './webhook-routes';
 
 export const app = new Hono<AppEnv>();
+// Before every other middleware, because some of them answer, such as the sign-in rate limit.
+export const httpMetrics = env.METRICS_PORT === undefined ? undefined : createHttpMetrics();
+if (httpMetrics) app.use('*', httpMetrics.measure);
 app.use('*', requestId());
 app.use('*', secureHeaders({ strictTransportSecurity: env.APP_URL.startsWith('https:') ? 'max-age=31536000' : false }));
 // Ingest has its own decoded streaming limit, including gzip.

@@ -3,7 +3,7 @@ import { assertSupportedClickHouse } from '@logbird/clickhouse';
 import { closeProjectLocks, prisma, startServerHeartbeat } from '@logbird/database';
 import { closeRetentionQueue } from '@logbird/worker/queue';
 import manifest from '../package.json' with { type: 'json' };
-import { app } from './app';
+import { app, httpMetrics } from './app';
 import { backfillAuthEmailHashes, flushFailedSignIns } from './auth-failures';
 import { clickhouse, maintenanceClickhouse, queryClickhouse } from './clickhouse';
 import { startDestructiveMaintenanceReconciler } from './destructive-maintenance';
@@ -11,6 +11,7 @@ import { env } from './env';
 import { loadGeoIp } from './event-enrichment';
 import { drainExportAudits } from './export-stream';
 import { ingest } from './ingest';
+import { serveMetrics } from './metrics';
 import { startAuditDrainer } from './outbox-delivery';
 import { rateLimitStore } from './rate-limit';
 
@@ -32,6 +33,8 @@ try {
   );
 }
 
+if (env.METRICS_PORT === env.PORT) throw new Error('METRICS_PORT must differ from PORT: metrics are served without authentication.');
+
 await loadGeoIp(env.GEOIP_DATABASE_PATH);
 
 // Declares what this server supports; the worker runs background retention only while every server seen does (#296).
@@ -49,6 +52,8 @@ if ('keepAliveTimeout' in server) {
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
 }
+const metricsServer =
+  httpMetrics && env.METRICS_PORT !== undefined ? serveMetrics(httpMetrics.text, { port: env.METRICS_PORT, hostname: env.METRICS_HOST }) : undefined;
 const auditDrainer = startAuditDrainer(ingest, async () => {
   await backfillAuthEmailHashes(env.BETTER_AUTH_SECRET);
   await flushFailedSignIns();
@@ -58,6 +63,7 @@ let stopping = false;
 function shutdown() {
   if (stopping) return;
   stopping = true;
+  metricsServer?.close();
   const drained = Promise.all([auditDrainer.stop(), maintenanceReconciler.stop()]);
   const deadline = setTimeout(() => {
     if ('closeAllConnections' in server) server.closeAllConnections();

@@ -85,6 +85,7 @@ One .env.example serves source development and containers. Empty URL overrides l
 | DATABASE_URL | Optional complete URL; otherwise composed from credentials |
 | CLICKHOUSE_URL / CLICKHOUSE_USER / CLICKHOUSE_DATABASE | http://clickhouse:8123 / logbird / logbird; keep database logbird because restricted policies name it explicitly |
 | GEOIP_DATABASE_PATH | Optional server path to a local GeoIP2 or GeoLite2 City or Country `.mmdb` file. Empty disables IP lookup. |
+| METRICS_PORT / METRICS_HOST | Empty (off) / 127.0.0.1; separate port for [request metrics](#request-metrics), served without authentication. Never publish it |
 | REDIS_URL / BULLMQ_PREFIX | redis://redis:6379/0 / {logbird} |
 | CLICKHOUSE_MAINTENANCE_MAX_EXECUTION_SECONDS | 600; per-statement ClickHouse budget for migration copies and cold maintenance, 600-86400. Raise only for very large histories ([upgrade copy limits](#upgrade-copy-limits)) |
 | SMTP_HOST / SMTP_PORT / SMTP_SECURE | No host default / 587 / false (STARTTLS); true for implicit TLS, usually 465 |
@@ -182,6 +183,36 @@ inside the event and skips private, loopback and other special-use addresses. Lo
 first stored. There is no backfill: events stored before the database was loaded, or while it failed to load, keep
 empty location fields, and replacing the database doesn't change events already stored. Follow your retention and
 access policies for the location data you collect.
+
+## Request metrics
+
+The API can count its requests and their durations for a Prometheus-compatible scraper. This is off by default.
+Set `METRICS_PORT` to a free port to serve `GET /metrics` on it. The API port and the console never serve these
+metrics. [Alerts](alerts-status.md#signals-available-now) lists the names, units and labels.
+
+**Access policy:** the metrics port has no authentication, so only your own scraper may reach it. It listens on
+`127.0.0.1` unless you set `METRICS_HOST`. Never publish the port, route a domain or proxy to it, or open it in a
+firewall. The metrics hold route templates, methods, statuses and timings, and no paths, IDs, query strings, keys,
+addresses or event content. They do show how much traffic the installation gets.
+
+The committed Compose files don't pass these variables to any container. To let a scraper on the same Docker network
+reach the server, save an override as `docker-compose.metrics.yml` and add it with `-f`, without a `ports` entry:
+
+```yaml
+services:
+  server:
+    environment:
+      METRICS_PORT: 9464
+      METRICS_HOST: 0.0.0.0
+```
+
+Every container on that network can then read `http://server:9464/metrics`. Scrape each replica by its own address,
+because each process keeps its own counts.
+
+The server logs `metrics.ready` once the port is open. If the port can't be opened it logs `metrics.listen_error`
+and keeps serving the API, so alert on a missing scrape. The server refuses to start when `METRICS_PORT` equals
+`PORT`. A duration ends when the response is ready: an export's download time isn't included, and an export that
+fails while streaming still counts as its first status.
 
 ## SMTP and first login
 
@@ -1078,9 +1109,9 @@ separate from retained event storage; keep space for both during upgrades. Revie
 `docker compose logs --since 10m server worker migrate` for migration completion,
 `worker.ready`, request errors and retention results. Code logging must be disabled
 before collecting or sharing logs. `/readyz` is a dependency check; it does not
-prove SMTP, successful retention, backup freshness or spare capacity. There is no
-bundled metrics collector or Prometheus endpoint; configure external host/Docker
-monitoring and alerts. See [releases](releases.md) for architecture and
+prove SMTP, successful retention, backup freshness or spare capacity. No metrics
+collector is bundled; configure external host/Docker monitoring and alerts, and
+scrape the optional [request metrics](#request-metrics). See [releases](releases.md) for architecture and
 image-publishing gates.
 
 Retention-heavy installations also need background mutation capacity. ClickHouse

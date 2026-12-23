@@ -443,6 +443,9 @@ job owns their retry; matching ingest requests do not repeat the failed rebuild 
 at the top level of `/health`.
 `/readyz` reports `maintenance.failedIngestRepairs.fencedProjects` (a count only, cached for 30 seconds) as
 non-failing details.
+With `METRICS_PORT` set, the server also serves request counts and durations at `GET /metrics` on that separate port,
+without authentication and on `127.0.0.1` unless `METRICS_HOST` says otherwise. It isn't part of the API or its OpenAPI
+document. Labels are the method, the route template and the status only (see [alerts](alerts-status.md)).
 The retention status endpoint exposes ordinary retention failures once the project read fence allows access.
 Recovery never restores expired events. Workspace setup reports `retentionBusy: true` per affected
 project instead of failing the workspace; its progress is a placeholder (0, nextStep null,
