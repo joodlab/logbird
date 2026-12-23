@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+const require = createRequire(import.meta.url);
 /** The CLI package whose output these tests read. Set LOGBIRD_CLI to use a checkout or an unpacked tarball elsewhere. */
-export const CLI = process.env.LOGBIRD_CLI ?? join(import.meta.dirname, '..', '..', 'cli');
+export const CLI = process.env.LOGBIRD_CLI ?? dirname(require.resolve('@logbird/cli/package.json'));
 if (!existsSync(join(CLI, 'package.json'))) throw new Error(`@logbird/cli was not found at ${CLI}. Set LOGBIRD_CLI to its folder.`);
 
 type Files = Record<string, string>;

@@ -63,6 +63,7 @@
     "package": "pnpm build && pnpm dlx @vscode/vsce@4.1.1 package --no-dependencies"
   },
   "devDependencies": {
+    "@logbird/cli": "workspace:*",
     "@logbird/tsconfig": "workspace:*",
     "@types/node": "22.20.8",
     "@types/vscode": "1.104.0",

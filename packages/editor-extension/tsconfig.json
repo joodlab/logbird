@@ -4,5 +4,5 @@
     "lib": ["ES2024"],
     "types": ["node", "vscode"]
   },
-  "include": ["src", "test", "*.config.ts"]
+  "include": ["src", "test", "*.config.ts", "*.config.mts"]
 }

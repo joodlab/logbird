@@ -47,6 +47,8 @@ packages/embed       `@logbird/embed`: history views for other products, read wi
 packages/cli         `logbird` command: plans an application's setup and compares the writes in its code with a baseline
 packages/integrations/agents  `@logbird/agents`: capture for AI agent runs, their summary, links to observability tools
 packages/integrations/mcp     `@logbird/mcp`: read-only MCP server (stdio) over one read scope
+packages/editor-extension  `logbird-coverage` VS Code extension: shows what the CLI's coverage reports. Private, built as a local VSIX
+packages/pilots      `@logbird/pilots`: six fictional customer histories for tests and demos. Private
 packages/seed        Fictional hospitality data generator that sends through the public ingest API
 ```
 

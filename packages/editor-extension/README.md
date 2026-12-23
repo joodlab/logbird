@@ -56,7 +56,7 @@ Yarn Plug'n'Play is not supported, because it has no `node_modules`.
 
 ## Test
 
-The tests run the CLI in `packages/cli`. Set `LOGBIRD_CLI` to the folder of another copy.
+The tests run this repository's CLI. Set `LOGBIRD_CLI` to the folder of another copy, such as an unpacked tarball.
 
 ```sh
 pnpm --filter logbird-coverage test

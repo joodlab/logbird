@@ -1095,6 +1095,9 @@ importers:
 
   packages/editor-extension:
     devDependencies:
+      '@logbird/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@logbird/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
