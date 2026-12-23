@@ -36,7 +36,10 @@ run.output({
 run.finish({ outcome: 'success', usage: { input: 1840, output: 212 } });
 ```
 
-The package is not published yet. It works inside this repository; [`examples/agents`](../../../examples/agents) runs it.
+The package is not in a release yet, on npm or on GitHub. Until one carries it,
+[build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs) and install `@logbird/agents`
+with the `@logbird/sdk` built beside it. [`examples/agents`](https://github.com/joodlab/logbird/tree/master/examples/agents)
+runs it without services.
 
 ## It observes and never decides
 

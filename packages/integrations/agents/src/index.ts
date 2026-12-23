@@ -110,7 +110,7 @@ export interface ToolCall {
   /** Records that your application refused the call, so the tool did not run. */
   deny(reason?: { policy?: Policy; reasonCode?: string; by?: Party }): void;
 }
-interface OutputBase {
+export interface OutputBase {
   record: RecordRef;
   callId?: string;
   approvalId?: string;

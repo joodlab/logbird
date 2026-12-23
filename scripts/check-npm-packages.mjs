@@ -10,8 +10,8 @@
 // - every `exports` target present in the tarball, explicit declaration and runtime exports where listed below,
 //   and nothing shipped but `dist/` JavaScript, declarations and source
 //   maps, `package.json`, the README, LICENSE and CHANGELOG (no source anywhere: `src/`, `lib/helper.ts`, `dist/x.ts`);
-// - `bin` naming exactly the listed commands, each a file in the tarball that starts with a Node shebang. A package that
-//   ships a command has no `exports`;
+// - `bin` naming exactly the listed commands, each a file in the tarball that starts with a Node shebang. Only a package
+//   that ships a command may have no `exports`;
 // - its `dependencies` and `peerDependencies` exactly the allowed ones, exactly the allowed peers marked optional, every
 //   @logbird dependency at the same version, no optional or bundled dependencies, and `zod` / `@logbird/contracts` in
 //   none of those fields;
@@ -83,6 +83,21 @@ const PACKAGES = {
     alsoImports: [],
     typedEntrypoints: [],
     commands: { logbird: 'dist/cli.mjs' },
+  },
+  '@logbird/agents': {
+    dir: 'packages/integrations/agents',
+    dependencies: ['@logbird/sdk'],
+    peers: [],
+    alsoImports: [],
+    typedEntrypoints: ['.', './read', './links'],
+  },
+  '@logbird/mcp': {
+    dir: 'packages/integrations/mcp',
+    dependencies: ['@logbird/agents', '@logbird/sdk', '@modelcontextprotocol/server'],
+    peers: [],
+    alsoImports: [],
+    typedEntrypoints: ['.'],
+    commands: { 'logbird-mcp': 'dist/cli.mjs' },
   },
   '@logbird/vue': { dir: 'packages/integrations/vue', dependencies: ['@logbird/sdk'], peers: ['vue'], alsoImports: [] },
   '@logbird/tanstack-start': {

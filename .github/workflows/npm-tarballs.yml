@@ -46,7 +46,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Test the import scan and the asset checks
         run: node --test scripts/check-npm-packages.test.mjs scripts/npm-release-assets.test.mjs scripts/npm-publish.test.mjs
-      # Builds and packs the ten packages, runs scripts/check-npm-packages.mjs on the tarballs, writes SHA256SUMS.
+      # Builds and packs the twelve packages, runs scripts/check-npm-packages.mjs on the tarballs, writes SHA256SUMS.
       - name: Build, pack and check
         env:
           VERSION: ${{ inputs.version }}
@@ -56,7 +56,7 @@ jobs:
         with:
           node-version: '24.22.3'
           package-manager-cache: false
-      - name: Dry-run npm publish for the ten tarballs
+      - name: Dry-run npm publish for the twelve tarballs
         if: github.event_name == 'pull_request' && !inputs.release
         run: |
           npm install --global --ignore-scripts --registry=https://registry.npmjs.org npm@12.1.0
@@ -71,11 +71,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # @logbird/sdk, @logbird/hono, @logbird/prisma, @logbird/outbox and @logbird/investigation: type-checked under
-  # TypeScript 6 and 7, run, and the API reports compared; then the packages with optional peers installed and run
-  # without any of them (tests/npm-consumer/no-peers.mjs), and the `logbird` command run on an application
-  # (tests/npm-consumer/cli.mjs, on Node 22: the CLI does not support Node 20). On both Node lines engines.node admits, at the
-  # floor of the hono peer range and the locked hono; on pull requests and master pushes also at the newest hono 4.x.
+  # @logbird/sdk, @logbird/hono, @logbird/prisma, @logbird/outbox, @logbird/investigation, @logbird/agents and
+  # @logbird/mcp: type-checked under TypeScript 6 and 7, run, and the API reports compared; then the packages with optional
+  # peers installed and run without any of them (tests/npm-consumer/no-peers.mjs), and the `logbird` command run on an
+  # application (tests/npm-consumer/cli.mjs, on Node 22: the CLI does not support Node 20). On both Node lines engines.node
+  # admits, at the floor of the hono peer range and the locked hono; on pull requests and master pushes also at the newest
+  # hono 4.x.
   consumer:
     name: npm consumer (Node ${{ matrix.node }}, hono ${{ matrix.hono }})
     needs: pack
@@ -217,7 +218,7 @@ jobs:
           version="${VERSION:-$(node -p "require('./package.json').version")}"
           listing="$(node scripts/npm-release-assets.mjs verify npm "$version")"
           mapfile -t assets <<< "$listing"
-          (( ${#assets[@]} == 11 )) || { echo "::error::expected 11 npm assets, got ${#assets[@]}"; exit 1; }
+          (( ${#assets[@]} == 13 )) || { echo "::error::expected 13 npm assets, got ${#assets[@]}"; exit 1; }
           (cd npm && sha256sum --check SHA256SUMS)
           names=()
           for asset in "${assets[@]}"; do names+=("npm/$(basename "$asset")"); done

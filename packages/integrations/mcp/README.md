@@ -3,14 +3,16 @@
 Lets an AI client investigate one scope of a Logbird audit history. It runs over stdio, only reads, and returns the event
 ids behind each answer and what the events do not establish.
 
-The package is not published yet. Run it from a checkout after `pnpm install`:
+The package is not in a release yet, on npm or on GitHub. Until one carries it,
+[build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs) and install `@logbird/mcp` with
+the `@logbird/agents` and `@logbird/sdk` built beside it, in a folder of its own. Then point your AI client at that folder:
 
 ```json
 {
   "mcpServers": {
     "logbird": {
       "command": "node",
-      "args": ["/path/to/logbird/node_modules/tsx/dist/cli.mjs", "/path/to/logbird/packages/integrations/mcp/src/cli.ts"],
+      "args": ["/path/to/folder/node_modules/@logbird/mcp/dist/cli.mjs"],
       "env": {
         "LOGBIRD_ENDPOINT": "https://audit.example.com",
         "LOGBIRD_READ_KEY": "lb_read_…",
@@ -27,8 +29,8 @@ The package is not published yet. Run it from a checkout after `pnpm install`:
 | --- | --- |
 | `LOGBIRD_ENDPOINT` | Your Logbird address. Must be https, except on this machine |
 | `LOGBIRD_READ_KEY` | A `scoped-read` key for the same scope. A project-wide `read` key works, but the client's configuration then holds a key that reads everything |
-| `LOGBIRD_SCOPE` | JSON: `tenantId`, and optionally `target`, `actionPrefixes` and `mask`. See [the scope](../../../docs/scoped-read-access.md#the-scope) |
-| `LOGBIRD_LINKS` | Optional JSON list of [link destinations](../agents/README.md#links-to-your-observability-tools) |
+| `LOGBIRD_SCOPE` | JSON: `tenantId`, and optionally `target`, `actionPrefixes` and `mask`. See [the scope](https://github.com/joodlab/logbird/blob/master/docs/scoped-read-access.md#the-scope) |
+| `LOGBIRD_LINKS` | Optional JSON list of [link destinations](https://github.com/joodlab/logbird/blob/master/packages/integrations/agents/README.md#links-to-your-observability-tools) |
 | `LOGBIRD_CHANGE_VALUES` | `1` includes the before and after values of changes. Only field names are returned otherwise |
 | `LOGBIRD_ALLOW_HTTP` | `1` allows http to another host, for a private network |
 
@@ -39,15 +41,15 @@ All masks (`ip`, `user_agent`, `actor_email`) apply unless `mask` names fewer. A
 | Tool | |
 | --- | --- |
 | `history_coverage` | The scope, masks, limits and how far back the history goes |
-| `search_events` | Finds up to 50 events with a [Logbird query](../../../docs/query-language.md), an actor, a record or an operation |
+| `search_events` | Finds up to 50 events with a [Logbird query](https://github.com/joodlab/logbird/blob/master/docs/query-language.md), an actor, a record or an operation |
 | `get_event` | One event and the events that caused it |
-| `investigate_operation` | Up to about 200 events of one operation, with its [agent runs](../agents/README.md) summarized: request, tools, retries, approvals, outputs and cost |
+| `investigate_operation` | Up to about 200 events of one operation, with its [agent runs](https://github.com/joodlab/logbird/blob/master/packages/integrations/agents/README.md) summarized: request, tools, retries, approvals, outputs and cost |
 
 There is no tool to write, approve, export or change the scope.
 
 ## How the scope holds
 
-The server uses its key only to get a [viewer token](../../../docs/scoped-read-access.md#viewer-tokens) for exactly the
+The server uses its key only to get a [viewer token](https://github.com/joodlab/logbird/blob/master/docs/scoped-read-access.md#viewer-tokens) for exactly the
 configured scope and masks. Every read uses that token, so Logbird enforces the scope, whatever a tool call asks for. If
 the key does not grant the scope, nothing is read. Each answer is then checked again: one event outside the scope, or
 without its masks, discards the whole answer.

@@ -74,8 +74,8 @@ agent and model, each tool attempt, approvals, changed records and cost. It reco
 data, and your application keeps authorizing every call.
 
 [`@logbird/mcp`](../packages/integrations/mcp/README.md) is a read-only MCP server that lets an AI client investigate one
-scope of the history. Both can link events to your trace, error and deployment tools. Neither is published yet;
-`examples/agents` runs them together without services.
+scope of the history. Both can link events to your trace, error and deployment tools. Neither is [in a
+release yet](integrating-a-backend.md#install-the-sdk). `examples/agents` runs them together without services.
 
 ## Local examples
 

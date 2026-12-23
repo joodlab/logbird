@@ -2,7 +2,6 @@
   "name": "@logbird/mcp",
   "version": "0.6.1",
   "license": "MIT",
-  "private": true,
   "repository": {
     "type": "git",
     "url": "git+https://github.com/joodlab/logbird.git",
@@ -21,7 +20,7 @@
     ".": "./src/index.ts"
   },
   "bin": {
-    "logbird-mcp": "./dist/cli.mjs"
+    "logbird-mcp": "dist/cli.mjs"
   },
   "files": [
     "dist"

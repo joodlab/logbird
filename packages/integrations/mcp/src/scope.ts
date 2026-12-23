@@ -1,7 +1,7 @@
 import type { AuditEvent } from '@logbird/sdk/read';
 
-export const MASKS = ['ip', 'user_agent', 'actor_email'] as const;
-export type Mask = (typeof MASKS)[number];
+export type Mask = 'ip' | 'user_agent' | 'actor_email';
+export const MASKS: readonly Mask[] = ['ip', 'user_agent', 'actor_email'];
 /** The read scope of Logbird's viewer tokens (checked against the contract in scope.test.ts). */
 export interface ReadScope {
   tenantId: string;

@@ -5,13 +5,13 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { commitMetadata, createEvidence, reconstruct } from '@logbird/investigation';
+import { changeAttribution, createEvidence, reconstruct } from '@logbird/investigation';
 import { collectEvidence } from '@logbird/investigation/collect';
 import { executeRecovery, planRecovery, type RecoveryHost } from '@logbird/investigation/recovery';
 import { createOutbox, OutboxError, outboxSchemaSql, type PgClient } from '@logbird/outbox';
 import type { EventInput } from '@logbird/sdk';
 import { deliverEvents, type PreparedEvent, samePayload } from '@logbird/sdk/delivery';
-import type { AuditEvent } from '@logbird/sdk/read';
+import { stored } from './stored.js';
 
 assert.match(outboxSchemaSql('audit.logbird_outbox'), /^CREATE TABLE "audit"\."logbird_outbox"/);
 
@@ -56,48 +56,6 @@ await assert.rejects(
 );
 console.log('ok: the outbox stores events in the open transaction and refuses a pool');
 
-/** The parts of an ingested event this check reads back, as Logbird returns them. */
-const flatten = (value: unknown, path: string): [string, string][] =>
-  value !== null && typeof value === 'object'
-    ? Object.entries(value).flatMap(([key, item]) => flatten(item, `${path}.${key}`))
-    : [[path, String(value)]];
-const side = (value: unknown) =>
-  value === undefined
-    ? { text: '', kind: 'absent' as const }
-    : { text: String(value), kind: typeof value === 'number' ? ('number' as const) : ('string' as const) };
-const stored = (body: string): AuditEvent => {
-  const sent = JSON.parse(body) as EventInput & { id: string; occurredAt: string };
-  return {
-    id: sent.id,
-    projectId: 'prj_fictional',
-    timestamp: sent.occurredAt,
-    receivedAt: sent.occurredAt,
-    environment: 'production',
-    action: sent.action,
-    category: 'booking',
-    outcome: 'success',
-    severity: 'info',
-    description: '',
-    actor: null,
-    impersonator: null,
-    executor: null,
-    tenant: { id: 'biz_harbor', name: '' },
-    source: null,
-    targets: [{ ...booking, name: '' }],
-    changes: (sent.changes ?? []).map(({ field, before, after }) => ({
-      field,
-      before: side(before).text,
-      after: side(after).text,
-      beforeKind: side(before).kind,
-      afterKind: side(after).kind,
-    })),
-    context: { operationId: '', parentEventId: '', requestId: '', traceId: '', ip: '', userAgent: '' },
-    attributes: Object.fromEntries(flatten(sent.metadata, 'metadata')),
-    conformance: 0,
-    schemaVersion: '',
-    sdk: '',
-  };
-};
 let received = '';
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', 'http://stand-in');
@@ -107,7 +65,7 @@ const server = createServer(async (request, response) => {
     const { events } = JSON.parse(received) as { events: { id: string }[] };
     return reply(202, { accepted: events.length, ids: events.map(({ id }) => id), rejected: [] });
   }
-  const events = rows.map(({ body }) => stored(body));
+  const events = rows.map(({ body }) => stored(JSON.parse(body)));
   if (url.pathname === '/v1/project') return reply(200, { retentionDays: 90, oldestEventAt: events[0]?.timestamp });
   const range = { from: url.searchParams.get('from'), to: url.searchParams.get('to') };
   // Only the record read matches; the follow-up reads for effects of these events find nothing.
@@ -130,7 +88,7 @@ console.log('ok: @logbird/sdk/delivery sends the stored bytes and settles each e
 const scope = { tenant: 'biz_harbor', environment: 'production' };
 const collected = await collectEvidence({ endpoint, readKey: 'lb_read_fictional' }, { scope, records: [booking] });
 server.close();
-const evidence = createEvidence({ ...collected, interpret: commitMetadata });
+const evidence = createEvidence({ ...collected, interpret: changeAttribution });
 assert.deepEqual(evidence.issues, []);
 const before = reconstruct(evidence, booking, { version: '1' });
 assert.equal(before.status, 'complete');

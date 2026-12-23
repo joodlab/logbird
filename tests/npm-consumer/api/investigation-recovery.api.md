@@ -63,6 +63,7 @@ export interface PlanRequest extends StateOptions {
 
 // @public
 export interface RecoveryConflict {
+    acceptable: boolean;
     // Warning: (ae-forgotten-export) The symbol "EvidenceRef" needs to be exported by the entry point recovery.d.mts
     //
     // (undocumented)
@@ -81,8 +82,10 @@ export interface RecoveryConflict {
     'changes_incomplete' |
     /** The store does not hold what the history says it should. */
     'store_differs_from_history' |
-    /** A change that may have committed names the field. */
-    'unplaced_change';
+    /** A change of the field that may have reached the record, and nothing settles whether or as which version. */
+    'unplaced_change' |
+    /** Statements about a version's change of the field cannot all be true. */
+    'statements_conflict';
     // (undocumented)
     version?: string;
 }
@@ -193,8 +196,8 @@ export interface RecoveryStep {
 
 // Warnings were encountered during analysis:
 //
-// dist/recovery.d.mts:48:5 - (ae-forgotten-export) The symbol "FieldState" needs to be exported by the entry point recovery.d.mts
-// dist/recovery.d.mts:115:5 - (ae-forgotten-export) The symbol "Scope" needs to be exported by the entry point recovery.d.mts
+// dist/recovery.d.mts:55:5 - (ae-forgotten-export) The symbol "FieldState" needs to be exported by the entry point recovery.d.mts
+// dist/recovery.d.mts:122:5 - (ae-forgotten-export) The symbol "Scope" needs to be exported by the entry point recovery.d.mts
 
 // (No @packageDocumentation comment for this package)
 

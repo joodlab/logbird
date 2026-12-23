@@ -34,11 +34,17 @@ const EMBED = {
 };
 /** A command, with no API to report. cli.mjs runs it. */
 const CLI = { name: '@logbird/cli', dir: 'packages/cli' };
+const AGENTS = {
+  name: '@logbird/agents',
+  dir: 'packages/integrations/agents',
+  reports: { agents: 'index.d.mts', 'agents-read': 'read.d.mts', 'agents-links': 'links.d.mts' },
+};
+const MCP = { name: '@logbird/mcp', dir: 'packages/integrations/mcp', reports: { mcp: 'index.d.mts' } };
 const VUE = { name: '@logbird/vue', dir: 'packages/integrations/vue', reports: { vue: 'index.d.mts' } };
 const NUXT = { name: '@logbird/nuxt', dir: 'packages/integrations/nuxt', reports: { nuxt: 'index.d.ts' } };
 const TANSTACK = { name: '@logbird/tanstack-start', dir: 'packages/integrations/tanstack-start', reports: { 'tanstack-start': 'index.d.mts' } };
 /**
- * phase1: the SDK, Hono, Prisma, outbox and investigation packages, type-checked, run, and reported. The outbox,
+ * phase1: the SDK, Hono, Prisma, outbox, investigation, agents and MCP packages, type-checked, run, and reported. The outbox,
  * investigation and embed packages are then installed on their own, without their optional peers (no-peers.mjs), and the
  * `logbird` command sets up an application (cli.mjs).
  * adapters: the packages and entry points that need Vue, Nuxt, TanStack Start, React or BullMQ, type-checked and reported
@@ -47,9 +53,9 @@ const TANSTACK = { name: '@logbird/tanstack-start', dir: 'packages/integrations/
 const PROJECTS = {
   phase1: {
     dir: 'npm-consumer',
-    install: [SDK, HONO, PRISMA, OUTBOX, INVESTIGATION, CLI],
+    install: [SDK, HONO, PRISMA, OUTBOX, INVESTIGATION, CLI, AGENTS, MCP],
     packOnly: [EMBED],
-    report: [SDK, HONO, PRISMA, OUTBOX, INVESTIGATION],
+    report: [SDK, HONO, PRISMA, OUTBOX, INVESTIGATION, AGENTS, MCP],
     tsconfigs: ['tsconfig.json', 'tsconfig.bundler.json'],
     run: true,
   },
@@ -216,6 +222,7 @@ if (project.run) {
   run(process.execPath, [join(here, 'out', 'main.js')]);
   run(process.execPath, [join(here, 'out', 'prisma.js')]);
   run(process.execPath, [join(here, 'out', 'durable.js')]);
+  run(process.execPath, [join(here, 'out', 'agents.js')]);
   run(process.execPath, [join(here, 'no-peers.mjs'), packed]);
   run(process.execPath, [join(here, 'cli.mjs'), tsc7, tsc6]);
   // The app now resolves its own copy. Hono still resolves the SDK in the consumer's outer node_modules (#399).

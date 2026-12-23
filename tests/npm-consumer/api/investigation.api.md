@@ -51,6 +51,9 @@ export interface CauseChain {
 }
 
 // @public
+export function changeAttribution(event: AuditEvent): readonly ChangeFact[] | null;
+
+// @public
 export interface ChangeFact {
     at?: string;
     changes: 'all' | readonly {
@@ -58,7 +61,8 @@ export interface ChangeFact {
         field?: string;
     }[];
     changesComplete?: boolean;
-    effect?: 'create' | 'update' | 'delete';
+    commitId?: string;
+    effect?: 'create' | 'update' | 'delete' | 'unknown';
     hiddenMarkers?: readonly string[];
     omittedMeansNotSet?: boolean;
     previousVersion?: string;
@@ -66,7 +70,7 @@ export interface ChangeFact {
     record: RecordRef;
     // (undocumented)
     settlement: Settlement;
-    statedBy: string;
+    statedBy: string | null;
     version?: string;
 }
 
@@ -130,7 +134,7 @@ export interface EvidenceIssue {
     detail: string;
     id: string;
     // (undocumented)
-    kind: 'outside_scope' | 'versions_differ' | 'fact_refused' | 'interpreter_failed' | 'checkpoint_refused';
+    kind: 'outside_scope' | 'versions_differ' | 'fact_refused' | 'interpreter_failed' | 'statements_conflict' | 'checkpoint_refused';
 }
 
 // @public
@@ -161,7 +165,7 @@ export interface Fact extends Omit<ChangeFact, 'changes' | 'statedBy' | 'at'> {
     // (undocumented)
     changesComplete: boolean;
     // (undocumented)
-    effect: 'create' | 'update' | 'delete';
+    effect: 'create' | 'update' | 'delete' | 'unknown';
     // (undocumented)
     eventId: string;
     statedBy: string | null;
@@ -404,7 +408,7 @@ export interface Scope {
 }
 
 // @public
-export type Settlement = 'committed' | 'not_committed' | 'rolled_back' | 'unknown';
+export type Settlement = 'committed' | 'not_committed' | 'rolled_back' | 'unknown' | 'conflicting';
 
 // @public
 export type Side = {

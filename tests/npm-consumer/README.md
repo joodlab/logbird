@@ -4,7 +4,7 @@ Two applications outside the pnpm workspace (npm, each with its own `package-loc
 tarballs, never the workspace sources, and check them the way a user would.
 
 - **`tests/npm-consumer`** covers `@logbird/sdk`, `@logbird/hono`, `@logbird/prisma`, `@logbird/outbox`,
-  `@logbird/investigation` and `@logbird/cli`:
+  `@logbird/investigation`, `@logbird/cli`, `@logbird/agents` and `@logbird/mcp`:
   - type-checks with `strict`, `exactOptionalPropertyTypes` and `skipLibCheck: false` (so the published declarations are
     checked too), under TypeScript 6.0 and 7.0, with `nodenext` and `bundler` resolution;
   - runs `src/main.ts` on Node against an in-process stand-in for the Logbird server: capture through the client and the
@@ -14,6 +14,8 @@ tarballs, never the workspace sources, and check them the way a user would.
   - runs `src/prisma.ts` to check the packed Prisma extension hook and request scope;
   - runs `src/durable.ts`: an event stored by the outbox, sent with `@logbird/sdk/delivery`, read back and used by
     `@logbird/investigation` to rebuild the record. The database and server are stand-ins;
+  - runs `src/agents.ts`: an agent run recorded with `@logbird/agents`, summarized from the stored events, then read by an
+    MCP client through the installed `logbird-mcp` command. The server is a stand-in;
   - runs `no-peers.mjs`: the outbox, investigation, embed and SDK tarballs installed offline into an empty application,
     without `bullmq`, `react` or `vue`. Every entry point that needs none of them loads, the others name the missing
     package, and `dist/standalone.js` registers its element;
@@ -38,7 +40,7 @@ node tests/npm-consumer/run.mjs --project=adapters   # the framework type checks
 ```
 
 CI (`.github/workflows/npm-tarballs.yml`, called by `npm-packages.yml` on pull requests and by `release.yml` on a tag)
-packs the ten packages once with `scripts/npm-release-assets.mjs`, which checks the tarballs with
+packs the twelve packages once with `scripts/npm-release-assets.mjs`, which checks the tarballs with
 `scripts/check-npm-packages.mjs`, then runs the first project on Node 20.20.2 and 22.23.5 with the floor, the locked and (pull requests and master pushes
 only, never on a release tag) the latest hono, the
 adapters project once, and the [release install check](../npm-release-install/README.md). A release attaches exactly

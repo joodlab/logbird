@@ -8,7 +8,7 @@ import { latestIsNewer, publishAssets } from './npm-publish.mjs';
 import { writeSums } from './npm-release-assets.mjs';
 
 const version = '1.2.3';
-const files = ['sdk', 'hono', 'vue', 'nuxt', 'tanstack-start', 'prisma', 'outbox', 'investigation', 'embed', 'cli'].map(
+const files = ['sdk', 'hono', 'vue', 'nuxt', 'tanstack-start', 'prisma', 'outbox', 'investigation', 'embed', 'cli', 'agents', 'mcp'].map(
   (name) => `logbird-${name}-${version}.tgz`,
 );
 
