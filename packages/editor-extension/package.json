@@ -1,0 +1,74 @@
+{
+  "name": "logbird-coverage",
+  "displayName": "Logbird Coverage",
+  "version": "0.6.1",
+  "private": true,
+  "license": "MIT",
+  "description": "Shows which writes in your code record a Logbird event, using the Logbird CLI installed in your application.",
+  "publisher": "joodlab",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joodlab/logbird.git",
+    "directory": "packages/editor-extension"
+  },
+  "homepage": "https://github.com/joodlab/logbird/tree/master/packages/editor-extension#readme",
+  "bugs": {
+    "url": "https://github.com/joodlab/logbird/issues"
+  },
+  "engines": {
+    "vscode": "^1.104.0"
+  },
+  "categories": [
+    "Linters"
+  ],
+  "main": "./dist/extension.cjs",
+  "files": [
+    "dist",
+    "LICENSE",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "It runs the Logbird CLI installed in the workspace."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "The Logbird CLI reads files from disk."
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "logbird.checkCoverage",
+        "category": "Logbird",
+        "title": "Check coverage"
+      },
+      {
+        "command": "logbird.goToWrite",
+        "category": "Logbird",
+        "title": "Go to write"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:editor": "pnpm build && node test/editor/run.ts",
+    "package": "pnpm build && pnpm dlx @vscode/vsce@4.1.1 package --no-dependencies"
+  },
+  "devDependencies": {
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.104.0",
+    "jsonc-parser": "3.3.1",
+    "tsdown": "0.23.10",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
