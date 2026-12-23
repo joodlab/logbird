@@ -6,11 +6,10 @@ function ingestOrigin(): string {
 }
 
 /**
- * Whether `@logbird/sdk` is on npm. Until it is, the TypeScript tab installs it the way packages/sdk/README.md does
- * (linked from a Logbird checkout): `pnpm add @logbird/sdk` answers 404 today. When the package is published, flip this
- * one value (T4 holds the publication-state PRs) and every install line follows.
+ * Whether `@logbird/sdk` is on npm. It has been since 0.5.0, and its latest version was 0.6.0 on 2026-12-23. The SDK
+ * snippets here may use only what that version has, not what the workspace's SDK has gained since.
  */
-export const SDK_PUBLISHED = false;
+export const SDK_PUBLISHED = true;
 
 /**
  * The SDK install for either publication state, one line each, shown as comments above the TypeScript snippet. The
