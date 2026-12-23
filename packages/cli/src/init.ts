@@ -111,32 +111,48 @@ function suggestActions(inventory: Inventory, excluded: Set<string>): Action[] {
 }
 
 const at = (place: Place | undefined): string => (place ? ` (${place.file}:${place.line})` : '');
-function nextSteps(app: App, workspace: Workspace, inventory: Inventory, folder: string, version: string): string[] {
+interface Remaining {
+  app: App;
+  workspace: Workspace;
+  inventory: Inventory;
+  folder: string;
+  version: string;
+  /** Fields that still need a class. */
+  undecided: number;
+  excluded: Set<string>;
+  /** Whether a generated file still has, or will get, the content init writes. */
+  untouched: (file: string) => boolean;
+  baseline: { path: string; exists: boolean };
+}
+/** What is left to do, as far as the code shows it. A finished step is not repeated. */
+function nextSteps({ app, workspace, inventory, folder, version, undecided, excluded, untouched, baseline }: Remaining): string[] {
   const has = (id: string) => app.frameworks.some((framework) => framework.id === id);
   const installed = dependenciesOf(app.package.manifest);
   const packages = ['@logbird/sdk', ...(has('hono') ? ['@logbird/hono'] : []), ...(has('prisma') ? ['@logbird/prisma'] : [])].filter(
     (name) => !Object.hasOwn(installed, name),
   );
   const pnpm = existsSync(join(workspace.root, 'pnpm-lock.yaml'));
+  const silentWorkers = inventory.workers.filter((worker) => worker.captures.length === 0 && !excluded.has(worker.id));
   return [
     ...(packages.length
       ? [
           `Install the packages at this version: ${pnpm ? 'pnpm add --save-exact' : 'npm install --save-exact'} ${packages.map((name) => `${name}@${version}`).join(' ')}. If npm does not have it, use tarballs: https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs`,
         ]
       : []),
-    `Decide every "unclassified" field in ${folder}/privacy.json: safe, personal or secret.`,
-    `Rename the suggested actions in ${folder}/actions.ts.`,
-    ...(has('hono') && inventory.wiring.capture.length === 0
-      ? [
-          `Return the signed-in user from actor() in ${folder}/hono.ts, then add app.use(capture) before the routes${at(inventory.wiring.honoApps[0])}.`,
-        ]
-      : []),
+    ...(undecided ? [`Decide every "unclassified" field in ${folder}/privacy.json: safe, personal or secret.`] : []),
+    ...(untouched('actions.ts') ? [`Rename the suggested actions in ${folder}/actions.ts.`] : []),
+    ...(untouched('hono.ts') ? [`Return the signed-in user from actor() in ${folder}/hono.ts.`] : []),
+    ...(has('hono') && inventory.wiring.capture.length === 0 ? [`Add app.use(capture) before the routes${at(inventory.wiring.honoApps[0])}.`] : []),
     ...(has('prisma')
       ? inventory.wiring.prismaClients.map((place) => `Extend the Prisma client: new PrismaClient(…).$extends(prismaAudit)${at(place)}.`)
       : []),
-    ...(inventory.workers.length ? [`Call auditForJob(job) from ${folder}/worker.ts in each processor${at(inventory.workers[0]?.place)}.`] : []),
-    'Set LOGBIRD_ENDPOINT and LOGBIRD_INGEST_KEY in the environment of the application. Do not commit the key.',
-    'Run logbird coverage, then logbird coverage --write-baseline, and commit both files with your changes.',
+    ...silentWorkers.map((worker) => `Call auditForJob(job) from ${folder}/worker.ts in the processor of ${worker.queue}${at(worker.place)}.`),
+    ...(untouched('client.ts')
+      ? ['Set LOGBIRD_ENDPOINT and LOGBIRD_INGEST_KEY where the application runs, if they are not set. Do not commit the key.']
+      : []),
+    baseline.exists
+      ? `Run logbird coverage --ci. ${baseline.path} exists: replace it with --write-baseline only after you reviewed what changed, because that accepts every gap in the report.`
+      : 'Run logbird coverage and review its gaps. Then accept them with logbird coverage --write-baseline, and commit the baseline.',
   ];
 }
 
@@ -199,20 +215,31 @@ function planApp(app: App, workspace: Workspace, version: string): AppPlan {
     if (!lstatSync(file, { throwIfNoEntry: false })) return { path, action: 'create', content };
     return { path, action: 'keep', same: existsSync(file) && readFileSync(file, 'utf8').replaceAll('\r\n', '\n') === content, content };
   });
+  const decisions = Object.entries(privacy.models).flatMap(([model, { fields = {} }]) =>
+    Object.keys(fields)
+      .filter((field) => fields[field] === 'unclassified')
+      .map((field) => `${model}.${field}`),
+  );
   return {
     app: name,
     dir: display(workspace.root, dir),
     frameworks: app.frameworks,
     files: planned,
-    decisions: Object.entries(privacy.models).flatMap(([model, { fields = {} }]) =>
-      Object.keys(fields)
-        .filter((field) => fields[field] === 'unclassified')
-        .map((field) => `${model}.${field}`),
-    ),
+    decisions,
     exclusions: config.exclude,
     steps: [
       ...(typescript ? [] : ['No tsconfig.json was found. Init writes only the configuration here, because the integration files are TypeScript.']),
-      ...nextSteps(app, workspace, inventory, folder, version),
+      ...nextSteps({
+        app,
+        workspace,
+        inventory,
+        folder,
+        version,
+        undecided: decisions.length,
+        excluded: new Set(config.exclude.map((item) => item.item)),
+        untouched: (name) => planned.some((file) => file.path === `${folder}/${name}` && (file.action === 'create' || file.same)),
+        baseline: { path: config.baseline, exists: existsSync(resolve(dir, config.baseline)) },
+      }),
     ],
   };
 }

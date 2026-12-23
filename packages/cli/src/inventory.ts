@@ -24,6 +24,7 @@ export interface Inventory {
   models: FoundItem[];
   /** Places where the application may write in a way this inventory cannot read. */
   gaps: FoundItem[];
+  /** `prismaClients` are the clients that no extension of Logbird was seen on. */
   wiring: { capture: Place[]; prismaClients: Place[]; honoApps: Place[]; importExtension: '' | '.js' | '.ts' };
   files: number;
 }
@@ -94,6 +95,9 @@ export function takeInventory(
   const honoApps: { id: Node; place: Place }[] = [];
   const wiring: Inventory['wiring'] = { capture: [], prismaClients: [], honoApps: [], importExtension: '' };
   const extensions = { '': 0, '.js': 0, '.ts': 0 };
+  const clients: { node: Node; place: Place }[] = [];
+  /** What `$extends` is called on, for each call that adds the Logbird extension. */
+  const extended: Node[] = [];
   const site = (model: SchemaModel, found: WriteSite) => writes.set(model.name, [...(writes.get(model.name) ?? []), found]);
 
   /** Writes of other models inside a write's data: `data: { nights: { create: [...] } }`. */
@@ -128,7 +132,7 @@ export function takeInventory(
     if (node.type === 'NewExpression') {
       const target = evaluate(callee, scope);
       if (target.kind !== 'external') return;
-      if (target.name === 'PrismaClient') wiring.prismaClients.push(at);
+      if (target.name === 'PrismaClient') clients.push({ node, place: at });
       if (target.source === 'bullmq' && target.name === 'Worker') {
         const queue = evaluate(node.arguments[0], scope);
         workers.push({
@@ -145,6 +149,10 @@ export function takeInventory(
     const argument = (index: number) => evaluate(node.arguments[index], scope);
 
     if (/^\$executeRaw(?:Unsafe)?$/.test(name)) return rawSql(module, node);
+    if (name === '$extends') {
+      if (argument(0).kind === 'extension') extended.push(callee.object);
+      return;
+    }
     if (WRITES.has(name) && (callee.object.type === 'MemberExpression' || callee.object.type === 'OptionalMemberExpression')) {
       const model = byDelegate.get(callee.object.property.name ?? '');
       // A property with a model's name on a library value, such as a payment client's, is not a Prisma write.
@@ -237,6 +245,9 @@ export function takeInventory(
       if (created?.kind === 'hono') honoApps.push({ id: created.id, place: place(module, node) });
     });
   }
+  // `const base = new PrismaClient()` and `base.$extends(…)` are apart. With one client, there is no other it could be.
+  const only = extended.length > 0 && clients.length === 1;
+  wiring.prismaClients = only ? [] : clients.filter((client) => !extended.includes(client.node)).map((client) => client.place);
   wiring.honoApps = honoApps.filter((app) => !mounts.some((mount) => mount.child === app.id)).map((app) => app.place);
   wiring.importExtension = (Object.entries(extensions).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '') as '' | '.js' | '.ts';
 

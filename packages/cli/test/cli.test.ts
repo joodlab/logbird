@@ -83,6 +83,38 @@ describe('init', () => {
     expect(steps).toContain('(src/worker.ts:5)');
   });
 
+  it('leaves out the steps that are done', () => {
+    const dir = create();
+    run(dir, 'init', '--write');
+    const steps = () => json<InitReport>(dir, 'init').report.apps[0]?.steps.join('\n') ?? '';
+    expect(steps()).toContain('Rename the suggested actions');
+    expect(steps()).toContain('coverage --write-baseline, and commit');
+
+    edit(dir, 'src/logbird/privacy.json', (text) => text.replaceAll('"unclassified"', '"safe"'));
+    edit(dir, 'src/logbird/actions.ts', (text) => `${text}// reviewed\n`);
+    edit(dir, 'src/logbird/client.ts', (text) => `${text}// reviewed\n`);
+    edit(dir, 'src/logbird/hono.ts', (text) => `${text}// reviewed\n`);
+    edit(dir, 'src/index.ts', (text) =>
+      text.replace('new Hono();', 'new Hono();\napp.use(capture);').replace("'hono';", "'hono';\nimport { capture } from './logbird/hono';"),
+    );
+    edit(dir, 'src/db.ts', (text) =>
+      text
+        .replace('({} as never)', '({} as never).$extends(prismaAudit)')
+        .replace("client';", "client';\nimport { prismaAudit } from './logbird/prisma';"),
+    );
+    for (const done of ['unclassified', 'Rename', 'actor()', 'app.use(capture)', 'Extend the Prisma client', 'LOGBIRD_INGEST_KEY'])
+      expect(steps()).not.toContain(done);
+    expect(steps()).toContain('(src/worker.ts:5)');
+  });
+
+  it('does not tell you to overwrite a baseline', () => {
+    const dir = create();
+    run(dir, 'init', '--write');
+    run(dir, 'coverage', '--write-baseline');
+    const steps = json<InitReport>(dir, 'init').report.apps[0]?.steps.at(-1);
+    expect(steps).toMatch(/^Run logbird coverage --ci\. .*only after you reviewed what changed/);
+  });
+
   it('does not write through a link that leaves the application', () => {
     const dir = create();
     const outside = create({});
