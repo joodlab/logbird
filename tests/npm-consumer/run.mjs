@@ -32,19 +32,22 @@ const EMBED = {
   dir: 'packages/embed',
   reports: { embed: 'index.d.mts', 'embed-dom': 'dom.d.mts', 'embed-react': 'react.d.mts', 'embed-vue': 'vue.d.mts', 'embed-server': 'server.d.mts' },
 };
+/** A command, with no API to report. cli.mjs runs it. */
+const CLI = { name: '@logbird/cli', dir: 'packages/cli' };
 const VUE = { name: '@logbird/vue', dir: 'packages/integrations/vue', reports: { vue: 'index.d.mts' } };
 const NUXT = { name: '@logbird/nuxt', dir: 'packages/integrations/nuxt', reports: { nuxt: 'index.d.ts' } };
 const TANSTACK = { name: '@logbird/tanstack-start', dir: 'packages/integrations/tanstack-start', reports: { 'tanstack-start': 'index.d.mts' } };
 /**
  * phase1: the SDK, Hono, Prisma, outbox and investigation packages, type-checked, run, and reported. The outbox,
- * investigation and embed packages are then installed on their own, without their optional peers (no-peers.mjs).
+ * investigation and embed packages are then installed on their own, without their optional peers (no-peers.mjs), and the
+ * `logbird` command sets up an application (cli.mjs).
  * adapters: the packages and entry points that need Vue, Nuxt, TanStack Start, React or BullMQ, type-checked and reported
  * only. They need the SDK (and Nuxt, Vue) installed from their tarballs too; its report belongs to phase1.
  */
 const PROJECTS = {
   phase1: {
     dir: 'npm-consumer',
-    install: [SDK, HONO, PRISMA, OUTBOX, INVESTIGATION],
+    install: [SDK, HONO, PRISMA, OUTBOX, INVESTIGATION, CLI],
     packOnly: [EMBED],
     report: [SDK, HONO, PRISMA, OUTBOX, INVESTIGATION],
     tsconfigs: ['tsconfig.json', 'tsconfig.bundler.json'],
@@ -214,6 +217,7 @@ if (project.run) {
   run(process.execPath, [join(here, 'out', 'prisma.js')]);
   run(process.execPath, [join(here, 'out', 'durable.js')]);
   run(process.execPath, [join(here, 'no-peers.mjs'), packed]);
+  run(process.execPath, [join(here, 'cli.mjs'), tsc7, tsc6]);
   // The app now resolves its own copy. Hono still resolves the SDK in the consumer's outer node_modules (#399).
   cpSync(join(here, 'node_modules/@logbird/sdk'), join(here, 'out/node_modules/@logbird/sdk'), { recursive: true });
   run(process.execPath, [join(here, 'out', 'main.js'), import.meta.resolve('@logbird/sdk')]);

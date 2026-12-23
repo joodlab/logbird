@@ -2,9 +2,10 @@
   "name": "logbird-npm-consumer",
   "version": "0.6.1",
   "private": true,
-  "description": "Checks the packed @logbird/sdk, @logbird/hono, @logbird/prisma, @logbird/outbox and @logbird/investigation tarballs in an outside application. See README.md.",
+  "description": "Checks the packed @logbird/sdk, @logbird/hono, @logbird/prisma, @logbird/outbox, @logbird/investigation and @logbird/cli tarballs in an outside application. See README.md.",
   "type": "module",
   "devDependencies": {
+    "@babel/parser": "8.1.7",
     "@microsoft/api-extractor": "7.60.1",
     "@prisma/client": "7.10.1",
     "@types/node": "22.20.1",

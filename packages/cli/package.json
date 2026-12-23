@@ -16,7 +16,6 @@
     "node": "^22.18.0 || >=24.11.0"
   },
   "type": "module",
-  "private": true,
   "bin": {
     "logbird": "./src/cli.ts"
   },
@@ -24,8 +23,10 @@
     "dist"
   ],
   "publishConfig": {
+    "access": "public",
+    "provenance": true,
     "bin": {
-      "logbird": "./dist/cli.mjs"
+      "logbird": "dist/cli.mjs"
     }
   },
   "scripts": {

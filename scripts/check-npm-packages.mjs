@@ -10,6 +10,8 @@
 // - every `exports` target present in the tarball, explicit declaration and runtime exports where listed below,
 //   and nothing shipped but `dist/` JavaScript, declarations and source
 //   maps, `package.json`, the README, LICENSE and CHANGELOG (no source anywhere: `src/`, `lib/helper.ts`, `dist/x.ts`);
+// - `bin` naming exactly the listed commands, each a file in the tarball that starts with a Node shebang. A package that
+//   ships a command has no `exports`;
 // - its `dependencies` and `peerDependencies` exactly the allowed ones, exactly the allowed peers marked optional, every
 //   @logbird dependency at the same version, no optional or bundled dependencies, and `zod` / `@logbird/contracts` in
 //   none of those fields;
@@ -73,6 +75,14 @@ const PACKAGES = {
     alsoImports: [],
     typedEntrypoints: ['.', './dom', './react', './vue', './server'],
     standalone: ['dist/standalone.js'],
+  },
+  '@logbird/cli': {
+    dir: 'packages/cli',
+    dependencies: ['@babel/parser'],
+    peers: [],
+    alsoImports: [],
+    typedEntrypoints: [],
+    commands: { logbird: 'dist/cli.mjs' },
   },
   '@logbird/vue': { dir: 'packages/integrations/vue', dependencies: ['@logbird/sdk'], peers: ['vue'], alsoImports: [] },
   '@logbird/tanstack-start': {
@@ -438,7 +448,13 @@ function main(folder, expected) {
       else if (value && typeof value === 'object') Object.values(value).forEach(collect);
     };
     collect(manifest.exports);
-    if (targets.length === 0) fail('no exports');
+    if (targets.length === 0 && !known.commands) fail('no exports');
+    const commands = Object.entries(known.commands ?? {});
+    if (JSON.stringify(Object.entries(manifest.bin ?? {})) !== JSON.stringify(commands))
+      fail(`bin is ${JSON.stringify(manifest.bin)}, expected ${JSON.stringify(known.commands)}`);
+    for (const [command, path] of commands)
+      if (!files.get(path)?.toString('utf8').startsWith('#!/usr/bin/env node\n'))
+        fail(`${path}, the ${command} command, is missing or has no Node shebang`);
     for (const target of targets) if (!files.has(target.replace(/^\.\//, ''))) fail(`exports names ${target}, which the tarball does not carry`);
     if (known.typedEntrypoints) {
       for (const entrypoint of known.typedEntrypoints) {

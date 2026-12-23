@@ -121,7 +121,7 @@ function nextSteps(app: App, workspace: Workspace, inventory: Inventory, folder:
   return [
     ...(packages.length
       ? [
-          `Install the packages: ${pnpm ? 'pnpm add --save-exact' : 'npm install --save-exact'} ${packages.map((name) => `${name}@${version}`).join(' ')}`,
+          `Install the packages at this version: ${pnpm ? 'pnpm add --save-exact' : 'npm install --save-exact'} ${packages.map((name) => `${name}@${version}`).join(' ')}. If npm does not have it, use tarballs: https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs`,
         ]
       : []),
     `Decide every "unclassified" field in ${folder}/privacy.json: safe, personal or secret.`,

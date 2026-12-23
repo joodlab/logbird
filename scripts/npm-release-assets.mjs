@@ -4,7 +4,7 @@
 // the tarballs, and the release job verifies the same files again right before it attaches them.
 //
 //   node scripts/npm-release-assets.mjs pack <folder> [version]
-//     Builds and packs the nine packages into <folder> (which must be empty or absent), checks the tarballs with
+//     Builds and packs the ten packages into <folder> (which must be empty or absent), checks the tarballs with
 //     scripts/check-npm-packages.mjs at [version] (default: the root package.json version), then writes SHA256SUMS.
 //   node scripts/npm-release-assets.mjs verify <folder> <version>
 //     Requires <folder> to hold exactly the release's asset set (one tarball per package at <version>, and SHA256SUMS
@@ -29,6 +29,7 @@ export const PACKAGES = [
   { name: '@logbird/outbox', dir: 'packages/integrations/outbox' },
   { name: '@logbird/investigation', dir: 'packages/investigation' },
   { name: '@logbird/embed', dir: 'packages/embed' },
+  { name: '@logbird/cli', dir: 'packages/cli' },
 ];
 export const SUMS = 'SHA256SUMS';
 export const tarballName = (name, version) => `${name.replace('@', '').replace('/', '-')}-${version}.tgz`;
