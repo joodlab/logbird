@@ -1,0 +1,84 @@
+# Account and workspace deletion
+
+Both are permanent and API-only for now; the console has no screens for them yet. The routes need a signed-in session,
+not an API key.
+
+## Delete a workspace
+
+`POST /api/workspace/deletion` with `{ "confirm": "<workspace slug>" }` deletes the active workspace: every project and
+its events, export manifests, the workspace's own activity history, and then the workspace. Only an owner can ask, and the
+slug must match exactly.
+
+It is refused with `409 project_held` while any project has an active [safeguard](export-evidence.md): a retention lock,
+a retention pause or export approval. `details.projects` lists them. Nothing has changed at that point. Releasing a safeguard
+takes two owners, so a workspace with one owner has to add a second first.
+
+Once accepted (`202`), it **can't be canceled**. From that moment:
+
+- API keys are revoked and running exports are invalidated.
+- Nobody can add a project, key, safeguard, member or invitation. Postgres triggers enforce this for every writer,
+  including servers from before this release.
+- Project and workspace routes answer `409 workspace_deleting`, so nobody reads a half-deleted history.
+  `GET /api/me` shows `deletionRequestedAt` on the workspace.
+
+### Progress and retries
+
+`GET /api/workspace/deletion` answers for an owner of the active workspace. `?id=<deletion id>` answers for the person who
+asked, also after the workspace is gone.
+
+| `status` | Meaning |
+| --- | --- |
+| `pending` | Waiting to start, or to retry by itself. `error` says why the last attempt stopped |
+| `running` | In progress. `projects.deleted` counts up to `projects.total` |
+| `failed` | Ten attempts in a row deleted no project, or a safeguard turned up (`project_held`). An owner sends the same `POST` again to retry |
+| `completed` | ClickHouse holds no row for any project or for the workspace, and the workspace is gone |
+
+The API servers do the work; any replica can continue it after a restart or a crash. Each project goes through the same
+steps as [project deletion](SPEC.md): lock, wait for writes under way, purge ClickHouse, check that nothing is left, then
+delete it from Postgres. A project that can't be deleted yet doesn't hold up the others. The workspace is deleted last, in
+the same transaction that records `completed`.
+
+better-auth's own `/api/auth/organization/delete` stays disabled: it would remove the Postgres rows and leave the events.
+
+## Delete an account
+
+1. `GET /api/account/deletion` returns the email address, the number of memberships, and `blockers`: the workspaces where
+   you are the only owner.
+2. `POST /api/account/deletion/code` emails a six-digit code. It is valid for ten minutes and five wrong guesses, and can
+   be requested once a minute.
+3. `POST /api/account/deletion` with `{ "confirm": "<your email>", "code": "123456" }` deletes the account and sends a
+   confirmation email.
+
+With a blocker, step 3 answers `409 last_workspace_owner` and changes nothing. Make another member an owner, or delete
+the workspace and wait until it is `completed`. Without working [SMTP](self-hosting.md) no code can be sent, so no
+account can be deleted.
+
+| Deleted | Kept |
+| --- | --- |
+| Profile, sign-in records and codes | Events in every project, including ones that name the person |
+| Every session, on every device | Workspace activity, with the recorded name and id |
+| Memberships in every workspace | Safeguards and evidence decisions, with the recorded name and id |
+| Invitations the person sent | API keys, views, webhooks and invite links they created, without a creator |
+
+**Keys the person created keep working.** Revoke them first if they shouldn't. Each workspace they were in records
+`member.account_deleted`, and `member.invitation.canceled` for each open invitation that went with the account.
+
+Deleting an account does not erase a person from recorded events. That is a separate request, for the workspace that
+holds the events.
+
+## Backups
+
+A restored backup brings back accounts and workspaces deleted after it was taken. `WorkspaceDeletion` and
+`AccountDeletion` hold a receipt for each deletion, with ids and times only. Export both tables before you restore over a
+database, and delete the same ids again before you let traffic in. Older backups keep the deleted data until they expire.
+
+## Upgrade
+
+Apply the additive Postgres migration `20261223180000_account_and_workspace_deletion` before starting the API. Update every
+API replica before anyone deletes a workspace: an older replica still answers reads of a workspace that is being deleted.
+After a rollback the triggers stay in place and an unfinished deletion waits until a newer server runs.
+
+## Limits
+
+- As with project deletion, ClickHouse must be a single node.
+- A workspace created at the very moment its creator's account is deleted can end up without an owner.

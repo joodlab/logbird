@@ -21,6 +21,11 @@ export async function claimAuditEvents(now = new Date(), id?: string) {
 async function settleDeletedWorkspace(row: AuditOutbox, where: Prisma.AuditOutboxWhereInput, now: Date) {
   if (!row.stream.startsWith('ws:')) return false;
   if (await prisma.organization.findUnique({ where: { id: row.stream.slice(3) }, select: { id: true } })) return false;
+  // Written by a request that began before the workspace was deleted: nothing of a deleted workspace is kept.
+  if (await prisma.workspaceDeletion.count({ where: { organizationId: row.stream.slice(3), status: 'completed' } })) {
+    await prisma.auditOutbox.deleteMany({ where });
+    return true;
+  }
   const settled = await prisma.auditOutbox.updateMany({
     where: { ...where, quarantinedAt: null },
     data: { deliveredAt: now, lastError: 'workspace_deleted', quarantinedAt: null },

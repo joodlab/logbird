@@ -4,6 +4,7 @@
 import nodemailer from 'nodemailer';
 import { env } from './env';
 import { type EmailDefinition, type RenderedEmail, renderEmail } from './render';
+import { type AccountDeletedEmailProps, accountDeleted } from './templates/account-deleted';
 import { type AlertEmailProps, alert } from './templates/alert';
 import { type InvitationEmailProps, invitation } from './templates/invitation';
 import { type MemberJoinedEmailProps, memberJoined } from './templates/member-joined';
@@ -103,6 +104,7 @@ export const sendSignInCode = async (props: SendProps<SignInCodeEmailProps>) => 
 export const sendOrganizationInvitation = (props: SendProps<InvitationEmailProps>) => sendEmail(invitation, props);
 export const sendMemberJoined = (props: SendProps<MemberJoinedEmailProps>) => sendEmail(memberJoined, props);
 export const sendRoleChanged = (props: SendProps<RoleChangedEmailProps>) => sendEmail(roleChanged, props);
+export const sendAccountDeleted = (props: SendProps<AccountDeletedEmailProps>) => sendEmail(accountDeleted, props);
 export const sendWebhookDisabled = (props: SendProps<WebhookDisabledEmailProps>) => sendEmail(webhookDisabled, props);
 export const sendWebhookFilterReview = (props: SendProps<WebhookFilterReviewEmailProps>, recipients: string[]) =>
   sendEmail(webhookFilterReview, props, { bcc: recipients });

@@ -5,16 +5,20 @@ import { ApiError } from '../errors';
 import type { AppEnv } from '../types';
 import { projectAccess } from './require-project-access';
 import { requireSession } from './require-session';
+import { requireActiveWorkspace } from './workspace-active';
 
 const all = ['owner', 'admin', 'member'] as const;
-const owners = ['owner'] as const;
+export const owners = ['owner'] as const;
 
 export { hasAdminRole } from '@logbird/database';
 // All console mutations must be listed here, including self-only session endpoints.
 export const mutationPermissions = [
   { method: 'POST', path: /^\/api\/session\/sign-out$/, roles: all, self: true },
   { method: 'POST', path: /^\/api\/sessions\/revoke(?:-all|-others)?$/, roles: all, self: true },
+  { method: 'POST', path: /^\/api\/account\/deletion(?:\/code)?$/, roles: all, self: true },
   { method: 'PATCH', path: /^\/api\/workspace$/, roles: admins },
+  // Also the retry of an unfinished deletion, so it must work while the workspace is closed.
+  { method: 'POST', path: /^\/api\/workspace\/deletion$/, roles: owners, whileDeleting: true },
   { method: 'POST', path: /^\/api\/projects$/, roles: admins },
   { method: 'PATCH', path: /^\/api\/projects\/[^/]+$/, roles: admins },
   { method: 'DELETE', path: /^\/api\/projects\/[^/]+$/, roles: admins },
@@ -88,7 +92,10 @@ export const authorizeMutation = createMiddleware<AppEnv>(async (c, next) => {
       // The same check as requireProjectAccess (404, or 409 for a member of the workspace that owns it); then the role.
       organizationId = (await projectAccess(c, decodedProjectId(projectId))).project.organizationId;
     }
-    if (!('self' in permission && permission.self)) await requireRole(c, permission.roles, organizationId);
+    if (!('self' in permission && permission.self)) {
+      const member = await requireRole(c, permission.roles, organizationId);
+      if (!('whileDeleting' in permission)) await requireActiveWorkspace(member.organizationId);
+    }
     await next();
   });
 });

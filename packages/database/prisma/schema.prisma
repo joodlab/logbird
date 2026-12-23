@@ -96,6 +96,9 @@ model Organization {
   logo        String?
   createdAt   DateTime
   metadata    String?
+  /// Set once, when an owner asks to delete the workspace (WorkspaceDeletion). From then on raw-SQL triggers (migration
+  /// 20261223180000_account_and_workspace_deletion) refuse new projects, keys, safeguards, members and invitations (LB424).
+  deletionRequestedAt DateTime?
   members     Member[]
   invitations Invitation[]
   projects    Project[]
@@ -108,6 +111,34 @@ model Organization {
   plan WorkspacePlan?
 
   @@map("organization")
+}
+
+/// A requested workspace deletion and, once completed, its receipt. No FK and ids only: it outlives the workspace.
+/// `completed` is written in the transaction that deletes the organization, after ClickHouse holds nothing of it.
+model WorkspaceDeletion {
+  id String @id @default(cuid())
+  organizationId String @unique
+  requestedById String
+  /// pending | running | failed | completed
+  status String @default("pending")
+  requestedAt DateTime @default(now())
+  completedAt DateTime?
+  projectsTotal Int
+  projectsDeleted Int @default(0)
+  /// Attempts since the last deleted project; identifies the claim that owns the lease.
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(dbgenerated("(CURRENT_TIMESTAMP AT TIME ZONE 'UTC'::text)"))
+  leaseUntil DateTime?
+  /// A code, never a message.
+  lastError String?
+
+  @@index([status, nextAttemptAt])
+}
+
+/// Receipt of a deleted account: its id and when, nothing else. After restoring a backup, delete these users again.
+model AccountDeletion {
+  userId String @id
+  deletedAt DateTime @default(now())
 }
 
 /// A database trigger (migration 20261124120000_member_keep_an_owner, not visible to Prisma) refuses any delete or role

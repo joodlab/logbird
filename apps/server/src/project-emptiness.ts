@@ -4,7 +4,21 @@ import { ApiError } from './errors';
 
 type Reader = Pick<ClickHouseClient, 'query'>;
 
-const quoteIdentifier = (name: string) => `\`${name.replace(/[`\\]/g, '\\$&')}\``;
+export const quoteIdentifier = (name: string) => `\`${name.replace(/[`\\]/g, '\\$&')}\``;
+
+/** Every table that stores rows per project, discovered so that tables added later are covered. */
+export async function projectScopedTables(ch: Reader): Promise<string[]> {
+  const tables = await (
+    await ch.query({
+      query: `SELECT t.name AS name FROM system.tables t
+        WHERE t.database = currentDatabase()
+          AND t.engine NOT IN ('MaterializedView', 'View', 'LiveView', 'WindowView', 'Dictionary')
+          AND t.name IN (SELECT c.table FROM system.columns c WHERE c.database = currentDatabase() AND c.name = 'project_id')`,
+      format: 'JSONEachRow',
+    })
+  ).json<{ name: string }>();
+  return tables.map(({ name }) => name);
+}
 
 /**
  * True only when no ClickHouse table in the database holds a row for `projectId` — events, rollups and any
@@ -23,18 +37,10 @@ const quoteIdentifier = (name: string) => `\`${name.replace(/[`\\]/g, '\\$&')}\`
  */
 export async function projectHasNoStoredRows(ch: Reader, projectId: string): Promise<boolean> {
   try {
-    const tables = await (
-      await ch.query({
-        query: `SELECT t.name AS name FROM system.tables t
-          WHERE t.database = currentDatabase()
-            AND t.engine NOT IN ('MaterializedView', 'View', 'LiveView', 'WindowView', 'Dictionary')
-            AND t.name IN (SELECT c.table FROM system.columns c WHERE c.database = currentDatabase() AND c.name = 'project_id')`,
-        format: 'JSONEachRow',
-      })
-    ).json<{ name: string }>();
+    const tables = await projectScopedTables(ch);
     if (!tables.length) return false;
     const present = await Promise.all(
-      tables.map(async ({ name }) => {
+      tables.map(async (name) => {
         const rows = await (
           await ch.query({
             query: `SELECT 1 AS present FROM ${quoteIdentifier(name)} WHERE project_id = {p:String} LIMIT 1`,

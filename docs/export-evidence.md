@@ -192,7 +192,9 @@ deletes everything that expired meanwhile.
 
 - **Direct database access.** Someone with write access to ClickHouse or Postgres can still delete events or remove the
   safeguard.
-- **Workspace activity and other projects.** A safeguard covers one project.
+- **Workspace activity and other projects.** A safeguard covers one project. While it is active, the workspace can't be
+  [deleted](account-and-workspace-deletion.md) either; export approval blocks that too, although it doesn't block deleting
+  its project.
 - **Developer scripts from an older checkout.** `demo`, `demo:clean` and the seed `--reset` of earlier versions delete from
   ClickHouse directly.
 

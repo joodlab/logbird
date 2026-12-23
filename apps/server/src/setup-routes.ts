@@ -7,6 +7,7 @@ import { ApiError } from './errors';
 import { audit, requireProjectReadable, requireRetentionReady } from './ingest';
 import { companyFromEmail, pickLandingProject } from './landing';
 import { requireProjectAccess, requireSession } from './middlewares';
+import { requireActiveWorkspace } from './middlewares/workspace-active';
 import { doc, routeDoc } from './openapi';
 import { loadSampleData, removeSampleData } from './sample-data';
 import { invalidateSetup, setupFacts, setupGeneration } from './setup-cache';
@@ -55,6 +56,7 @@ export const setupRoutes = new Hono<AppEnv>()
     const organizationId = c.get('activeOrganizationId');
     if (organizationId && !(await prisma.member.findFirst({ where: { organizationId, userId: c.get('user').id } })))
       throw new ApiError(403, 'organization_required', 'Select a workspace you belong to.');
+    if (organizationId) await requireActiveWorkspace(organizationId);
     const team = organizationId ? await teamFacts(organizationId) : { members: 0, pendingInvitations: 0 };
     const projects = organizationId
       ? await prisma.project.findMany({ where: { organizationId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })

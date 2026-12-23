@@ -100,3 +100,18 @@ it('keeps the usage metering trigger: no later migration drops, disables or repl
   ])
     expect(metering.test(statement), statement).toBe(true);
 });
+
+// #373: what keeps a new project, key, safeguard, member or invitation out of a workspace that is being deleted.
+it('keeps the workspace deletion fence: created once and never dropped, replaced or disabled by a later migration', () => {
+  const createdIn = '20261223180000_account_and_workspace_deletion';
+  const tables = ['Project', 'member', 'invitation', 'InviteLink', 'ApiKey', 'ProjectSafeguard'];
+  const touches = (text: string) =>
+    /(?:DROP|ALTER|REPLACE)[^;]*workspace_deletion_fence/i.test(text) ||
+    new RegExp(`ALTER\\s+TABLE[^;]*"?\\b(?:${tables.join('|')})\\b"?[^;]*DISABLE\\s+TRIGGER`, 'i').test(text);
+  for (const table of tables) expect(sql(createdIn)).toContain(`CREATE TRIGGER "${table}_workspace_deletion_fence" BEFORE INSERT`);
+  for (const migration of migrations.filter((m) => m !== createdIn)) expect(touches(sql(migration)), migration).toBe(false);
+  expect(touches('DROP TRIGGER "member_workspace_deletion_fence" ON member;')).toBe(true);
+  expect(touches('CREATE OR REPLACE FUNCTION logbird_workspace_deletion_fence() RETURNS trigger AS $$ $$;')).toBe(true);
+  expect(touches('ALTER TABLE member DISABLE TRIGGER USER;')).toBe(true);
+  expect(touches('ALTER TABLE "Project" ADD COLUMN "x" TEXT;')).toBe(false);
+});

@@ -1,6 +1,7 @@
 # Cloud account lifecycle proposal
 
-Status: design, 2026-11-07. These endpoints and jobs are proposed, not shipped.
+Status: design, 2026-11-07. Workspace and account deletion now exist, with some differences from this proposal: see
+[Account and workspace deletion](account-and-workspace-deletion.md). Workspace export is still proposed, not shipped.
 Existing event contracts and capture/retention product decisions stay unchanged.
 
 ## Workspace deletion
@@ -64,8 +65,7 @@ operator explicitly authorizes their deletion.
 
 Tracked implementation: [issue #49](https://github.com/joodlab/logbird/issues/49).
 
-Account deletion is currently disabled. Keep the dependency's direct delete-user
-and callback paths disabled until this flow is implemented. Account deletion must
+Keep the dependency's direct delete-user and callback paths disabled. Account deletion must
 not silently delete workspaces or their business audit history.
 
 Propose `POST /api/account/deletion` with a fresh OTP challenge and confirmation of

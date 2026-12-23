@@ -658,7 +658,16 @@ export const fieldsResponseSchema = z.object({
 
 export const meResponseSchema = z.object({
   user: z.object({ id: z.string(), name: z.string(), email: z.string(), image: z.string().nullable() }),
-  organizations: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string(), role: z.string() })),
+  organizations: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      slug: z.string(),
+      role: z.string(),
+      /** Set once an owner asked to delete the workspace: it then answers 409 `workspace_deleting`. Absent on older servers. */
+      deletionRequestedAt: z.string().nullable().optional(),
+    }),
+  ),
   activeOrganizationId: z.string().nullable(),
 });
 export type MeResponse = z.infer<typeof meResponseSchema>;

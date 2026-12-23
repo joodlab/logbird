@@ -1,5 +1,23 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`accountDeleted email > has a plain-text part with the footer and no markup 1`] = `
+"Your account was deleted
+========================
+
+The Logbird account for lina@acme.test is gone. You are signed out everywhere, and removed from every workspace you belonged to.
+
+Account: lina@acme.test
+Deleted: Nov 5, 2026, 14:32 UTC
+
+What stays Workspaces keep their audit history, including events that name you. Ask an owner of the workspace about those. If you did not delete this account, contact whoever runs this Logbird.
+
+--
+You received this email because the Logbird account for lina@acme.test was deleted on audit.acme.test.
+Logbird · open-source audit logs · audit.acme.test
+https://audit.acme.test
+"
+`;
+
 exports[`invitation email > has a plain-text part with the footer and no markup 1`] = `
 "Join Acme on Logbird
 ====================

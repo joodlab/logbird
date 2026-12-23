@@ -28,14 +28,15 @@ import { enforceProjectRetention } from '@logbird/worker/retention';
 import { Hono } from 'hono';
 import { resolver, validator } from 'hono-openapi';
 import { z } from 'zod';
-import { clickhouse, purgeProjectEvents, queryClickhouse, settleProjectInserts, stopMaintenance } from './clickhouse';
-import { beginDestructiveMaintenance, reconcileDestructiveMaintenance } from './destructive-maintenance';
+import { clickhouse, queryClickhouse } from './clickhouse';
 import { ApiError } from './errors';
 import { audit } from './ingest';
 import { generateApiKey } from './keys';
 import { requireProjectAccess, requireSession } from './middlewares';
 import { hasAdminRole } from './middlewares/require-role';
+import { requireActiveWorkspace } from './middlewares/workspace-active';
 import { doc, routeDoc } from './openapi';
+import { deleteStoredProject } from './project-deletion';
 import { creatorSelect, serializeKey, serializeProject, serializeView, storedViewState } from './serialize';
 import { invalidateSetup } from './setup-cache';
 import type { AppEnv } from './types';
@@ -44,6 +45,7 @@ async function activeOrganization(c: import('hono').Context<AppEnv>) {
   const id = c.get('activeOrganizationId');
   if (!id || !(await prisma.member.findFirst({ where: { organizationId: id, userId: c.get('user').id } })))
     throw new ApiError(403, 'organization_required', 'Select an organization you belong to.');
+  await requireActiveWorkspace(id);
   return id;
 }
 const rollKeyRequestSchema = (await resolver(rollApiKeySchema).toOpenAPISchema()).schema;
@@ -129,7 +131,11 @@ export const managementRoutes = new Hono<AppEnv>()
     return c.json(
       meResponseSchema.parse({
         user: c.get('user'),
-        organizations: memberships.map((m) => ({ ...m.organization, role: m.role })),
+        organizations: memberships.map((m) => ({
+          ...m.organization,
+          deletionRequestedAt: m.organization.deletionRequestedAt?.toISOString() ?? null,
+          role: m.role,
+        })),
         activeOrganizationId: c.get('activeOrganizationId'),
       }),
     );
@@ -287,31 +293,12 @@ export const managementRoutes = new Hono<AppEnv>()
       const { confirm } = c.req.valid('query');
       if (confirm !== c.get('project').slug) throw new ApiError(422, 'confirmation_required', 'Type the project slug to delete the project.');
       const projectId = c.get('project').id;
-      // Exclusive project lock: ingest (shared lock) cannot claim or insert for this project until it is gone.
-      await withProjectLock(projectId, async () => {
-        await assertDeletionAllowed(projectId);
-        await beginDestructiveMaintenance(projectId);
-        // Any failure leaves the fence: an ambiguous CH response can outlive this lock.
-        await stopMaintenance(projectId);
-        await settleProjectInserts(projectId);
-        await purgeProjectEvents(projectId, { settled: true });
-        // The project row (and with it the fence) goes only once ClickHouse has nothing pending for it: a mutation that
-        // later fails or is cancelled must still find the fence (#268).
-        if (!(await reconcileDestructiveMaintenance(projectId)))
-          throw new ApiError(
-            503,
-            'deletion_pending',
-            "The event store is still deleting this project's events. Retry in about a minute.",
-            undefined,
-            60,
-          );
-        await prisma.$transaction(async (tx) => {
-          const revoked = await tx.apiKey.updateManyAndReturn({ where: { projectId, revokedAt: null }, data: { revokedAt: new Date() } });
-          for (const key of revoked) await auditApiKey(c, 'api_key.revoked', key, c.get('project'), 'project_deleted', tx);
-          await audit(c, 'project.deleted', { type: 'project', id: projectId, name: c.get('project').name }, undefined, undefined, tx);
-          await tx.project.delete({ where: { id: projectId } });
-        });
+      const deleted = await deleteStoredProject(projectId, async (tx) => {
+        const revoked = await tx.apiKey.updateManyAndReturn({ where: { projectId, revokedAt: null }, data: { revokedAt: new Date() } });
+        for (const key of revoked) await auditApiKey(c, 'api_key.revoked', key, c.get('project'), 'project_deleted', tx);
+        await audit(c, 'project.deleted', { type: 'project', id: projectId, name: c.get('project').name }, undefined, undefined, tx);
       });
+      if (!deleted) throw new ApiError(404, 'not_found', 'Project not found.');
       return c.body(null, 204);
     },
   )

@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/server.ts",
+    "./account-deletion": "./src/account-deletion.ts",
     "./signup-policy": "./src/signup-policy.ts"
   },
   "scripts": {

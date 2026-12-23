@@ -1,3 +1,4 @@
+import type { AccountDeletedEmailProps } from './templates/account-deleted';
 import type { InvitationEmailProps } from './templates/invitation';
 import type { MemberJoinedEmailProps } from './templates/member-joined';
 import type { RoleChangedEmailProps } from './templates/role-changed';
@@ -51,6 +52,7 @@ export function createFixtures({ appUrl = 'https://audit.acme.test', now = new D
       changedByEmail: 'sami@acme.test',
       changedAt: now,
     } satisfies RoleChangedEmailProps,
+    accountDeleted: { appUrl, email: 'lina@acme.test', deletedAt: now } satisfies AccountDeletedEmailProps,
   };
 }
 

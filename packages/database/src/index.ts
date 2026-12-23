@@ -12,6 +12,7 @@ export * from './safeguards';
 export * from './server-heartbeat';
 export * from './usage';
 export * from './worker-progress';
+export * from './workspace-deletion';
 
 const databaseUrl = keys().DATABASE_URL;
 const poolLimit = Number(new URL(databaseUrl).searchParams.get('connection_limit') ?? 10);

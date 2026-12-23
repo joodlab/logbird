@@ -56,7 +56,9 @@ existence check and the ingest receipt write), the row settles as moot with
 settled timestamp uses `deliveredAt` for the normal seven-day cleanup; this does
 not assert delivery into a deleted workspace. Moot rows leave pending/quarantine
 counts immediately, and other workspaces continue delivering. Existing raw
-evidence is not removed by this handling.
+evidence is not removed by this handling. After a completed
+[workspace deletion](account-and-workspace-deletion.md) the row is deleted
+instead: nothing of that workspace is kept.
 
 The same frozen JSON/id is retried after `503 ingest_pending`. No ingest core is copied into the worker. PR #62 adds
 immutable exact-retry arbitration to this local call path; until it lands, ambiguous retries retain existing at-least-once
@@ -221,6 +223,7 @@ user-agent context where available. Keys and session tokens are never recorded. 
 | `member.invitation.accepted`, `.rejected`, `.canceled`, `.resent` | member | acting user / invitation | invitation id/name |
 | `member.role.changed` | member | acting user / member | role before → after |
 | `member.removed`, `member.joined_via_link` | member | acting user / member | member id/name |
+| `member.account_deleted` | member | the person / the same user | recorded in every workspace they were in; user id/name |
 | `invite_link.created`, `invite_link.revoked` | invite_link | user / invite link | link id and role, never its secret |
 | `export.requested`, `export.completed`, `export.failed`, `export.outcome_unknown` | export | user / project and export | linked export id, shared format label/version, resolved query clock/range and receive-time fence; known rows/bytes and completion SHA-256, or null counts for an unconfirmed producer outcome; safe reason; see [exports](exports.md) |
 | `export.request.created`, `.approved`, `.rejected`, `.canceled` | export | user (or system `evidence-schedule`) / evidence request and project | `metadata.evidenceRequest`: id, schedule id, format, range, filter, reason, requester, note |

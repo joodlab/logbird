@@ -6,6 +6,12 @@ export const consoleMatrix = [
   ['POST', '/api/sessions/revoke-all', 'self'],
   ['POST', '/api/sessions/revoke-others', 'self'],
   ['PATCH', '/api/workspace', 'admin'],
+  // Owner of the active workspace; with ?id=, only whoever requested that deletion (both enforced in-route).
+  ['GET', '/api/workspace/deletion', 'owner'],
+  ['POST', '/api/workspace/deletion', 'owner'],
+  ['GET', '/api/account/deletion', 'self'],
+  ['POST', '/api/account/deletion/code', 'self'],
+  ['POST', '/api/account/deletion', 'self'],
   // Mode only (open|restricted) plus the caller's own workspace-creation right; never the approved domains (#355).
   ['GET', '/api/signup-mode', 'public'],
   ['GET', '/api/projects', 'workspace'],
@@ -160,7 +166,7 @@ export const authMatrix = {
   changeEmailEmailOTP: 'inactive',
   createOrganization: 'self',
   updateOrganization: 'organization-admin-no-name-or-slug',
-  // Disabled (disableOrganizationDeletion): it left the workspace's events in ClickHouse. Purging deletion is #373.
+  // Disabled (disableOrganizationDeletion): it left the workspace's events in ClickHouse. Use /api/workspace/deletion.
   deleteOrganization: 'inactive',
   setActiveOrganization: 'organization-member',
   getOrganization: 'organization-member',

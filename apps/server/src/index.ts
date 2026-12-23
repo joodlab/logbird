@@ -15,6 +15,7 @@ import { serveMetrics } from './metrics';
 import { startAuditDrainer } from './outbox-delivery';
 import { rateLimitStore } from './rate-limit';
 import { requestCounts } from './usage-metering';
+import { startWorkspaceDeletionRunner } from './workspace-deletion';
 
 // Before accepting requests: an unsupported ClickHouse fails here, naming its version, not on the first read (#268).
 await assertSupportedClickHouse(clickhouse);
@@ -60,12 +61,13 @@ const auditDrainer = startAuditDrainer(ingest, async () => {
   await flushFailedSignIns();
 });
 const maintenanceReconciler = startDestructiveMaintenanceReconciler();
+const workspaceDeletions = startWorkspaceDeletionRunner();
 let stopping = false;
 function shutdown() {
   if (stopping) return;
   stopping = true;
   metricsServer?.close();
-  const drained = Promise.all([auditDrainer.stop(), maintenanceReconciler.stop()]);
+  const drained = Promise.all([auditDrainer.stop(), maintenanceReconciler.stop(), workspaceDeletions.stop()]);
   const deadline = setTimeout(() => {
     if ('closeAllConnections' in server) server.closeAllConnections();
     process.exit(1);

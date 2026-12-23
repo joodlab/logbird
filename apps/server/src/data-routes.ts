@@ -25,6 +25,7 @@ import {
 import { auditedExport } from './export-stream';
 import { ingest, readIngestBody, requireProjectReadable } from './ingest';
 import { requireApiKey, requireProjectAccess, requireReader, requireSession } from './middlewares';
+import { requireActiveWorkspace } from './middlewares/workspace-active';
 import { doc as responseDoc, routeDoc } from './openapi';
 import { deliverOutboxEvent, waitForAuditDelivery } from './outbox-delivery';
 import { beginRollupRead, finishRollupRead } from './project-read';
@@ -631,6 +632,7 @@ async function activeWorkspace(c: Context<AppEnv>) {
   const id = c.get('activeOrganizationId');
   if (!id || !(await prisma.member.findFirst({ where: { organizationId: id, userId: c.get('user').id } })))
     throw new ApiError(403, 'organization_required', 'Select a workspace.');
+  await requireActiveWorkspace(id);
   return id;
 }
 export const dataRoutes = new Hono<AppEnv>()

@@ -11,11 +11,13 @@ import {
 import { queryErrorDetailsSchema } from '@logbird/contracts';
 import {
   isProjectHeldError,
+  isWorkspaceDeletingError,
   isWorkspaceNeedsOwnerError,
   Prisma,
   ProjectBusyError,
   ProjectHeldError,
   prisma,
+  WORKSPACE_DELETING,
   WORKSPACE_NEEDS_OWNER,
 } from '@logbird/database';
 import { checkWorkerProgress } from '@logbird/worker/progress-check';
@@ -43,6 +45,7 @@ import { evidenceRoutes } from './evidence-routes';
 import { ingestReceiptFailureResponse } from './ingest-receipt-errors';
 import { invitationRoutes } from './invitation-routes';
 import { inviteLinkRoutes } from './invite-link-routes';
+import { lifecycleRoutes } from './lifecycle-routes';
 import { createHttpMetrics } from './metrics';
 import { authorizeMutation } from './middlewares/require-role';
 import { doc, documentProjectAccess, routeDoc } from './openapi';
@@ -71,6 +74,7 @@ app.use(
 app.use('/api/auth/*', rateLimit);
 app.use('/api/session/*', rateLimit);
 app.use('/api/sessions/*', rateLimit);
+app.use('/api/account/*', rateLimit);
 const EXPOSED_HEADERS = [
   'X-Logbird-Export-Id',
   'X-Logbird-Export-Schema',
@@ -196,6 +200,8 @@ app.onError(async (error, c) => {
   }
   // The member trigger refusing to leave a workspace without an owner, reached outside better-auth.
   if (isWorkspaceNeedsOwnerError(error)) return c.json({ error: { ...WORKSPACE_NEEDS_OWNER } }, 409);
+  // A write that raced a workspace deletion request past the checks above it.
+  if (isWorkspaceDeletingError(error)) return c.json({ error: { ...WORKSPACE_DELETING } }, 409);
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
     return c.json({ error: { code: 'conflict', message: 'This record already exists.' } }, 409);
   if (error instanceof HTTPException) return c.json({ error: { code: 'invalid_request', message: error.message } }, error.status);
@@ -353,6 +359,8 @@ app.get(
 );
 app.use('/api/session/*', sessionMutationOrigin);
 app.use('/api/sessions/*', sessionMutationOrigin);
+app.use('/api/account/*', sessionMutationOrigin);
+app.use('/api/workspace/deletion', sessionMutationOrigin);
 app.use('/api/session/sign-out', async (c, next) => {
   await next();
   if (c.res.status === 401) for (const cookie of await clearSessionCookies(c.req.raw.headers)) c.header('Set-Cookie', cookie, { append: true });
@@ -363,6 +371,7 @@ export const routes = app
   .route('/api', inviteLinkRoutes)
   .route('/api', invitationRoutes)
   .route('/api', signupModeRoutes)
+  .route('/api', lifecycleRoutes)
   .route('/api', usageRoutes)
   .route('/api', setupRoutes)
   .route('/api', dataRoutes)

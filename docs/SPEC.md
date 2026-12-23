@@ -581,6 +581,17 @@ PostgreSQL ingest receipts are always removed, so none can outlive the project a
 write ClickHouse directly (the seed CLI's `--sink direct`, benchmarks, migrations) are outside this guarantee, as
 documented for the ingest-identity fence.
 
+**Workspace and account deletion** ([details](account-and-workspace-deletion.md), #354, #373).
+`POST /api/workspace/deletion` `{ confirm: slug }` (owner) answers 202 and retries when sent again; `GET` returns the
+status, with `?id=` also for the requester after completion. Any active safeguard answers 409 `project_held` before
+anything changes. The request closes the workspace: keys revoked, exports invalidated, project and workspace routes answer
+409 `workspace_deleting`, and Postgres triggers (SQLSTATE `LB424`) refuse new projects, keys, safeguards, members and
+invitations. A runner in every API replica then deletes each project as above, purges `ws:<organizationId>` the same way,
+and only after proving it empty deletes the organization in the transaction that records `completed`. The
+`WorkspaceDeletion` row holds the lease and the attempts, so another replica can continue after a crash.
+`GET /api/account/deletion` lists the workspaces that block it, `POST /api/account/deletion/code` emails a code, and
+`POST /api/account/deletion` `{ confirm: email, code }` deletes the account, or answers 409 `last_workspace_owner`.
+
 `GET /api/onboarding/workspace-name` (session, self) returns `{ name }`: a workspace name derived from the registrable
 domain of the signed-in user's email (`lina@eu.acme.co.uk` → "Acme"), or `null` for personal mailbox providers and for
 domains where a member or a pending invitation already exists (teammates should join that workspace instead). It
@@ -970,6 +981,9 @@ invitation) + app tables:
 - `ExportManifest { exportId, namespace, organizationId, projectId, apiKeyId?, viewerTokenId?, kid, jws, createdAt }` — no
   project foreign key: it outlives the project
 - `ProjectSafeguard { id, projectId, kind (retention_lock|retention_pause|export_approval), reason, created*, releaseRequested*?, released*? }`
+- `WorkspaceDeletion { id, organizationId (unique), requestedById, status (pending|running|failed|completed), requestedAt, completedAt?, projectsTotal, projectsDeleted, attempts, nextAttemptAt, leaseUntil?, lastError? }` — no
+  foreign keys: it outlives the workspace. `organization.deletionRequestedAt` marks the closed workspace
+- `AccountDeletion { userId, deletedAt }` — receipt, no foreign key
 - `EvidenceRequest { id, projectId, scheduleId?, format, from, to, q, reason, status (pending|approved|rejected|canceled), requested*, decided*?, expiresAt?, lastExportId? }`
 - `EvidenceSchedule { id, projectId, cadence (daily|weekly|monthly), format, q, reason, created*, nextRunAt?, disabledReason? }`
 
@@ -997,7 +1011,9 @@ invitation acceptance remain available; organization administration uses its rol
 | /api operation | Owner | Admin | Member |
 |---|---|---|---|
 | better-auth organization update | yes | yes | no |
-| better-auth organization delete | no: disabled until a deletion that purges ClickHouse first exists (#373) | no | no |
+| better-auth organization delete | no: disabled, it would leave the events in ClickHouse | no | no |
+| GET / POST workspace deletion | yes (GET with `id`: whoever requested it) | no | no |
+| GET / POST account deletion, POST account deletion code | self-service (refused for the last owner of a workspace) | self-service | self-service |
 | better-auth invite/cancel invitation, manage members | yes | yes (owner safeguards apply) | no |
 | better-auth profile/session, create workspace, accept/reject invitation, leave workspace | self-service | self-service | self-service (last-owner safeguards apply) |
 | POST projects | yes | yes | no |

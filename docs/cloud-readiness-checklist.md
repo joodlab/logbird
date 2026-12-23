@@ -15,8 +15,8 @@ open; it does not imply a reproduced exploit. No production deployment is claime
 | Per-project retention at scale | Pending | Hourly/on-demand worker, leases, exclusive purge lock, selective rollup rebuild present; 10M proof not run |
 | Sign-up abuse controls | Partial | Shared auth request limit and hashed/expiring OTP; per-email budgets, disposable-domain config and CAPTCHA hook missing |
 | Email deliverability | Pending operator setup | SPF/DKIM/DMARC and SMTP acceptance need a chosen domain/provider and a delivery receipt |
-| Workspace/account deletion and workspace export | Fail | Project deletion purges ClickHouse; organization plugin cascades Postgres without CH purge hook; account deletion disabled; project export exists, complete workspace export does not |
-| Service observability | Partial | Structured HTTP/worker logs and live/readiness probes exist. 2026-12-23, local: the [worker check](worker-progress.md#evidence) fires when the consumer stops. Metrics endpoint, a connected monitor and alert delivery evidence missing |
+| Workspace/account deletion and workspace export | Fail | Account and workspace deletion exist as an API and purge ClickHouse first ([details](account-and-workspace-deletion.md)); the console has no screens for them. Project export exists, complete workspace export does not |
+| Service observability | Partial | Structured HTTP/worker logs and live/readiness probes exist. 2026-12-23, local: the [worker check](worker-progress.md#evidence) fires when the consumer stops. The API can serve [request metrics](self-hosting.md#request-metrics). A connected monitor and alert delivery evidence missing |
 | Backups and disaster recovery | Pending | Deployment docs describe backups; restore rehearsal and provider receipts not supplied |
 | Hosting manifests and status page | Pending | Operations design/manifests tracked separately; no cloud provisioned |
 | 10M fictional one-project load | Pending | Requires an isolated load-test environment, sufficient memory/disk capacity and cleanup through project deletion |

@@ -20,6 +20,17 @@ export const routes = {
     revokeOthers: { method: 'POST', path: '/api/sessions/revoke-others', auth: 'session' },
   },
   workspace: { method: 'PATCH', path: '/api/workspace', auth: 'session' },
+  /** Owner-only, typed slug, purges every event first (./lifecycle.ts). POST again to retry an unfinished deletion. */
+  workspaceDeletion: {
+    status: { method: 'GET', path: '/api/workspace/deletion', auth: 'session' },
+    request: { method: 'POST', path: '/api/workspace/deletion', auth: 'session' },
+  },
+  /** Self-only (./lifecycle.ts): what it would do, an emailed code, then the deletion. */
+  accountDeletion: {
+    preview: { method: 'GET', path: '/api/account/deletion', auth: 'session' },
+    sendCode: { method: 'POST', path: '/api/account/deletion/code', auth: 'session' },
+    confirm: { method: 'POST', path: '/api/account/deletion', auth: 'session' },
+  },
   /** Sign-up mode only (SignupModeResponse, ./auth.ts), never the approved domains: works signed out. */
   signupMode: { method: 'GET', path: '/api/signup-mode', auth: 'none' },
 

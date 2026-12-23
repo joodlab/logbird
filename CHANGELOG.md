@@ -21,6 +21,7 @@
 - A Go SDK with a transactional PostgreSQL outbox, `net/http` request identity, redaction and tenant-scoped record history, and an example service. It runs from a source checkout and is not released as a module. [Go SDK](sdks/go/README.md)
 - Set `LOGBIRD_INTEGRITY_SIGNING_KEY` to get a signed manifest for every completed export, and check a file against it offline with `packages/evidence/verify-export.mjs`. The manifest states its own limits. [Export evidence](docs/export-evidence.md) (#141)
 - Projects can opt in to a retention lock, a retention pause, and two-person approval for exports. Evidence requests can be opened on a schedule. These are API-only for now. A pause stops Logbird's retention runs. It is not an indefinite legal hold: ClickHouse still deletes events 3,650 days after receipt. (#141)
+- Owners can delete a workspace with all its events, and people can delete their account. Both ask for a typed confirmation, and an active safeguard or being the last owner stops them. These are API-only for now. [Account and workspace deletion](docs/account-and-workspace-deletion.md) (#354, #373)
 
 ### Upgrade notes
 
@@ -31,6 +32,7 @@
 - Install the new packages from the release tarballs together with the `@logbird/sdk` of the same version, and check that npm lists a package before you install it from there. [Install](docs/integrating-a-backend.md#install-the-sdk)
 - `changeTerm` and stored per-change records and commits need the upgraded server. Send `metadata.commit` for an investigation that must also work with an older server. [Connecting events](docs/investigation.md)
 - Apply the `export_evidence` and `safeguard_fences` Postgres migrations before starting the API and worker. Nothing changes for a project without a safeguard. Safeguards also hold against API servers and workers from earlier releases during a rolling upgrade or rollback. [Upgrade and rollback](docs/export-evidence.md#upgrade-and-rollback) (#141)
+- Apply the additive `account_and_workspace_deletion` Postgres migration before starting the API, and update every API replica before anyone deletes a workspace. (#373)
 
 ## 0.6.1
 
