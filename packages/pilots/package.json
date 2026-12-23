@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@logbird/agents": "workspace:*",
     "@logbird/sdk": "workspace:*",
     "@logbird/tsconfig": "workspace:*",
     "@types/node": "^22.20.8",

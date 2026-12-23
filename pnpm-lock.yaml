@@ -1493,6 +1493,9 @@ importers:
 
   packages/pilots:
     devDependencies:
+      '@logbird/agents':
+        specifier: workspace:*
+        version: link:../integrations/agents
       '@logbird/sdk':
         specifier: workspace:*
         version: link:../sdk

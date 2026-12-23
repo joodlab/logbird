@@ -17,6 +17,7 @@ export const agentPilot: PilotScenario = {
     {
       operation: 'A',
       action: 'agent.run.started',
+      outcome: 'unknown',
       actor: 'usr_kai',
       executor: 'support-agent',
       tenant: 'ws_lark',
@@ -27,7 +28,7 @@ export const agentPilot: PilotScenario = {
     },
     {
       operation: 'A',
-      action: 'agent.tool.called',
+      action: 'agent.tool.attempted',
       actor: 'usr_kai',
       executor: 'support-agent',
       tenant: 'ws_lark',
@@ -40,6 +41,7 @@ export const agentPilot: PilotScenario = {
     {
       operation: 'A',
       action: 'agent.approval.requested',
+      outcome: 'unknown',
       actor: 'usr_kai',
       executor: 'support-agent',
       tenant: 'ws_lark',
@@ -51,14 +53,14 @@ export const agentPilot: PilotScenario = {
     },
     {
       operation: 'A',
-      action: 'agent.approval.granted',
+      action: 'agent.approval.decided',
       actor: 'usr_mona',
       executor: 'api',
       tenant: 'ws_lark',
       targets: ['agent_run:run_12', 'approval:apr_5'],
       parent: 3,
       description: 'Mona Dell approved the refund',
-      changes: [{ field: 'status', before: 'pending', after: 'granted' }],
+      changes: [{ field: 'status', before: 'pending', after: 'approved' }],
       evidence: { amount: '40.00', currency: 'USD' },
     },
     {
@@ -89,7 +91,7 @@ export const agentPilot: PilotScenario = {
     },
     {
       operation: 'A',
-      action: 'agent.tool.called',
+      action: 'agent.tool.denied',
       outcome: 'denied',
       actor: 'usr_kai',
       executor: 'support-agent',
@@ -102,7 +104,7 @@ export const agentPilot: PilotScenario = {
     },
     {
       operation: 'A',
-      action: 'agent.run.completed',
+      action: 'agent.run.finished',
       outcome: 'partial',
       actor: 'usr_kai',
       executor: 'support-agent',
@@ -116,6 +118,7 @@ export const agentPilot: PilotScenario = {
     {
       operation: 'B',
       action: 'agent.run.started',
+      outcome: 'unknown',
       actor: 'usr_noor',
       executor: 'support-agent',
       tenant: 'ws_finch',
@@ -166,7 +169,7 @@ export const agentPilot: PilotScenario = {
     total: 9,
     tenants: { ws_lark: 8, ws_finch: 1 },
     withoutTenant: 0,
-    outcomes: { unknown: 1, denied: 1, partial: 1 },
+    outcomes: { unknown: 4, denied: 1, partial: 1 },
     impersonated: 0,
     records: [
       { record: 'agent_run:run_12', tenantId: 'ws_lark', inTenant: 8, inProject: 9 },
@@ -178,20 +181,20 @@ export const agentPilot: PilotScenario = {
       id: 'refund-authority',
       looksFor: 'an approval request and the decision on it',
       find: (history) => {
-        const granted = history.first({ action: 'agent.approval.granted', outcome: 'success' });
-        const requested = granted?.parentEventId ? history.get(granted.parentEventId) : undefined;
-        if (!granted || requested?.action !== 'agent.approval.requested') return;
+        const approval = history.first({ action: 'agent.approval.decided', outcome: 'success' });
+        const requested = approval?.parentEventId ? history.get(approval.parentEventId) : undefined;
+        if (!approval || requested?.action !== 'agent.approval.requested') return;
         const asked = moneyOf(requested);
-        const allowed = moneyOf(granted);
-        const samePerson = requested.actor?.id === granted.actor?.id;
+        const allowed = moneyOf(approval);
+        const samePerson = requested.actor?.id === approval.actor?.id;
         const amounts =
           asked && asked === allowed
             ? `${allowed}, the amount the agent asked for`
             : `${allowed ?? 'an unrecorded amount'}, while the agent asked for ${asked ?? 'an unrecorded amount'}`;
         return {
-          statement: `${nameOf(granted.actor)} approved a refund of ${amounts}. ${samePerson ? 'The same person requested and approved it.' : `The run belonged to a different person, ${nameOf(requested.actor)}.`}`,
+          statement: `${nameOf(approval.actor)} approved a refund of ${amounts}. ${samePerson ? 'The same person requested and approved it.' : `The run belonged to a different person, ${nameOf(requested.actor)}.`}`,
           basis: 'recorded',
-          evidence: idsOf(requested, granted),
+          evidence: idsOf(requested, approval),
         };
       },
     },
@@ -215,7 +218,7 @@ export const agentPilot: PilotScenario = {
       id: 'tool-boundary',
       looksFor: 'a tool the policy refused',
       find: (history) => {
-        const refused = history.first({ action: 'agent.tool.called', outcome: 'denied' });
+        const refused = history.first({ action: 'agent.tool.denied' });
         if (!refused) return;
         return {
           statement: `The agent tried ${refused.evidence.tool ?? 'an unrecorded tool'} and the policy refused it with code ${refused.evidence.reasonCode ?? 'not recorded'}.`,

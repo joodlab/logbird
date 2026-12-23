@@ -89,7 +89,7 @@ export function decideApproval(host: PilotHost, command: Command, id: string): '
     if (granted) tx.put('approval', command.tenant, id, { ...approval, status: 'granted' });
     tx.record({
       ...base(command),
-      action: 'agent.approval.granted',
+      action: 'agent.approval.decided',
       outcome: granted ? 'success' : 'denied',
       targets: [{ type: 'approval', id }],
       metadata: { evidence: granted ? { amount: approval.amount, currency: 'USD' } : { reasonCode: 'self_approval' } },

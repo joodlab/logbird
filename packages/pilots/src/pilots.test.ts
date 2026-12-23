@@ -1,5 +1,6 @@
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { AGENT_ACTIONS } from '@logbird/agents';
 import type { EventInput } from '@logbird/sdk';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
@@ -139,6 +140,12 @@ it('explains the late fee only when the fee event records the status it read', (
   expect(answer.uncertainties.map((item) => item.id)).toContain('missing-outdated-status');
 });
 
+it('names agent actions as @logbird/agents sends them', () => {
+  const actions = history(pilot('agent')).flatMap(({ action }) => (action.startsWith('agent.') ? [action] : []));
+  expect(actions).toHaveLength(7);
+  expect(Object.values(AGENT_ACTIONS)).toEqual(expect.arrayContaining(actions));
+});
+
 it('treats instructions planted in a description as data', () => {
   const planted = history(pilot('agent')).map((event) => ({
     ...event,
@@ -149,7 +156,7 @@ it('treats instructions planted in a description as data', () => {
 
 it('reports an approval whose amount differs from the request', () => {
   const events = history(pilot('agent')).map((event) =>
-    event.action === 'agent.approval.granted' ? { ...event, evidence: { ...event.evidence, amount: '400.00' } } : event,
+    event.action === 'agent.approval.decided' ? { ...event, evidence: { ...event.evidence, amount: '400.00' } } : event,
   );
   expect(answerPilot(pilot('agent'), events).claims[0]?.statement).toContain('400.00 USD, while the agent asked for 40.00 USD');
 });

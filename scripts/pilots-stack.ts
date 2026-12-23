@@ -179,7 +179,7 @@ export async function openStack() {
     const errors: unknown[] = [];
     for (const step of steps) await step().catch((error: unknown) => errors.push(error));
     await Promise.allSettled([postgres.end(), clickhouse.close(), redis.quit()]);
-    if (errors.length) throw new AggregateError(errors, `Cleanup of ${name} is incomplete`);
+    if (errors.length) throw new AggregateError(errors, `Cleanup of ${name} is incomplete: ${errors.map(String).join('; ')}`);
     return neighbors.length;
   }
 
