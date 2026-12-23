@@ -23,7 +23,8 @@ the next release is a minor bump.
    migration, recovery and known limits. Keep an empty `## Unreleased` for later work.
 2. Set every tracked package.json version to X.Y.Z, including examples and SDK
    integrations, and `<VersionPrefix>` in `sdks/dotnet/Directory.Build.props` (the
-   .NET packages). Run `pnpm release:version`; passing a tag additionally checks it:
+   .NET packages) and `__version__` in `sdks/python/src/logbird/_version.py`.
+   Run `pnpm release:version`; passing a tag additionally checks it:
    `pnpm release:version v0.1.0`. Update the Compose default and .env.example version
    when selecting a new recommended self-host release.
 3. Use Node 22.22.3+ (22.x), 24.15+ (24.x) or 26+ and pnpm 12.29.0. Prepare isolated fictional service fixtures,

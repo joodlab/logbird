@@ -13,6 +13,8 @@ dist
 .tanstack
 **/src/generated
 **/src/paraglide
+__pycache__/
+.venv/
 
 # env
 .env

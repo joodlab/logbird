@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "logbird"
+dynamic = ["version"]
+description = "Audit logging for Python backends: record who did what to which record, then read that history back."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = []
+classifiers = ["Private :: Do Not Upload", "Typing :: Typed"]
+
+[project.optional-dependencies]
+django = ["django>=5.2"]
+fastapi = ["fastapi>=0.115"]
+sqlalchemy = ["sqlalchemy>=2.0", "psycopg>=3.2"]
+
+[dependency-groups]
+dev = [
+  "django-stubs>=6.0",
+  "httpx2>=2.0",
+  "mypy>=2.0",
+  "psycopg[binary]>=3.2",
+  "pytest>=9.0",
+  "ruff>=0.17",
+  "sqlalchemy[asyncio]>=2.0",
+  "uvicorn>=0.35",
+]
+
+[tool.hatch.version]
+path = "src/logbird/_version.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+pythonpath = ["../../examples/django", "../../examples/fastapi"]
+filterwarnings = ["error"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests", "../../examples/django", "../../examples/fastapi"]
+mypy_path = [".", "src", "../../examples/django", "../../examples/fastapi"]
+explicit_package_bases = true
+plugins = ["mypy_django_plugin.main"]
+
+[tool.django-stubs]
+django_settings_module = "tests.typing_settings"
+strict_settings = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["B", "C4", "E", "F", "I", "N", "PT", "RUF", "S", "SIM", "UP", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PT012", "S101", "S105", "S106", "SIM117"]
+"**/migrations/*" = ["RUF012"]
+"../../examples/django/shop/migrations/*" = ["RUF012"]
