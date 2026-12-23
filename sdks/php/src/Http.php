@@ -57,7 +57,6 @@ final readonly class Http
                 ...$headers,
             ],
             CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_PROTOCOLS_STR => 'http,https',
             CURLOPT_NOSIGNAL => true,
             CURLOPT_TIMEOUT_MS => $this->timeoutMs,
             CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$retryAfter): int {

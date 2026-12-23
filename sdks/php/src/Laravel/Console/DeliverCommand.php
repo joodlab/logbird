@@ -17,7 +17,8 @@ final class DeliverCommand extends Command
 
     public function handle(Outbox $outbox): int
     {
-        $this->trap([SIGTERM, SIGINT], function (): void {
+        // Without the pcntl extension these constants do not exist. Laravel then never calls the first function.
+        $this->trap(fn (): array => [SIGTERM, SIGINT], function (): void {
             // The request in progress finishes, so its receipts are kept.
             $this->stop = true;
         });

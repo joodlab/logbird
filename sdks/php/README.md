@@ -109,7 +109,8 @@ php artisan logbird:deliver --watch
 ```
 
 Restart it on every deploy, as you do for queue workers. It stops after the request in progress when it gets `SIGTERM`, and
-exits with an error when the database is lost, so let the supervisor restart it. Or use Laravel's scheduler:
+exits with an error when the database is lost, so let the supervisor restart it. Finishing the request needs the `pcntl`
+extension. Without it the process stops at once, and its events are sent again after a minute. Or use Laravel's scheduler:
 
 ```php
 Schedule::command('logbird:deliver')->everyTenSeconds()->withoutOverlapping(5);
