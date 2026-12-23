@@ -2,10 +2,25 @@ import { randomUUID } from 'node:crypto';
 import { closeProjectLocks, prisma, recordWorkerProgress } from '@logbird/database';
 import { Queue, Worker } from 'bullmq';
 import Redis from 'ioredis';
-import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { env } from './env';
 import { checkWorkerProgress, EXPECTED_JOBS, oldestDueSeconds, RETENTION_LATE_AFTER_SECONDS } from './progress-check';
 import { recordProgress } from './progress-record';
+
+/**
+ * This suite's own Postgres schema. Worker progress is one row per job for the whole database, so in the configured
+ * tables these tests would overwrite what a running worker recorded and see every other project. The connection's
+ * search path holds this schema only, and the code under test names its tables unqualified. Prisma's model methods
+ * name "public" whatever the search path: use raw SQL here.
+ */
+const schema = vi.hoisted(() => {
+  const name = `qa_progress_${globalThis.crypto.randomUUID().replaceAll('-', '')}`;
+  const url = new URL(process.env.DATABASE_URL ?? '');
+  url.searchParams.set('options', `-c search_path=${name}`);
+  process.env.DATABASE_URL = url.toString();
+  return name;
+});
+const sql = prisma.$executeRaw.bind(prisma);
 
 // Its own queue prefix: other suites and a local worker use the configured one.
 const prefix = `{qa-progress-${randomUUID()}}`;
@@ -19,8 +34,15 @@ const queue = (name: string) => {
 const check = () => checkWorkerProgress({ redis, prefix });
 const ago = (seconds: number) => new Date(Date.now() - seconds * 1000);
 
+beforeAll(async () => {
+  await prisma.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
+  for (const table of ['WorkerProgress', 'Project', 'RetentionRun'])
+    await prisma.$executeRawUnsafe(`CREATE TABLE "${schema}"."${table}" (LIKE public."${table}" INCLUDING ALL)`);
+  // Nothing below may run against the configured tables.
+  expect(await prisma.$queryRaw`SELECT current_schemas(false)::text AS path`).toEqual([{ path: `{${schema}}` }]);
+});
 beforeEach(async () => {
-  await prisma.workerProgress.deleteMany();
+  await sql`TRUNCATE "WorkerProgress", "Project", "RetentionRun"`;
   for (const { job } of EXPECTED_JOBS) await recordWorkerProgress(job, 'succeeded');
 });
 afterEach(async () => {
@@ -28,17 +50,17 @@ afterEach(async () => {
     await created.obliterate({ force: true });
     await created.close();
   }
-  await prisma.workerProgress.deleteMany();
 });
 afterAll(async () => {
+  await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
   await redis.quit();
   await closeProjectLocks();
   await prisma.$disconnect();
 });
 
 it('notices that consumption stopped while every store is healthy', async () => {
-  expect((await check()).jobs.every((job) => job.status === 'ok')).toBe(true);
-  await prisma.workerProgress.update({ where: { job: 'ingest-receipts.prune' }, data: { succeededAt: ago(181) } });
+  expect(await check()).toMatchObject({ status: 'ok', retention: { status: 'ok', overdueProjects: 0 } });
+  await sql`UPDATE "WorkerProgress" SET "succeededAt" = "succeededAt" - interval '181 seconds' WHERE "job" = 'ingest-receipts.prune'`;
   const report = await check();
   expect(report.status).toBe('late');
   expect(report.jobs.filter((job) => job.status !== 'ok')).toEqual([expect.objectContaining({ job: 'ingest-receipts.prune', status: 'late' })]);
@@ -46,7 +68,7 @@ it('notices that consumption stopped while every store is healthy', async () => 
   await recordWorkerProgress('ingest-receipts.prune', 'failed');
   expect((await check()).jobs[0]).toMatchObject({ status: 'late', failedSecondsAgo: 0 });
   // A job never seen is unknown, not ok.
-  await prisma.workerProgress.delete({ where: { job: 'retention.enforce' } });
+  await sql`DELETE FROM "WorkerProgress" WHERE "job" = 'retention.enforce'`;
   expect((await check()).jobs.find((job) => job.job === 'retention.enforce')).toMatchObject({ status: 'unknown', succeededSecondsAgo: null });
 });
 
@@ -71,43 +93,42 @@ it('measures how long due work has waited, with no worker to promote it', async 
 });
 
 it('records a job only once a worker consumed it', async () => {
-  await prisma.workerProgress.deleteMany();
+  await sql`DELETE FROM "WorkerProgress"`;
+  const recorded = () =>
+    prisma.$queryRaw`SELECT "job", "succeededAt" IS NOT NULL AS succeeded, "failedAt" IS NOT NULL AS failed FROM "WorkerProgress"`;
   const created = queue('alert-email');
   await created.add('alert-email', {});
   await created.add('something-else', {});
   await new Promise((resolve) => setTimeout(resolve, 200));
-  expect(await prisma.workerProgress.count()).toBe(0);
+  expect(await recorded()).toEqual([]);
   const worker = new Worker('alert-email', async () => undefined, { connection: redis, prefix });
   recordProgress(worker);
-  await expect.poll(() => prisma.workerProgress.findMany()).toEqual([{ job: 'alert-email', succeededAt: expect.any(Date), failedAt: null }]);
+  await expect.poll(recorded).toEqual([{ job: 'alert-email', succeeded: true, failed: false }]);
   await worker.close();
 });
 
 it('names projects whose retention deadline passed, however the run ended', async () => {
-  const organizationId = randomUUID();
-  await prisma.organization.create({ data: { id: organizationId, slug: organizationId, name: 'QA progress', createdAt: new Date() } });
-  try {
-    const project = async (name: string, status: string, finishedSecondsAgo: number) => {
-      const { id } = await prisma.project.create({ data: { organizationId, name, slug: name, createdAt: ago(86_400 * 400) } });
-      const at = ago(finishedSecondsAgo);
-      await prisma.retentionRun.create({ data: { projectId: id, retentionDays: 90, cutoff: at, startedAt: at, finishedAt: at, status } });
-      return id;
-    };
-    const fresh = await project('fresh', 'completed', 60);
-    const stale = await project('stale', 'completed', RETENTION_LATE_AFTER_SECONDS + 60);
-    const failing = await project('failing', 'failed', 60);
-    const young = (await prisma.project.create({ data: { organizationId, name: 'new', slug: 'new' } })).id;
-    const report = await check();
-    const late = report.retention.longestOverdue.map((entry) => entry.projectId);
-    expect(report.retention.status).toBe('late');
-    // Never completed, so overdue since it was created: the longest.
-    expect(late.indexOf(failing)).toBeLessThan(late.indexOf(stale));
-    expect(late).toEqual(expect.arrayContaining([failing, stale]));
-    expect(late).not.toContain(fresh);
-    expect(late).not.toContain(young);
-  } finally {
-    await prisma.organization.delete({ where: { id: organizationId } });
-  }
+  const project = async (createdAt: Date, run?: { status: string; finishedSecondsAgo: number }) => {
+    const id = randomUUID();
+    await sql`INSERT INTO "Project" ("id", "organizationId", "name", "slug", "createdAt", "updatedAt") VALUES (${id}, 'qa', 'QA', ${id}, ${createdAt}, ${createdAt})`;
+    if (run) {
+      const at = ago(run.finishedSecondsAgo);
+      await sql`INSERT INTO "RetentionRun" ("id", "projectId", "retentionDays", "cutoff", "startedAt", "finishedAt", "status")
+        VALUES (${randomUUID()}, ${id}, 90, ${at}, ${at}, ${at}, ${run.status})`;
+    }
+    return id;
+  };
+  const old = ago(86_400 * 400);
+  await project(old, { status: 'completed', finishedSecondsAgo: 60 });
+  await project(new Date());
+  expect((await check()).retention).toMatchObject({ status: 'ok', overdueProjects: 0, longestOverdue: [] });
+  const stale = await project(old, { status: 'completed', finishedSecondsAgo: RETENTION_LATE_AFTER_SECONDS + 60 });
+  const failing = await project(old, { status: 'failed', finishedSecondsAgo: 60 });
+  const { retention, status } = await check();
+  expect(status).toBe('late');
+  expect(retention).toMatchObject({ status: 'late', overdueProjects: 2 });
+  // Never completed, so overdue since it was created: the longest. Exactly these two: no other project is seen.
+  expect(retention.longestOverdue.map((entry) => entry.projectId)).toEqual([failing, stale]);
 });
 
 it('answers unknown, in bounded time, when Redis cannot be reached', async () => {
