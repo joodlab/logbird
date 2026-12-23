@@ -4,6 +4,8 @@ import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
 import { captureHealthSchema } from '@logbird/contracts';
 import { prisma } from '@logbird/database';
+import { commitMetadata, compareRecord, createEvidence } from '@logbird/investigation';
+import { collectEvidence } from '@logbird/investigation/collect';
 import { createOutbox, outboxSchemaSql } from '@logbird/outbox';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { app } from './app';
@@ -119,4 +121,51 @@ it('reports a real id conflict and delivers its correction', async () => {
   expect(await outbox.reconcile({ readKey: readKey.secret })).toMatchObject({ checked: 4, matched: 4, missing: [] });
   // first, taken (the other producer's), sibling, the correction and vanished: requeueing a stored event added nothing.
   expect(await f.count()).toBe(5);
+});
+
+it('rebuilds a record from the commit statements its transactions stored', async () => {
+  const scope = { tenant: 'biz_harbor', environment: 'production' };
+  const record = { type: 'project', id: f.project };
+  const outbox = createOutbox({
+    db: prisma,
+    table,
+    endpoint,
+    apiKey: f.key.secret,
+    defaults: { tenant: { id: scope.tenant }, environment: scope.environment },
+  });
+  const rename = (version: number, before: string | undefined, after: string, fail = false) =>
+    prisma.$transaction(async (tx) => {
+      await tx.project.update({ where: { id: f.project }, data: { name: after } });
+      const commit = { record, state: 'committed', at: new Date().toISOString(), version, changesComplete: true, omittedMeansNotSet: true };
+      await outbox.enqueue(tx, {
+        action: 'project.renamed',
+        targets: [record],
+        changes: [{ field: 'name', ...(before === undefined ? {} : { before }), after }],
+        metadata: { commit: { ...commit, ...(before === undefined ? { effect: 'create' } : { previousVersion: version - 1 }) } },
+      });
+      if (fail) throw new Error('undone');
+    });
+  await rename(1, undefined, 'QA harbor');
+  await expect(rename(2, 'QA harbor', 'QA never saved', true)).rejects.toThrow('undone');
+  await rename(2, 'QA harbor', 'QA harbour');
+  expect(await outbox.drain()).toMatchObject({ delivered: 2, rejected: 0 });
+
+  const collected = await collectEvidence({ endpoint, readKey: readKey.secret }, { scope, records: [record] });
+  expect(collected.reads.every((read) => read.complete)).toBe(true);
+  const evidence = createEvidence({ ...collected, interpret: commitMetadata });
+  expect(evidence.issues).toEqual([]);
+  // The rolled-back rename stored no event, so nothing here can mistake it for a version.
+  const { from, to, fields } = compareRecord(evidence, record, { version: '1' }, 'latest');
+  expect([from, to]).toMatchObject([
+    { status: 'complete', version: '1' },
+    { status: 'complete', version: '2', gaps: [] },
+  ]);
+  expect(fields).toMatchObject([
+    {
+      field: 'name',
+      from: { status: 'known', value: { kind: 'string', text: 'QA harbor' } },
+      to: { status: 'known', value: { kind: 'string', text: 'QA harbour' } },
+      changedBy: [{ version: '2' }],
+    },
+  ]);
 });
