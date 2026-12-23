@@ -1,0 +1,23 @@
+{
+  "name": "@logbird/pilots",
+  "version": "0.6.1",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@logbird/sdk": "workspace:*",
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "^22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

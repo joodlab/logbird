@@ -83,6 +83,8 @@ See examples/hono, examples/tanstack-start, examples/vue and examples/nuxt. Run 
 4730 with Logbird on 4731. Supply keys through server environment variables only. Examples use
 fictional records and are not production authorization policies. See each README for commands.
 
+For whole journeys across six kinds of product, with tenants, roles, retries and exports, see [synthetic pilots](pilots.md).
+
 ## Console snippets and maintenance
 
 The in-app setup/key snippets remain in apps/app/src/lib/snippets.ts (search for

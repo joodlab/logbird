@@ -41,6 +41,7 @@
     "examples/embed": { "entry": ["client/{element,react,vue}.ts"] },
     "examples/hono": { "entry": ["sdk-host-context.ts"] },
     "examples/nuxt": { "entry": ["server/logbird.ts!"] },
+    "examples/pilots": { "entry": ["src/crash-after-commit.ts"] },
     // Check private package subpaths without treating the published SDK or adapters as internal APIs.
     "packages/auth": { "includeSubpathExports": true },
     "packages/ui": { "includeSubpathExports": true },
