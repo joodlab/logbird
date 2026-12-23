@@ -2,7 +2,7 @@
 
 Prepare, deliver and read Logbird audit events from a Java 17+ backend.
 
-> **Not on Maven Central.** Build it from this repository. The API can still change.
+> **A local development snapshot, not on Maven Central.** Build it from this repository. The API can still change.
 
 The SDK is small on purpose: it has no queue and never retries on its own. You store the events, normally in the
 transaction of the change they describe, and decide when to send them. [`examples/spring-boot`](../../examples/spring-boot)
@@ -124,6 +124,7 @@ call the [HTTP API](../../docs/SPEC.md#5-server-api).
 
 ```sh
 mvn -f sdks/java/pom.xml verify
+node sdks/java/check-version.mjs   # after changing the version
 ```
 
 The redaction tests read the fixture that the TypeScript and .NET SDKs share, and run every case that uses the default

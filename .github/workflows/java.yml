@@ -1,0 +1,61 @@
+name: Java SDK
+
+# Tests only. The SDK is a local development snapshot: nothing here publishes or uploads it.
+
+on:
+  pull_request:
+    paths:
+      - 'sdks/java/**'
+      - 'examples/spring-boot/**'
+      # RedactionTest reads this fixture, which the TypeScript and .NET SDKs share.
+      - 'sdks/dotnet/tests/Logbird.Tests/Fixtures/redaction-parity.json'
+      - '.github/workflows/java.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'sdks/java/**'
+      - 'examples/spring-boot/**'
+      - 'sdks/dotnet/tests/Logbird.Tests/Fixtures/redaction-parity.json'
+      - '.github/workflows/java.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  java:
+    name: Java SDK and Spring Boot example
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: bookings
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U ci -d bookings" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the SDK version
+        run: node sdks/java/check-version.mjs
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      # Installs into the runner's local Maven repository, where the example finds the SDK.
+      - name: Test and install the SDK
+        run: mvn -B -ntp -f sdks/java/pom.xml install
+      # LiveLogbirdTest skips without LOGBIRD_IT_* variables.
+      - name: Test and package the example
+        env:
+          SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:5432/bookings
+          SPRING_DATASOURCE_USERNAME: ci
+          SPRING_DATASOURCE_PASSWORD: ci
+        run: mvn -B -ntp -f examples/spring-boot/pom.xml package
