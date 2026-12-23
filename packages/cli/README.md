@@ -1,9 +1,10 @@
 # Logbird CLI
 
 `logbird init` plans the Logbird setup of a TypeScript application. `logbird coverage` lists the writes in its code, says
-which of them record an event, and fails a pull request that adds one that does not.
+which of them record an event, and fails a pull request that adds one that does not. To run Logbird itself, see
+[Operate an installation](#operate-an-installation).
 
-Both commands read files and nothing else. They never import or run your code, open a network connection, need a Logbird
+`init` and `coverage` read files and nothing else. They never import or run your code, open a network connection, need a Logbird
 key or read `.env` files. **An `instrumented` result means the code contains the call. It does not mean that an event
 arrived**: see [Code and delivered events](#code-and-delivered-events).
 
@@ -39,7 +40,7 @@ Run it in the application's folder, or at the root of a pnpm, npm or Yarn worksp
 `--app <folder>` to pick one.
 
 Init only creates files. It never changes or replaces one that exists, and it lists the edits to your own code, with
-their file and line, for you to make.
+their file and line, for you to make. Run it again to see what is left.
 
 | File | Purpose |
 | --- | --- |
@@ -144,3 +145,9 @@ never ran. After a deployment, make one of the listed writes and look for its ac
 when the first events arrive. In production, watch `onError` and `onDrop` in `src/logbird/client.ts`.
 
 The [booking example](https://github.com/joodlab/logbird/tree/master/examples/cli-bookings) has a test for each half.
+
+## Operate an installation
+
+`logbird dev`, `doctor`, `backup`, `restore`, `preflight` and `benchmark` work in a checkout of the Logbird repository. They
+connect to your services and print a plan until you add `--execute`. See
+[Operator commands](https://github.com/joodlab/logbird/blob/master/docs/operator-commands.md).

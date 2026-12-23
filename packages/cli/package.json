@@ -2,7 +2,7 @@
   "name": "@logbird/cli",
   "version": "0.6.1",
   "license": "MIT",
-  "description": "Set up Logbird in an application and check which writes its code records.",
+  "description": "Set up Logbird in an application, check which writes its code records, and operate a self-hosted installation.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/joodlab/logbird.git",

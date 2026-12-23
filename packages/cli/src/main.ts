@@ -5,7 +5,9 @@ import { CliError, readWorkspace } from './files.ts';
 import { runInit } from './init.ts';
 import { coverageText, initText } from './report.ts';
 
-const HELP = `Usage: logbird <command> [options]
+export const HELP = `Usage: logbird <command> [options]
+
+In your application:
 
   logbird init       Plan the Logbird setup of an application. Writes nothing without --write.
     --write          Create the planned files. Existing files are never changed.
@@ -16,12 +18,42 @@ const HELP = `Usage: logbird <command> [options]
     --ci             Compare with the baseline. Fails when coverage got worse or a new field is unclassified.
     --strict         With --ci, also fail on new code that could not be followed.
 
-  Both commands
+  init and coverage
     --app <folder>   Use one application of a workspace. Repeat it for more.
     --json           Print JSON.
-    --help, --version
 
-Exit codes: 0 success, 1 the comparison failed, 2 the command could not run.
+In a checkout of Logbird, to operate an installation. Without --execute these only read and print a plan:
+
+  logbird dev        Run Logbird from source with fictional data, in databases of its own on the servers you already run.
+    --name <name>    The databases logbird_dev_<name>. Default: local.
+    --port <port>    The console. The API uses the next port. Default: 4600.
+    --check          Stop after the checks and a round trip.
+
+  logbird doctor     Check the settings, the services and readiness. --execute also sends one event and reads it back.
+    --url <origin>   Where the console answers. Default: the port in the environment file.
+
+  logbird backup     Capture Postgres and ClickHouse with their counts and checksums.
+    --out <folder>   Default: .tmp/backups in the checkout.
+
+  logbird restore <set>  Restore a set into new databases, compare it with the capture, and drop them.
+    --normalize      Also rehearse the step that follows a native ClickHouse restore.
+    --migrate        Also run this checkout's migrations on the copy.
+    --into <name>    Name the copy. It must start with logbird_verify_ and not exist.
+    --keep           Keep the copy.
+
+  logbird preflight  Say whether an upgrade to this checkout can start.
+    --set <set>      The backup to return to. It must have been restored and compared.
+
+  logbird benchmark  List the benchmark profiles. Nothing is measured without --run.
+    --run reads      Time a few reads on a small fixture in the databases of logbird dev.
+
+  doctor, backup, restore and preflight
+    --env-file <file>, --project <name>, --compose-file <file>   The installation, as you give it to docker compose.
+    --postgres-container <name>, --clickhouse-container <name>   The containers, when Compose does not run them.
+
+All commands: --json, --help. logbird --version prints the version.
+
+Exit codes: 0 success, 1 a comparison or check failed, 2 the command could not run.
 `;
 
 export interface Output {

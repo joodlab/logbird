@@ -1,7 +1,10 @@
 #!/usr/bin/env node
-import { main } from './main.ts';
+import { HELP, main } from './main.ts';
+import { isOperation, operate } from './ops/main.ts';
 
-process.exitCode = main(process.argv.slice(2), process.cwd(), {
-  out: (text) => process.stdout.write(text),
-  error: (text) => process.stderr.write(text),
-});
+const args = process.argv.slice(2);
+const output = {
+  out: (text: string) => process.stdout.write(text),
+  error: (text: string) => process.stderr.write(text),
+};
+process.exitCode = isOperation(args[0]) ? await operate(args, process.cwd(), output, HELP) : main(args, process.cwd(), output);

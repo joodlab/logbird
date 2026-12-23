@@ -9,6 +9,7 @@
   },
   "packageManager": "pnpm@12.29.0",
   "scripts": {
+    "logbird": "node packages/cli/src/cli.ts",
     "build": "turbo run build",
     "dev": "turbo watch dev --filter=!./examples/*",
     "dev:server": "turbo watch dev -F @logbird/server...",
