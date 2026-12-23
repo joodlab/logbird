@@ -53,9 +53,12 @@ export function changeAttribution(event: AuditEvent): readonly ChangeFact[] | nu
   const wholeEvent = whole?.[0];
   const disputed = stated.map((change) => wholeEvent !== undefined && contradicts(change, wholeEvent));
   const shared = disputed.includes(true) ? undefined : wholeEvent;
+  // One version of one record is one commit, so an id stated on some of its changes holds for the others.
+  const [commitId, ...otherIds] = new Set(stated.flatMap((change) => change.commitId ?? []));
+  const sharedId = shared?.version !== undefined && commitId !== undefined && !otherIds.length ? { commitId } : {};
   const facts = new Map<string, Omit<ChangeFact, 'changes'> & { changes: { index: number }[] }>();
   for (const [index, change] of stated.entries()) {
-    const own = { ...(shared && { record: shared.record, version: shared.version, state: shared.settlement }), ...change };
+    const own = { ...(shared && { record: shared.record, version: shared.version, state: shared.settlement }), ...sharedId, ...change };
     let settlement: Settlement = 'unknown';
     let records = own.record ? [own.record] : namedRecords(event);
     if (disputed[index] && wholeEvent) {

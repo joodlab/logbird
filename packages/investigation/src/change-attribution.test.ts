@@ -119,6 +119,11 @@ describe('changeAttribution', () => {
     // It speaks for all changes, so a silent one is covered. Its links are for one version, so two versions get none.
     const [silent] = facts({ changes: [total(540, 54, '4', { state: 'committed' }), change('note', 'a', 'b')], ...metadata(more) }) ?? [];
     expect(silent).toMatchObject({ ...whole, changes: [{ index: 0 }, { index: 1 }] });
+    // Nor does a commit id on only some changes of that version split it. Two different ids do.
+    const partly = (...ids: string[]) =>
+      facts({ changes: [change('note', 'a', 'b'), ...ids.map((id) => total(1, 2, '4', tx(id)))], ...metadata(more) });
+    expect(partly('tx_4')).toMatchObject([{ ...whole, commitId: 'tx_4', changes: [{ index: 0 }, { index: 1 }] }]);
+    expect(partly('tx_4', 'tx_5')).toHaveLength(3);
     const { version: _, ...unversioned } = more;
     const split = facts({ changes: [total(540, 54, '4'), total(54, 60, '5')], ...metadata(unversioned) }) ?? [];
     expect(split.map(({ version }) => version)).toEqual(['4', '5']);

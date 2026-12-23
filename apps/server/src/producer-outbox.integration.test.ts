@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
 import { captureHealthSchema } from '@logbird/contracts';
 import { prisma } from '@logbird/database';
-import { commitMetadata, compareRecord, createEvidence } from '@logbird/investigation';
+import { changeAttribution, commitMetadata, compareRecord, createEvidence, reconstruct } from '@logbird/investigation';
 import { collectEvidence } from '@logbird/investigation/collect';
 import { createOutbox, outboxSchemaSql } from '@logbird/outbox';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -168,4 +168,111 @@ it('rebuilds a record from the commit statements its transactions stored', async
       changedBy: [{ version: '2' }],
     },
   ]);
+});
+
+it('attributes each change to the record and commit stated for it, or for the whole event', async () => {
+  const scope = { tenant: 'biz_quay', environment: 'production' };
+  const [first, second, third] = ['room_1', 'room_2', 'room_3'].map((id) => ({ type: 'room', id })) as [Room, Room, Room];
+  type Room = { type: string; id: string };
+  const outbox = createOutbox({
+    db: prisma,
+    table,
+    endpoint,
+    apiKey: f.key.secret,
+    defaults: { tenant: { id: scope.tenant }, environment: scope.environment },
+  });
+  const at = new Date().toISOString();
+  const whole = { state: 'committed', at, changesComplete: true, omittedMeansNotSet: true };
+  const tx = (id: string, state: 'committed' | 'rolled_back' = 'committed') => ({ state, id });
+  const price = (after: number, before?: number) => ({ field: 'price', ...(before === undefined ? {} : { before }), after });
+  await outbox.enqueueStandalone(
+    // Stated for the whole event.
+    {
+      id: 'whole',
+      action: 'room.created',
+      targets: [first],
+      changes: [price(100)],
+      metadata: { commit: { ...whole, record: first, version: 1, effect: 'create' } },
+    },
+    // Stated on each change, for two records in one transaction.
+    {
+      id: 'each',
+      action: 'rooms.repriced',
+      targets: [first, second],
+      changes: [
+        { ...price(120, 100), record: { ...first, version: 2 }, commit: tx('tx_2') },
+        { ...price(80, 70), record: { ...second, version: 5 }, commit: tx('tx_2') },
+        { ...price(1, 70), record: { ...second, version: 6 }, commit: tx('tx_3', 'rolled_back') },
+      ],
+    },
+    // Both, in agreement: the event's statement adds what a change cannot say.
+    {
+      id: 'mixed',
+      action: 'room.repriced',
+      targets: [first],
+      changes: [
+        { ...price(130, 120), record: { ...first, version: 3 }, commit: tx('tx_4') },
+        { field: 'note', after: 'sea view' },
+      ],
+      metadata: { commit: { ...whole, record: first, version: 3, previousVersion: 2 } },
+    },
+    // Both, naming different records.
+    {
+      id: 'disputed',
+      action: 'room.repriced',
+      targets: [second, third],
+      changes: [{ ...price(60, 50), record: { ...third, version: 9 }, commit: tx('tx_5') }],
+      metadata: { commit: { ...whole, record: second, version: 9 } },
+    },
+    // The SDK hides the value and keeps the ids. The producer hid the other record's id itself.
+    {
+      id: 'redacted',
+      action: 'rooms.secured',
+      targets: [second, third],
+      changes: [
+        { field: 'password', after: 'fictional-door-code', record: { ...second, version: 7 }, commit: tx('tx_6') },
+        { field: 'floor', after: 4, record: { type: 'room', id: '[redacted]', version: 2 }, commit: tx('tx_6') },
+      ],
+    },
+  );
+  expect(await outbox.drain()).toMatchObject({ delivered: 5, rejected: 0 });
+
+  const collected = await collectEvidence({ endpoint, readKey: readKey.secret }, { scope, records: [first, second, third] });
+  expect(collected.reads.every((read) => read.complete)).toBe(true);
+  const evidence = createEvidence({ ...collected, interpret: changeAttribution });
+  const facts = (id: string) =>
+    evidence.facts
+      .filter((fact) => fact.eventId === id)
+      .map(({ record, settlement, version, previousVersion, changes }) => ({
+        record: record.id,
+        settlement,
+        version,
+        ...(previousVersion && { previousVersion }),
+        changes: changes.map(({ index }) => index),
+      }));
+  expect(facts('whole')).toEqual([{ record: 'room_1', settlement: 'committed', version: '1', changes: [0] }]);
+  expect(facts('each')).toEqual([
+    { record: 'room_1', settlement: 'committed', version: '2', changes: [0] },
+    { record: 'room_2', settlement: 'committed', version: '5', changes: [1] },
+    { record: 'room_2', settlement: 'rolled_back', version: '6', changes: [2] },
+  ]);
+  expect(facts('mixed')).toEqual([{ record: 'room_1', settlement: 'committed', version: '3', previousVersion: '2', changes: [0, 1] }]);
+  expect(facts('disputed').map(({ record, settlement }) => [record, settlement])).toEqual([
+    ['room_3', 'conflicting'],
+    ['room_2', 'conflicting'],
+  ]);
+  expect(evidence.issues).toMatchObject([{ kind: 'statements_conflict', id: 'disputed' }]);
+  // An id that was hidden is no statement: the change may belong to either record.
+  expect(facts('redacted')).toEqual([
+    { record: 'room_2', settlement: 'committed', version: '7', changes: [0] },
+    { record: 'room_2', settlement: 'unknown', version: undefined, changes: [1] },
+    { record: 'room_3', settlement: 'unknown', version: undefined, changes: [1] },
+  ]);
+  expect(JSON.stringify(collected.events)).not.toContain('fictional-door-code');
+
+  expect(reconstruct(evidence, first, { version: '3' }).fields).toMatchObject([
+    { field: 'note', status: 'known', value: { kind: 'string', text: 'sea view' } },
+    { field: 'price', status: 'known', value: { kind: 'number', text: '130' } },
+  ]);
+  expect(reconstruct(evidence, second, { version: '7' }).fields).toContainEqual(expect.objectContaining({ field: 'password', status: 'hidden' }));
 });
