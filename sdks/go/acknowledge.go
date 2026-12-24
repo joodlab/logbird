@@ -45,10 +45,10 @@ func acknowledge(answer []byte, results []Result, partial bool) {
 	}
 
 	ids, _ := receipt["ids"].([]any)
-	accepted, _ := receipt["accepted"].(float64)
+	accepted, counted := receipt["accepted"].(float64)
 	warnings, hasWarnings := receipt["warnings"].([]any)
 	_, sentWarnings := receipt["warnings"]
-	if ids == nil || int(accepted) != len(ids) || len(ids) > len(results) || !hasRejected || len(rejected) != len(refused) ||
+	if ids == nil || !counted || accepted != float64(len(ids)) || len(ids) > len(results) || !hasRejected || len(rejected) != len(refused) ||
 		(partial || sentWarnings) && !hasWarnings {
 		return
 	}

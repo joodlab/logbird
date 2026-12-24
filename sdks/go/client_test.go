@@ -63,6 +63,11 @@ func TestAcknowledge(t *testing.T) {
 		{"new code", "a", `{"accepted":0,"ids":[],"rejected":[{"index":0,"reason":"x","code":"new"}]}`, "R:unknown"},
 		{"not checked", "a b", `{"accepted":1,"ids":["b"],"rejected":[{"index":0,"reason":"x","code":"unverified_after_parse_failure"}]}`, "U D"},
 		{"wrong count", "a", `{"accepted":2,"ids":["a"],"rejected":[]}`, "U"},
+		{"fractional count", "a", `{"accepted":1.5,"ids":["a"],"rejected":[]}`, "U"},
+		{"fractional count keeps a rejection", "a b", `{"accepted":1.5,"ids":["a"],"rejected":[{"index":1,"reason":"x","code":"invalid_event"}]}`, "U R:invalid_event"},
+		{"count as text", "a", `{"accepted":"1","ids":["a"],"rejected":[]}`, "U"},
+		{"no count", "a", `{"ids":["a"],"rejected":[]}`, "U"},
+		{"huge count", "a", `{"accepted":1e300,"ids":["a"],"rejected":[]}`, "U"},
 		{"foreign id", "a b", `{"accepted":2,"ids":["a","z"],"rejected":[]}`, "U U"},
 		{"foreign id keeps a rejection", "a b", `{"accepted":1,"ids":["z"],"rejected":[{"index":0,"reason":"x","code":"invalid_event"}]}`, "R:invalid_event U"},
 		{"rejection out of range", "a", `{"accepted":1,"ids":["a"],"rejected":[{"index":1,"reason":"x"}]}`, "U"},
@@ -79,6 +84,9 @@ func TestAcknowledge(t *testing.T) {
 	}
 	for _, test := range []struct{ name, sent, answer, want string }{
 		{"pending", "a b", `{"accepted":1,"ids":["a"],"rejected":[],"warnings":[],"indices":[1],"eventIds":["b"]}`, "D U"},
+		{"fractional count", "a b", `{"accepted":1.5,"ids":["a"],"rejected":[],"warnings":[],"indices":[1],"eventIds":["b"]}`, "U U"},
+		{"fractional count keeps a rejection", "a b c", `{"accepted":1.5,"ids":["a"],"rejected":[{"index":2,"reason":"x","code":"invalid_event"}],"warnings":[],"indices":[1],"eventIds":["b"]}`, "U U R:invalid_event"},
+		{"no count", "a b", `{"ids":["a"],"rejected":[],"warnings":[],"indices":[1],"eventIds":["b"]}`, "U U"},
 		{"no positions", "a b", `{"accepted":1,"ids":["a"],"rejected":[],"warnings":[]}`, "U U"},
 		{"no warnings", "a b", `{"accepted":1,"ids":["a"],"rejected":[],"indices":[1],"eventIds":["b"]}`, "U U"},
 		{"wrong id at a position", "a b", `{"accepted":1,"ids":["a"],"rejected":[],"warnings":[],"indices":[1],"eventIds":["a"]}`, "U U"},
