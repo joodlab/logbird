@@ -4,6 +4,7 @@
 
 ```ts
 
+import { AuditCarrier } from '@logbird/sdk/integration';
 import { EventInput } from '@logbird/sdk';
 import { LogbirdError } from '@logbird/sdk';
 import { RedactionOptions } from '@logbird/sdk';
@@ -216,6 +217,18 @@ export interface ReconcileReport {
 
 // @public (undocumented)
 export type SqlClient = PgClient | PrismaSqlClient;
+
+// @public
+export type TransactionAudit = (action: string, event?: Partial<EventInput>) => Promise<string>;
+
+// @public
+export function transactionAudit(outbox: Pick<Outbox, 'enqueue'>, transaction: SqlClient, identity?: TransactionIdentity): TransactionAudit;
+
+// @public
+export interface TransactionIdentity extends Partial<AuditCarrier> {
+    // (undocumented)
+    executor?: EventInput['executor'];
+}
 
 // (No @packageDocumentation comment for this package)
 
