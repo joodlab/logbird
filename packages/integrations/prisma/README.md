@@ -97,8 +97,10 @@ row targets and values. Nested writes, cascades and raw SQL writes such as
 
 ### What each change states
 
-> Newer than 0.6.1 and not released yet: use it from a source checkout. Servers up to 0.6.1 keep these fields in the
-> original payload only.
+> Not in 0.6.0. Until a release carries it,
+> [build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
+> The server needs ClickHouse migration `014_change_attribution.sql`; an older one keeps these fields in the original payload
+> only.
 
 With `capture: 'full'`, every entry of `changes` says which record it belongs to and what is known of the commit:
 

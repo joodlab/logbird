@@ -8,8 +8,8 @@ For a TypeScript backend with Hono, Prisma or BullMQ, the [Logbird CLI](../packa
 setup for review and check in CI that new writes record an event.
 
 Using C# and .NET? Start with [Logbird for .NET](sdk-dotnet.md). Using Python? Start with
-[Logbird for Python](sdk-python.md). The advice below on what to record and how to model
-events applies to both.
+[Logbird for Python](sdk-python.md). [PHP and Laravel](../sdks/php/README.md) and [Java](../sdks/java/README.md) have SDKs to use
+from a checkout. The advice below on what to record and how to model events applies to all of them.
 
 ## Configure delivery
 
@@ -41,7 +41,7 @@ For later releases, check
 `pnpm view @logbird/prisma versions` before installing from npm.
 
 `@logbird/outbox`, `@logbird/investigation`, `@logbird/embed`, `@logbird/cli`, `@logbird/agents`, `@logbird/mcp`, the SDK's `@logbird/sdk/delivery`
-entry point, `changeTerm`, and `record` and `commit` on a change are not in 0.6.0, on npm or on its GitHub Release. Until a release carries them,
+entry point, `changeTerm`, and `record` and `commit` on a change, also from `@logbird/prisma`, are not in 0.6.0, on npm or on its GitHub Release. Until a release carries them,
 [build the tarballs from a checkout](#install-from-tarballs).
 
 #### Requirements for 0.6.0

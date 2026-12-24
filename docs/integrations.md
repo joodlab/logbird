@@ -2,8 +2,9 @@
 
 We maintain integrations for the stacks we use first: Hono, TanStack Start, Vue and Nuxt.
 Next.js and NestJS have [examples](#nextjs-and-nestjs) to copy from instead of a package.
-[Django, FastAPI and SQLAlchemy](sdk-python.md) have a Python SDK of their own.
-Express and Laravel follow when we use them. Generated clients remain deferred;
+[Django, FastAPI and SQLAlchemy](sdk-python.md), [Laravel](../sdks/php/README.md) and [Java](../sdks/java/README.md), with a
+[Spring Boot example](../examples/spring-boot/README.md), have SDKs of their own that you use from a checkout.
+Express follows when we use it. Generated clients remain deferred;
 the adapters on this page use the hand-maintained TypeScript SDK. The [SDK comparison](sdk-compatibility.md) lists
 what each SDK does.
 
@@ -62,9 +63,10 @@ refresh and loadMore, discards stale responses and renders through an optional h
 
 The adapters above queue events in memory. [`@logbird/outbox`](../packages/integrations/outbox/README.md) stores an
 event in your PostgreSQL transaction instead, delivers it from a worker (a BullMQ one is included), and reports the
-backlog, refused events and lost receipts. `examples/transactional-outbox` runs the whole path.
+backlog, refused events and lost receipts. The outbox keeps the exact bytes of an event and sends them again on every
+attempt. Outboxes for other languages are in the [SDK comparison](sdk-compatibility.md#outboxes).
 
-[`examples/transactional-outbox`](../examples/transactional-outbox) uses it next to the automatic Prisma adapter, and
+[`examples/transactional-outbox`](../examples/transactional-outbox) runs the whole path. It uses the outbox next to the automatic Prisma adapter, and
 shows how to record each change once. The adapter states on each change which record it belongs to and whether its
 transaction committed: see [what each change states](../packages/integrations/prisma/README.md#what-each-change-states).
 

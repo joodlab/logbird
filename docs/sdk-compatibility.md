@@ -1,7 +1,8 @@
 # SDK comparison
 
-What the TypeScript, .NET and Python SDKs do in the source of the next release, and where they differ. Every SDK sends
-the same event to the same API, so one project can receive events from all of them.
+What the TypeScript, .NET and Python SDKs do in the source of the next release, and where they differ. The PHP and Java
+SDKs cover less and have [a section of their own](#php-and-java). Every SDK sends the same event to the same API, so one
+project can receive events from all of them.
 
 The published packages do less than this page describes. See [what you can install](#what-you-can-install) first. **No**
 means that the SDK has no such feature, not that the API cannot do it. [Evidence](#evidence) says what was tested and
@@ -15,23 +16,28 @@ Checked on 2026-12-23. **Pack** means that you build the package file yourself f
 | --- | --- | --- | --- |
 | `@logbird/sdk`, `hono`, `vue`, `nuxt`, `tanstack-start` | 0.6.0 on npm and in the GitHub Release | Yes | Yes |
 | `@logbird/prisma` | 0.6.0 in the GitHub Release. Not on npm | Yes | Yes |
-| `@logbird/outbox`, `@logbird/embed` | No | Yes | Yes |
+| `@logbird/outbox`, `investigation`, `embed`, `cli`, `agents`, `mcp` | No | Yes | Yes |
 | `Logbird`, `Logbird.AspNetCore` | No. Not on nuget.org | Yes | Yes |
-| `Logbird.EntityFrameworkCore` | No | No, the project turns packing off | Yes |
-| Python `logbird` | No | Yes | Yes |
+| `Logbird.EntityFrameworkCore` | No, and the release workflow does not publish it | Yes | Yes |
+| Python `logbird` | No. Not on PyPI | Yes | Yes |
+| PHP `logbird/logbird`, with Laravel support | No. Not on Packagist | Not needed. Composer installs the folder | Yes |
+| Java `com.joodlab.logbird:logbird-sdk` | No. Not on Maven Central | Yes, as `0.1.0-SNAPSHOT` in your local Maven repository | Yes |
 
 - **There is no `logbird` on PyPI.** `pip install logbird` finds nothing. If a package with that name appears there, do
   not install it unless this page says that it is ours.
 - npm packages: `node scripts/npm-release-assets.mjs pack <folder>` builds all of them. Install packages from one build
   together, as in [Install from tarballs](integrating-a-backend.md#install-from-tarballs).
-- .NET: `dotnet pack`, or a project reference as in the [README](../sdks/dotnet/README.md#install).
+- .NET: `dotnet pack` builds each of the three packages, or use a project reference as in the
+  [README](../sdks/dotnet/README.md#install). `sdks/dotnet/check-packages.py --with-outbox <folder>` checks the files.
 - Python: `python -m build sdks/python`, or install the folder as in the [README](../sdks/python/README.md#install).
+- PHP: a Composer path repository, as in the [README](../sdks/php/README.md#install).
+- Java: `mvn -f sdks/java/pom.xml install`, as in the [README](../sdks/java/README.md#install).
 
 The version number does not tell you what a checkout can do. The source has said 0.6.1 since before some of these
 features existed, and 0.6.1 is not published. These are not in the published 0.6.0:
 
 - `@logbird/outbox` and `@logbird/sdk/delivery`
-- `record` and `commit` on a change, and `changeTerm`
+- `record` and `commit` on a change, also those that `@logbird/prisma` adds, and `changeTerm`
 - Ingest warnings from the server in `onWarning`
 
 ## Requirements
@@ -65,6 +71,10 @@ features existed, and 0.6.1 is not published. These are not in the published 0.6
 
 All three store the exact text of the event in your transaction and send that text on every attempt.
 
+**If you write your own outbox, do the same.** Store the prepared body and send those bytes again, unchanged, until Logbird
+answers for the event. Do not build the event a second time or write it again from a parsed copy: a new time, a changed
+redaction rule or another way to write a number makes it a different event, and Logbird refuses that under the same id.
+
 | | TypeScript | .NET | Python |
 | --- | --- | --- | --- |
 | Package | `@logbird/outbox` | `Logbird.EntityFrameworkCore` | `logbird`, with an extra |
@@ -77,10 +87,11 @@ All three store the exact text of the event in your transaction and send that te
 | Adds the actor and tenant of the request | `transactionAudit` | From `IAuditLog.Carrier()`, by hand | `audit.event` |
 | Adds the transaction id as `commit` | `transactionAudit` | No | No |
 
-### One table for TypeScript and Python
+### One table for two languages
 
-Both use the same table, so services in both languages can share one. Tests store events with one, send them with the
-other, and check every row of this list in both directions:
+The TypeScript outbox uses the same table as the .NET and the Python one, so a service in TypeScript can share it with
+either. For Python, tests store events with one, send them with the other, and check every row of this list in both
+directions:
 
 - The table, constraints and indexes are identical, whichever SDK creates it.
 - Every attempt sends the stored text, also when one SDK retries what the other one tried.
@@ -97,7 +108,10 @@ Keep these in mind:
 - Create the table from one side. For Django, `manage.py migrate logbird --fake` skips a table that already exists.
 - With Python alone you cannot requeue or reconcile. The TypeScript outbox does both for rows that Python stored.
 
-The .NET outbox declares the same columns, indexes and constraints. It has not been run on one table with Python.
+Tests also run the .NET and TypeScript outboxes on one table: each delivers, retries, repairs and reports what the other
+stored, with the same bytes. [Set up the table](../sdks/dotnet/src/Logbird.EntityFrameworkCore/README.md) from one side.
+.NET and Python have not been run on one table. The tables of the Laravel package and the Spring Boot example are their own:
+do not share them with another SDK.
 
 ## Redact
 
@@ -125,6 +139,29 @@ and value detectors.
 
 The [embedded history](../packages/embed/README.md) works with a token from any of them, because it only needs the
 answer of `POST /v1/viewer-tokens`.
+
+## PHP and Java
+
+Both are source-only and smaller. They have no queue in memory: you store each event, then send it from another process.
+
+| | PHP | Java |
+| --- | --- | --- |
+| Runtime | PHP 8.3 and newer | Java 17 and newer |
+| Framework | Laravel 13, in the package | None. [`examples/spring-boot`](../examples/spring-boot) shows Spring Boot |
+| Outbox in the business transaction | In the package for Laravel, on PostgreSQL and SQLite | Not in the SDK. The example has one for PostgreSQL to copy |
+| Sends the stored bytes on every attempt | Yes | Yes, when you pass the stored event |
+| Reports delivered, refused and open events apart | Yes | Yes |
+| Requeue, correct, dismiss | Yes, for Laravel | No |
+| Backlog | `logbird.capture-health.v1` report, for Laravel | An SQL query in the example |
+| Redacts before anything is stored | Yes | Yes |
+| Email, phone, IBAN and IPv4 rules | Yes, off by default | No. Add the key names |
+| State the `record` and `commit` of each change | As fields you pass | `Change.record`, `Change.commit` |
+| Compare two versions of a record | Changes of an Eloquent model | No |
+| Read history | One tenant, through a token the server keeps | One scope, through a viewer token |
+| Facets, export, webhook verification | No | No |
+
+Both run the shared redaction cases that their rules cover. See [PHP and Laravel](../sdks/php/README.md) and
+[Java](../sdks/java/README.md).
 
 ## Differences to know when you use several
 
@@ -163,14 +200,15 @@ Everything else in the Python column also ran against a server without migration
 
 ### Read in the source
 
-The TypeScript and .NET columns come from the source and READMEs, up to these commits. The commits are on branches of
-their own until they are merged. Of these two columns, only the TypeScript outbox was also run with Python.
+The TypeScript and .NET columns and the PHP and Java table come from the source and READMEs. The commits below are the
+original ones, before they were combined on one branch. The TypeScript outbox was also run with Python and with .NET.
 
 | Commit | What it shows | Look at |
 | --- | --- | --- |
 | `7154de15` | What 0.6.0 lacks, the packing of `@logbird/outbox` and `@logbird/embed`, migration 014 | `scripts/npm-release-assets.mjs`, `packages/clickhouse/migrations`, `CHANGELOG.md` |
 | `f69ec2da` | The TypeScript outbox, `transactionAudit`, `record` and `commit` from Prisma, the Next.js and NestJS examples | `packages/integrations/outbox`, `packages/integrations/prisma`, `examples` |
-| `7a7c636a` | The EF Core outbox, and that it is not packed | `sdks/dotnet/src/Logbird.EntityFrameworkCore` |
+| `a588afb8` | The EF Core outbox, its package, and its tests on one table with TypeScript | `sdks/dotnet/src/Logbird.EntityFrameworkCore`, `sdks/dotnet/tests` |
+| `6bacfe37`, `e979e2a0` | The PHP and Java SDKs and their examples | `sdks/php`, `sdks/java`, `examples` |
 | `90c3f971` | How `record`, `commit` and masked values are read back | `packages/investigation` |
 
 Published versions come from the npm, NuGet and PyPI indexes and the assets of the GitHub Release.
