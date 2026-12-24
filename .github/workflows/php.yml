@@ -71,6 +71,11 @@ jobs:
         env:
           LOGBIRD_TEST_DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/logbird_php
         run: composer test -- tests/Laravel
+      # Many servers lack pcntl, as the official image does. setup-php cannot remove it from the runner's PHP.
+      - name: Tests without the pcntl extension
+        run: |
+          docker run --rm --user "$(id -u)" --volume "$GITHUB_WORKSPACE:/repo" --workdir /repo/sdks/php php:${{ matrix.php }}-cli-alpine \
+            sh -ec 'php -r "exit((int) extension_loaded(\"pcntl\"));"; vendor/bin/phpunit'
       - name: Set up the example as its README says
         working-directory: examples/laravel
         run: |

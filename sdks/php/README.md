@@ -185,8 +185,9 @@ composer test
 composer analyse
 ```
 
-They need the `pcntl`, `posix` and `pdo_sqlite` extensions, and this repository around the package. One checks that
-`Logbird\Http::VERSION` is the version in the root `package.json`, so change both together.
+They need the `pdo_sqlite` extension and this repository around the package. The test of several processes needs `pcntl` and
+`posix` too, and is skipped without them. One test checks that `Logbird\Http::VERSION` is the version in the root
+`package.json`, so change both together.
 
 The Laravel tests use a SQLite file. Set `LOGBIRD_TEST_DATABASE_URL` to a disposable PostgreSQL database to use that
 instead: they create and drop `logbird_outbox`, `invoices` and `jobs` in it.

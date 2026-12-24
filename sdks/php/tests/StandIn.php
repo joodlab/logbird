@@ -55,7 +55,7 @@ final class StandIn
     public function stop(): void
     {
         if (is_resource($this->process)) {
-            proc_terminate($this->process, SIGKILL);
+            proc_terminate($this->process, 9); // SIGKILL. Only the pcntl extension defines that constant.
             proc_close($this->process);
             array_map(unlink(...), glob("$this->folder/*") ?: []);
             rmdir($this->folder);

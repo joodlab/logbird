@@ -12,6 +12,7 @@ use Logbird\Laravel\Facades\Logbird;
 use Logbird\Laravel\Outbox;
 use Logbird\LogbirdException;
 use Logbird\Outcome;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use RuntimeException;
 
 final class OutboxTest extends TestCase
@@ -210,6 +211,8 @@ final class OutboxTest extends TestCase
         self::assertLessThanOrEqual(5 * 1024 * 1024, max($sizes));
     }
 
+    #[RequiresPhpExtension('pcntl')]
+    #[RequiresPhpExtension('posix')]
     public function test_processes_that_deliver_together_do_not_share_an_event(): void
     {
         foreach (range(1, 40) as $number) {
