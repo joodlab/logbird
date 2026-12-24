@@ -8,8 +8,8 @@ For a TypeScript backend with Hono, Prisma or BullMQ, the [Logbird CLI](../packa
 setup for review and check in CI that new writes record an event.
 
 Using C# and .NET? Start with [Logbird for .NET](sdk-dotnet.md). Using Python? Start with
-[Logbird for Python](sdk-python.md). [PHP and Laravel](../sdks/php/README.md) and [Java](../sdks/java/README.md) have SDKs to use
-from a checkout. The advice below on what to record and how to model events applies to all of them.
+[Logbird for Python](sdk-python.md). [Go](../sdks/go/README.md),
+[PHP and Laravel](../sdks/php/README.md) and [Java](../sdks/java/README.md) have SDKs to use from a checkout. The advice below on what to record and how to model events applies to all of them.
 
 ## Configure delivery
 

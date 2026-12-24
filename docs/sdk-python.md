@@ -165,7 +165,7 @@ lifespan.
 
 ### Share the table with a TypeScript service
 
-[`@logbird/outbox`](sdk-compatibility.md#one-table-for-typescript-and-python) uses the same table. Either SDK can send
+[`@logbird/outbox`](sdk-compatibility.md#one-table-for-two-languages) uses the same table. Either SDK can send
 what the other one stored, with the same id and text. Create the table once, and give every worker the same endpoint and
 ingest key.
 

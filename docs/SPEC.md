@@ -50,7 +50,7 @@ packages/integrations/agents  `@logbird/agents`: capture for AI agent runs, thei
 packages/integrations/mcp     `@logbird/mcp`: read-only MCP server (stdio) over one read scope
 packages/editor-extension  `logbird-coverage` VS Code extension: shows what the CLI's coverage reports. Private, built as a local VSIX
 packages/pilots      `@logbird/pilots`: six fictional customer histories for tests and demos. Private
-sdks/                .NET, Python, PHP and Java SDKs. What each one does and whether it is published: docs/sdk-compatibility.md
+sdks/                .NET, Python, Go, PHP and Java SDKs. What each one does and whether it is published: docs/sdk-compatibility.md
 packages/seed        Fictional hospitality data generator that sends through the public ingest API
 ```
 

@@ -1,7 +1,7 @@
 # SDK comparison
 
-What the TypeScript, .NET and Python SDKs do in the source of the next release, and where they differ. The PHP and Java
-SDKs cover less and have [a section of their own](#php-and-java). Every SDK sends the same event to the same API, so one
+What the TypeScript, .NET and Python SDKs do in the source of the next release, and where they differ. The Go, PHP and
+Java SDKs cover less and have [a section of their own](#go-php-and-java). Every SDK sends the same event to the same API, so one
 project can receive events from all of them.
 
 The published packages do less than this page describes. See [what you can install](#what-you-can-install) first. **No**
@@ -20,6 +20,7 @@ Checked on 2026-12-23. **Pack** means that you build the package file yourself f
 | `Logbird`, `Logbird.AspNetCore` | No. Not on nuget.org | Yes | Yes |
 | `Logbird.EntityFrameworkCore` | No, and the release workflow does not publish it | Yes | Yes |
 | Python `logbird` | No. Not on PyPI | Yes | Yes |
+| Go `github.com/joodlab/logbird/sdks/go` | No. The module has no released version | Not needed. `go.mod` points to the folder | Yes |
 | PHP `logbird/logbird`, with Laravel support | No. Not on Packagist | Not needed. Composer installs the folder | Yes |
 | Java `com.joodlab.logbird:logbird-sdk` | No. Not on Maven Central | Yes, as `0.1.0-SNAPSHOT` in your local Maven repository | Yes |
 
@@ -30,6 +31,7 @@ Checked on 2026-12-23. **Pack** means that you build the package file yourself f
 - .NET: `dotnet pack` builds each of the three packages, or use a project reference as in the
   [README](../sdks/dotnet/README.md#install). `sdks/dotnet/check-packages.py --with-outbox <folder>` checks the files.
 - Python: `python -m build sdks/python`, or install the folder as in the [README](../sdks/python/README.md#install).
+- Go: a `replace` line in `go.mod`, as in the [README](../sdks/go/README.md#install-from-a-checkout).
 - PHP: a Composer path repository, as in the [README](../sdks/php/README.md#install).
 - Java: `mvn -f sdks/java/pom.xml install`, as in the [README](../sdks/java/README.md#install).
 
@@ -89,8 +91,8 @@ redaction rule or another way to write a number makes it a different event, and 
 
 ### One table for two languages
 
-The TypeScript outbox uses the same table as the .NET and the Python one, so a service in TypeScript can share it with
-either. For Python, tests store events with one, send them with the other, and check every row of this list in both
+The TypeScript outbox uses the same table as the .NET, Python and Go ones, so a service in TypeScript can share it with
+any of them. For Python, tests store events with one, send them with the other, and check every row of this list in both
 directions:
 
 - The table, constraints and indexes are identical, whichever SDK creates it.
@@ -110,8 +112,12 @@ Keep these in mind:
 
 Tests also run the .NET and TypeScript outboxes on one table: each delivers, retries, repairs and reports what the other
 stored, with the same bytes. [Set up the table](../sdks/dotnet/src/Logbird.EntityFrameworkCore/README.md) from one side.
-.NET and Python have not been run on one table. The tables of the Laravel package and the Spring Boot example are their own:
-do not share them with another SDK.
+
+For Go, a test keeps the table definition equal to the TypeScript one. Go has no repair commands: use `requeue`,
+`correct`, `dismiss`, `reconcile` and `prune` of `@logbird/outbox` on its table.
+
+.NET, Python and Go have not been run on one table with each other. The tables of the Laravel package and the Spring Boot
+example are their own: do not share them with another SDK.
 
 ## Redact
 
@@ -140,28 +146,29 @@ and value detectors.
 The [embedded history](../packages/embed/README.md) works with a token from any of them, because it only needs the
 answer of `POST /v1/viewer-tokens`.
 
-## PHP and Java
+## Go, PHP and Java
 
-Both are source-only and smaller. They have no queue in memory: you store each event, then send it from another process.
+All three are source-only and smaller. They have no queue in memory: you store each event, then send it from another
+process.
 
-| | PHP | Java |
-| --- | --- | --- |
-| Runtime | PHP 8.3 and newer | Java 17 and newer |
-| Framework | Laravel 13, in the package | None. [`examples/spring-boot`](../examples/spring-boot) shows Spring Boot |
-| Outbox in the business transaction | In the package for Laravel, on PostgreSQL and SQLite | Not in the SDK. The example has one for PostgreSQL to copy |
-| Sends the stored bytes on every attempt | Yes | Yes, when you pass the stored event |
-| Reports delivered, refused and open events apart | Yes | Yes |
-| Requeue, correct, dismiss | Yes, for Laravel | No |
-| Backlog | `logbird.capture-health.v1` report, for Laravel | An SQL query in the example |
-| Redacts before anything is stored | Yes | Yes |
-| Email, phone, IBAN and IPv4 rules | Yes, off by default | No. Add the key names |
-| State the `record` and `commit` of each change | As fields you pass | `Change.record`, `Change.commit` |
-| Compare two versions of a record | Changes of an Eloquent model | No |
-| Read history | One tenant, through a token the server keeps | One scope, through a viewer token |
-| Facets, export, webhook verification | No | No |
+| | Go | PHP | Java |
+| --- | --- | --- | --- |
+| Runtime | Go 1.26 and newer | PHP 8.3 and newer | Java 17 and newer |
+| Framework | `net/http`, in the module | Laravel 13, in the package | None. [`examples/spring-boot`](../examples/spring-boot) shows Spring Boot |
+| Outbox in the business transaction | On PostgreSQL, with `database/sql` | For Laravel, on PostgreSQL and SQLite | Not in the SDK. The example has one for PostgreSQL to copy |
+| Sends the stored bytes on every attempt | Yes | Yes | Yes, when you pass the stored event |
+| Reports delivered, refused and open events apart | Yes | Yes | Yes |
+| Requeue, correct, dismiss | With the TypeScript package, on the same table | Yes, for Laravel | No |
+| Backlog | Counts and the oldest age from `Stats` | `logbird.capture-health.v1` report, for Laravel | An SQL query in the example |
+| Redacts before anything is stored | Yes | Yes | Yes |
+| Email, phone, IBAN and IPv4 rules | No. Add a pattern | Yes, off by default | No. Add the key names |
+| State the `record` and `commit` of each change | Yes. The outbox adds the transaction as `commit` | As fields you pass | `Change.record`, `Change.commit` |
+| Compare two versions of a record | No | Changes of an Eloquent model | No |
+| Read history | One record of one tenant, with a read key on your server. It refuses an answer that holds another tenant's event | One tenant, through a viewer token the server keeps | One scope, through a viewer token |
+| Facets, export, webhook verification | No | No | No |
 
-Both run the shared redaction cases that their rules cover. See [PHP and Laravel](../sdks/php/README.md) and
-[Java](../sdks/java/README.md).
+Each runs the shared redaction cases that its rules cover. See [Go](../sdks/go/README.md),
+[PHP and Laravel](../sdks/php/README.md) and [Java](../sdks/java/README.md).
 
 ## Differences to know when you use several
 
@@ -200,7 +207,7 @@ Everything else in the Python column also ran against a server without migration
 
 ### Read in the source
 
-The TypeScript and .NET columns and the PHP and Java table come from the source and READMEs. The commits below are the
+The TypeScript and .NET columns and the Go, PHP and Java table come from the source and READMEs. The commits below are the
 original ones, before they were combined on one branch. The TypeScript outbox was also run with Python and with .NET.
 
 | Commit | What it shows | Look at |
@@ -208,7 +215,7 @@ original ones, before they were combined on one branch. The TypeScript outbox wa
 | `7154de15` | What 0.6.0 lacks, the packing of `@logbird/outbox` and `@logbird/embed`, migration 014 | `scripts/npm-release-assets.mjs`, `packages/clickhouse/migrations`, `CHANGELOG.md` |
 | `f69ec2da` | The TypeScript outbox, `transactionAudit`, `record` and `commit` from Prisma, the Next.js and NestJS examples | `packages/integrations/outbox`, `packages/integrations/prisma`, `examples` |
 | `a588afb8` | The EF Core outbox, its package, and its tests on one table with TypeScript | `sdks/dotnet/src/Logbird.EntityFrameworkCore`, `sdks/dotnet/tests` |
-| `6bacfe37`, `e979e2a0` | The PHP and Java SDKs and their examples | `sdks/php`, `sdks/java`, `examples` |
+| `5eb841dc`, `6bacfe37`, `e979e2a0` | The Go, PHP and Java SDKs and their examples | `sdks/go`, `sdks/php`, `sdks/java`, `examples` |
 | `90c3f971` | How `record`, `commit` and masked values are read back | `packages/investigation` |
 
 Published versions come from the npm, NuGet and PyPI indexes and the assets of the GitHub Release.
