@@ -1,4 +1,4 @@
-import { DEFAULT_ALERT_RULES_PER_PROJECT } from '@logbird/contracts';
+import { DEFAULT_ALERT_RULES_PER_PROJECT, parseWorkspacePlans } from '@logbird/contracts';
 import { webhookSecretKey } from '@logbird/database/webhooks';
 import { createEnv } from '@t3-oss/env-core';
 import { z } from 'zod';
@@ -29,6 +29,12 @@ export const env = createEnv({
     /** Per workspace and UTC calendar month; unset or empty is unlimited. scripts/workspace-limits.ts sets one workspace's own. */
     WORKSPACE_MONTHLY_EVENT_LIMIT: monthlyLimit,
     WORKSPACE_MONTHLY_QUERY_LIMIT: monthlyLimit,
+    /** Named sets of limits an operator assigns to workspaces (#98); WORKSPACE_PLANS is ignored while this is off. */
+    WORKSPACE_PLANS_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    WORKSPACE_PLANS: z.string().optional(),
     PORT: z.coerce.number().int().min(1).max(65_535).default(4601),
     GEOIP_DATABASE_PATH: z.string().optional(),
     /** Request metrics on a port of their own, without authentication. Unset or empty: neither collected nor served. */
@@ -78,3 +84,4 @@ export const env = createEnv({
   },
   runtimeEnv: process.env,
 });
+export const workspacePlans = parseWorkspacePlans(env.WORKSPACE_PLANS_ENABLED, env.WORKSPACE_PLANS);

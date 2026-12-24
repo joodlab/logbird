@@ -7,20 +7,31 @@ import { Prisma, prisma } from './index';
  * 20261223190000_workspace_usage), so the count is exact under retries, crashes and recovery. The functions here read
  * that count and admit work against a limit.
  */
-type Db = Pick<Prisma.TransactionClient, '$queryRaw' | '$executeRaw' | 'workspaceLimit'>;
+type Db = Pick<Prisma.TransactionClient, '$queryRaw' | '$executeRaw' | 'workspaceLimit' | 'workspacePlan'>;
 
 export type MonthlyLimits = { events: number | null; queries: number | null };
-export type LimitSource = 'none' | 'server' | 'workspace';
+export type LimitSource = 'none' | 'server' | 'plan' | 'workspace';
+/** What the operator configured on the server. `plans` is empty unless plans are turned on. */
+export type LimitPolicy = { defaults: MonthlyLimits; plans: { id: string; monthlyEvents: number | null; monthlyQueries: number | null }[] };
 
-/** A workspace's own limits replace the server defaults for both metrics; null is unlimited. */
-export async function workspaceLimits(organizationId: string, defaults: MonthlyLimits, db: Pick<Db, 'workspaceLimit'> = prisma) {
+/**
+ * The limits in force, for both metrics from one place: the workspace's own, else its plan, else the server defaults.
+ * Null is unlimited. An assigned plan that is not configured counts as no plan.
+ */
+export async function workspaceLimits(
+  organizationId: string,
+  { defaults, plans }: LimitPolicy,
+  db: Pick<Db, 'workspaceLimit' | 'workspacePlan'> = prisma,
+) {
   const own = await db.workspaceLimit.findUnique({ where: { organizationId } });
-  const limit = (value: bigint | number | null) => (value === null ? null : Number(value));
-  const source = (value: number | null): LimitSource => (own ? 'workspace' : value === null ? 'none' : 'server');
-  return {
-    events: { limit: own ? limit(own.monthlyEvents) : defaults.events, source: source(defaults.events) },
-    queries: { limit: own ? limit(own.monthlyQueries) : defaults.queries, source: source(defaults.queries) },
+  const assigned = plans.length ? await db.workspacePlan.findUnique({ where: { organizationId } }) : null;
+  const plan = plans.find((candidate) => candidate.id === assigned?.planId) ?? null;
+  const set = own ?? plan;
+  const pick = (value: bigint | number | null | undefined, fallback: number | null): { limit: number | null; source: LimitSource } => {
+    if (value === undefined) return { limit: fallback, source: fallback === null ? 'none' : 'server' };
+    return { limit: value === null ? null : Number(value), source: own ? 'workspace' : 'plan' };
   };
+  return { events: pick(set?.monthlyEvents, defaults.events), queries: pick(set?.monthlyQueries, defaults.queries), plan };
 }
 
 export const monthStart = (at: Date) => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));

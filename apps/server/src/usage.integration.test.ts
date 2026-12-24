@@ -228,6 +228,19 @@ it('admits exactly the limited number of racing queries across keys and console,
   }
 });
 
+it('ignores plans while they are off: same answer, no limit, even with one assigned', async () => {
+  await f.authorize();
+  await f.post(event('a'));
+  const get = async () => (await f.management('/api/workspace/usage')).json();
+  const before = await get();
+  expect(before).not.toHaveProperty('plan');
+  const assigned = vi.spyOn(prisma.workspacePlan, 'findUnique');
+  await prisma.workspacePlan.create({ data: { organizationId: f.org, planId: 'qa-small', updatedAt: new Date() } });
+  expect(await get()).toEqual(before);
+  expect((await f.post(batch('b', 5))).status).toBe(202);
+  expect(assigned).not.toHaveBeenCalled();
+});
+
 const QUERIES: RequestCounts = { queries: 0, refusedQueries: 0, refusedEvents: 0, rateLimitedRequests: 0 };
 const requestMonths = async (organizationId = f.org) =>
   (await prisma.workspaceRequestMonth.findMany({ where: { organizationId }, orderBy: { month: 'asc' } })).map((row) => [

@@ -10,7 +10,7 @@ import { requireSession } from './middlewares';
 import { requireRole } from './middlewares/require-role';
 import { doc } from './openapi';
 import type { AppEnv } from './types';
-import { defaultLimits, requestCounts } from './usage-metering';
+import { limitPolicy, requestCounts } from './usage-metering';
 
 const UNKNOWN: UsageFigure = { value: null, basis: 'unknown' };
 
@@ -25,7 +25,7 @@ export async function workspaceUsage(organizationId: string, requested?: string)
     prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { createdAt: true } }),
     monthUsage(organizationId, month),
     prisma.project.findMany({ where: { organizationId }, select: { id: true, name: true }, orderBy: { createdAt: 'asc' } }),
-    workspaceLimits(organizationId, defaultLimits),
+    workspaceLimits(organizationId, limitPolicy),
   ]);
   const storage = await projectStorageEstimates(
     clickhouse,
@@ -67,6 +67,7 @@ export async function workspaceUsage(organizationId: string, requested?: string)
             queries: { ...limits.queries, remaining: remaining(limits.queries.limit, usage.requests.queries) },
             resetsAt: to.toISOString(),
           },
+    ...(month < current || !limits.plan ? {} : { plan: limits.plan }),
     rateLimits: {
       ingest: env.INGEST_RATE_LIMIT_PER_MINUTE,
       read: env.READ_RATE_LIMIT_PER_MINUTE,

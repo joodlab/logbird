@@ -39763,6 +39763,7 @@
                                   "enum": [
                                     "none",
                                     "server",
+                                    "plan",
                                     "workspace"
                                   ],
                                   "type": "string"
@@ -39807,6 +39808,7 @@
                                   "enum": [
                                     "none",
                                     "server",
+                                    "plan",
                                     "workspace"
                                   ],
                                   "type": "string"
@@ -39861,6 +39863,46 @@
                         "month",
                         "from",
                         "to"
+                      ],
+                      "type": "object"
+                    },
+                    "plan": {
+                      "additionalProperties": false,
+                      "description": "The plan the server's operator assigned to this workspace: a name for a set of limits, not a subscription. `limits` says what is in force. Absent for a past month, and when the operator uses no plans.",
+                      "properties": {
+                        "id": {
+                          "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+                          "type": "string"
+                        },
+                        "monthlyEvents": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "monthlyQueries": {
+                          "anyOf": [
+                            {
+                              "maximum": 9007199254740991,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "monthlyEvents",
+                        "monthlyQueries"
                       ],
                       "type": "object"
                     },

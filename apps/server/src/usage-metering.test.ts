@@ -1,6 +1,6 @@
 import type { RequestCounts } from '@logbird/database';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createRequestCounts, defaultLimits } from './usage-metering';
+import { createRequestCounts, limitPolicy } from './usage-metering';
 
 const NONE: RequestCounts = { queries: 0, refusedQueries: 0, refusedEvents: 0, rateLimitedRequests: 0 };
 const DECEMBER = '2026-12-01T00:00:00.000Z';
@@ -27,8 +27,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('limits nothing unless an operator sets a limit', () => {
-  expect(defaultLimits).toEqual({ events: null, queries: null });
+it('limits nothing and knows no plan unless an operator configures one', () => {
+  expect(limitPolicy).toEqual({ defaults: { events: null, queries: null }, plans: [] });
 });
 
 it('adds counts up between writes and keeps them through a failed one', async () => {

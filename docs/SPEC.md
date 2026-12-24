@@ -840,7 +840,9 @@ work, estimated storage and the limits in force. Each figure carries its basis: 
   (seed 5): confirmed events plus unconfirmed receipts must fit. A refusal rolls the claims back and answers 429
   `quota_exceeded`. Unlimited is the default and takes no lock.
 - A query limit is one compare-and-increment in Postgres before the query runs. Without a limit, queries are counted in
-  memory and written every 5 seconds.
+  memory and written every 5 seconds, to the month they were made in.
+- Limits come from `WorkspaceLimit`, else the plan in `WorkspacePlan`, else the server defaults. Plans are defined only in
+  the operator's `WORKSPACE_PLANS` and ignored unless `WORKSPACE_PLANS_ENABLED` is true: none is shipped (#98).
 - `WorkerProgress` records the last outcome of each scheduled job after the worker consumed it. `/readyz?require=worker` and
   `pnpm worker:check` report it: [worker progress](worker-progress.md).
 
@@ -963,7 +965,7 @@ invitation) + app tables:
   (ids only, never event content), `CaseHistory { id, caseId, type, actorId?, at, details Json }` (append-only)
 - `SupportSettings { projectId, ticketUrlTemplate?, customerPolicy Json, updatedAt }`
 - `AlertRule`, `AlertIncident`, `AlertNotification`, `AlertEmail` and `CaptureHealthReport`: see [alerts](alerts.md)
-- `UsageMetering`, `WorkspaceEventDay`, `WorkspaceEventMonth`, `WorkspaceRequestMonth`, `WorkspaceLimit`: see [usage and monthly limits](usage-and-limits.md); `WorkerProgress`: see [worker progress](worker-progress.md)
+- `UsageMetering`, `WorkspaceEventDay`, `WorkspaceEventMonth`, `WorkspaceRequestMonth`, `WorkspaceLimit`, `WorkspacePlan`: see [usage and monthly limits](usage-and-limits.md); `WorkerProgress`: see [worker progress](worker-progress.md)
 - `RetentionRun { id, projectId, kind=retention (retention|ingest_repair), retentionDays, cutoff, startedAt, heartbeatAt?, finishedAt?, status, deletedEvents?, error? }`
 - `ExportManifest { exportId, namespace, organizationId, projectId, apiKeyId?, viewerTokenId?, kid, jws, createdAt }` — no
   project foreign key: it outlives the project

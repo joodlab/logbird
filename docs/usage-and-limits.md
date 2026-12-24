@@ -1,7 +1,8 @@
 # Workspace usage and monthly limits
 
 Logbird counts what each workspace stores and reads, and shows it to the workspace's owners. It limits nothing unless
-the server's operator sets a limit. There are no plans, prices or payments in this feature.
+the server's operator sets a limit. An operator can also give sets of limits a name ([plans](#plans)). There are no
+prices, subscriptions or payments in this feature.
 
 Contract: `packages/contracts/src/usage.ts`. The console has no usage page yet.
 
@@ -60,7 +61,7 @@ Limits apply per workspace and UTC calendar month. Set a default for every works
 | `WORKSPACE_MONTHLY_EVENT_LIMIT` | unset: unlimited | New events a workspace may store per month |
 | `WORKSPACE_MONTHLY_QUERY_LIMIT` | unset: unlimited | Queries a workspace may run per month |
 
-Give one workspace its own limits, which replace both defaults:
+Give one workspace its own limits, which replace both defaults, and its plan if it has one:
 
 ```sh
 node --env-file=.env --import tsx scripts/workspace-limits.ts WORKSPACE_ID
@@ -75,6 +76,35 @@ within 5 seconds, so the month can end that far above a limit set in the middle 
 A change is recorded in the workspace's activity as `organization.limits_updated`, without the figures, because every
 member can read the activity. The command prints the figures before and after. Owners can see their limits but not change
 them.
+
+## Plans
+
+A plan is a name for a pair of limits, so an operator can give the same limits to many workspaces. Plans are off, and
+Logbird ships none. To use them, set both variables on the API servers and restart them:
+
+```sh
+WORKSPACE_PLANS_ENABLED=true
+WORKSPACE_PLANS=[{"id":"example","monthlyEvents":100000,"monthlyQueries":null}]
+```
+
+- State both limits: `null` is unlimited. An id has up to 63 lowercase letters, digits, `-` and `_`.
+- The server does not start with a plan it cannot read, a repeated id or any other key, such as a price.
+- While the flag is off, `WORKSPACE_PLANS` and every assignment are ignored. With an empty list there are no plans.
+
+Assign a plan with the same variables set, or take it away:
+
+```sh
+node --env-file=.env --import tsx scripts/workspace-limits.ts WORKSPACE_ID --plan example
+node --env-file=.env --import tsx scripts/workspace-limits.ts WORKSPACE_ID --plan none
+```
+
+The limits in force are the workspace's own, else its plan's, else the server defaults. `limits.*.source` says which.
+**A plan removed from `WORKSPACE_PLANS` stops limiting its workspaces:** they fall back to the server defaults, which are
+unlimited unless you set them. Assign another plan first.
+
+Owners see the id and limits of their own plan as `plan` in the usage answer. Nobody sees the other plans, and a refused
+request names the limit but not the plan. A plan says nothing about a subscription, and Logbird contacts no payment
+provider.
 
 ## At the limit
 
@@ -107,7 +137,7 @@ per-minute limits are separate and still fail open when Redis is unavailable.
 
 ## Evidence
 
-2026-12-23, local Postgres, ClickHouse and Redis with fictional workspaces. The tests are
+2026-12-23 and 24, local Postgres, ClickHouse and Redis with fictional workspaces. The tests are
 `apps/server/src/usage.integration.test.ts`.
 
 | Requirement (#96, #66) | Result |
@@ -120,8 +150,11 @@ per-minute limits are separate and still fail open when Redis is unavailable.
 | Request counts written late | Counts from before midnight, written after two failures in the next month, stay in their month and use none of the new limit. A lost commit answer does not count twice. |
 | Outage policy | While the limit could not be checked: 503, nothing stored, the retry accepted |
 | Owner access | Owner 200; admin and member 403 |
+| Plans off, the default (#98) | The same answer with and without an assigned plan. No limit, and the assignment is not read. |
+| Plans on, with fictional plans | The assigned plan's limits hold for events and queries. Only its owner sees it. Unassigned or unconfigured: nothing shown. Every connection made went to local services (`apps/server/src/usage-plans.integration.test.ts`). |
 
 Cost on a developer machine: about 8 ms more to confirm a 1,000-event batch, not measurable for small ones. With 12
 parallel senders, a limited workspace and its neighbour were as fast as without a limit. This is not a capacity test.
 
-Not done: a load run on the hosted deployment, choosing Cloud limits, the console page, and a plan stub (#98).
+Not done: a load run on the hosted deployment, choosing Cloud limits and plans, and the console page. Plan names, prices
+and payment need the owner's separate decision.

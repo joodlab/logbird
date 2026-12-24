@@ -4,7 +4,7 @@ import {
   admitQuery,
   eventUsage,
   lockEventQuota,
-  type MonthlyLimits,
+  type LimitPolicy,
   monthStart,
   nextMonth,
   type Prisma,
@@ -13,12 +13,15 @@ import {
 } from '@logbird/database';
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import { env } from './env';
+import { env, workspacePlans } from './env';
 import { ApiError } from './errors';
 import type { AppEnv } from './types';
 
 /** Null, the default, is unlimited: a self-hosted server never refuses work for usage unless its operator asks for it. */
-export const defaultLimits: MonthlyLimits = { events: env.WORKSPACE_MONTHLY_EVENT_LIMIT ?? null, queries: env.WORKSPACE_MONTHLY_QUERY_LIMIT ?? null };
+export const limitPolicy: LimitPolicy = {
+  defaults: { events: env.WORKSPACE_MONTHLY_EVENT_LIMIT ?? null, queries: env.WORKSPACE_MONTHLY_QUERY_LIMIT ?? null },
+  plans: workspacePlans,
+};
 
 /** Clients may honour Retry-After literally, and an operator can raise a limit any time: never ask for more than an hour. */
 const QUOTA_RETRY_MAX_SECONDS = 3600;
@@ -53,7 +56,7 @@ export async function withEventQuota<T>(
   claim: () => Promise<{ result: T; added: number }>,
 ) {
   // Workspace audit streams are Logbird's own records: neither counted nor limited.
-  const limit = projectId.startsWith('ws:') ? null : (await workspaceLimits(organizationId, defaultLimits, tx)).events.limit;
+  const limit = projectId.startsWith('ws:') ? null : (await workspaceLimits(organizationId, limitPolicy, tx)).events.limit;
   if (limit === null) return (await claim()).result;
   await lockEventQuota(tx, organizationId);
   const { result, added } = await claim();
@@ -81,7 +84,7 @@ export async function withEventQuota<T>(
 async function countQuery(organizationId: string) {
   const unavailable = () => new ApiError(503, 'usage_unavailable', 'Usage limits cannot be checked. Retry shortly.', undefined, 5);
   const { limit } = (
-    await workspaceLimits(organizationId, defaultLimits).catch(() => {
+    await workspaceLimits(organizationId, limitPolicy).catch(() => {
       throw unavailable();
     })
   ).queries;

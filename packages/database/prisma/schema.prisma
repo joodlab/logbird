@@ -105,6 +105,7 @@ model Organization {
   eventMonths WorkspaceEventMonth[]
   requestMonths WorkspaceRequestMonth[]
   limit WorkspaceLimit?
+  plan WorkspacePlan?
 
   @@map("organization")
 }
@@ -862,6 +863,14 @@ model WorkspaceLimit {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   monthlyEvents  BigInt?
   monthlyQueries BigInt?
+  updatedAt      DateTime
+}
+
+/// The plan an operator assigned: an id in the server's WORKSPACE_PLANS. Not read while plans are off (#98).
+model WorkspacePlan {
+  organizationId String       @id
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  planId         String
   updatedAt      DateTime
 }
 

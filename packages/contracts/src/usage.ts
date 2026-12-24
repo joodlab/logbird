@@ -19,11 +19,43 @@ const usageFigureSchema = z
   .refine((figure) => (figure.value === null) === (figure.basis === 'unknown'), 'Only an unknown figure has no value.');
 export type UsageFigure = z.infer<typeof usageFigureSchema>;
 
-/** Where a limit comes from: nowhere (unlimited), the server's default, or a limit an operator set for this workspace. */
+/**
+ * A plan is an operator's name for a set of monthly limits (#98). Logbird ships none, and an operator states both limits:
+ * null is unlimited. Unknown keys are refused, so a price or a payment reference cannot be configured here.
+ */
+export const workspacePlanSchema = z.strictObject({
+  id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/, 'Use up to 63 lowercase letters, digits, "-" and "_".'),
+  monthlyEvents: z.number().int().nonnegative().nullable(),
+  monthlyQueries: z.number().int().nonnegative().nullable(),
+});
+export type WorkspacePlan = z.infer<typeof workspacePlanSchema>;
+const workspacePlansSchema = z
+  .array(workspacePlanSchema)
+  .max(50)
+  .refine((plans) => new Set(plans.map((plan) => plan.id)).size === plans.length, 'Plan ids must be unique.');
+
+/**
+ * The plans an operator configured: WORKSPACE_PLANS, a JSON array, once WORKSPACE_PLANS_ENABLED is on. Off or empty
+ * means none. Throws on anything else than valid plans, so a server does not start with limits it misread.
+ */
+export function parseWorkspacePlans(enabled: boolean, json: string | undefined): WorkspacePlan[] {
+  if (!enabled || !json?.trim()) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    throw new Error('WORKSPACE_PLANS is not valid JSON.');
+  }
+  const plans = workspacePlansSchema.safeParse(value);
+  if (!plans.success) throw new Error(`WORKSPACE_PLANS is not valid. ${z.prettifyError(plans.error)}`);
+  return plans.data;
+}
+
+/** Where a limit comes from: nowhere (unlimited), the server's default, the workspace's plan, or a limit set for it alone. */
 const usageLimitSchema = z.object({
   limit: z.number().int().nonnegative().nullable().meta({ description: 'Per UTC calendar month. Null: unlimited.' }),
   remaining: z.number().int().nonnegative().nullable(),
-  source: z.enum(['none', 'server', 'workspace']),
+  source: z.enum(['none', 'server', 'plan', 'workspace']),
 });
 
 export const usageQuerySchema = z.object({
@@ -57,6 +89,10 @@ export const workspaceUsageSchema = z.object({
     .object({ events: usageLimitSchema, queries: usageLimitSchema, resetsAt: z.string() })
     .nullable()
     .meta({ description: 'The limits in force now. Null for a past month.' }),
+  plan: workspacePlanSchema.optional().meta({
+    description:
+      "The plan the server's operator assigned to this workspace: a name for a set of limits, not a subscription. `limits` says what is in force. Absent for a past month, and when the operator uses no plans.",
+  }),
   rateLimits: z
     .object({ ingest: z.number().int(), read: z.number().int(), viewerRead: z.number().int() })
     .meta({ description: 'Requests per minute: per project, and for `viewerRead` per minting key and tenant.' }),

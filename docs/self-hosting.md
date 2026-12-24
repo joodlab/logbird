@@ -101,6 +101,7 @@ One .env.example serves source development and containers. Empty URL overrides l
 | INGEST_RATE_LIMIT_PER_MINUTE / READ_RATE_LIMIT_PER_MINUTE | 3000 / 1200 per project key (shared Redis limits) |
 | VIEWER_READ_RATE_LIMIT_PER_MINUTE / VIEWER_TOKEN_MINT_RATE_LIMIT_PER_MINUTE | 300 per minting key and tenant (viewer-token reads, on top of the project read limit) / 600 viewer tokens minted per key. See [scoped read access](scoped-read-access.md) |
 | WORKSPACE_MONTHLY_EVENT_LIMIT / WORKSPACE_MONTHLY_QUERY_LIMIT | Empty: unlimited. Events stored and queries run per workspace and month. See [usage and monthly limits](usage-and-limits.md) |
+| WORKSPACE_PLANS_ENABLED / WORKSPACE_PLANS | false / empty. Named sets of those limits that you define. See [plans](usage-and-limits.md#plans) |
 | LOGBIRD_BIND / LOGBIRD_HTTP_PORT | 127.0.0.1 / 4600; only app is published |
 | LOGBIRD_IMAGE_REGISTRY / LOGBIRD_VERSION | ghcr.io/joodlab / 0.6.0; pulls `<registry>/logbird-<role>:<version>` |
 | LOGBIRD_SOURCE_VERSION | local; only the source-build override uses this tag |
