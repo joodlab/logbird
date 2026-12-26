@@ -15,6 +15,9 @@ await vi.hoisted(async () => {
   const { generateKeyPairSync } = await import('node:crypto');
   process.env.LOGBIRD_INTEGRITY_SIGNING_KEY = generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
   process.env.AUTH_RATE_LIMIT_PER_MINUTE = '10000';
+  // A fictional plan. It limits only the workspace it is assigned to, in one test below.
+  process.env.WORKSPACE_PLANS_ENABLED = 'true';
+  process.env.WORKSPACE_PLANS = JSON.stringify([{ id: 'qa-no-queries', monthlyEvents: null, monthlyQueries: 0 }]);
 });
 
 const DAY = 86_400_000;
@@ -128,6 +131,25 @@ it('at the query limit refuses reads, still hides a restricted case, and lets th
   expect(resolved.status).toBe('resolved');
 });
 
+it('holds case reads and approved exports to the workspace’s plan, unless it has its own limit', async () => {
+  const opened = await openCase();
+  const request = await ok<{ id: string }>(f.call(agent, '/evidence-requests', 'POST', { ...range, format: 'csv', reason: 'Case 1185' }), 201);
+  await ok(f.call(owner, `/evidence-requests/${request.id}/approve`, 'POST', {}));
+  const search = () => f.call(agent, `/cases/${opened.id}/search`, 'POST', { q: 'action:*' });
+  const exported = () => f.call(agent, `/evidence-requests/${request.id}/export`);
+  await ok(search());
+  await prisma.workspacePlan.create({ data: { organizationId: f.org, planId: 'qa-no-queries', updatedAt: new Date() } });
+  try {
+    expect(await code(search())).toEqual([429, 'quota_exceeded']);
+    expect(await code(exported())).toEqual([429, 'quota_exceeded']);
+    await limitQueries(1_000_000);
+    await ok(search());
+    expect((await f.download(await exported())).status).toBe(200);
+  } finally {
+    await prisma.workspacePlan.delete({ where: { organizationId: f.org } });
+  }
+});
+
 it('exports approved evidence for a paired query once, signed, and keeps the approval when the limit refuses it', async () => {
   const request = await ok<{ id: string }>(
     f.call(agent, '/evidence-requests', 'POST', { ...range, format: 'jsonl', q: published, reason: 'Case 1184' }),
@@ -184,8 +206,9 @@ it('gives an alert the same events as a case question and a saved view, new and 
 
   const preview = async (query: Record<string, string>) =>
     ok<{ value: number | null; groups: { key: string; count: number }[] }>(f.call(agent, `/alerts/preview?${new URLSearchParams(query)}`));
-  // Settled events only: about 15 seconds after they arrive.
-  await expect.poll(async () => (await preview({ kind: 'match', q: paired })).value, { timeout: 40_000, interval: 2000 }).toBe(1);
+  // Settled events only: about 15 seconds after each arrived. The one that occurred long before it arrived never counts.
+  await expect.poll(async () => (await preview({ kind: 'match', q: '' })).value, { timeout: 40_000, interval: 1000 }).toBe(3);
+  expect((await preview({ kind: 'match', q: paired })).value).toBe(1);
   expect((await preview({ kind: 'match', q: old })).value).toBe(1);
   expect((await preview({ kind: 'match', q: 'change.after:"review:PUBLISHED"' })).value).toBe(1);
   expect((await preview({ kind: 'match', q: 'change.after:"status:DRAFT"' })).value).toBe(0);
