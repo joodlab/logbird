@@ -13,8 +13,11 @@ works when no worker is running.
 | Projects whose retention has not completed | Postgres `RetentionRun` | 3 hours |
 
 A job is recorded only after a worker consumed it. Each part is `ok`, `late` or `unknown`. A figure that cannot be read, or
-a job never seen, is `unknown` and never counts as healthy. After the first upgrade, expect `unknown` until each hourly
-job has run once.
+a job never seen, is `unknown` and never counts as healthy.
+
+After an upgrade that adds this check or a new job to it, expect `unknown` until the upgraded worker has run each job once:
+a minute for most, up to an hour for the hourly ones. During that time `/readyz?require=worker` answers 503. Plain `/readyz`
+does not change.
 
 Every hourly sweep records a completed run for every project, even when nothing expired. A project without one for 3 hours
 may therefore still store events past its retention. A project with a

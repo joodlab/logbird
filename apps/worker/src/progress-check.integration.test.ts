@@ -87,9 +87,12 @@ it('notices that scheduled evidence requests stopped opening while every other j
   // Consumed by a real worker, it is healthy again.
   await queue('ingest-receipts').add('evidence-schedules.open', {});
   const worker = new Worker('ingest-receipts', async () => undefined, { connection: redis, prefix });
-  recordProgress(worker);
-  await expect.poll(problems).toEqual({ status: 'ok', jobs: [] });
-  await worker.close();
+  try {
+    recordProgress(worker);
+    await expect.poll(problems).toEqual({ status: 'ok', jobs: [] });
+  } finally {
+    await worker.close();
+  }
 });
 
 it('measures how long due work has waited, with no worker to promote it', async () => {
