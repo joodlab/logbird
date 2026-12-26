@@ -69,6 +69,8 @@ vi.mock('./queue', () => ({
 }));
 vi.mock('./retention', () => ({ clickhouse: { close: vi.fn() }, enforceProjectRetention: fake.project }));
 vi.mock('./retention-sweep', () => ({ enforceRetention: fake.enforce }));
+vi.mock('./alert-evaluation', () => ({ evaluateAlerts: vi.fn() }));
+vi.mock('./alert-messages', () => ({ pruneAlerts: vi.fn(), sendAlertEmails: vi.fn() }));
 vi.mock('./receipt-index-compaction', () => ({ runReceiptIndexCompaction: fake.compact }));
 
 afterEach(() => vi.restoreAllMocks());
