@@ -3,6 +3,7 @@ import {
   parseQueryExpression,
   QUERY_BYTES,
   QueryError,
+  compileQuestion,
   queryFieldAtoms,
   type QueryLang,
   quoteQueryValue,
@@ -10,13 +11,14 @@ import {
 } from '@logbird/contracts';
 import { Button } from '@logbird/ui/components/ui/button';
 import { Kbd } from '@logbird/ui/components/ui/kbd';
+import { Popover, PopoverContent, PopoverTrigger } from '@logbird/ui/components/ui/popover';
 import { SegmentedControl, SegmentedControlItem } from '@logbird/ui/components/ui/segmented-control';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@logbird/ui/components/ui/tooltip';
 import type { ControlSize } from '@logbird/ui/lib/control';
 import { cn } from '@logbird/ui/lib/utils';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { SearchIcon, XIcon } from 'lucide-react';
+import { MessageCircleQuestionIcon, SearchIcon, XIcon } from 'lucide-react';
 import { type KeyboardEvent, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { suggestQuery, viewsQuery } from '@/lib/api/queries';
@@ -24,11 +26,13 @@ import { coreField, sqlColumn } from '@/lib/query-catalog';
 import type { QueryProblem } from '@/lib/query-error';
 import { neighbourSafeInsert } from '@/lib/query-language';
 import { applyFixes, fixesOnSubmit, suggestedConversion } from '@/lib/query-lint';
+import { buildQuestion, type ExplorerQuestion, type ExplorerQuestionId, questionDraft } from '@/lib/query-questions';
 import { translateQueryToSql } from '@/lib/query-translate';
 import { useRecentQueries } from '@/lib/recent-queries';
 import { tokenizeSql } from '@/lib/sql-language';
 import { HighlightedText } from './highlighted';
 import { QueryHelp } from './query-help';
+import { QuestionForm } from './question-form';
 import { SuggestionPanel } from './suggestion-panel';
 import { type Suggestion, useCompletions } from './use-completions';
 
@@ -60,6 +64,10 @@ export interface QueryInputProps {
   allowSql?: boolean;
   /** Offer the project's saved views in the suggestion panel (the main explorer, not embedded timelines). */
   views?: boolean;
+  /** Offer the support questions (the main explorer). Called with the one the reader asked; `value` must then become its query. */
+  onAsk?: (question: ExplorerQuestion) => void;
+  /** The question `value` answers, to edit in the form. */
+  question?: ExplorerQuestion;
   /** Server rejection of `value`; its span is underlined while the text is unchanged. */
   problem?: QueryProblem | null;
   placeholder?: string;
@@ -157,6 +165,8 @@ export function QueryInput({
   onSubmit,
   allowSql = false,
   views: showViews = false,
+  onAsk,
+  question,
   problem,
   placeholder,
   size = 'default',
@@ -170,6 +180,8 @@ export function QueryInput({
   const [active, setActive] = useState(0);
   /** The reader moved to the highlighted row with the arrows, so Enter means "pick this" (hovering does not count). */
   const [navigated, setNavigated] = useState(false);
+  /** The question form, open on this question. */
+  const [form, setForm] = useState<ExplorerQuestionId | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
   const listId = `qi-list-${lang}`;
@@ -191,6 +203,7 @@ export function QueryInput({
     open,
     recent: recent.items,
     views: showViews ? views.data : undefined,
+    questions: Boolean(onAsk),
   });
   // A filter offered for the text search that just ran (`action=booked` → `action:booked`), shown until the text changes.
   // Worked out live, so it appears once the project's field names arrive even when they arrive after the run.
@@ -288,8 +301,27 @@ export function QueryInput({
     toast('Converted to Logbird syntax', { description: offer.text, action: { label: 'Undo', onClick: () => onSubmit(original, 'query') } });
   };
 
+  const ask = (asked: ExplorerQuestion) => {
+    const { q } = compileQuestion(asked);
+    setForm(null);
+    setOpen(false);
+    // Asking the same question again drops an edit that never ran.
+    setDraft(q);
+    recent.add(q, 'query');
+    onAsk?.(asked);
+  };
+
   const accept = (s: Suggestion) => {
     if (s.id === 'loading') return;
+    if (s.question) {
+      const complete = buildQuestion(s.question, {});
+      if (complete) ask(complete);
+      else {
+        setOpen(false);
+        setForm(s.question);
+      }
+      return;
+    }
     if (s.view) {
       setOpen(false);
       const v = s.view;
@@ -526,6 +558,32 @@ export function QueryInput({
             >
               <XIcon className="size-3.5" />
             </button>
+          ) : null}
+          {onAsk && lang === 'query' ? (
+            <Popover onOpenChange={(next) => setForm(next ? (question?.id ?? 'value_changed') : null)} open={form !== null}>
+              <PopoverTrigger
+                render={
+                  <button
+                    aria-label="Ask a question"
+                    className="flex size-(--query-bar-inner) items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                    title="Ask a question"
+                    type="button"
+                  />
+                }
+              >
+                <MessageCircleQuestionIcon className="size-3.5" />
+              </PopoverTrigger>
+              <PopoverContent align="end" aria-label="Ask a question" className="w-[min(22rem,calc(100vw-2rem))]">
+                {form ? (
+                  <QuestionForm
+                    initial={{ id: form, draft: question?.id === form ? questionDraft(question) : {} }}
+                    onAsk={ask}
+                    projectId={projectId}
+                    range={range}
+                  />
+                ) : null}
+              </PopoverContent>
+            </Popover>
           ) : null}
           <QueryHelp
             lang={lang}

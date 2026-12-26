@@ -26,7 +26,7 @@ import { JobHint, SupportMarker } from '@/components/impersonation';
 import { TimeColumnHeader } from '@/components/time-zone-control';
 import { Timestamp } from '@/components/timestamp';
 import { eventSentence, personLabel } from '@/lib/events';
-import { formatNumber, localDayKey, timestampNeedsYear } from '@/lib/format';
+import { localDayKey, timestampNeedsYear } from '@/lib/format';
 import { placeholderKeys } from '@/lib/placeholders';
 import { useConsoleZone } from '@/lib/time-zone';
 import { ChangeSummary, changeSummaryLabel } from './change-summary';
@@ -465,7 +465,7 @@ export function EventsTable({
             <div className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur" role="rowgroup" style={{ minWidth }}>
               <div
                 aria-rowindex={1}
-                className="grid h-8 items-center gap-0 px-2 text-[11px] text-muted-foreground uppercase tracking-wider"
+                className="grid h-8 items-center gap-0 px-2 text-muted-foreground text-xs"
                 role="row"
                 style={{ gridTemplateColumns: template }}
               >
@@ -528,7 +528,7 @@ export function EventsTable({
                         <span className="overflow-hidden text-ellipsis [text-wrap-mode:nowrap] [white-space-collapse:preserve-spaces]" dir="auto">
                           {mobileSentence}
                         </span>
-                        {showActor ? <bdi className="max-w-[45%] shrink-0 truncate text-muted-foreground text-xs">· {actor}</bdi> : null}
+                        {showActor ? <bdi className="max-w-[45%] shrink-0 truncate text-muted-foreground text-xs">{actor}</bdi> : null}
                       </span>
                       <span className="flex min-w-0 items-center gap-2 ps-4 text-muted-foreground text-xs">
                         <Timestamp className="shrink-0" iso={e.timestamp} />
@@ -568,9 +568,7 @@ export function EventsTable({
               Load more
             </button>
           ) : (
-            <span>
-              End of results · {formatNumber(rows.length)} event{rows.length === 1 ? '' : 's'}
-            </span>
+            <span>End of results</span>
           )}
         </div>
       </div>

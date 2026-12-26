@@ -83,12 +83,7 @@ export function FacetSidebar({ projectId, range, q, lang = 'query', counts, stal
   return (
     // Stable gutter: opening a group past the bottom must not narrow every row and move the counts.
     <aside aria-label="Filters" className={cn('flex flex-col overflow-y-auto py-2 [scrollbar-gutter:stable]', className)}>
-      <div className="flex items-center justify-between px-3 pb-1">
-        <span className="font-medium text-[11px] text-muted-foreground uppercase tracking-wider">Filters</span>
-        <span className="text-[10px] text-muted-foreground" data-testid="facet-exclude-hint">
-          {altClickLabel(isMac)} excludes
-        </span>
-      </div>
+      <h2 className="px-3 pb-1 font-medium text-sm">Filters</h2>
       {staleReason ? (
         <output
           className="mx-3 mb-1.5 flex items-start gap-1.5 rounded-md bg-muted/70 px-2 py-1.5 text-[11px] text-muted-foreground leading-snug"
@@ -171,7 +166,7 @@ function FacetGroup({
   const allValues = by ? recordPairValues(fetched) : fetched;
   const values = spec.presence ? allValues.filter((v) => v.value !== '') : allValues;
   const presentCount = spec.presence ? values.reduce((n, v) => n + v.count, 0) + (facetNow?.otherCount ?? 0) : 0;
-  const max = Math.max(...values.map((v) => v.count), presentCount, 1);
+
   // Counts still belong to the previous query (keepPreviousData) until this group's own response arrives.
   const updating = facet.isPlaceholderData || (facet.isFetching && !facet.isPending);
   const failed = facet.isError && !facet.isFetching;
@@ -186,31 +181,22 @@ function FacetGroup({
         <button
           aria-pressed={included}
           className={cn(
-            'relative flex h-(--control-size-compact) min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-2 text-start text-[12.5px] outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring/50',
+            'flex h-(--control-size-compact) min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-2 text-start text-[12.5px] outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring/50',
             included && 'bg-brand/10 text-foreground',
             excluded && 'text-muted-foreground line-through decoration-outcome-failure/60',
           )}
           onClick={(e) => onChange(ops.toggle(q, v.value, e.altKey ? 'exclude' : 'include', presenceRow))}
-          title={
-            presenceRow
-              ? `${v.label} — click for only these events, ${altClickLabel(isMac)} to hide them`
-              : `${spec.named && v.value && v.label !== v.value ? `${v.label} (${v.value})` : shown.text} — click to filter, ${altClickLabel(isMac)} to exclude`
-          }
+          title={presenceRow ? undefined : spec.named && v.value && v.label !== v.value ? `${v.label} (${v.value})` : shown.text}
           type="button"
         >
-          <span
-            aria-hidden
-            className="absolute inset-y-1 start-0 rounded-[4px] bg-foreground/[0.045]"
-            style={{ width: `${(v.count / max) * 100}%` }}
-          />
-          {spec.field === 'outcome' ? <OutcomeDot className="relative" outcome={v.value} /> : null}
-          {presenceRow ? <VenetianMaskIcon aria-hidden className="relative size-3.5 shrink-0 text-support" /> : null}
-          <span className="relative flex min-w-0 flex-1 items-baseline gap-1.5">
+          {spec.field === 'outcome' ? <OutcomeDot outcome={v.value} /> : null}
+          {presenceRow ? <VenetianMaskIcon aria-hidden className="size-3.5 shrink-0 text-support" /> : null}
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
             <span
               className={cn(
                 'min-w-0 truncate',
                 spec.mono && 'font-mono text-[12px]',
-                presenceRow && 'font-medium',
+
                 shown.placeholder && !presenceRow && 'text-muted-foreground italic',
               )}
               dir="auto"
@@ -223,7 +209,7 @@ function FacetGroup({
           </span>
           <span
             className={cn(
-              'relative shrink-0 text-[11px] tabular-nums group-hover/facet:opacity-0',
+              'shrink-0 text-[11px] tabular-nums group-hover/facet:opacity-0',
               // On the brand tint of a selected row the muted grey falls under 4.5:1.
               included ? 'text-foreground' : 'text-muted-foreground',
             )}
@@ -251,7 +237,7 @@ function FacetGroup({
             <MinusIcon className="size-3" />
           </TooltipTrigger>
           <TooltipContent side="right">
-            {presenceRow ? (excluded ? spec.presence?.show : spec.presence?.hide) : excluded ? 'Remove exclusion' : 'Exclude'}
+            {presenceRow ? (excluded ? spec.presence?.show : spec.presence?.hide) : excluded ? 'Stop excluding' : 'Exclude'} ({altClickLabel(isMac)})
           </TooltipContent>
         </Tooltip>
       </div>
@@ -269,9 +255,7 @@ function FacetGroup({
         >
           <ChevronRightIcon className={cn('size-3.5 text-muted-foreground transition-transform', open && 'rotate-90')} />
           {spec.label}
-          {activeCount > 0 ? (
-            <span className="ms-1 rounded-full bg-brand px-1.5 font-medium text-[10px] text-brand-foreground tabular-nums">{activeCount}</span>
-          ) : null}
+
           {open && updating ? (
             <span className="ms-auto flex items-center gap-1 font-normal text-[10.5px] text-muted-foreground" data-testid="facet-updating">
               <Loader2Icon className="size-3 animate-spin" />

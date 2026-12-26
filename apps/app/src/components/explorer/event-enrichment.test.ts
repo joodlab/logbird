@@ -4,11 +4,11 @@ import { clientLine, countryName, listedAttributes, locationLine, nativeClient }
 describe('clientLine', () => {
   it('keeps the exact stored strings in filters while trimming their labels', () => {
     expect(clientLine({ userAgent: '', client: { browser: { name: ' Chrome ' }, os: { name: ' Windows' }, device: 'desktop ' } })).toEqual({
-      value: 'Chrome · Windows · desktop',
+      value: 'Chrome, Windows, desktop',
       term: 'client.browser:" Chrome " client.os:" Windows" client.device:"desktop "',
     });
     expect(locationLine({ geo: { region: ' Bavaria ', city: 'Munich ' } })).toEqual({
-      value: 'Bavaria · Munich',
+      value: 'Bavaria, Munich',
       term: 'geo.region:" Bavaria " geo.city:"Munich "',
     });
   });
@@ -19,7 +19,7 @@ describe('clientLine', () => {
       client: { browser: { name: 'Chrome', version: '131.0.0.0' }, os: { name: 'Windows' }, device: 'desktop' },
     });
     expect(line).toEqual({
-      value: 'Chrome 131.0.0.0 · Windows · desktop',
+      value: 'Chrome 131.0.0.0, Windows, desktop',
       term: 'client.browser:Chrome client.os:Windows client.device:desktop',
     });
   });
@@ -27,7 +27,7 @@ describe('clientLine', () => {
   it('hides a lone unknown device, and keeps it beside a parsed browser or OS', () => {
     expect(clientLine({ userAgent: 'x'.repeat(40), client: { device: 'unknown' } })).toEqual({ value: '', term: '' });
     expect(clientLine({ userAgent: '', client: { os: { name: 'Linux' }, device: 'unknown' } })).toEqual({
-      value: 'Linux · unknown',
+      value: 'Linux, unknown',
       term: 'client.os:Linux client.device:unknown',
     });
   });
@@ -36,7 +36,7 @@ describe('clientLine', () => {
     expect(
       clientLine({ userAgent: 'Hotelier/4.2.1 (iPhone; iOS 17.4; Scale/3.00)', client: { os: { name: 'iOS', version: '17.4' }, device: 'mobile' } }),
     ).toEqual({
-      value: 'Hotelier 4.2.1 (app) · iOS 17.4 · mobile',
+      value: 'Hotelier 4.2.1 (app), iOS 17.4, mobile',
       term: 'client.os:iOS client.device:mobile',
     });
     expect(clientLine({ userAgent: 'okhttp/4.12.0', client: { device: 'unknown' } })).toEqual({ value: 'via okhttp 4.12.0', term: '' });
@@ -60,7 +60,7 @@ describe('nativeClient', () => {
 describe('locationLine', () => {
   it('names the country beside its code and filters by every part', () => {
     expect(locationLine({ geo: { country: 'DE', region: 'Bavaria', city: 'Munich' } })).toEqual({
-      value: 'Germany (DE) · Bavaria · Munich',
+      value: 'Germany (DE), Bavaria, Munich',
       term: 'geo.country:DE geo.region:Bavaria geo.city:Munich',
     });
     expect(locationLine({ geo: { city: 'Rio de Janeiro' } }).term).toBe('geo.city:"Rio de Janeiro"');
@@ -82,13 +82,13 @@ describe('listedAttributes', () => {
       'context.geo.region': '  ',
     };
     const context = { client: { browser: { version: '31' }, device: 'unknown' }, geo: { region: '  ' } };
-    expect(listedAttributes(attributes, context)).toEqual({ entries: Object.entries(attributes), hidden: 0 });
+    expect(listedAttributes(attributes, context)).toEqual(Object.entries(attributes));
   });
 
   const ctx = { client: { browser: { name: 'Chrome' }, device: 'desktop' }, geo: { country: 'FR', city: 'Paris' } };
 
   it('leaves out sender attributes the Client and Location rows already show, sorted', () => {
-    const { entries, hidden } = listedAttributes(
+    const entries = listedAttributes(
       {
         'context.geo.city': 'Paris',
         'context.client.browser.name': 'Chrome',
@@ -99,7 +99,6 @@ describe('listedAttributes', () => {
       },
       ctx,
     );
-    expect(hidden).toBe(3);
     expect(entries).toEqual([
       ['context.client.channel', 'kiosk'],
       ['context.geo.siteCode', 'PAR-1'],
@@ -108,8 +107,7 @@ describe('listedAttributes', () => {
   });
 
   it('keeps a value the rows do not show, and the same path in another letter case', () => {
-    const { entries, hidden } = listedAttributes({ 'context.geo.country': 'fr', 'Context.Geo.city': 'Paris', 'context.geo.region': 'IDF' }, ctx);
-    expect(hidden).toBe(0);
+    const entries = listedAttributes({ 'context.geo.country': 'fr', 'Context.Geo.city': 'Paris', 'context.geo.region': 'IDF' }, ctx);
     expect(entries.map(([key]) => key)).toEqual(['Context.Geo.city', 'context.geo.country', 'context.geo.region']);
   });
 });

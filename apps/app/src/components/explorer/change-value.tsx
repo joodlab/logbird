@@ -1,7 +1,7 @@
 import type { ChangeValueKind } from '@logbird/contracts';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@logbird/ui/components/ui/tooltip';
 import { cn } from '@logbird/ui/lib/utils';
-import { CHANGE_VALUE_WRAP, changeValuePreview, changeValueText, middleTruncate, REDACTED_CHANGE_VALUE } from '@/lib/change-values';
+import { CHANGE_VALUE_WRAP, changeValuePreview, changeValueText, isHiddenValue, middleTruncate } from '@/lib/change-values';
 
 export function ChangeValue({
   text,
@@ -18,7 +18,7 @@ export function ChangeValue({
 }) {
   const preview = limit === undefined ? changeValueText(text, kind) : changeValuePreview(text, kind);
   const shown = limit === undefined ? preview : middleTruncate(preview, limit);
-  const neutral = kind === 'absent' || text === REDACTED_CHANGE_VALUE;
+  const neutral = kind === 'absent' || isHiddenValue(text, kind);
   const className = cn(
     CHANGE_VALUE_WRAP,
     'font-mono',

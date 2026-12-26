@@ -45,7 +45,7 @@ describe('hint row', () => {
     ).toContain('attempt:[2 TO 5]');
     expect(
       queryHint({ kind: 'value', field: 'occurredAt', prefix: '', from: 11, to: 11, inGroup: false, quoted: false }, 'occurredAt:', 11, []).label,
-    ).toBe('occurredAt · date (UTC)');
+    ).toBe('occurredAt (UTC date)');
     expect(queryHint({ kind: 'key', prefix: '', from: 16, to: 16, afterTerm: true }, 'outcome:failure ', 16, []).label).toBe('Next term');
     expect(text(queryHint({ kind: 'range', field: 'attempt' }, 'attempt:[1', 10, []))).toContain('{a TO b}');
     const pair = (q: string) => text(queryHint(queryCompletionAt(q, q.length), q, q.length, []));
@@ -60,13 +60,13 @@ describe('hint row', () => {
       expect(fixes).toEqual([]);
       const h = queryHint(queryCompletionAt(q, q.length), q, q.length, fixes);
       // …and the hint says the field is not one, instead of the generic presence help.
-      expect(h.label).toBe('changes.to · not a field');
+      expect(h.label).toBe('changes.to is not a field');
       expect(text(h)).toContain('changes.before');
     }
     const enrichment = '_exists_:client.browserVersion';
     expect(lintQuery(enrichment, () => true)).toEqual([]);
     expect(queryHint(queryCompletionAt(enrichment, enrichment.length), enrichment, enrichment.length, []).label).toBe(
-      'client.browserVersion · not a field',
+      'client.browserVersion is not a field',
     );
     // A real field still converts.
     expect(lintQuery('_exists_:changes.before', () => true)[0]).toMatchObject({ replacement: 'changes.before:*' });

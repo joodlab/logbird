@@ -1,4 +1,12 @@
-import { type AuditEvent, type ConsoleEventDetail, type EventDetail, encodeRecordPair, formatChangeTerm, formatRecordTerm } from '@logbird/contracts';
+import {
+  type AuditEvent,
+  type ConsoleEventDetail,
+  compileQuestion,
+  type EventDetail,
+  encodeRecordPair,
+  formatChangeTerm,
+  formatRecordTerm,
+} from '@logbird/contracts';
 import { OutcomeBadge, OutcomeDot, SeverityBadge, TypePill } from '@logbird/ui/components/badges';
 import { CopyButton, CopyValue } from '@logbird/ui/components/copy-button';
 import { EntityAvatar, EntityChip } from '@logbird/ui/components/entity-chip';
@@ -8,7 +16,7 @@ import { EmptyState, ErrorState } from '@logbird/ui/components/states';
 import { Alert, AlertDescription } from '@logbird/ui/components/ui/alert';
 import { Button } from '@logbird/ui/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@logbird/ui/components/ui/collapsible';
-import { Kbd } from '@logbird/ui/components/ui/kbd';
+
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@logbird/ui/components/ui/sheet';
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@logbird/ui/components/ui/tooltip';
@@ -26,6 +34,7 @@ import {
   FilterIcon,
   GitBranchIcon,
   InfoIcon,
+  LifeBuoyIcon,
   LinkIcon,
   SearchXIcon,
   TerminalIcon,
@@ -40,7 +49,7 @@ import { NotRecorded } from '@/components/not-recorded';
 import { Timestamp } from '@/components/timestamp';
 import { ApiRequestError } from '@/lib/api/errors';
 import { eventQuery } from '@/lib/api/queries';
-import { CHANGE_VALUE_WRAP, changeFieldLabel } from '@/lib/change-values';
+import { CHANGE_VALUE_WRAP, changeFieldLabel, changeValuePreview, isHiddenValue, middleTruncate } from '@/lib/change-values';
 import { targetEntityId, typeIcon } from '@/lib/entities';
 import {
   actorAttributeHint,
@@ -107,6 +116,7 @@ export function EventSheet({
       <SheetContent className="w-full gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[640px]" finalFocus={finalFocus} showCloseButton>
         {e ? (
           <EventDetailBody
+            canOpenCase={fetchDetail}
             detail={detail.data}
             detailError={detail.isError ? detail.error : null}
             detailLoading={fetchDetail && detail.isPending}
@@ -157,13 +167,10 @@ export function EventSheet({
   );
 }
 
-function Section({ title, children, actions, className }: { title: string; children: ReactNode; actions?: ReactNode; className?: string }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className={cn('flex flex-col gap-2.5 border-b px-5 py-4 last:border-b-0', className)}>
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-medium text-[11px] text-muted-foreground uppercase tracking-wider">{title}</h3>
-        {actions}
-      </div>
+    <section className="flex flex-col gap-2.5 border-b px-5 py-4 last:border-b-0">
+      <h3 className="font-medium text-sm">{title}</h3>
       {children}
     </section>
   );
@@ -179,71 +186,68 @@ function CutNote({ children }: { children: ReactNode }) {
   );
 }
 
-/** Events can touch dozens of records; the drawer shows the first few and expands on request. */
+/** Expands a list the drawer cut to its first few rows. */
+function ShowMore({ hidden, expanded, onToggle }: { hidden: number; expanded: boolean; onToggle: () => void }) {
+  return (
+    <Button aria-expanded={expanded} className="-ms-2 self-start text-muted-foreground" onClick={onToggle} size="sm" variant="ghost">
+      <ChevronDownIcon className={cn('transition-transform', expanded && 'rotate-180')} />
+      {expanded ? 'Show fewer' : `Show ${formatNumber(hidden)} more`}
+    </Button>
+  );
+}
+
+/** The rows a long list starts with, and the rest on request. Key the list by its event, so the next one starts cut. */
+function useCutList<T>(items: readonly T[], limit: number) {
+  const [expanded, setExpanded] = useState(false);
+  const more =
+    items.length > limit ? <ShowMore expanded={expanded} hidden={items.length - limit} onToggle={() => setExpanded((open) => !open)} /> : null;
+  return { visible: expanded ? items : items.slice(0, limit), more };
+}
+
 const TARGET_PREVIEW = 5;
+const CHANGE_PREVIEW = 10;
+const ATTRIBUTE_PREVIEW = 10;
 
 function TargetList({ targets, projectId, onFilter }: { targets: AuditEvent['targets']; projectId?: string; onFilter?: (term: string) => void }) {
-  const [expanded, setExpanded] = useState(false);
-  const visible = expanded ? targets : targets.slice(0, TARGET_PREVIEW);
-  const hidden = targets.length - visible.length;
+  const { visible, more } = useCutList(targets, TARGET_PREVIEW);
   return (
-    <ul className="flex flex-col divide-y rounded-lg border">
-      {visible.map((t) => (
-        <li className="group/kv flex items-center gap-2 px-3 py-2" key={encodeRecordPair(t.type, t.id)}>
-          <EntityAvatar icon={typeIcon('target', t.type)} id={targetEntityId(t.type, t.id)} name={t.name || t.id} size="md" square />
-          <div className="flex min-w-0 flex-1 flex-col">
-            {projectId ? (
-              <EntityProfileLink
-                className="truncate font-medium text-sm hover:underline"
-                id={targetEntityId(t.type, t.id)}
-                kind="target"
-                projectId={projectId}
-                type={t.type}
-              >
-                {t.name || t.id}
-              </EntityProfileLink>
-            ) : (
-              <span className="truncate font-medium text-sm">{t.name || t.id}</span>
-            )}
-            <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
-              <TypePill>{t.type}</TypePill>
-              <span className="truncate font-mono">{t.id}</span>
-            </span>
-          </div>
-          <FilterButton onFilter={onFilter} term={formatRecordTerm(t.type, t.id)} />
-          {projectId ? (
-            <Button
-              aria-label={`Follow ${t.name || t.id}`}
-              render={
-                <Link
-                  params={{ projectId, entityId: targetEntityId(t.type, t.id) }}
-                  search={{ targetType: t.type }}
-                  to="/p/$projectId/records/$entityId"
-                />
-              }
-              size="icon-xs"
-              variant="ghost"
-            >
-              <ArrowRightIcon />
-            </Button>
-          ) : null}
-        </li>
-      ))}
-      {targets.length > TARGET_PREVIEW ? (
-        <li>
-          <Button
-            aria-expanded={expanded}
-            className="w-full justify-start rounded-none rounded-b-lg px-3 text-muted-foreground"
-            onClick={() => setExpanded((v) => !v)}
-            size="sm"
-            variant="ghost"
+    <div className="flex flex-col gap-1">
+      <ul className="flex flex-col">
+        {visible.map((t) => (
+          <li
+            className={cn('group/kv relative -mx-2 flex items-center gap-2 rounded-md px-2 py-1.5', projectId && 'hover:bg-muted/50')}
+            key={encodeRecordPair(t.type, t.id)}
           >
-            <ChevronDownIcon className={cn('transition-transform', expanded && 'rotate-180')} />
-            {expanded ? 'Show fewer' : `Show ${hidden} more`}
-          </Button>
-        </li>
-      ) : null}
-    </ul>
+            <EntityAvatar icon={typeIcon('target', t.type)} id={targetEntityId(t.type, t.id)} name={t.name || t.id} size="md" square />
+            <div className="flex min-w-0 flex-1 flex-col">
+              {projectId ? (
+                // The link covers its row; the filter button sits above it.
+                <EntityProfileLink
+                  className="truncate rounded-sm font-medium text-sm outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/50"
+                  id={targetEntityId(t.type, t.id)}
+                  kind="target"
+                  projectId={projectId}
+                  type={t.type}
+                >
+                  {t.name || t.id}
+                </EntityProfileLink>
+              ) : (
+                <span className="truncate font-medium text-sm">{t.name || t.id}</span>
+              )}
+              <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
+                <span className="max-w-1/2 shrink-0 truncate">{t.type}</span>
+                {t.name ? <span className="truncate font-mono">{t.id}</span> : null}
+              </span>
+            </div>
+            <span className="relative z-10">
+              <FilterButton onFilter={onFilter} term={formatRecordTerm(t.type, t.id)} />
+            </span>
+            {projectId ? <ArrowRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground rtl:rotate-180" /> : null}
+          </li>
+        ))}
+      </ul>
+      {more}
+    </div>
   );
 }
 
@@ -296,41 +300,110 @@ function ChildEvents({
 /** Longer values make an unreadable filter, and soon one over the query limit. */
 const MAX_FILTER_VALUE = 200;
 
-function ChangeCell({
-  change,
-  side,
+type Change = AuditEvent['changes'][number];
+type Side = 'before' | 'after';
+
+const sideKind = (change: Change, side: Side) => (side === 'before' ? change.beforeKind : change.afterKind);
+/** Hidden values are never a filter: what is left of them matches unrelated changes. */
+const filterable = (change: Change, side: Side) =>
+  Boolean(change.field && change[side] && change[side].length <= MAX_FILTER_VALUE && !isHiddenValue(change[side], sideKind(change, side)));
+const filterText = (change: Change, side: Side) => middleTruncate(changeValuePreview(change[side]), 40);
+
+/** What the field name of a change filters by: the same value change when both sides can be searched, else the field. */
+export function changeFilter(change: Change): { term: string; label: string } | null {
+  const { field, before, after } = change;
+  if (!field) return null;
+  if (filterable(change, 'before') && filterable(change, 'after')) {
+    return {
+      term: compileQuestion({ id: 'value_changed', field, before, after }).q,
+      label: `Show events where ${field} changed from ${filterText(change, 'before')} to ${filterText(change, 'after')}`,
+    };
+  }
+  return { term: formatTerm('changes.field', field), label: `Show events that changed ${field}` };
+}
+
+function ChangesTable({
+  changes,
+  targets,
   onFilter,
 }: {
-  change: AuditEvent['changes'][number];
-  side: 'before' | 'after';
+  changes: AuditEvent['changes'];
+  targets: AuditEvent['targets'];
   onFilter?: (term: string) => void;
 }) {
-  const text = change[side];
-  const filterable = change.field && text && text.length <= MAX_FILTER_VALUE;
+  const { visible, more } = useCutList(changes, CHANGE_PREVIEW);
   return (
-    <td className="px-3 py-2 align-top">
+    <div className="flex flex-col gap-1">
+      <table className="w-full table-fixed text-[13px]">
+        <thead className="border-b text-muted-foreground text-xs">
+          <tr>
+            <th className="w-1/3 py-1.5 pe-3 text-start font-medium sm:w-1/4">Field</th>
+            <th className="w-1/3 py-1.5 pe-3 text-start font-medium sm:w-3/8">Before</th>
+            <th className="w-1/3 py-1.5 text-start font-medium sm:w-3/8">After</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {visible.map((change, index) => {
+            const filter = changeFilter(change);
+            return (
+              // the event's change list is positional and can repeat field names
+              <tr key={`${index}:${change.field}`}>
+                <td className="py-2 pe-3 align-top text-[12px] [overflow-wrap:anywhere]">
+                  <div className="group/kv flex items-start justify-between gap-1">
+                    <div className="min-w-0">
+                      <span className="font-mono">{changeFieldLabel(change.field)}</span>
+                      <ChangeEvidence change={change} targets={targets} />
+                    </div>
+                    {filter ? <CellFilter label={filter.label} onFilter={onFilter} term={filter.term} /> : null}
+                  </div>
+                </td>
+                <ChangeCell change={change} onFilter={onFilter} side="before" />
+                <ChangeCell change={change} onFilter={onFilter} side="after" />
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {more}
+    </div>
+  );
+}
+
+function CellFilter(props: ComponentProps<typeof FilterButton>) {
+  return (
+    <span className="shrink-0 pointer-coarse:-my-2.5 pointer-coarse:-me-3">
+      <FilterButton {...props} />
+    </span>
+  );
+}
+
+function ChangeCell({ change, side, onFilter }: { change: Change; side: Side; onFilter?: (term: string) => void }) {
+  return (
+    <td className="py-2 pe-3 align-top last:pe-0">
       <div className="group/kv flex items-start justify-between gap-1">
         <div className="min-w-0">
-          <ChangeValue before={side === 'before'} kind={side === 'before' ? change.beforeKind : change.afterKind} text={text} />
+          <ChangeValue before={side === 'before'} kind={sideKind(change, side)} text={change[side]} />
         </div>
-        {filterable ? (
-          <span className="shrink-0 pointer-coarse:-my-2.5 pointer-coarse:-me-3">
-            <FilterButton onFilter={onFilter} term={formatChangeTerm(`change.${side}`, change.field, text)} />
-          </span>
+        {filterable(change, side) ? (
+          <CellFilter
+            label={`Show events where ${change.field} ${side === 'before' ? 'was' : 'became'} ${filterText(change, side)}`}
+            onFilter={onFilter}
+            term={formatChangeTerm(`change.${side}`, change.field, change[side])}
+          />
         ) : null}
       </div>
     </td>
   );
 }
 
-function FilterButton({ term, onFilter }: { term: string; onFilter?: (term: string) => void }) {
+function FilterButton({ term, label, onFilter }: { term: string; label?: string; onFilter?: (term: string) => void }) {
   if (!onFilter) return null;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Button
-            aria-label={`Filter by ${term}`}
+            aria-label={label ?? `Filter by ${term}`}
             className="text-muted-foreground opacity-0 group-hover/kv:opacity-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
             onClick={() => onFilter(term)}
             size="icon-xs"
@@ -341,7 +414,11 @@ function FilterButton({ term, onFilter }: { term: string; onFilter?: (term: stri
         <FilterIcon />
       </TooltipTrigger>
       <TooltipContent>
-        Filter <span className="font-mono">{term}</span>
+        {label ?? (
+          <>
+            Filter by <span className="font-mono">{term}</span>
+          </>
+        )}
       </TooltipContent>
     </Tooltip>
   );
@@ -405,12 +482,9 @@ function ClampedTitle({ text }: { text: string }) {
 /** How long after it happened an event was received, never negative (a clock ahead of ours reads 0). */
 const receivedAfterMs = (e: Pick<AuditEvent, 'receivedAt' | 'timestamp'>) => Math.max(0, Date.parse(e.receivedAt) - Date.parse(e.timestamp));
 
-/** "20:04:49.796 (1 m 1 s after it happened · 61,002 ms)": rounded for reading, exact beside it once past a second. */
-function receivedLine(e: Pick<AuditEvent, 'receivedAt' | 'timestamp'>): string {
-  const ms = receivedAfterMs(e);
-  const exact = ms >= 1000 ? ` · ${formatNumber(ms)} ms` : '';
-  return `${formatTimeMs(e.receivedAt)} (${formatDuration(ms)} after it happened${exact})`;
-}
+/** "20:04:49.796 (1 m 1 s after it happened)". */
+const receivedLine = (e: Pick<AuditEvent, 'receivedAt' | 'timestamp'>) =>
+  `${formatTimeMs(e.receivedAt)} (${formatDuration(receivedAfterMs(e))} after it happened)`;
 
 function KV({
   label,
@@ -420,7 +494,6 @@ function KV({
   onFilter,
   copy = true,
   wrap = false,
-  title,
 }: {
   label: string;
   value: string;
@@ -429,8 +502,6 @@ function KV({
   onFilter?: (t: string) => void;
   copy?: boolean;
   wrap?: boolean;
-  /** The exact value behind a rounded one, on hover (non-copy values only). */
-  title?: string;
 }) {
   if (!value) return null;
   return (
@@ -446,13 +517,25 @@ function KV({
               value={value}
             />
           ) : (
-            <span className={cn(mono ? 'break-all font-mono text-[12px]' : '[overflow-wrap:anywhere]')} title={title}>
-              {value}
-            </span>
+            <span className={cn(mono ? 'break-all font-mono text-[12px]' : '[overflow-wrap:anywhere]')}>{value}</span>
           )}
         </span>
         <span className="flex items-center">{term ? <FilterButton onFilter={onFilter} term={term} /> : null}</span>
       </dd>
+    </div>
+  );
+}
+
+function AttributeList({ entries, onFilter }: { entries: [string, string][]; onFilter?: (term: string) => void }) {
+  const { visible, more } = useCutList(entries, ATTRIBUTE_PREVIEW);
+  return (
+    <div className="flex flex-col gap-1">
+      <dl className="flex flex-col">
+        {visible.map(([k, v]) => (
+          <KV key={k} label={k} onFilter={onFilter} term={formatTerm(`attr.${k}`, v)} value={v} />
+        ))}
+      </dl>
+      {more}
     </div>
   );
 }
@@ -525,14 +608,33 @@ function PartyCard({
   tone?: 'default' | 'support';
 }) {
   return (
-    <div className={cn('flex min-w-0 flex-col gap-2 overflow-hidden rounded-lg border p-3', tone === 'support' ? SUPPORT_SURFACE : 'bg-muted/25')}>
-      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        {icon}
-        <span className="font-medium text-foreground/80 uppercase tracking-wider">{label}</span>
-        <span className="truncate">· {hint}</span>
-      </div>
+    <div className={cn('flex min-w-0 flex-col gap-2 overflow-hidden rounded-lg p-3', tone === 'support' ? SUPPORT_SURFACE : 'bg-muted/40')}>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <button
+              className="flex cursor-default items-center gap-1.5 self-start rounded-sm font-medium text-muted-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              type="button"
+            />
+          }
+        >
+          {icon}
+          {label}
+        </TooltipTrigger>
+        <TooltipContent>{hint}</TooltipContent>
+      </Tooltip>
       {children}
     </div>
+  );
+}
+
+/** Opens a support case that starts with this event. A case belongs to one tenant, so only an event with a tenant has it. */
+function OpenCaseLink({ projectId, eventId }: { projectId: string; eventId: string }) {
+  return (
+    <Button render={<Link params={{ projectId }} search={{ eventId }} to="/p/$projectId/cases" />} size="xs" variant="outline">
+      <LifeBuoyIcon />
+      Open case
+    </Button>
   );
 }
 
@@ -546,6 +648,7 @@ function EventDetailBody({
   onNext,
   onFilter,
   onRetry,
+  canOpenCase,
 }: {
   event: AuditEvent;
   detail: ConsoleEventDetail | undefined;
@@ -556,6 +659,8 @@ function EventDetailBody({
   onNext?: () => void;
   onFilter?: (term: string) => void;
   onRetry: () => void;
+  /** Workspace activity is not project evidence, so it has no cases. */
+  canOpenCase: boolean;
 }) {
   useConsoleZone(); // Range labels and times read the console zone: re-render when the reader switches it.
   const link = useCopy();
@@ -570,7 +675,7 @@ function EventDetailBody({
   const client = clientLine(ctx);
   const location = locationLine(ctx);
   // Sender-sent client and location attributes that the Client and Location rows already show are not listed again.
-  const { entries: attributes, hidden: attributesShownAbove } = listedAttributes(e.attributes, ctx);
+  const attributes = listedAttributes(e.attributes, ctx);
   const caused = detail && childPreview(detail);
   const depth = detail?.parents.length ?? 0;
   // Shown only when the raw payload below shows the payload (no error) and it confirms the counts.
@@ -580,30 +685,45 @@ function EventDetailBody({
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-col gap-3 border-b px-5 pt-4 pb-4">
         <div className="flex items-center gap-1 pe-10">
-          <Button aria-label="Previous event" className="pointer-coarse:size-11" disabled={!onPrev} onClick={onPrev} size="icon-xs" variant="ghost">
+          <Button
+            aria-label="Previous event"
+            className="pointer-coarse:size-11"
+            disabled={!onPrev}
+            onClick={onPrev}
+            size="icon-xs"
+            title="Previous event (K)"
+            variant="ghost"
+          >
             <ChevronLeftIcon />
           </Button>
-          <Button aria-label="Next event" className="pointer-coarse:size-11" disabled={!onNext} onClick={onNext} size="icon-xs" variant="ghost">
+          <Button
+            aria-label="Next event"
+            className="pointer-coarse:size-11"
+            disabled={!onNext}
+            onClick={onNext}
+            size="icon-xs"
+            title="Next event (J)"
+            variant="ghost"
+          >
             <ChevronRightIcon />
           </Button>
-          <span className="ms-1 hidden items-center gap-1 text-[11px] text-muted-foreground sm:flex">
-            <Kbd>k</Kbd>
-            <Kbd>j</Kbd> to move · <Kbd>esc</Kbd> to close
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {outcomeWasSent(detail?.payload) === false ? <OutcomeNotSent stored={e.outcome} /> : <OutcomeBadge outcome={e.outcome} />}
-          <SeverityBadge severity={e.severity} />
-          <TypePill>{e.environment}</TypePill>
-          {e.source ? <TypePill tone="brand">via {e.source}</TypePill> : null}
         </div>
         {/* Keyed by event: the next event starts clamped, even when its sentence is the same. */}
         <ClampedTitle key={e.id} text={eventSentence(e)} />
         <SheetDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+          {outcomeWasSent(detail?.payload) === false ? (
+            <OutcomeNotSent stored={e.outcome} />
+          ) : e.outcome === 'success' ? (
+            <span className="inline-flex items-center gap-1.5">
+              <OutcomeDot outcome="success" />
+              success
+            </span>
+          ) : (
+            <OutcomeBadge outcome={e.outcome} />
+          )}
+          <SeverityBadge hideInfo severity={e.severity} />
           <ActionName action={e.action} className="text-[12.5px]" />
-          <span className="text-muted-foreground">
-            <Timestamp format="full" iso={e.timestamp} /> · <Timestamp format="relative" iso={e.timestamp} />
-          </span>
+          <Timestamp className="text-muted-foreground" format="full" iso={e.timestamp} />
         </SheetDescription>
         <div className="flex flex-wrap items-center gap-2">
           {sharePath ? (
@@ -625,9 +745,10 @@ function EventDetailBody({
               variant="outline"
             >
               <GitBranchIcon />
-              View operation{detail?.operationSize ? ` · ${detail.operationSize}` : ''}
+              View operation
             </Button>
           ) : null}
+          {projectId && canOpenCase && e.tenant?.id ? <OpenCaseLink eventId={e.id} projectId={projectId} /> : null}
         </div>
       </header>
 
@@ -639,14 +760,17 @@ function EventDetailBody({
               <AlertDescription className="text-[13px] text-foreground">
                 <span>
                   Support agent <bdi className="font-medium">{e.impersonator.name || e.impersonator.id}</bdi> did this while signed in as{' '}
-                  <bdi className="font-medium">{personLabel(e.actor) || 'an unknown customer'}</bdi>. The actor is whose account it was; the support
-                  agent was at the keyboard.
+                  <bdi className="font-medium">{personLabel(e.actor) || 'an unknown customer'}</bdi>.
                 </span>
               </AlertDescription>
             </Alert>
           ) : null}
           <div className={cn('grid gap-2', e.impersonator ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
-            <PartyCard hint={e.impersonator ? 'whose account' : 'who caused it'} icon={<UserIcon className="size-3" />} label="Actor">
+            <PartyCard
+              hint={e.impersonator ? 'The account that was used' : 'Who caused the event'}
+              icon={<UserIcon className="size-3" />}
+              label="Actor"
+            >
               {e.actor ? (
                 <div className="flex min-w-0 flex-col gap-1">
                   {!e.actor.id ? (
@@ -669,7 +793,7 @@ function EventDetailBody({
                 <MissingActor detail={detail} event={e} projectId={projectId} />
               )}
             </PartyCard>
-            <PartyCard hint="who performed it" icon={<CogIcon className="size-3" />} label="Executor">
+            <PartyCard hint="The app, service or job that carried it out" icon={<CogIcon className="size-3" />} label="Executor">
               {e.executor ? (
                 <div className="flex min-w-0 flex-col gap-1">
                   {!e.executor.id ? (
@@ -687,10 +811,12 @@ function EventDetailBody({
                   )}
                   <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">
                     <PartyType type={e.executor.type} />
-                    {e.executor.jobId ? <span className="font-mono">job {e.executor.jobId}</span> : null}
-                    {e.executor.attempt > 0 ? (
-                      <TypePill tone={e.executor.attempt > 1 ? 'warning' : 'neutral'}>attempt {e.executor.attempt}</TypePill>
+                    {e.executor.jobId ? (
+                      <span>
+                        job <span className="font-mono">{e.executor.jobId}</span>
+                      </span>
                     ) : null}
+                    {e.executor.attempt > 1 ? <TypePill tone="warning">attempt {e.executor.attempt}</TypePill> : null}
                   </span>
                 </div>
               ) : (
@@ -698,7 +824,12 @@ function EventDetailBody({
               )}
             </PartyCard>
             {e.impersonator ? (
-              <PartyCard hint="at the keyboard" icon={<VenetianMaskIcon className="size-3 text-support" />} label="Support" tone="support">
+              <PartyCard
+                hint="The support agent at the keyboard"
+                icon={<VenetianMaskIcon className="size-3 text-support" />}
+                label="Support"
+                tone="support"
+              >
                 <div className="flex min-w-0 flex-col gap-1">
                   {/* Sent with a name and no id (#409): there is no agent page to link to, so name them only. */}
                   {!e.impersonator.id ? (
@@ -733,9 +864,9 @@ function EventDetailBody({
             ) : null}
           </div>
           {e.tenant ? (
-            <div className="group/kv flex items-center justify-between gap-2 rounded-lg border bg-muted/25 px-3 py-2">
+            <div className="group/kv flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
               <div className="flex min-w-0 items-center gap-2 text-sm">
-                <span className="text-[11px] text-muted-foreground uppercase tracking-wider">Tenant</span>
+                <span className="font-medium text-muted-foreground text-xs">Tenant</span>
                 {projectId ? <EntityLink id={e.tenant.id} kind="tenant" name={e.tenant.name} projectId={projectId} /> : <span>{e.tenant.name}</span>}
                 <span className="hidden truncate font-mono text-muted-foreground text-xs sm:inline">{e.tenant.id}</span>
               </div>
@@ -745,11 +876,10 @@ function EventDetailBody({
         </Section>
 
         {e.targets.length > 0 || cuts.targets ? (
-          <Section title={cuts.targets ? `Targets · ${cuts.targets.indexed} of ${cuts.targets.sent}` : `Targets · ${e.targets.length}`}>
+          <Section title="Targets">
             {cuts.targets ? (
               <CutNote>
-                {formatNumber(cuts.targets.indexed)} of {formatNumber(cuts.targets.sent)} targets indexed: only those find this event by record. The
-                raw payload below has all {formatNumber(cuts.targets.sent)}.
+                {formatNumber(cuts.targets.indexed)} of {formatNumber(cuts.targets.sent)} targets can be searched. The raw payload has them all.
               </CutNote>
             ) : null}
             <TargetList key={e.id} onFilter={onFilter} projectId={projectId} targets={e.targets} />
@@ -757,52 +887,29 @@ function EventDetailBody({
         ) : null}
 
         {e.changes.length > 0 || cuts.changes ? (
-          <Section title={cuts.changes ? `Changes · ${cuts.changes.indexed} of ${cuts.changes.sent}` : `Changes · ${e.changes.length}`}>
+          <Section title="Changes">
             {cuts.changes ? (
               <CutNote>
-                {formatNumber(cuts.changes.indexed)} of {formatNumber(cuts.changes.sent)} changes indexed and shown here; the raw payload below has
+                {formatNumber(cuts.changes.indexed)} of {formatNumber(cuts.changes.sent)} changes are shown and can be searched. The raw payload has
                 them all.
               </CutNote>
             ) : null}
             {cuts.changeFields ? (
               <CutNote>
-                {cuts.changeFields === 1 ? '1 field name is' : `${formatNumber(cuts.changeFields)} field names are`} cut to at most 256 characters
-                here; the raw payload below has {cuts.changeFields === 1 ? 'it' : 'them'} whole.
+                {cuts.changeFields === 1 ? '1 field name is' : `${formatNumber(cuts.changeFields)} field names are`} shortened to 256 characters. The
+                raw payload has the full {cuts.changeFields === 1 ? 'name' : 'names'}.
               </CutNote>
             ) : null}
-            <div className="overflow-hidden rounded-lg border">
-              <table className="w-full table-fixed text-[13px]">
-                <thead className="bg-muted/40 text-[11px] text-muted-foreground">
-                  <tr>
-                    <th className="w-1/3 sm:w-1/4 px-3 py-1.5 text-start font-medium">Field</th>
-                    <th className="w-1/3 sm:w-3/8 px-3 py-1.5 text-start font-medium">Before</th>
-                    <th className="w-1/3 sm:w-3/8 px-3 py-1.5 text-start font-medium">After</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {e.changes.map((c, index) => (
-                    // the event's change list is positional and can repeat field names
-                    <tr key={`${index}:${c.field}`}>
-                      <td className="px-3 py-2 align-top text-[12px] [overflow-wrap:anywhere]">
-                        <span className="font-mono">{changeFieldLabel(c.field)}</span>
-                        <ChangeEvidence change={c} targets={e.targets} />
-                      </td>
-                      <ChangeCell change={c} onFilter={onFilter} side="before" />
-                      <ChangeCell change={c} onFilter={onFilter} side="after" />
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ChangesTable changes={e.changes} key={e.id} onFilter={onFilter} targets={e.targets} />
           </Section>
         ) : null}
 
         {ctx.parentEventId || ctx.operationId || caused?.total ? (
-          <Section title="Causation">
+          <Section title="Cause and effects">
             {detailLoading ? (
               <Skeleton className="h-8 w-full" />
             ) : (
-              <ol aria-label="Causation chain" className="flex flex-col">
+              <ol aria-label="Cause and effects" className="flex flex-col">
                 {(detail?.parents ?? []).map((p, i) => (
                   <li className="flex items-center gap-2 text-[13px]" key={p.id} style={{ paddingInlineStart: causationIndent(i) }}>
                     <OutcomeDot outcome={p.outcome} />
@@ -853,7 +960,9 @@ function EventDetailBody({
 
         <Section title="Context">
           <dl className="flex flex-col">
-            <KV label="Event id" onFilter={onFilter} term={formatTerm('id', e.id)} value={e.id} />
+            <KV label="Event ID" onFilter={onFilter} term={formatTerm('id', e.id)} value={e.id} />
+            <KV copy={false} label="Environment" mono={false} onFilter={onFilter} term={formatTerm('env', e.environment)} value={e.environment} />
+            <KV copy={false} label="Source" mono={false} onFilter={onFilter} term={formatTerm('source', e.source ?? '')} value={e.source ?? ''} />
             <KV label="Operation" onFilter={onFilter} term={formatTerm('operation', ctx.operationId)} value={ctx.operationId} />
             <KV label="Parent event" onFilter={onFilter} term={formatTerm('id', ctx.parentEventId)} value={ctx.parentEventId} />
             <KV label="Request" onFilter={onFilter} term={formatTerm('request', ctx.requestId)} value={ctx.requestId} />
@@ -862,34 +971,24 @@ function EventDetailBody({
             <KV label="User agent" mono={false} value={ctx.userAgent} />
             <KV label="Client" mono={false} onFilter={onFilter} term={client.term} value={client.value} wrap />
             <KV label="Location" mono={false} onFilter={onFilter} term={location.term} value={location.value} wrap />
-            {/* "1 m 1 s after", not "61002 ms after": the delay reads at a glance, and the exact milliseconds follow it in
-                plain text for keyboard, touch and screen-reader users alike. */}
+
             <KV copy={false} label="Received" mono={false} value={receivedLine(e)} />
-            <KV copy={false} label="Conformance" mono={false} value={`${e.conformance}% of the recommended envelope`} />
-            <KV copy={false} label="SDK" value={[e.sdk, e.schemaVersion ? `schema v${e.schemaVersion}` : ''].filter(Boolean).join(' · ')} />
+            <KV copy={false} label="Conformance" mono={false} value={`${e.conformance}%`} />
+            <KV copy={false} label="SDK" value={e.sdk} />
+            <KV copy={false} label="Schema version" mono={false} value={e.schemaVersion ? String(e.schemaVersion) : ''} />
           </dl>
         </Section>
 
         {attributes.length > 0 ? (
-          <Section title={`Attributes · ${attributes.length}`}>
-            <dl className="flex flex-col">
-              {attributes.map(([k, v]) => (
-                <KV key={k} label={k} onFilter={onFilter} term={formatTerm(`attr.${k}`, v)} value={v} />
-              ))}
-            </dl>
-            {attributesShownAbove > 0 ? (
-              <p className="text-muted-foreground text-xs">
-                {attributesShownAbove === 1 ? '1 client or location attribute is' : `${attributesShownAbove} client and location attributes are`}{' '}
-                shown under Client and Location above; the raw payload below has the event as sent.
-              </p>
-            ) : null}
+          <Section title="Attributes">
+            <AttributeList entries={attributes} key={e.id} onFilter={onFilter} />
           </Section>
         ) : null}
 
-        <Collapsible className="border-b px-5 py-4" defaultOpen={false}>
+        <Collapsible className="px-5 py-4" defaultOpen={false}>
           {/* min-h-6: the copy button arrives with the detail; the row is already its height, so nothing below moves. */}
           <div className="flex min-h-6 items-center justify-between">
-            <CollapsibleTrigger className="group/raw flex items-center gap-1.5 font-medium text-[11px] text-muted-foreground uppercase tracking-wider outline-none hover:text-foreground">
+            <CollapsibleTrigger className="group/raw flex items-center gap-1.5 font-medium text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
               <ChevronDownIcon className="-rotate-90 size-3.5 transition-transform group-data-[open]/raw:rotate-0" />
               Raw payload
             </CollapsibleTrigger>
@@ -904,13 +1003,13 @@ function EventDetailBody({
             {detailError ? (
               <ErrorState error={detailError} onRetry={onRetry} size="sm" title="Could not load the raw payload" />
             ) : detail ? (
-              <div className="max-h-[420px] overflow-auto rounded-lg border bg-muted/30 p-3">
+              <div className="max-h-[420px] overflow-auto rounded-lg bg-muted/40 p-3">
                 <JsonViewer defaultExpandDepth={2} value={detail.payload} />
               </div>
             ) : detailLoading ? (
               <Skeleton className="h-40 w-full" />
             ) : (
-              <div className="max-h-[420px] overflow-auto rounded-lg border bg-muted/30 p-3">
+              <div className="max-h-[420px] overflow-auto rounded-lg bg-muted/40 p-3">
                 <JsonViewer defaultExpandDepth={2} value={e} />
               </div>
             )}

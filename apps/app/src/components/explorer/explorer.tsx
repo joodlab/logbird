@@ -1,4 +1,4 @@
-import type { AuditEvent, EntityKind, HistogramResponse, QueryLang, SearchResponse } from '@logbird/contracts';
+import { type AuditEvent, compileQuestion, type EntityKind, type HistogramResponse, type QueryLang, type SearchResponse } from '@logbird/contracts';
 import { StableText } from '@logbird/ui/components/stable-text';
 import { EmptyState, ErrorState } from '@logbird/ui/components/states';
 import { Button } from '@logbird/ui/components/ui/button';
@@ -7,7 +7,16 @@ import { Switch } from '@logbird/ui/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@logbird/ui/components/ui/tooltip';
 import { cn } from '@logbird/ui/lib/utils';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { ArrowUpIcon, ChevronDownIcon, CircleAlertIcon, FilterIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, SearchXIcon } from 'lucide-react';
+import {
+  ArrowUpIcon,
+  ChevronDownIcon,
+  CircleAlertIcon,
+  FilterIcon,
+  InfoIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  SearchXIcon,
+} from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { EventHistogram } from '@/components/charts/event-histogram';
@@ -25,6 +34,7 @@ import { applyHistoryFilter } from '@/lib/history-filters';
 import { queryProblem, queryProblemText, reasonTitle, scopedQueryProblem } from '@/lib/query-error';
 import { andQuery, scopedQuery } from '@/lib/query-language';
 import { isKnownFieldName, lintQuery, suggestedConversion } from '@/lib/query-lint';
+import { type ExplorerQuestion, questionLimits, questionText } from '@/lib/query-questions';
 import { translateQueryToSql } from '@/lib/query-translate';
 import { ALL_RANGE, absoluteRange, isValidRange, rangeInSentence, rangeLabel, resolveRange } from '@/lib/range';
 import { explorerTotal, formatSearchTotal, searchTotal } from '@/lib/search-total';
@@ -43,6 +53,8 @@ export interface ExplorerState {
   q: string;
   /** Language of `q`; absent = the query language. */
   lang?: QueryLang;
+  /** The support question `q` is exactly the query of. */
+  question?: ExplorerQuestion;
   range: string;
   columns: string[];
   ev?: string;
@@ -109,6 +121,25 @@ function isPageOrRow(target: EventTarget | null): boolean {
   return !el || el === document.body || el.getAttribute('role') === 'row';
 }
 
+/** The question the results answer, and what the answer leaves out. */
+function AskedQuestion({ question }: { question: ExplorerQuestion }) {
+  return (
+    <span className="flex min-w-0 max-w-full items-center gap-1" data-testid="asked-question">
+      <bdi className="truncate text-foreground">{questionText(question)}</bdi>
+      <Tooltip>
+        <TooltipTrigger render={<Button aria-label="Limits of this answer" size="icon-xs" variant="ghost" />}>
+          <InfoIcon />
+        </TooltipTrigger>
+        <TooltipContent className="max-w-80 flex-col items-start gap-1.5">
+          {questionLimits(question).map((limit) => (
+            <span key={limit}>{limit}</span>
+          ))}
+        </TooltipContent>
+      </Tooltip>
+    </span>
+  );
+}
+
 /**
  * One explorer instance per project. Live-tail rows, the last successful result (shown while a query is rejected),
  * the selection and gestures all live inside it, so none of them can outlive a project switch and show or open
@@ -133,7 +164,7 @@ function ProjectExplorer({
   className,
 }: ExplorerProps) {
   useConsoleZone(); // Range labels and times read the console zone: re-render when the reader switches it.
-  const { q, range, columns, ev, live } = state;
+  const { q, range, columns, ev, live, question } = state;
   const rangeName = rangeLabelOverride ?? rangeLabel(range);
   const complete = rangeComplete || range === ALL_RANGE;
   const lang: QueryLang = allowSql && state.lang === 'sql' ? 'sql' : 'query';
@@ -203,8 +234,8 @@ function ProjectExplorer({
   const fallbackPages = problem && lastGood.current.pagesScope === scope ? lastGood.current.pages : undefined;
   const fallbackHistogram = problem && lastGood.current.histogramScope === scope ? lastGood.current.histogram : undefined;
   // Nothing valid to save or export while the query is rejected (the export would fail the same way).
-  const saveBlocked = problem ? 'Fix the query first — a view must run without errors.' : null;
-  const exportBlocked = problem ? 'Fix the query first — the export runs the same query.' : null;
+  const saveBlocked = problem ? 'Fix the query before saving.' : null;
+  const exportBlocked = problem ? 'Fix the query before exporting.' : null;
   // Rows from a previous search (a placeholder while the new range or query loads) are never shown or selectable as
   // this one's; a rejected query keeps the last good rows, labelled as such.
   const pages = problem ? fallbackPages : current(events)?.pages;
@@ -243,7 +274,7 @@ function ProjectExplorer({
 
   // The tail follows *arrival* (`receivedAt`), so late or back-dated events still stream in.
   const firstPage = searchPages?.[0]?.data;
-  const firstPageTook = current(events)?.pages[0]?.tookMs;
+
   useEffect(() => {
     if (!sinceRef.current && firstPage) sinceRef.current = newestArrival(firstPage) ?? new Date().toISOString();
   }, [firstPage, liveKey]);
@@ -633,10 +664,14 @@ function ProjectExplorer({
             allowSql={allowSql}
             className="max-sm:order-last max-sm:basis-full"
             lang={lang}
+            onAsk={
+              embedded || baseQuery ? undefined : (asked) => onChange({ q: compileQuestion(asked).q, lang: 'query', question: asked, ev: undefined })
+            }
             onSubmit={(next, nextLang) => onChange({ q: next, lang: nextLang, ev: undefined })}
             placeholder={embedded ? 'Filter this timeline… e.g. outcome:failure attempt:>1' : undefined}
             problem={problem}
             projectId={projectId}
+            question={question}
             range={range}
             ref={queryBar}
             size="sm"
@@ -649,7 +684,6 @@ function ProjectExplorer({
                 <div
                   className={cn(
                     'flex h-(--control-size-compact) shrink-0 items-center gap-2 rounded-md border px-2.5 text-sm shadow-xs max-sm:ms-auto',
-                    liveActive && 'border-outcome-success/40 bg-outcome-success/5',
                     !relative && 'opacity-60',
                   )}
                 />
@@ -662,52 +696,57 @@ function ProjectExplorer({
                 onCheckedChange={(checked) => onChange({ live: checked || undefined })}
                 size="sm"
               />
-              <label
-                className={cn('flex items-center gap-1.5', relative ? 'cursor-pointer' : 'cursor-not-allowed')}
-                htmlFor={embedded ? 'live-tail-embedded' : 'live-tail'}
-              >
-                {/* Always laid out (hidden while paused) so toggling never resizes the control or the query bar beside it. */}
-                <span
-                  aria-hidden
-                  className={cn('size-1.5 rounded-full bg-outcome-success text-outcome-success', liveActive ? 'tm-pulse-dot' : 'invisible')}
-                />
+              <label className={relative ? 'cursor-pointer' : 'cursor-not-allowed'} htmlFor={embedded ? 'live-tail-embedded' : 'live-tail'}>
                 Live
               </label>
             </TooltipTrigger>
             <TooltipContent>
-              {relative ? 'Stream new events as they arrive' : 'Live tail needs a relative range (e.g. last 15 minutes)'}
+              {relative ? 'Show new events as they arrive' : 'Choose a relative time range, such as the last 15 minutes'}
             </TooltipContent>
           </Tooltip>
           {embedded ? null : (
             <>
               <div className="hidden items-center gap-2 md:flex">
                 <ColumnPicker columns={columns} onChange={(cols) => onChange({ columns: cols })} />
-                <SaveViewButton columns={columns} disabledReason={saveBlocked} lang={lang} projectId={projectId} q={q} range={range} />
+                <SaveViewButton
+                  columns={columns}
+                  disabledReason={saveBlocked}
+                  lang={lang}
+                  projectId={projectId}
+                  q={q}
+                  question={question}
+                  range={range}
+                />
                 <ExportMenu disabledReason={exportBlocked} lang={lang} projectId={projectId} q={effectiveQ} range={range} />
               </div>
               <ExplorerOverflowMenu
                 className="md:hidden"
                 columns={columns}
-                disabledReason={problem ? 'Fix the query first — saving and exporting need a query that runs.' : null}
+                disabledReason={problem ? 'Fix the query before saving or exporting.' : null}
                 exportQ={effectiveQ}
                 lang={lang}
                 projectId={projectId}
                 q={q}
+                question={question}
                 range={range}
               />
             </>
           )}
         </div>
         <div className="flex items-center justify-between gap-3 text-muted-foreground text-xs">
-          <span className={cn('min-w-0 tabular-nums', problem && 'flex items-start gap-1.5 text-destructive sm:items-center')} aria-live="polite">
+          <span
+            className={cn(
+              'flex min-w-0 tabular-nums',
+              problem ? 'items-start gap-1.5 text-destructive sm:items-center' : 'flex-wrap items-center gap-x-3 gap-y-1',
+            )}
+            aria-live="polite"
+          >
             {problem ? (
               <>
                 <CircleAlertIcon className="mt-px size-3.5 shrink-0 sm:mt-0" />
                 {/* Phones wrap: the actionable half of the sentence must not hide behind a hover-only title. */}
                 <span className="min-w-0 sm:truncate" data-testid="query-problem" title={queryProblemText(problem, q)}>
-                  <span className="font-medium">{reasonTitle(problem.details, problem.code, problem.message)}</span>
-                  {' · '}
-                  {queryProblemText(problem, q)}
+                  <span className="font-medium">{reasonTitle(problem.details, problem.code, problem.message)}:</span> {queryProblemText(problem, q)}
                 </span>
                 {problem.code === 'sql_mode_unavailable' ? (
                   <button
@@ -722,15 +761,14 @@ function ProjectExplorer({
             ) : awaiting(events) ? (
               'Searching…'
             ) : (
-              <>
+              <span>
                 <span className="font-medium text-foreground">
                   {totalLowerBound ? formatSearchTotal({ count: total, exact: false }) : formatNumber(total)}
                 </span>{' '}
-                {!totalLowerBound && total === 1 ? 'event' : 'events'} · {rangeName}
-                {firstPageTook !== undefined ? ` · ${Math.round(firstPageTook)} ms` : ''}
-                {events.isFetching && !events.isFetchingNextPage ? ' · refreshing…' : ''}
-              </>
+                {!totalLowerBound && total === 1 ? 'event' : 'events'}
+              </span>
             )}
+            {question && !problem ? <AskedQuestion question={question} /> : null}
             {/* Below md the table has no column header (useIsMobile): name the zone here (and switch it) in every state,
                 including the last good rows shown after a rejected query. */}
             <TimeZoneInline className="md:hidden" />

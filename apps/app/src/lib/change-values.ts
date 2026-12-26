@@ -2,7 +2,14 @@ import type { AuditEvent, ChangeValueKind } from '@logbird/contracts';
 
 export type EventChange = AuditEvent['changes'][number];
 
+/** What an SDK writes in place of a whole value it hides. */
 export const REDACTED_CHANGE_VALUE = '[redacted]';
+/** The partial masks the SDKs write, as `packages/investigation` reads them: `****1111`, `m***@***.com`, `***.***.***.7`. */
+const MASKED = /\*{4}[A-Za-z0-9]{4}|\*{3}@\*{3}\.|(?:\*{3}\.){3}/;
+
+/** Whether a side holds a redacted value or a part of one. What is left is not the value the field had. */
+export const isHiddenValue = (text: string, kind?: ChangeValueKind) =>
+  (kind === undefined || kind === 'string' || kind === 'json') && (text.includes(REDACTED_CHANGE_VALUE) || MASKED.test(text));
 export const CHANGE_VALUE_WRAP = '[overflow-wrap:anywhere]';
 
 export const changeFieldLabel = (field: string) => field || 'Unnamed field';
