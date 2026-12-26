@@ -66,8 +66,10 @@ it.skipIf(!connection)(
       import('../src/logbird/client'),
     ]);
     const db = createDb(url);
+    let guestId = '';
     try {
       const guest = await db.guest.create({ data: { email: 'mona@example.com' } });
+      guestId = guest.id;
       const app = createApp(db);
       const send = (method: string, path: string, body?: unknown) =>
         app.request(path, { method, headers: { 'x-demo-user': 'lina', 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -95,7 +97,10 @@ it.skipIf(!connection)(
       ['guest.updated', 'scheduler', 'worker'],
       ['guest.tier_synced', 'scheduler', 'worker'],
     ]);
-    expect(received.find((event) => event.action === 'guest.updated')?.changes).toEqual([{ field: 'tier', after: 'gold' }]);
+    expect(received.find((event) => event.action === 'guest.updated')?.changes).toEqual([
+      // The Prisma extension states which record changed and that the write committed.
+      { field: 'tier', after: 'gold', record: { type: 'Guest', id: guestId }, commit: { state: 'committed' } },
+    ]);
     // Personal fields stay out, also when they are the only thing that changed.
     expect(JSON.stringify(received)).not.toMatch(/mona@example\.com|feathers/);
   },
