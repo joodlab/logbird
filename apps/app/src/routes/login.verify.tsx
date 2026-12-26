@@ -103,7 +103,7 @@ function VerifyStep() {
         <div className="flex flex-col gap-2">
           <InputOTP
             aria-busy={verifying}
-            aria-describedby={error ? 'otp-error' : 'otp-help'}
+            aria-describedby={error ? 'otp-error' : undefined}
             aria-invalid={Boolean(error) || undefined}
             aria-label="One-time code"
             autoFocus
@@ -126,16 +126,10 @@ function VerifyStep() {
               ))}
             </InputOTPGroup>
           </InputOTP>
-          {error ? (
-            <p className="text-destructive text-sm" id="otp-error" role="alert">
-              {error}
-            </p>
-          ) : (
-            // leading-5: the error line's height, so swapping tip and error does not move the button below.
-            <p className="text-muted-foreground text-xs leading-5" id="otp-help">
-              Tip: paste the whole code — it fills every box.
-            </p>
-          )}
+          {/* min-h-5: one line stays reserved, so an error does not move the button below. */}
+          <p className="min-h-5 text-destructive text-sm" id="otp-error" role="alert">
+            {error}
+          </p>
         </div>
         <Button size="lg" disabled={code.length !== OTP_LENGTH || verifying} type="submit">
           {verified ? <CheckCircle2Icon /> : verifying ? <Loader2Icon className="animate-spin" /> : null}

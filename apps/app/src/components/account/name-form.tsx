@@ -73,7 +73,7 @@ export function NameForm({
             <div className="flex max-w-md flex-col gap-1.5">
               <Label htmlFor="person-name">Your name</Label>
               <Input
-                aria-describedby="person-name-help"
+                aria-describedby={message ? 'person-name-error' : undefined}
                 aria-invalid={Boolean(message) || undefined}
                 autoComplete="name"
                 autoFocus={autoFocus}
@@ -88,13 +88,11 @@ export function NameForm({
                 placeholder="Lina Haddad"
                 value={field.state.value}
               />
-              <p className="text-muted-foreground text-xs" id="person-name-help">
-                {message ? (
-                  <span className="text-destructive">{message}</span>
-                ) : (
-                  'Shown to your teammates, in member lists and in workspace activity.'
-                )}
-              </p>
+              {message ? (
+                <p className="text-destructive text-xs" id="person-name-error" role="alert">
+                  {message}
+                </p>
+              ) : null}
             </div>
           );
         }}

@@ -16,6 +16,7 @@ import { useNavigate } from '@tanstack/react-router';
 import {
   ActivityIcon,
   BookmarkIcon,
+  Building2Icon,
   FileSearchIcon,
   GitBranchIcon,
   KeyRoundIcon,
@@ -329,6 +330,11 @@ export function CommandPalette({ open, onOpenChange, projectId }: { open: boolea
         ) : null}
         {/* Workspace settings belong to the workspace: reachable from any page, with or without a project. */}
         <CommandGroup heading="Workspace">
+          {/* General for owners; the route sends everyone else on to Members. */}
+          <CommandItem keywords={['general']} onSelect={() => go(() => navigate({ to: '/workspace' }))} value="Workspace settings">
+            <Building2Icon />
+            Workspace settings
+          </CommandItem>
           <CommandItem
             keywords={['activity', 'audit', 'management', 'history', 'log', 'who']}
             onSelect={() => go(() => navigate({ to: '/workspace/activity' }))}

@@ -174,15 +174,10 @@ function Invitation({
       </dl>
 
       {signedInAs === null ? (
-        <div className="flex flex-col gap-2">
-          <Button size="lg" disabled={signInAsInvited.isPending} onClick={() => signInAsInvited.mutate()}>
-            {signInAsInvited.isPending ? <Loader2Icon className="animate-spin" /> : <MailIcon />}
-            Email me a sign-in code
-          </Button>
-          <p className="text-center text-muted-foreground text-xs">
-            We send a 6-digit code to the invited email. New to Logbird? The same code creates your account, then you come back here to accept.
-          </p>
-        </div>
+        <Button size="lg" disabled={signInAsInvited.isPending} onClick={() => signInAsInvited.mutate()}>
+          {signInAsInvited.isPending ? <Loader2Icon className="animate-spin" /> : <MailIcon />}
+          Email me a sign-in code
+        </Button>
       ) : mismatch ? (
         <div className="flex flex-col gap-3">
           <p
@@ -210,7 +205,7 @@ function Invitation({
             <div className="mb-2 flex flex-col gap-1.5" data-testid="invitation-name">
               <Label htmlFor="invitation-name">Your name</Label>
               <Input
-                aria-describedby="invitation-name-help"
+                aria-describedby={nameError ? 'invitation-name-error' : undefined}
                 aria-invalid={Boolean(nameError) || undefined}
                 autoComplete="name"
                 dir="auto"
@@ -231,14 +226,11 @@ function Invitation({
                 size="lg"
                 value={name}
               />
-              <p
-                className={nameError ? 'text-destructive text-xs' : 'text-muted-foreground text-xs'}
-                id="invitation-name-help"
-                role={nameError ? 'alert' : undefined}
-              >
-                {nameError ??
-                  `Shown to ${invitation.inviter?.name ?? 'your teammates'} and the rest of ${invitation.organization.name}, in member lists and in workspace activity.`}
-              </p>
+              {nameError ? (
+                <p className="text-destructive text-xs" id="invitation-name-error" role="alert">
+                  {nameError}
+                </p>
+              ) : null}
             </div>
           ) : null}
           {accept.isError ? (
@@ -297,7 +289,7 @@ function ClosedInvitation({ invitation, signedIn }: { invitation: InvitationPrev
       return (
         <StateCard
           action={go}
-          description={`This invitation to ${ws} expired on ${formatFull(invitation.expiresAt)}. Ask ${invitation.inviter?.name ?? 'an admin'} to send a new one — it takes them one click.`}
+          description={`This invitation to ${ws} expired on ${formatFull(invitation.expiresAt)}. Ask ${invitation.inviter?.name ?? 'an admin'} to send a new one.`}
           icon={ClockIcon}
           testId="invitation-expired"
           title="This invitation has expired"

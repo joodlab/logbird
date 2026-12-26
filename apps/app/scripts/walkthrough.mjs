@@ -8,7 +8,7 @@
 //   onboarding  brand-new user → You → Workspace → Project → leave and come back (resumes) → inline ingest key → real `curl`
 //               while the first-event step polls → celebration + received event → overview checklist → Setup envelope
 //               hints → "Find missing" opens the explorer                                            (onboarding.webm)
-//   setup       /docs redirect, retention "Looks good", inline read key, sample data load/remove, dismiss the overview
+//   setup       /docs redirect, retention "Keep", inline read key, sample data load/remove, dismiss the overview
 //               card and reopen it from Setup, sidebar progress in icon mode                              (setup.webm)
 //   invite      invite an admin → rendered email in Mailpit → wrong-account state → second user accepts in a separate
 //               context (OTP) → names themselves → lands in the workspace; cancel another invite → canceled state
@@ -62,7 +62,7 @@ await step(
       await page.goto(`${BASE}/login`);
       await page.getByLabel('Work email').fill('demo@logbird.local');
       const sentAt = Date.now() - 2000;
-      await page.getByRole('button', { name: /continue with email/i }).click();
+      await page.getByRole('button', { name: /email me a sign-in code/i }).click();
       const otp = page.getByRole('textbox', { name: 'One-time code' });
       await otp.waitFor();
       const code = await latestOtp('demo@logbird.local', sentAt);
@@ -77,7 +77,7 @@ await step(
     await page.getByLabel('Work email').pressSequentially('demo@logbird.local', { delay: 40 });
     await shot('01-login');
     const sentAt = Date.now() - 2000;
-    await page.getByRole('button', { name: /continue with email/i }).click();
+    await page.getByRole('button', { name: /email me a sign-in code/i }).click();
     const otp = page.getByRole('textbox', { name: 'One-time code' });
     await otp.waitFor();
     const code = await latestOtp('demo@logbird.local', sentAt);
@@ -599,7 +599,7 @@ async function signIn(page, email) {
   await page.goto(`${BASE}/login`);
   await page.getByLabel('Work email').pressSequentially(email, { delay: 25 });
   const sentAt = Date.now() - 2000;
-  await page.getByRole('button', { name: /continue with email/i }).click();
+  await page.getByRole('button', { name: /email me a sign-in code/i }).click();
   const otp = page.getByRole('textbox', { name: 'One-time code' });
   await otp.waitFor();
   const code = await latestOtp(email, sentAt);
@@ -631,7 +631,7 @@ async function onboarding() {
     await settle(800);
     await page.getByLabel('Your name').pressSequentially('Rana Setup', { delay: 30 });
     await shot('20-onboarding-profile');
-    await page.getByRole('button', { name: /continue/i }).click();
+    await page.getByRole('button', { name: /save name/i }).click();
   });
   await step('workspace step, then project step', async () => {
     await page.waitForURL(/\/onboarding\/?$/);
@@ -681,7 +681,7 @@ async function onboarding() {
     log(`     first event shown ${Date.now() - t0} ms after curl returned`);
     await page.waitForTimeout(500);
     await shot('23-first-event-received');
-    await page.getByRole('button', { name: /event details/i }).click();
+    await page.getByRole('button', { name: /^open event /i }).click();
     await settle(1200);
     await shot('24-first-event-sheet');
     await page.keyboard.press('Escape');
@@ -732,12 +732,12 @@ async function setup() {
     await page.goto(`${P}/docs#query`);
     await page.waitForURL(/\/setup#query/);
   });
-  await step('retention "Looks good"', async () => {
+  await step('retention "Keep"', async () => {
     await page.goto(`${P}/setup#retention`);
     await settle(1200);
     await page
       .getByTestId('step-retention')
-      .getByRole('button', { name: /looks good/i })
+      .getByRole('button', { name: /^keep /i })
       .click();
     await page.locator('[data-testid=step-retention][data-status=done]').waitFor();
   });
@@ -762,8 +762,12 @@ async function setup() {
     await sample.scrollIntoViewIfNeeded();
     await settle(600);
     await shot('31-setup-sample-data');
-    await sample.getByRole('button', { name: /^remove$/i }).click();
-    await page.getByRole('button', { name: /remove sample data/i }).click();
+    await sample.getByRole('button', { name: /remove sample data/i }).click();
+    // The confirmation's button comes last in the document.
+    await page
+      .getByRole('button', { name: /remove sample data/i })
+      .last()
+      .click();
     await sample.getByRole('button', { name: /load sample data/i }).waitFor({ timeout: 60_000 });
   });
   await step('dismiss the overview card, reopen it from Setup', async () => {
@@ -848,7 +852,7 @@ async function invite() {
     await guest.settle(800);
     await guest.shot('45-invitee-profile-resume');
     await p2.getByLabel('Your name').pressSequentially('Ina Vitee', { delay: 30 });
-    await p2.getByRole('button', { name: /continue/i }).click();
+    await p2.getByRole('button', { name: /save name/i }).click();
     await p2.waitForURL(/\/p\//, { timeout: 30_000 });
     await guest.settle(1500);
     await guest.shot('46-invitee-overview');

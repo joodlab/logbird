@@ -31,7 +31,7 @@ function writeExpanded(value: boolean) {
 }
 
 /**
- * Overview setup checklist. Compact by default (one row: progress + the next step's action) so the KPIs stay above
+ * Overview setup checklist. Compact by default (one row: progress + the next step's action) so the overview stays above
  * the fold; expands into required / recommended columns. Hidden once complete or dismissed (dismissal is
  * workspace-wide and reversible from the Setup page), for good once setup was completed the first time, and for
  * members: the remaining steps are integration tasks only owners and admins can do.
@@ -44,7 +44,7 @@ export function SetupChecklistCard({ projectId, projectName }: { projectId: stri
   const data = setup.data;
 
   if (!canDismiss) return null;
-  if (setup.isPending) return <Skeleton className="h-[92px] w-full rounded-xl" />;
+  if (setup.isPending) return <Skeleton className="h-[74px] w-full rounded-xl" />;
   // A failing checklist must never block the dashboard; the Setup page shows the error.
   if (!data || data.complete || data.completedAt || data.dismissedAt) return null;
 
@@ -52,7 +52,6 @@ export function SetupChecklistCard({ projectId, projectName }: { projectId: stri
   const nextCopy = next ? stepCopy(next.id, data, next.status) : null;
   const required = data.steps.filter((s) => s.required);
   const recommended = data.steps.filter((s) => !s.required);
-  const requiredLeft = required.filter((s) => s.status !== 'done').length;
 
   return (
     <Collapsible
@@ -73,18 +72,8 @@ export function SetupChecklistCard({ projectId, projectName }: { projectId: stri
             </span>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <p className="font-medium text-sm">
-              Finish setting up {projectName ?? 'this project'}
-              <span className="block font-normal text-muted-foreground text-xs tabular-nums sm:ms-2 sm:inline">
-                {data.progress.done} of {data.progress.total} done
-                {requiredLeft ? ` · ${requiredLeft} required left` : ' · required steps done'}
-              </span>
-            </p>
-            {nextCopy && next ? (
-              <p className="text-muted-foreground text-sm sm:truncate">
-                <span className="text-foreground">Next:</span> {nextCopy.title} — {nextCopy.detail}
-              </p>
-            ) : null}
+            <p className="font-medium text-sm">Finish setting up {projectName ?? 'this project'}</p>
+            {nextCopy && next ? <p className="text-muted-foreground text-sm sm:truncate">Next: {nextCopy.title}</p> : null}
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {nextCopy && next ? (
@@ -118,12 +107,13 @@ export function SetupChecklistCard({ projectId, projectName }: { projectId: stri
                 >
                   <XIcon />
                 </TooltipTrigger>
-                <TooltipContent>Hide for everyone in the workspace · reopen from Finish setup</TooltipContent>
+                <TooltipContent>Hides the checklist for everyone in the workspace. Show it again from the Setup page.</TooltipContent>
               </Tooltip>
             ) : null}
           </div>
         </div>
-        <ProgressBar done={data.progress.done} total={data.progress.total} />
+        {/* From sm up the ring shows the count. */}
+        <ProgressBar className="sm:hidden" done={data.progress.done} total={data.progress.total} />
         {nextCopy && next ? (
           <Button className="sm:hidden" render={<Link hash={stepAnchor(next.id)} params={{ projectId }} to="/p/$projectId/setup" />} size="sm">
             {nextCopy.action}
@@ -144,9 +134,7 @@ export function SetupChecklistCard({ projectId, projectName }: { projectId: stri
 function StepColumn({ label, steps, setup, projectId }: { label: string; steps: SetupStep[]; setup: ProjectSetup; projectId: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <p className="pb-1 font-medium text-[11px] text-muted-foreground uppercase tracking-wider">
-        {label} · {steps.filter((s) => s.status === 'done').length}/{steps.length}
-      </p>
+      <p className="pb-1 font-medium text-muted-foreground text-xs">{label}</p>
       <ul className="flex flex-col">
         {steps.map((step) => {
           const copy = stepCopy(step.id, setup, step.status);

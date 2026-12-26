@@ -81,8 +81,8 @@ export function AppSidebar({ projectId }: { projectId?: string }) {
   const projects = useQuery(projectsQuery());
   const workspaceName = me.data?.organizations.find((o) => o.id === me.data?.activeOrganizationId)?.name;
   const projectName = projects.data?.find((p) => p.id === projectId)?.name;
-  // The phone sheet is announced as "Navigation, <workspace> · <project>".
-  const where = [workspaceName, projectName].filter(Boolean).join(' · ') || undefined;
+  // The phone sheet is announced as "Navigation, <project>, <workspace>".
+  const where = [projectName, workspaceName].filter(Boolean).join(', ') || undefined;
 
   return (
     <Sidebar collapsible="icon" mobileDescription={where} mobileTitle="Navigation" variant="inset">
@@ -94,7 +94,7 @@ export function AppSidebar({ projectId }: { projectId?: string }) {
           {projectId ? (
             PROJECT_NAV.map((section) => (
               <SidebarGroup className="py-1.5" key={section.group ?? 'main'}>
-                {section.group ? <SidebarGroupLabel className="h-7 text-[11px] uppercase tracking-wider">{section.group}</SidebarGroupLabel> : null}
+                {section.group ? <SidebarGroupLabel className="h-7">{section.group}</SidebarGroupLabel> : null}
                 <SidebarMenu className="gap-0.5">
                   {section.items.map((item) => {
                     const href = item.to.replace('$projectId', projectId);
@@ -173,7 +173,8 @@ export function AppSidebar({ projectId }: { projectId?: string }) {
               className="h-8 pointer-coarse:h-11"
               isActive={pathname.startsWith('/workspace')}
               onClick={closeMobile}
-              render={<Link to="/workspace/members" />}
+              // General for owners; the route sends everyone else on to Members.
+              render={<Link to="/workspace" />}
               tooltip="Workspace settings"
             >
               <Building2Icon />
@@ -229,7 +230,7 @@ function WorkspaceSwitcher({ projectId }: { projectId?: string }) {
           />
           <DropdownMenuContent align="start" className="w-64 max-w-[calc(100vw-2rem)]">
             <DropdownMenuGroup>
-              <DropdownMenuLabel className="wrap-anywhere text-[11px] uppercase tracking-wider">Projects in {workspace?.name}</DropdownMenuLabel>
+              <DropdownMenuLabel className="wrap-anywhere text-xs">Projects in {workspace?.name}</DropdownMenuLabel>
               {sortProjectsByActivity(projects.data ?? []).map((p) => (
                 <DropdownMenuItem
                   aria-current={p.id === projectId ? 'true' : undefined}
@@ -332,7 +333,7 @@ function UserMenu() {
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuLabel className="text-[11px] uppercase tracking-wider">Theme</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs">Theme</DropdownMenuLabel>
             <DropdownMenuRadioGroup onValueChange={(value) => setTheme(value as 'light' | 'dark' | 'system')} value={theme}>
               <DropdownMenuRadioItem value="light">
                 <SunIcon />

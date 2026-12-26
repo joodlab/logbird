@@ -20,8 +20,8 @@ const setup = (ingest: { firstEventAt: string | null; source?: string; lastEvent
   }) as unknown as ProjectSetup;
 
 function Harness({ data, onArrive }: { data: ProjectSetup | undefined; onArrive: () => void }) {
-  const celebrate = useFirstArrival(data, onArrive);
-  return <span data-celebrate={celebrate} />;
+  useFirstArrival(data, onArrive);
+  return null;
 }
 
 function watch(onArrive = vi.fn()) {
@@ -29,7 +29,7 @@ function watch(onArrive = vi.fn()) {
   document.body.append(host);
   root = createRoot(host);
   const show = (data: ProjectSetup | undefined) => act(() => root?.render(<Harness data={data} onArrive={onArrive} />));
-  return { show, onArrive, celebrating: () => host.querySelector('span')?.getAttribute('data-celebrate') === 'true' };
+  return { show, onArrive };
 }
 
 afterEach(() => {
@@ -38,26 +38,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('a console test and a backend event landing before the next poll: the toast says the backend has sent events (#238)', () => {
+it('a test event and a backend event landing before the next poll: the toast says the backend has sent events (#238)', () => {
   const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
   const panel = watch();
   panel.show(setup({ firstEventAt: null, lastEventAt: null }));
   panel.show(setup({ firstEventAt: '2026-11-23T10:00:00.000Z', source: 'logbird-test', lastEventAt: '2026-11-23T10:00:01.000Z' }));
-  expect(success).toHaveBeenCalledExactlyOnceWith('Console test received', {
-    description: 'Your backend has sent events since: your integration works.',
-  });
+  expect(success).toHaveBeenCalledExactlyOnceWith('Test event received', { description: 'Your backend has sent events since.' });
   expect(panel.onArrive).toHaveBeenCalledOnce();
-  expect(panel.celebrating()).toBe(true);
 });
 
-it('a console test alone still asks for a backend event', () => {
+it('a test event alone still asks for a backend event', () => {
   const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
   const panel = watch();
   panel.show(setup({ firstEventAt: null, lastEventAt: null }));
   panel.show(setup({ firstEventAt: '2026-11-23T10:00:00.000Z', source: 'logbird-test', lastEventAt: null }));
-  expect(success).toHaveBeenCalledExactlyOnceWith('Console test received', {
-    description: 'Logbird is receiving events. Send one from your backend to check your integration.',
-  });
+  expect(success).toHaveBeenCalledExactlyOnceWith('Test event received', { description: 'Now send one from your backend.' });
 });
 
 it('says nothing when the project already had an event when the panel first looked', () => {
@@ -67,5 +62,4 @@ it('says nothing when the project already had an event when the panel first look
   panel.show(setup({ firstEventAt: '2026-11-23T10:00:00.000Z', source: 'booking-service', lastEventAt: '2026-11-23T10:05:00.000Z' }));
   expect(success).not.toHaveBeenCalled();
   expect(panel.onArrive).not.toHaveBeenCalled();
-  expect(panel.celebrating()).toBe(false);
 });

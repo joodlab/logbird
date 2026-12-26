@@ -5,7 +5,7 @@ import { Textarea } from '@logbird/ui/components/ui/textarea';
 import { useForm } from '@tanstack/react-form';
 import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router';
-import { ArrowRightIcon, Loader2Icon, LockIcon } from 'lucide-react';
+import { ArrowRightIcon, Loader2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { z } from 'zod';
 import { ProjectRetentionField } from '@/components/retention-picker';
@@ -64,17 +64,12 @@ function ProjectStep() {
         <div className="flex flex-col gap-1.5">
           <h1 className="font-semibold text-2xl tracking-tight">Ask an admin for a project</h1>
           <p className="wrap-anywhere text-muted-foreground text-sm">
-            Only owners and admins can create projects{workspace ? ` in ${workspace.name}` : ''}. Ask one of them to add one — it shows up for you
-            right away. Or start a workspace of your own.
+            Only owners and admins can create projects{workspace ? ` in ${workspace.name}` : ''}.
           </p>
         </div>
-        <p className="flex items-start gap-2 rounded-lg border border-dashed px-3 py-2.5 text-muted-foreground text-sm">
-          <LockIcon className="mt-0.5 size-4 shrink-0" />
-          You are a member of this workspace: you can explore events, follow entities and save views.
-        </p>
         <div className="flex flex-wrap items-center gap-3">
           <Button render={<Link to="/projects" />}>
-            Go to projects
+            Open projects
             <ArrowRightIcon />
           </Button>
           <Button render={<Link search={{ another: true }} to="/onboarding" />} variant="ghost">
@@ -90,7 +85,7 @@ function ProjectStep() {
       <div className="flex flex-col gap-1.5">
         <h1 className="font-semibold text-2xl tracking-tight">Create a project</h1>
         <p className="text-muted-foreground text-sm">
-          One project per product or environment family. Events, API keys and retention live on the project
+          Use one project per product
           {workspace ? (
             <>
               {' '}

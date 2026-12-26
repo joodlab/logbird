@@ -8,12 +8,12 @@ const setup = (ingest: Partial<ProjectSetup['ingest']>) =>
   }) as unknown as ProjectSetup;
 const minuteAgo = new Date(Date.now() - 60_000).toISOString();
 
-describe('setup after the console test', () => {
+describe('setup after the console test event', () => {
   const consoleOnly = setup({ firstEventAt: minuteAgo, firstEvent: { source: CONSOLE_TEST_EVENT_SOURCE } as ProjectSetup['ingest']['firstEvent'] });
-  it('says the console test proved the pipeline, and that it does not count for the backend', () => {
+  it('says a test event arrived, and that it does not count for the backend', () => {
     expect(onlyConsoleTest(consoleOnly)).toBe(true);
-    expect(stepCopy('first_event', consoleOnly, 'done').detail).toMatch(/^Console test received .*: the pipeline works\.$/);
-    expect(stepCopy('recent_events', consoleOnly, 'todo').detail).toBe('From your backend: none yet (the console test doesn’t count).');
+    expect(stepCopy('first_event', consoleOnly, 'done').detail).toMatch(/^Test event received .*\.$/);
+    expect(stepCopy('recent_events', consoleOnly, 'todo').detail).toBe('No events from your backend yet. The test event does not count.');
   });
   it('speaks of the backend once the backend has sent events', () => {
     const backend = setup({

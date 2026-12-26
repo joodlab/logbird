@@ -4,7 +4,7 @@ import { Label } from '@logbird/ui/components/ui/label';
 import { useForm } from '@tanstack/react-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router';
-import { ArrowRightIcon, Loader2Icon, LogOutIcon, MailIcon } from 'lucide-react';
+import { ArrowRightIcon, Loader2Icon, LogOutIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { api } from '@/lib/api/client';
@@ -92,93 +92,71 @@ function WorkspaceStep() {
   if (signupMode.data?.canCreateWorkspace === false) return <NeedsInvitation />;
 
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_260px] md:items-start md:gap-10">
-      <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-1.5">
-          <h1 className="font-semibold text-2xl tracking-tight">Create your workspace</h1>
-          <p className="text-muted-foreground text-sm">
-            A workspace holds your team and every project that sends events. You can invite people once it exists.
-          </p>
-        </div>
-        <form
-          className="flex flex-col gap-5"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            form.handleSubmit();
-          }}
-        >
-          <form.Field name="name" validators={{ onSubmit: nameSchema, onChange: nameSchema }}>
-            {(field) => {
-              const message = field.state.meta.isTouched ? fieldErrorMessage(field.state.meta.errors) : undefined;
-              return (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="workspace-name">Workspace name</Label>
-                  <Input
-                    aria-describedby="workspace-help"
-                    aria-invalid={Boolean(message) || undefined}
-                    autoFocus
-                    id="workspace-name"
-                    size="lg"
-                    onBlur={field.handleBlur}
-                    onChange={(e) => field.handleChange(e.target.value)}
-                    onFocus={(e) => {
-                      if (suggested && e.currentTarget.value === suggested) e.currentTarget.select();
-                    }}
-                    placeholder="Acme Inc."
-                    ref={nameInput}
-                    value={field.state.value}
-                  />
-                  <p className="text-muted-foreground text-xs" id="workspace-help">
-                    {message ? (
-                      <span className="text-destructive" role="alert">
-                        {message}
-                      </span>
-                    ) : (
-                      'Usually your company or team name. Teammates see it in their invitation.'
-                    )}
-                  </p>
-                </div>
-              );
-            }}
-          </form.Field>
-          {serverError ? (
-            <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-destructive text-sm" role="alert">
-              {serverError}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-3">
-            <form.Subscribe selector={(s) => [s.isSubmitting, s.canSubmit] as const}>
-              {([submitting, canSubmit]) => (
-                <Button size="lg" disabled={submitting || !canSubmit} type="submit">
-                  {submitting ? <Loader2Icon className="animate-spin" /> : null}
-                  Create workspace
-                  {submitting ? null : <ArrowRightIcon />}
-                </Button>
-              )}
-            </form.Subscribe>
-            {me.organizations.length > 0 ? (
-              <Button render={<Link to="/" />} variant="ghost">
-                Cancel
-              </Button>
-            ) : null}
-          </div>
-        </form>
+    <div className="flex max-w-xl flex-col gap-6">
+      <div className="flex flex-col gap-1.5">
+        <h1 className="font-semibold text-2xl tracking-tight">Create your workspace</h1>
+        <p className="text-muted-foreground text-sm">A workspace holds your team and its projects.</p>
       </div>
-      <aside className="flex flex-col gap-3 rounded-xl border bg-card/60 p-4 text-sm shadow-xs">
-        <p className="font-medium">What happens next</p>
-        <ol className="flex flex-col gap-2.5 text-muted-foreground">
-          <li>
-            <span className="font-medium text-foreground">1.</span> Create a project for the product that will send events.
-          </li>
-          <li>
-            <span className="font-medium text-foreground">2.</span> Copy its ingest key and send one event: curl, an SDK or any HTTP client.
-          </li>
-          <li>
-            <span className="font-medium text-foreground">3.</span> Search, follow and explain every change from the console.
-          </li>
-        </ol>
-      </aside>
+      <form
+        className="flex flex-col gap-5"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          form.handleSubmit();
+        }}
+      >
+        <form.Field name="name" validators={{ onSubmit: nameSchema, onChange: nameSchema }}>
+          {(field) => {
+            const message = field.state.meta.isTouched ? fieldErrorMessage(field.state.meta.errors) : undefined;
+            return (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="workspace-name">Workspace name</Label>
+                <Input
+                  aria-describedby={message ? 'workspace-name-error' : undefined}
+                  aria-invalid={Boolean(message) || undefined}
+                  autoFocus
+                  id="workspace-name"
+                  size="lg"
+                  onBlur={field.handleBlur}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  onFocus={(e) => {
+                    if (suggested && e.currentTarget.value === suggested) e.currentTarget.select();
+                  }}
+                  placeholder="Acme Inc."
+                  ref={nameInput}
+                  value={field.state.value}
+                />
+                {message ? (
+                  <p className="text-destructive text-xs" id="workspace-name-error" role="alert">
+                    {message}
+                  </p>
+                ) : null}
+              </div>
+            );
+          }}
+        </form.Field>
+        {serverError ? (
+          <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-destructive text-sm" role="alert">
+            {serverError}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-3">
+          <form.Subscribe selector={(s) => [s.isSubmitting, s.canSubmit] as const}>
+            {([submitting, canSubmit]) => (
+              <Button size="lg" disabled={submitting || !canSubmit} type="submit">
+                {submitting ? <Loader2Icon className="animate-spin" /> : null}
+                Create workspace
+                {submitting ? null : <ArrowRightIcon />}
+              </Button>
+            )}
+          </form.Subscribe>
+          {me.organizations.length > 0 ? (
+            <Button render={<Link to="/" />} variant="ghost">
+              Cancel
+            </Button>
+          ) : null}
+        </div>
+      </form>
     </div>
   );
 }
@@ -209,10 +187,6 @@ function NeedsInvitation() {
           <span className="font-medium text-foreground">{me.user.email}</span>, then open the link in the invitation email.
         </p>
       </div>
-      <p className="flex items-start gap-2 text-muted-foreground text-sm">
-        <MailIcon className="mt-0.5 size-4 shrink-0" />
-        An email invitation works for your address even when your email domain is not approved.
-      </p>
       {switchAccount.isError ? (
         <p className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-destructive text-sm" role="alert">
           {switchAccount.error instanceof Error ? switchAccount.error.message : 'Sign-out failed. Retry shortly.'}

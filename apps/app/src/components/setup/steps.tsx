@@ -15,8 +15,9 @@ export interface StepCopy {
 }
 
 /**
- * The first event was the console's test and nothing has come from the backend yet. The first-event step counts the
- * test (it proves the pipeline works); every later fact counts only events the backend sends, so say which is which.
+ * The first event was the console's test event and nothing has come from the backend yet. The first-event step counts
+ * the test event (it shows that Logbird receives events); every later fact counts only events the backend sends, so say
+ * which is which.
  */
 export function onlyConsoleTest(setup: ProjectSetup): boolean {
   return setup.ingest.firstEvent?.source === CONSOLE_TEST_EVENT_SOURCE && !setup.ingest.lastEventAt;
@@ -29,41 +30,37 @@ export function stepCopy(id: SetupStepId, setup: ProjectSetup, status: SetupStep
     case 'ingest_key':
       return {
         title: 'Create an ingest key',
-        detail: done
-          ? `${setup.ingest.activeIngestKeys} active ingest ${setup.ingest.activeIngestKeys === 1 ? 'key' : 'keys'}. Your backend sends events with it.`
-          : 'Your backend authenticates to POST /v1/events with a project-bound ingest key.',
+        detail: done ? `${pluralize(setup.ingest.activeIngestKeys, 'active ingest key')}.` : 'Your backend sends events with this key.',
         action: done ? 'Manage keys' : 'Create key',
       };
     case 'first_event':
       return {
         title: 'Send your first event',
         detail: done
-          ? onlyConsoleTest(setup)
-            ? `Console test received ${formatRelative(setup.ingest.firstEventAt)}: the pipeline works.`
-            : `First event received ${formatRelative(setup.ingest.firstEventAt)}.`
+          ? `${onlyConsoleTest(setup) ? 'Test event' : 'First event'} received ${formatRelative(setup.ingest.firstEventAt)}.`
           : status === 'attention'
-            ? 'Only sample data so far — sample events never count. Send one real event.'
-            : 'Any JSON object with an action is a valid event. One curl is enough.',
+            ? 'Sample events do not count. Send one event from your backend.'
+            : 'Any JSON object with an action is a valid event.',
         action: done ? 'View event' : 'Send event',
       };
     case 'recent_events':
       return {
-        title: 'Keep events flowing',
+        title: 'Keep sending events',
         detail: done
           ? `${pluralize(setup.ingest.eventsLast24h, 'event')} from your backend in the last 24 hours.`
           : setup.ingest.lastEventAt
-            ? `Nothing from your backend in the last 24 hours — last event ${formatRelative(setup.ingest.lastEventAt)}.`
+            ? `Nothing from your backend in the last 24 hours. The last event came ${formatRelative(setup.ingest.lastEventAt)}.`
             : onlyConsoleTest(setup)
-              ? 'From your backend: none yet (the console test doesn’t count).'
+              ? 'No events from your backend yet. The test event does not count.'
               : 'Send events from the code paths that change data, so they arrive every day.',
         action: 'Check ingestion',
       };
     case 'envelope':
       return {
-        title: 'Fill in the recommended envelope',
+        title: 'Send the recommended fields',
         detail:
           setup.envelope.sampledEvents === 0
-            ? `Average conformance must reach ${setup.envelope.target}% — measured once events arrive.`
+            ? `Reach ${setup.envelope.target}% average conformance. It is measured once events arrive.`
             : // "Real": sample data never counts here, while the Overview KPI averages every event in its range.
               `Real events average ${Math.round(setup.envelope.avgConformance)}% conformance (target ${setup.envelope.target}%).`,
         action: done ? 'Review fields' : 'See what is missing',
@@ -73,31 +70,29 @@ export function stepCopy(id: SetupStepId, setup: ProjectSetup, status: SetupStep
         title: 'Group work with operationId',
         detail: done
           ? `${Math.round(setup.operations.coverage * 100)}% of recent events carry context.operationId.`
-          : 'Link a request, the jobs it spawned and every record they changed into one operation.',
+          : 'Link a request, the jobs it queued and every record they changed into one operation.',
         action: 'Learn how',
       };
     case 'retention':
       return {
         title: 'Review retention',
         detail: done
-          ? `Events are kept for ${formatRetention(setup.retention.retentionDays)} — reviewed ${formatRelative(setup.retention.reviewedAt)}.`
+          ? `Events are kept for ${formatRetention(setup.retention.retentionDays)}.`
           : `Events older than ${formatRetention(setup.retention.retentionDays)} are permanently deleted. Confirm that fits your policy.`,
         action: done ? 'Change' : 'Review',
       };
     case 'read_key':
       return {
         title: 'Create a read key',
-        detail: done
-          ? `${setup.readKeys.active} active read ${setup.readKeys.active === 1 ? 'key' : 'keys'}.`
-          : 'Lets your product show the audit trail to its own users through GET /v1/events.',
+        detail: done ? `${pluralize(setup.readKeys.active, 'active read key')}.` : 'Lets your product show history to its own users.',
         action: done ? 'Manage keys' : 'Create key',
       };
     case 'teammate':
       return {
         title: 'Invite a teammate',
         detail: done
-          ? `${setup.team.members} ${setup.team.members === 1 ? 'member' : 'members'}${setup.team.pendingInvitations ? `, ${setup.team.pendingInvitations} pending` : ''}.`
-          : 'Audit trails are answered by teams: support, security and on-call engineers.',
+          ? `${pluralize(setup.team.members, 'member')}${setup.team.pendingInvitations ? `, ${setup.team.pendingInvitations} pending` : ''}.`
+          : 'Invite the people who investigate changes with you.',
         action: done ? 'Manage members' : 'Invite',
       };
     default:

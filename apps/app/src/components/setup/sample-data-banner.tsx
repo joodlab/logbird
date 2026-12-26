@@ -30,10 +30,9 @@ export function SampleDataBanner({ projectId, className }: { projectId: string; 
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <DatabaseIcon className="size-3.5 shrink-0 text-brand" />
         <span className="min-w-0">
-          <span className="font-medium">Includes {formatNumber(count)} sample events</span>
+          <span className="font-medium">Includes {formatNumber(count)} sample events</span>{' '}
           <span className="text-muted-foreground">
-            {' '}
-            · fictional data tagged <span className="font-mono text-foreground">source:{SAMPLE_DATA_SOURCE}</span>
+            tagged <span className="font-mono text-foreground">source:{SAMPLE_DATA_SOURCE}</span>
           </span>
         </span>
       </span>
@@ -49,7 +48,7 @@ export function SampleDataBanner({ projectId, className }: { projectId: string; 
           variant="ghost"
         >
           {remove.isPending ? <Loader2Icon className="animate-spin" /> : <Trash2Icon />}
-          Remove
+          Remove sample data
         </Button>
       ) : (
         <span className="text-muted-foreground text-xs">An owner or admin can remove them</span>

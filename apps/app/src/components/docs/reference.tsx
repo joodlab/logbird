@@ -1,6 +1,7 @@
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@logbird/ui/components/ui/collapsible';
 import { Kbd } from '@logbird/ui/components/ui/kbd';
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRightIcon } from 'lucide-react';
+import { ArrowUpRightIcon, ChevronDownIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { HighlightedQuery } from '@/components/query-input/highlighted';
 import { modKeyLabel, useIsMac } from '@/lib/platform';
@@ -47,34 +48,42 @@ export function EventIdsAndRetries() {
         Each id names one immutable event in a project. Exact retries are accepted without storing or counting the event again. Object key order may
         change; array order and string contents must stay identical.
       </p>
-      <p>
-        The TypeScript SDK creates an id and timestamp once per queued event. Deterministic ids need identical content across calls, including
-        occurredAt and executor.attempt. Omitted or invalid occurredAt keeps the first receipt clock.
-      </p>
-      <p>
-        <code>duplicate_id_conflict</code> reports: id conflicts with different content in this request or stored history. Send corrections with a new
-        id and <code>context.parentEventId</code>. The original is kept; the reason includes difference details.
-      </p>
-      <p>
-        <code>503 ingest_pending</code> or <code>ingest_unavailable</code> means retry with Retry-After. Healthy siblings commit before a pending
-        response. Pending details include accepted, ids, rejected, warnings, indices and eventIds. Every index outside indices is settled. Rejected
-        entries include a code and explanation.
-      </p>
-      <p>
-        The TypeScript SDK sends <code>Logbird-Retry: subset</code> and, after complete details, resends only the unsettled events with byte-identical
-        JSON. If its retry budget or five-minute send limit runs out, flush rejects and keeps only the unsettled events for a later flush. Raw HTTP
-        clients can send the same header if they resend only <code>details.indices</code> with each event's JSON unchanged. Clients without it get a
-        final 202 instead when parse isolation runs out of budget: events it could not check are rejected as{' '}
-        <code>unverified_after_parse_failure</code>; resend those on their own. Allow the header through proxies.
-      </p>
-      <p>
-        Use string ids. Numeric ids generate a fresh UUID and a warning; convert with String(id) first. Ids over 256 UTF-16 code units after trimming,
-        containing NUL or invalid Unicode are rejected individually as <code>invalid_event_id</code>.
-      </p>
-      <p>
-        Rejection codes appear in rejected[].code; HTTP errors use error.code. Automatic recovery also runs hourly. Persistent service errors need an
-        operator fix.
-      </p>
+      <Collapsible>
+        <CollapsibleTrigger className="group inline-flex items-center gap-1 rounded-sm text-foreground text-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+          <ChevronDownIcon className="size-3.5 transition-transform group-data-[open]:rotate-180" />
+          Retry and id rules
+        </CollapsibleTrigger>
+        <CollapsibleContent className="flex flex-col gap-3 pt-3">
+          <p>
+            The TypeScript SDK creates an id and timestamp once per queued event. Deterministic ids need identical content across calls, including
+            occurredAt and executor.attempt. Omitted or invalid occurredAt keeps the first receipt clock.
+          </p>
+          <p>
+            <code>duplicate_id_conflict</code> reports: id conflicts with different content in this request or stored history. Send corrections with a
+            new id and <code>context.parentEventId</code>. The original is kept; the reason includes difference details.
+          </p>
+          <p>
+            <code>503 ingest_pending</code> or <code>ingest_unavailable</code> means retry with Retry-After. Healthy siblings commit before a pending
+            response. Pending details include accepted, ids, rejected, warnings, indices and eventIds. Every index outside indices is settled.
+            Rejected entries include a code and explanation.
+          </p>
+          <p>
+            The TypeScript SDK sends <code>Logbird-Retry: subset</code> and, after complete details, resends only the unsettled events with
+            byte-identical JSON. If its retry budget or five-minute send limit runs out, flush rejects and keeps only the unsettled events for a later
+            flush. Raw HTTP clients can send the same header if they resend only <code>details.indices</code> with each event's JSON unchanged.
+            Clients without it get a final 202 instead when parse isolation runs out of budget: events it could not check are rejected as{' '}
+            <code>unverified_after_parse_failure</code>; resend those on their own. Allow the header through proxies.
+          </p>
+          <p>
+            Use string ids. Numeric ids generate a fresh UUID and a warning; convert with String(id) first. Ids over 256 UTF-16 code units after
+            trimming, containing NUL or invalid Unicode are rejected individually as <code>invalid_event_id</code>.
+          </p>
+          <p>
+            Rejection codes appear in rejected[].code; HTTP errors use error.code. Automatic recovery also runs hourly. Persistent service errors need
+            an operator fix.
+          </p>
+        </CollapsibleContent>
+      </Collapsible>
       <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
         <table className="w-full text-left text-sm max-sm:block">
           <thead className="border-b max-sm:sr-only">
@@ -102,7 +111,7 @@ export function EventIdsAndRetries() {
 const QUERY_SYNTAX: [string, string][] = [
   ['action:hotel.policy.updated', 'Exact action'],
   ['action:hotel.*', 'Prefix wildcard'],
-  ['outcome:failure', 'Outcome: success · failure · denied · partial · unknown'],
+  ['outcome:failure', 'Outcome: success, failure, denied, partial or unknown'],
   ['-env:staging', 'Negate any term with a leading -'],
   ['(outcome:failure OR outcome:denied) action:booking.*', 'OR and parentheses; adjacent terms are ANDed'],
   ['actor:usr_42', 'Actor id (also actor.type, actor.email)'],
@@ -146,14 +155,14 @@ export function EnvelopeSemantics() {
   return (
     <div className="grid gap-3 md:grid-cols-2">
       {[
-        ['actor', 'Who caused it — a person, API key, integration or the system (scheduled runs use actor.type = system).'],
+        ['actor', 'Who caused it: a person, API key, integration or the system (scheduled runs use actor.type = system).'],
         [
           'executor',
-          'Who performed it — api, worker, scheduler, webhook — with jobId and attempt. A worker doing Lina’s work has actor = Lina, executor = crm-worker.',
+          'Who performed it (api, worker, scheduler, webhook), with jobId and attempt. A worker doing Lina’s work has actor = Lina, executor = crm-worker.',
         ],
         ['impersonator', 'Who was at the keyboard when support acted as a customer. The actor stays the customer.'],
         ['context.operationId', 'Groups a request, the jobs it spawned and every record they changed. parentEventId forms the causation tree.'],
-        ['changes', 'Before/after values you are allowed to keep. Never send secrets — send “[redacted]” to record that a secret changed.'],
+        ['changes', 'Before/after values you are allowed to keep. Never send secrets: send “[redacted]” to record that a secret changed.'],
         ['targets', 'Every record the event touched. Each one gets its own history page under Records.'],
       ].map(([k, v]) => (
         <div className="flex flex-col gap-1 rounded-xl border bg-card p-4 shadow-xs" key={k}>
@@ -177,7 +186,6 @@ export function QueryCheatsheet({ projectId }: { projectId: string }) {
         <a className="underline" href="https://github.com/joodlab/logbird/blob/master/docs/exports.md" rel="noreferrer" target="_blank">
           Export formats and verification
         </a>
-        : complete original payloads, spreadsheet CSV and all-field JSON Lines, with linked activity records.
       </p>
 
       <table className="w-full text-sm max-sm:block">

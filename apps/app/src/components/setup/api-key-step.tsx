@@ -1,5 +1,4 @@
 import type { ApiKey } from '@logbird/contracts';
-import { TypePill } from '@logbird/ui/components/badges';
 import { CopyButton } from '@logbird/ui/components/copy-button';
 import { ErrorState } from '@logbird/ui/components/states';
 import { Button } from '@logbird/ui/components/ui/button';
@@ -7,7 +6,6 @@ import { Input } from '@logbird/ui/components/ui/input';
 import { Label } from '@logbird/ui/components/ui/label';
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { CheckIcon, KeyRoundIcon, Loader2Icon, PlusIcon, TriangleAlertIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { api } from '@/lib/api/client';
@@ -104,8 +102,7 @@ export function ApiKeyStep({ projectId, kind }: { projectId: string; kind: Kind 
           </div>
           <p className="flex items-start gap-1.5 text-muted-foreground text-xs">
             <TriangleAlertIcon className="mt-px size-3.5 shrink-0 text-outcome-denied" />
-            This is the only time the full key is shown. Store it in your secrets manager — Logbird keeps only a hash. The snippets on this page use
-            it until you reload.
+            The full key is shown only now. Store it in your secrets manager.
           </p>
         </div>
       ) : null}
@@ -113,9 +110,8 @@ export function ApiKeyStep({ projectId, kind }: { projectId: string; kind: Kind 
       {(active.length === 0 || creating) && !manage ? (
         <AdminNote>
           {active.length === 0
-            ? `Ask a workspace owner or admin to create ${COPY[kind].label === 'ingest key' ? 'an' : 'a'} ${COPY[kind].label} — only they can create keys.`
-            : 'Only workspace owners and admins can create keys.'}{' '}
-          Already have one? Paste it below to fill the snippets.
+            ? `Ask a workspace owner or admin to create ${COPY[kind].label === 'ingest key' ? 'an' : 'a'} ${COPY[kind].label}.`
+            : 'Only workspace owners and admins can create keys.'}
         </AdminNote>
       ) : active.length === 0 || creating ? (
         form
@@ -134,7 +130,7 @@ export function ApiKeyStep({ projectId, kind }: { projectId: string; kind: Kind 
                   'never used'
                 )}
               </span>
-              {secret?.startsWith(k.prefix) ? <TypePill tone="brand">in snippets</TypePill> : null}
+              {secret?.startsWith(k.prefix) ? <span className="text-muted-foreground text-xs">in snippets</span> : null}
             </li>
           ))}
         </ul>
@@ -150,12 +146,11 @@ export function ApiKeyStep({ projectId, kind }: { projectId: string; kind: Kind 
           <Label htmlFor={`${id}-paste`}>Paste your key to fill the snippets</Label>
           <div className="flex gap-2">
             <Input
-              aria-describedby={`${id}-help`}
               autoComplete="off"
               className="font-mono text-[13px]"
               id={`${id}-paste`}
               onChange={(e) => setPasted(e.target.value)}
-              placeholder={`${active[0]?.prefix ?? COPY[kind].prefix}…  (paste your key)`}
+              placeholder={`${active[0]?.prefix ?? COPY[kind].prefix}…`}
               spellCheck={false}
               value={pasted}
             />
@@ -163,19 +158,6 @@ export function ApiKeyStep({ projectId, kind }: { projectId: string; kind: Kind 
               Use key
             </Button>
           </div>
-          <p className="text-muted-foreground text-xs" id={`${id}-help`}>
-            {manage ? (
-              <>
-                Stays in this tab only. Lost it? Create a new key — old ones can be revoked in{' '}
-                <Link className="text-foreground underline underline-offset-2" params={{ projectId }} to="/p/$projectId/settings/keys">
-                  Settings → API keys
-                </Link>
-                .
-              </>
-            ) : (
-              'Stays in this tab only. Lost it? Ask an owner or admin for a new key.'
-            )}
-          </p>
         </div>
       ) : null}
 
