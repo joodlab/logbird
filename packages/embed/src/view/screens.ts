@@ -37,42 +37,45 @@ const placeholders = () => Array.from({ length: 4 }, () => h('div', { class: 'pl
 
 function eventRow(context: Context, event: AuditEvent, view: HistoryView, cause: AuditEvent | undefined): HTMLElement {
   const { t } = context;
-  const summaryId = uniqueId();
   const detailsId = uniqueId();
   const details = h('div', { id: detailsId, hidden: true });
   const preview = view.kind === 'record' && event.changes.length > 0 && changePreview(context, event, PREVIEW_CHANGES);
-  const toggle = button(
-    t.showMore,
+  const summary = summaryOf(context, event);
+  const actor = partyName(context, event.actor);
+  // The whole row opens the event, so its text is phrasing content, as a button requires.
+  const row = button(
+    '',
     () => {
       const open = details.hidden;
       if (open && !details.childElementCount) details.append(eventDetails(context, event, view));
       details.hidden = !open;
       // The details hold every change, so the preview would repeat them.
       if (preview) preview.hidden = open;
-      toggle.textContent = open ? t.showLess : t.showMore;
-      toggle.setAttribute('aria-expanded', String(open));
+      row.setAttribute('aria-expanded', String(open));
     },
-    'more',
+    'row',
   );
-  toggle.setAttribute('aria-expanded', 'false');
-  toggle.setAttribute('aria-controls', detailsId);
-  toggle.setAttribute('aria-describedby', summaryId);
-  return h(
-    'li',
-    { class: 'event' },
-    h('p', { class: 'summary', id: summaryId }, recorded(summaryOf(context, event))),
+  row.setAttribute('aria-expanded', 'false');
+  row.setAttribute('aria-controls', detailsId);
+  row.append(
+    h('span', { class: 'summary' }, recorded(summary)),
     h(
-      'p',
+      'span',
       { class: 'meta' },
-      recorded(partyName(context, event.actor)),
+      // A summary that already names the person does not repeat the name.
+      !summary.includes(actor) && recorded(actor),
       event.impersonator && h('span', {}, `${t.impersonatedBy} `, recorded(partyName(context, event.impersonator))),
       h('time', { datetime: event.timestamp }, context.time(event.timestamp)),
       event.outcome !== 'success' && outcomeText(context, event.outcome),
     ),
+  );
+  return h(
+    'li',
+    { class: 'event' },
+    row,
     cause && h('p', { class: 'cause' }, `${t.causedBy} `, recorded(summaryOf(context, cause))),
     preview,
     details,
-    toggle,
   );
 }
 
@@ -148,6 +151,9 @@ export function listScreen(context: Context, view: HistorySource): Screen {
     const title = listTitle(context, view, state.events[0]);
     if (heading.textContent !== title) heading.replaceChildren(recorded(title));
     status.textContent = statusText(state);
+    // Placeholders, the dimmed list and the "Load more" button already show a read in progress, and a complete list
+    // needs no count beside it. These texts are still announced.
+    status.classList.toggle('visually-hidden', loading || state.loadingMore || (state.events.length > 0 && !state.hasMore));
 
     const notes: (Node | string)[] = [];
     if (state.error) notes.push(errorBox(context, state.error, () => void history.retry()));
@@ -162,7 +168,7 @@ export function listScreen(context: Context, view: HistorySource): Screen {
     if (state.events.length) notes.push(h('p', { class: 'note' }, t.timeZone(context.timeZone)));
     foot.replaceChildren(...notes);
     // Replacing these controls drops the focus in them. Keep it here, or move it to the first new event after the last page.
-    if (hadFocus) (foot.querySelector('button') ?? [...rows.values()][before]?.querySelector<HTMLElement>('.more') ?? heading).focus();
+    if (hadFocus) (foot.querySelector('button') ?? [...rows.values()][before]?.querySelector<HTMLElement>('.row') ?? heading).focus();
   }
 
   function start(next: HistorySource) {

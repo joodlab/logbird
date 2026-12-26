@@ -68,7 +68,10 @@ export function mountHistory(container: Element, options: HistoryOptions): Mount
       const key = layoutKey(next);
       if (next.client === built.client && key === built.key) return;
       built = { client: next.client, key };
+      // A page that handles navigation itself passes the next view here: the keyboard stays in the history.
+      const focused = shadow.activeElement !== null;
       build();
+      if (focused) stack[0]?.screen.heading.focus();
     },
     destroy() {
       for (const { screen } of stack) screen.destroy();

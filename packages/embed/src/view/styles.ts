@@ -57,15 +57,39 @@ option { color: CanvasText; background: Canvas; }
 .filter { display: grid; gap: 0.25rem; }
 .status, .note, .meta, .cause, dt { color: var(--muted); }
 .status, .note { font-size: 0.875em; }
-.event { padding-block: 0.875rem; border-block-start: 1px solid var(--border); }
+.event { border-block-start: 1px solid var(--border); }
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 1rem;
+  width: 100%;
+  padding: 0.875rem 0;
+  border: 0;
+  background: none;
+  text-align: start;
+}
+.row > span { grid-column: 1; }
+/* The cue that a row opens. Drawn here, so it needs no image and follows the text colour and direction. */
+.row::after {
+  content: '';
+  grid-area: 1 / 2 / span 2;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: 0.25rem;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.row[aria-expanded=true]::after { transform: rotate(-135deg); }
+.row:hover .summary { text-decoration: underline; text-underline-offset: 0.2em; }
 .events > .event:last-child { border-block-end: 1px solid var(--border); }
 .events[aria-busy=true] { opacity: 0.6; }
 .summary { font-weight: 500; }
 .meta { display: flex; flex-wrap: wrap; gap: 0 1rem; }
 .outcome { font-weight: 500; color: var(--danger); }
 .outcome[data-outcome=partial], .outcome[data-outcome=unknown] { color: inherit; }
-.preview { margin-block: 0.5rem; }
-.details { padding-block: 0.5rem; }
+.cause, .preview, .details { padding-block-end: 0.875rem; }
 .fields { display: grid; gap: 0.75rem; }
 .records { display: grid; gap: 0.25rem; }
 .records li { display: flex; flex-wrap: wrap; gap: 0 0.75rem; }
@@ -78,7 +102,7 @@ option { color: CanvasText; background: Canvas; }
 .word { font-style: italic; }
 .links { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .error { display: grid; gap: 0.75rem; justify-items: start; }
-.placeholder { height: 6.75rem; border-block-start: 1px solid var(--border); padding-block: 0.875rem; display: grid; align-content: start; gap: 0.625rem; }
+.placeholder { height: 4.75rem; border-block-start: 1px solid var(--border); padding-block: 0.875rem; display: grid; align-content: start; gap: 0.625rem; }
 .placeholder::before, .placeholder::after { content: ''; height: 0.875rem; border-radius: var(--radius); background: var(--border); }
 .placeholder::before { width: 60%; }
 .placeholder::after { width: 35%; }

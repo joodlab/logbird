@@ -33,6 +33,14 @@ const press = (root: ShadowRoot, label: string) => {
   found.click();
   return found;
 };
+/** Opens or closes an event by its row. */
+const toggle = (root: ShadowRoot, index = 0) => {
+  const row = root.querySelectorAll<HTMLButtonElement>('.row')[index];
+  if (!row) throw new Error(`No event ${index} in: ${text(root)}`);
+  row.focus();
+  row.click();
+  return row;
+};
 const having = (...events: AuditEvent[]) => fakeClient({ search: async () => page([], { data: events, total: events.length }) });
 
 describe('list', () => {
@@ -51,24 +59,32 @@ describe('list', () => {
     expect(text(root, '.event')).toContain('Impersonated by Rita Support');
     expect(text(root, '.outcome')).toBe('Denied');
     expect(text(root, '.event')).not.toContain('203.0.113.9');
-    const toggle = press(root, 'Show more');
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(root.getElementById(toggle.getAttribute('aria-controls') ?? '')?.hidden).toBe(false);
-    expect(root.getElementById(toggle.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Event a');
+    const row = toggle(root);
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    expect(root.getElementById(row.getAttribute('aria-controls') ?? '')?.hidden).toBe(false);
+    // The row is the control, so its name is the summary and what follows it.
+    expect(row.textContent).toContain('Event a');
     const labels = [...root.querySelectorAll('.fields > div > dt')].map((label) => label.textContent);
     expect(labels).toEqual(['Who', 'Email', 'Impersonated by', 'Time', 'Action', 'Result', 'Records', 'Changes', 'IP address']);
     // Recorded text is never read as HTML.
     expect(root.querySelector('b')).toBeNull();
     expect(text(root, '.value')).toBe('<b>x</b>');
-    press(root, 'Show less');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle(root);
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('names the person under a summary only when the summary does not', async () => {
+    const root = await show(having(auditEvent('a', { description: 'Lina Haddad renamed the guide' }), auditEvent('b')));
+    const [named, unnamed] = [...root.querySelectorAll('.row .meta')].map((meta) => meta.textContent ?? '');
+    expect(named).not.toContain('Lina Haddad');
+    expect(unnamed).toContain('Lina Haddad');
   });
 
   it('says what a mask hides instead of leaving it out', async () => {
     const pseudonym = 'masked:0c829048f7359dac78870f66';
     const event = auditEvent('a', { actor: { type: 'user', id: 'usr_1', name: pseudonym, email: pseudonym } });
     const root = await show({ ...having(event), scope: () => ({ tenantId: 'biz_1', mask: ['ip', 'user_agent', 'actor_email'] }) });
-    press(root, 'Show more');
+    toggle(root);
     const fields = Object.fromEntries(
       [...root.querySelectorAll('.fields > div')].map((row) => [row.children[0]?.textContent, row.children[1]?.textContent]),
     );
@@ -79,8 +95,10 @@ describe('list', () => {
   it('loads more without losing open events or keyboard focus', async () => {
     const pages = [page(['c', 'b'], { nextCursor: 'n', total: 10_001, totalExact: false }), page(['a'])];
     const root = await show(fakeClient({ search: async () => pages.shift() ?? page([]) }));
-    expect(text(root, '[role=status]')).toBe('Showing 2 of at least 10,001 events');
-    press(root, 'Show more');
+    const status = root.querySelector('[role=status]');
+    expect(status?.textContent).toBe('Showing 2 of at least 10,001 events');
+    expect(status?.classList.contains('visually-hidden')).toBe(false);
+    toggle(root);
     const more = press(root, 'Load more');
     expect(more.textContent).toBe('Loading');
     expect(more.getAttribute('aria-disabled')).toBe('true');
@@ -88,8 +106,10 @@ describe('list', () => {
     await settle();
     expect(root.querySelectorAll('.event')).toHaveLength(3);
     expect(root.querySelector('[aria-expanded=true]')).not.toBeNull();
-    expect(text(root, '[role=status]')).toBe('3 events');
-    expect(root.activeElement).toBe(root.querySelectorAll('.event')[2]?.querySelector('.more'));
+    // A complete list is announced, not shown beside the events.
+    expect(status?.textContent).toBe('3 events');
+    expect(status?.classList.contains('visually-hidden')).toBe(true);
+    expect(root.activeElement).toBe(root.querySelectorAll('.event')[2]?.querySelector('.row'));
   });
 
   it('keeps the list in place while a filter loads', async () => {
@@ -141,7 +161,7 @@ describe('list', () => {
 describe('views', () => {
   it('opens a record from an event and returns to the same place', async () => {
     const root = await show(having(auditEvent('a')));
-    press(root, 'Show more');
+    toggle(root);
     const link = press(root, 'Spring guide');
     await settle();
     expect(text(root, 'h2')).toBe('History of Spring guide');
@@ -154,11 +174,17 @@ describe('views', () => {
 
   it('lets the page handle navigation', async () => {
     const onNavigate = vi.fn(() => false);
-    const root = await show(having(auditEvent('a')), { onNavigate });
-    press(root, 'Show more');
+    const client = having(auditEvent('a'));
+    const root = await show(client, { onNavigate });
+    toggle(root);
     press(root, 'Lina Haddad');
-    expect(onNavigate).toHaveBeenCalledWith({ kind: 'actor', actorId: 'usr_1', name: 'Lina Haddad' });
+    const view = { kind: 'actor', actorId: 'usr_1', name: 'Lina Haddad' } as const;
+    expect(onNavigate).toHaveBeenCalledWith(view);
     expect(text(root, 'h2')).toBe('Activity');
+    // The page then shows that view itself, and the keyboard stays in the history.
+    mounted?.update({ client, view, timeZone: 'UTC', onNavigate });
+    expect(text(root, 'h2')).toBe('Activity by Lina Haddad');
+    expect(root.activeElement).toBe(root.querySelector('h2'));
   });
 
   it('shows changes in a record history, and all of them for one event', async () => {

@@ -11,8 +11,6 @@ export interface Messages {
   refresh: string;
   loading: string;
   loadMore: string;
-  showMore: string;
-  showLess: string;
   showAllChanges(count: string): string;
   moreChanges(count: string, form: Intl.LDMLPluralRule): string;
   showFullValue: string;
@@ -76,8 +74,6 @@ export const en: Messages = {
   refresh: 'Refresh',
   loading: 'Loading',
   loadMore: 'Load more',
-  showMore: 'Show more',
-  showLess: 'Show less',
   showAllChanges: (count) => `Show all ${count} changes`,
   moreChanges: (count, form) => `${count} more ${form === 'one' ? 'change' : 'changes'}`,
   showFullValue: 'Show full value',
@@ -163,8 +159,6 @@ export const ar: Messages = {
   refresh: 'تحديث',
   loading: 'جارٍ التحميل',
   loadMore: 'تحميل المزيد',
-  showMore: 'عرض المزيد',
-  showLess: 'عرض أقل',
   showAllChanges: (count) => `عرض كل التغييرات (${count})`,
   moreChanges: (count) => `عدد التغييرات الأخرى ${count}`,
   showFullValue: 'عرض القيمة كاملة',

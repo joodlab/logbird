@@ -36,3 +36,4 @@ export {
   type Period,
   type Store,
 } from './history';
+export { createMemoryClient, type MemoryClientOptions } from './memory';

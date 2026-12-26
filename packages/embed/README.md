@@ -129,7 +129,7 @@ scope, the client stops with `scope_changed` and the loaded events are removed.
 | `heading` | Heading level 1 to 6, 2 by default. `false` hides the heading but still announces it. |
 | `pageSize` | 25 by default. |
 | `messages` | Replaces any text. |
-| `onNavigate` | Called when a reader opens another view. Return `false` to handle it yourself. |
+| `onNavigate` | Called when a reader opens another view. Return `false` to handle it yourself, for example to put the view in the URL. When you then pass the new `view`, focus moves to its heading. |
 
 Every view except `event` also accepts `q` (a Logbird query), `outcome`, `actions` and `period`: `{ days: 30 }`, `{ from, to }` or
 `'all'`.
@@ -161,6 +161,18 @@ const { status, events, total, totalExact, hasMore, loadingMore, error, loadMore
 - `describeChange(change)` tells a missing value, null, an empty text, a hidden value and the text "null" apart.
 - `changesSent(event)` and `recordsSent(event)` return the original number when Logbird stored only some of them.
 - `causeFirst(events)` puts each event after the event that caused it.
+
+## Demos and tests
+
+```ts
+import { createMemoryClient } from '@logbird/embed';
+
+const client = createMemoryClient(events, { scope: { tenantId: 'biz_7' } });
+```
+
+`createMemoryClient` reads the events you pass, with no server, token or network, for a story, a test or a demo page.
+It limits every read to the scope's tenant, record and actions, and answers every view. It refuses a query of your own
+(`q`) and does not apply masks to the events.
 
 ## What readers are told
 
