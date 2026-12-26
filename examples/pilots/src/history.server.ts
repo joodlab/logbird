@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { answerPilot, type HistoryEvent, historyFromStored, type PilotScenario, type PilotScope, type PilotViewer } from '@logbird/pilots';
 import { iterateAuditTrail, LogbirdError, readAuditEvent, readAuditTrail, trailQuery } from '@logbird/sdk/read';
 
@@ -101,9 +102,16 @@ export function createHistoryHandler(options: HistoryServerOptions): (request: R
 
   /** Buffers the file so that a broken Logbird stream becomes an error instead of a short download. */
   async function download(reader: { endpoint: string; readKey: string }) {
-    const response = await fetch(`${endpoint}/v1/export?${new URLSearchParams({ format: 'jsonl', q: EVERYTHING, from })}`, {
-      headers: { Authorization: `Bearer ${reader.readKey}` },
-    });
+    const start = () =>
+      fetch(`${endpoint}/v1/export?${new URLSearchParams({ format: 'jsonl', q: EVERYTHING, from })}`, {
+        headers: { Authorization: `Bearer ${reader.readKey}` },
+      });
+    let response = await start();
+    // Logbird runs one export at a time for a key, and frees the place shortly after the last byte of the one before.
+    for (let attempt = 1; response.status === 429 && attempt <= 5; attempt++) {
+      await delay(attempt * 200);
+      response = await start();
+    }
     if (!response.ok) throw new Error(`Logbird refused the export (${response.status}).`);
     const lines = (await response.text()).split('\n').filter(Boolean);
     const body = lines.map((line) => `${JSON.stringify(historyFromStored(JSON.parse(line)))}\n`).join('');

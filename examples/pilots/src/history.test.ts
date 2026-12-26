@@ -48,3 +48,12 @@ it('reports an outage as an error and leaks neither the key nor the token', asyn
   logbird.mockRejectedValue(new Error('read-key-kept-on-the-server'));
   expect(await get('/history', 'usr_omar')).toEqual({ status: 503, text: '{"error":"history_unavailable"}' });
 });
+
+it('waits for the export before it to be released', async () => {
+  const busy = { error: { code: 'export_busy', message: 'An export is already running.' } };
+  logbird.mockResolvedValueOnce(Response.json({ token: 'lbv1.secret.token' }, { status: 201 }));
+  logbird.mockResolvedValueOnce(Response.json(busy, { status: 429 }));
+  logbird.mockResolvedValueOnce(new Response(''));
+  expect(await get('/history/export', 'usr_omar')).toEqual({ status: 200, text: '' });
+  expect(logbird).toHaveBeenCalledTimes(3);
+});
