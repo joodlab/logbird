@@ -365,6 +365,78 @@ it('waits for a write that may still land, without holding up the other projects
   expect(await stored(f.project)).toBe(0);
 });
 
+it('waits for an event that is still being counted, then removes the event and its count', async () => {
+  const f = await workspace();
+  const { id } = await accepted(await f.request(f.owner, f.org));
+  const usage = async () => {
+    const [counted] = await prisma.$queryRaw<{ n: number }[]>`SELECT coalesce(sum(events), 0)::int AS n
+      FROM "WorkspaceEventDay" WHERE "organizationId" = ${f.org}`;
+    return counted?.n;
+  };
+  // Every row the confirmation could count this event in, uncommitted: whichever it picks, it waits for this transaction.
+  const rolledBack = new Error('Released by the test');
+  let release = () => {};
+  let held = (_pid: number) => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const holding = new Promise<number>((resolve) => {
+    held = resolve;
+  });
+  const holder = prisma
+    .$transaction(
+      async (tx) => {
+        await tx.$executeRaw`INSERT INTO "WorkspaceEventDay" ("organizationId", "projectId", day, shard, events)
+          SELECT ${f.org}, ${f.project}, (now() AT TIME ZONE 'UTC')::date + ahead, shard, 0
+          FROM generate_series(0, 1) AS ahead, generate_series(0, 7) AS shard`;
+        const [backend] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+        held(backend?.pid as number);
+        await released;
+        throw rolledBack;
+      },
+      { timeout: 30_000 },
+    )
+    .catch((error: unknown) => {
+      if (error !== rolledBack) throw error;
+    });
+  let writing: ReturnType<typeof ingest> | undefined;
+  try {
+    const pid = await Promise.race([holding, holder.then(() => 0)]);
+    const blocked = async () => {
+      const [waiting] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND ${pid}::int = ANY(pg_blocking_pids(pid)) AND query LIKE '%UPDATE "IngestReceipt"%'`;
+      return waiting?.n;
+    };
+    // A request that passed its checks before the workspace was closed.
+    writing = ingest(f.project, { id: `counted-${randomUUID()}`, action: 'booking.updated' });
+    writing.catch(() => undefined);
+    await vi.waitFor(async () => expect(await blocked()).toBe(1), { timeout: 15_000, interval: 25 });
+    const before = await stored(f.project);
+    expect(before).toBeGreaterThan(0);
+
+    expect(await runWorkspaceDeletion(id)).toMatchObject({ status: 'pending', lastError: 'project_busy', projectsDeleted: 0, completedAt: null });
+    // The attempt ended while the write was still waiting, and touched nothing.
+    expect(await blocked()).toBe(1);
+    expect(await stored(f.project)).toBe(before);
+    expect(await prisma.project.findUnique({ where: { id: f.project } })).toMatchObject({ exportDeleteStartedAt: null });
+    expect(await prisma.organization.count({ where: { id: f.org } })).toBe(1);
+    expect(await prisma.ingestReceipt.count({ where: { projectId: f.project, confirmedAt: null } })).toBe(1);
+  } finally {
+    release();
+    await holder;
+    await writing?.catch(() => undefined);
+  }
+  expect(await writing).toMatchObject({ accepted: 1 });
+  expect(await usage()).toBe(1);
+
+  await makeDue(id);
+  expect(await runWorkspaceDeletion(id)).toMatchObject({ status: 'completed', projectsDeleted: 1, lastError: null });
+  expect(await prisma.organization.count({ where: { id: f.org } })).toBe(0);
+  expect(await prisma.ingestReceipt.count({ where: { projectId: f.project } })).toBe(0);
+  expect(await usage()).toBe(0);
+  expect(await stored(f.project, `ws:${f.org}`)).toBe(0);
+});
+
 it('takes over from a crashed runner, and leaves a live one alone', async () => {
   const org = randomUUID();
   bare.push(org);
