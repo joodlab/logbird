@@ -101,9 +101,11 @@ it('holds a workspace to its plan, shows it to owners only, and contacts nothing
 
   // Everything above used local services only: no payment provider, no other host.
   const local = /^(?:localhost|127\.0\.0\.1|::1)$/;
-  const hosts = connect.mock.calls.map(([target]) => {
-    const [options] = [target].flat(2) as unknown as { host?: string }[];
-    return options?.host ?? `unknown target ${JSON.stringify(options)}`;
+  // Redis and HTTP pass an options object; the Postgres driver calls `connect(port, host)`.
+  const hosts = (connect.mock.calls as unknown[][]).map(([target, second]) => {
+    const [options] = [target].flat(2) as (number | { host?: string } | undefined)[];
+    const host = typeof options === 'number' ? second : options?.host;
+    return typeof host === 'string' ? host : `unknown target ${JSON.stringify(options)}`;
   });
   for (const [input] of request.mock.calls) hosts.push(new URL(input instanceof Request ? input.url : String(input)).hostname);
   expect(hosts.length).toBeGreaterThan(0);
