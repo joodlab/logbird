@@ -1,14 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { queueAfterTransactionHook, runWithTransaction } from '@better-auth/core/context';
 import { SIGN_IN_CODE_TTL_SECONDS } from '@logbird/contracts';
-import { isWorkspaceDeletingError, isWorkspaceNeedsOwnerError, prisma, WORKSPACE_DELETING, WORKSPACE_NEEDS_OWNER } from '@logbird/database';
+import { isWorkspaceDeletingError, isWorkspaceNeedsOwnerError, Prisma, prisma, WORKSPACE_DELETING, WORKSPACE_NEEDS_OWNER } from '@logbird/database';
 import { clientIp, primaryRole } from '@logbird/email';
 import { sendMemberJoined, sendOrganizationInvitation, sendRoleChanged, sendSignInCode } from '@logbird/email/send';
 import { createEnv } from '@t3-oss/env-core';
-import { betterAuth } from 'better-auth';
+import { type BetterAuthOptions, betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { APIError, createAuthEndpoint, createAuthMiddleware, originCheckMiddleware } from 'better-auth/api';
 import { deleteSessionCookie } from 'better-auth/cookies';
-import { emailOTP, organization } from 'better-auth/plugins';
+import { organization as betterAuthOrganization, emailOTP, type OrganizationOptions } from 'better-auth/plugins';
 import { z } from 'zod';
 import { recordSessionSignIn } from './sign-in-audit';
 import { emailDomain, mayCreateAccount, mayCreateWorkspace } from './signup-policy';
@@ -74,10 +75,13 @@ async function signupAllowed(email: string, path: string) {
   return false;
 }
 const invalidCode = () => new APIError('BAD_REQUEST', { message: 'Invalid OTP', code: 'INVALID_OTP' });
+/** The person deleted their account after this request read their session. */
+const accountIsGone = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && /member_userId_fkey/.test(error.message);
 async function explainRefusal<T>(write: Promise<T>) {
   try {
     return await write;
   } catch (error) {
+    if (accountIsGone(error)) throw new APIError('UNAUTHORIZED', { message: 'Sign in to continue.', code: 'UNAUTHORIZED' });
     const refusal = isWorkspaceNeedsOwnerError(error) ? WORKSPACE_NEEDS_OWNER : isWorkspaceDeletingError(error) ? WORKSPACE_DELETING : undefined;
     if (refusal) throw new APIError('CONFLICT', { message: refusal.message, code: refusal.code.toUpperCase() });
     throw error;
@@ -93,6 +97,23 @@ const guardedPrisma = prisma.$extends({
     invitation: { $allOperations: ({ args, query }) => explainRefusal(query(args)) },
   },
 });
+const adapterFor = (transaction: boolean) => prismaAdapter(guardedPrisma as unknown as typeof prisma, { provider: 'postgresql', transaction });
+let atomicAdapter: ReturnType<ReturnType<typeof adapterFor>> | undefined;
+/**
+ * better-auth writes a new workspace and then its owner as two commits. An account deleted in between, or a lost
+ * connection, left a workspace nobody could open and whose name stayed taken. In one transaction, the owner's row either
+ * makes the account deletion wait and then see the workspace, or fails and takes the workspace with it.
+ */
+const organization = ((options: OrganizationOptions) => {
+  const plugin = betterAuthOrganization(options);
+  const create = plugin.endpoints.createOrganization;
+  const atomic = (ctx: { context: { options: BetterAuthOptions } }) => {
+    atomicAdapter ??= adapterFor(true)(ctx.context.options);
+    return runWithTransaction(atomicAdapter, () => create(ctx as never));
+  };
+  plugin.endpoints.createOrganization = Object.assign(atomic, create);
+  return plugin;
+}) as typeof betterAuthOrganization;
 const displayName = (user: { name?: string | null; email: string }) => user.name?.trim() || user.email;
 /** Courtesy notifications must never fail the action that triggered them. */
 async function notify(kind: string, send: () => Promise<unknown>) {
@@ -112,7 +133,7 @@ export const auth = betterAuth({
   trustedOrigins: [env.APP_URL, ...env.TRUSTED_ORIGINS.split(',').filter(Boolean)],
   // Member writes that would leave a workspace without an owner are refused by a database trigger; better-auth would
   // answer that with a bare 500, so it becomes a 409 with a sentence here, at the one place its writes go through.
-  database: prismaAdapter(guardedPrisma as unknown as typeof prisma, { provider: 'postgresql' }),
+  database: adapterFor(false),
   advanced: {
     // Keep cookie request validation enabled in tests as well as production.
     disableOriginCheck: false,
@@ -181,7 +202,10 @@ export const auth = betterAuth({
       allowUserToCreateOrganization: (user) => mayCreateWorkspace(user.email),
       organizationHooks: {
         afterCreateOrganization: async ({ organization, user }) => {
-          await record(organization.id, 'organization.created', user, { type: 'organization', id: organization.id, name: organization.name });
+          // The workspace is not committed yet, and may still not be.
+          await queueAfterTransactionHook(async () => {
+            await record(organization.id, 'organization.created', user, { type: 'organization', id: organization.id, name: organization.name });
+          });
         },
         beforeUpdateOrganization: async ({ organization: input }) => {
           if (input.name !== undefined || input.slug !== undefined)

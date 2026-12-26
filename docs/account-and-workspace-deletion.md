@@ -49,6 +49,9 @@ better-auth's own `/api/auth/organization/delete` stays disabled: it would remov
 3. `POST /api/account/deletion` with `{ "confirm": "<your email>", "code": "123456" }` deletes the account and sends a
    confirmation email.
 
+A workspace being created at the same moment counts too: it is written together with its owner. Either it exists first
+and blocks the deletion, or the account goes first and the workspace is never created.
+
 With a blocker, step 3 answers `409 last_workspace_owner` and changes nothing. Make another member an owner, or delete
 the workspace and wait until it is `completed`. Without working [SMTP](self-hosting.md) no code can be sent, so no
 account can be deleted.
@@ -98,9 +101,12 @@ database, and delete the same ids again before you let traffic in. Older backups
 
 Apply the additive Postgres migration `20261223180000_account_and_workspace_deletion` before starting the API. Update every
 API replica before anyone deletes a workspace: an older replica still answers reads of a workspace that is being deleted.
+Update every API replica before anyone deletes an account, too. Up to 0.6, a server writes a new workspace and then its
+owner, in two steps. If the account is deleted in between, the workspace stays without an owner. Nothing in Postgres can
+tell that apart from a workspace whose owner is about to be written, so no migration can prevent it.
+
 After a rollback the triggers stay in place and an unfinished deletion waits until a newer server runs.
 
 ## Limits
 
 - As with project deletion, ClickHouse must be a single node.
-- A workspace created at the very moment its creator's account is deleted can end up without an owner.

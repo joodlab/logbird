@@ -591,6 +591,8 @@ and only after proving it empty deletes the organization in the transaction that
 `WorkspaceDeletion` row holds the lease and the attempts, so another replica can continue after a crash.
 `GET /api/account/deletion` lists the workspaces that block it, `POST /api/account/deletion/code` emails a code, and
 `POST /api/account/deletion` `{ confirm: email, code }` deletes the account, or answers 409 `last_workspace_owner`.
+better-auth's workspace creation runs in one transaction (`packages/auth/src/server.ts`): the owner's foreign key takes the
+user row the deletion locks, so one of the two waits for the other and no workspace is left without an owner.
 
 `GET /api/onboarding/workspace-name` (session, self) returns `{ name }`: a workspace name derived from the registrable
 domain of the signed-in user's email (`lina@eu.acme.co.uk` → "Acme"), or `null` for personal mailbox providers and for

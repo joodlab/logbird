@@ -19,6 +19,7 @@
     "@logbird/contracts": "workspace:*",
     "@logbird/database": "workspace:*",
     "@logbird/email": "workspace:*",
+    "@better-auth/core": "^1.7.30",
     "better-auth": "^1.7.30"
   },
   "devDependencies": {
