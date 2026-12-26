@@ -161,13 +161,15 @@ process.
 | Requeue, correct, dismiss | With the TypeScript package, on the same table | Yes, for Laravel | No |
 | Backlog | Counts and the oldest age from `Stats` | `logbird.capture-health.v1` report, for Laravel | An SQL query in the example |
 | Redacts before anything is stored | Yes | Yes | Yes |
-| Email, phone, IBAN and IPv4 rules | No. Add a pattern | Yes, off by default | No. Add the key names |
+| Email, phone, IBAN and IPv4 rules | Yes, off by default | Yes, off by default | No. Add the key names |
+| Redact or keep exact paths | `Paths`, `KeepPaths` | `paths`, `keepPaths` | No |
 | State the `record` and `commit` of each change | Yes. The outbox adds the transaction as `commit` | As fields you pass | `Change.record`, `Change.commit` |
 | Compare two versions of a record | No | Changes of an Eloquent model | No |
 | Read history | One record of one tenant, with a read key on your server. It refuses an answer that holds another tenant's event | One tenant, through a viewer token the server keeps | One scope, through a viewer token |
 | Facets, export, webhook verification | No | No | No |
 
-Each runs the shared redaction cases that its rules cover. See [Go](../sdks/go/README.md),
+Go and PHP run all of the shared redaction cases. Java
+runs those that its rules cover. See [Go](../sdks/go/README.md),
 [PHP and Laravel](../sdks/php/README.md) and [Java](../sdks/java/README.md).
 
 ## Differences to know when you use several
@@ -207,16 +209,16 @@ Everything else in the Python column also ran against a server without migration
 
 ### Read in the source
 
-The TypeScript and .NET columns and the Go, PHP and Java table come from the source and READMEs. The commits below are the
-original ones, before they were combined on one branch. The TypeScript outbox was also run with Python and with .NET.
+The TypeScript and .NET columns and the Go, PHP and Java table come from the source and READMEs. The
+TypeScript outbox was also run with Python and with .NET.
 
 | Commit | What it shows | Look at |
 | --- | --- | --- |
 | `7154de15` | What 0.6.0 lacks, the packing of `@logbird/outbox` and `@logbird/embed`, migration 014 | `scripts/npm-release-assets.mjs`, `packages/clickhouse/migrations`, `CHANGELOG.md` |
-| `f69ec2da` | The TypeScript outbox, `transactionAudit`, `record` and `commit` from Prisma, the Next.js and NestJS examples | `packages/integrations/outbox`, `packages/integrations/prisma`, `examples` |
-| `a588afb8` | The EF Core outbox, its package, and its tests on one table with TypeScript | `sdks/dotnet/src/Logbird.EntityFrameworkCore`, `sdks/dotnet/tests` |
-| `5eb841dc`, `6bacfe37`, `e979e2a0` | The Go, PHP and Java SDKs and their examples | `sdks/go`, `sdks/php`, `sdks/java`, `examples` |
-| `90c3f971` | How `record`, `commit` and masked values are read back | `packages/investigation` |
+| `eefdbca1` | The TypeScript outbox, `transactionAudit`, `record` and `commit` from Prisma, the Next.js and NestJS examples | `packages/integrations/outbox`, `packages/integrations/prisma`, `examples` |
+| `3c9edd42` | The EF Core outbox, its package, and its tests on one table with TypeScript | `sdks/dotnet/src/Logbird.EntityFrameworkCore`, `sdks/dotnet/tests` |
+| `b4d5783b`, `5a359ea8`, `1de05a36` | The Go, PHP and Java SDKs and their examples | `sdks/go`, `sdks/php`, `sdks/java`, `examples` |
+| `961e30d2` | How `record`, `commit` and masked values are read back | `packages/investigation` |
 
 Published versions come from the npm, NuGet and PyPI indexes and the assets of the GitHub Release.
 
@@ -225,13 +227,13 @@ Published versions come from the npm, NuGet and PyPI indexes and the assets of t
 In `sdks/python/tests`:
 
 - The shared redaction cases and trail queries of the other SDKs give the same results. This includes the cases for
-  `record` and `commit` from `f69ec2da`.
+  `record` and `commit`.
 - The events of the TypeScript comparison file, sent through Python, parse to the same JSON.
-- `test_typescript_outbox.py` runs the outbox of `f69ec2da` and Python on one PostgreSQL table.
+- `test_typescript_outbox.py` runs the outbox of `eefdbca1` and Python on one PostgreSQL table.
 - `test_live.py` ran against a server from `7154de15`, with migration 014. It covers typed outcomes, scoped tokens, both
   example apps, a replay from TypeScript to Python, and `record`, `commit` and `change.after` in search.
 - The same outbox tests passed against that server with the TypeScript outbox of `7154de15`.
-- A server from `4d08dd8f`, without migration 014, kept `record` and `commit` in the original event only. The search for
+- A server without migration 014 kept `record` and `commit` in the original event only. The search for
   `change.after:"state:clean"` found nothing.
 - Rollbacks, crashes after sending, expired leases, several workers and outages ran against PostgreSQL.
 

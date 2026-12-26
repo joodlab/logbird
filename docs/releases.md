@@ -23,8 +23,8 @@ the next release is a minor bump.
    migration, recovery and known limits. Keep an empty `## Unreleased` for later work.
 2. Set every tracked package.json version to X.Y.Z, including examples and SDK
    integrations, and `<VersionPrefix>` in `sdks/dotnet/Directory.Build.props` (the
-   .NET packages), `__version__` in `sdks/python/src/logbird/_version.py` and `VERSION` in
-   `sdks/php/src/Http.php`, which only the PHP tests check. The Java SDK keeps its own version.
+   .NET packages), `__version__` in `sdks/python/src/logbird/_version.py`, `VERSION` in
+   `sdks/php/src/Http.php` and `Version` in `sdks/go/client.go`. Only the PHP and Go tests check the last two. The Java SDK keeps its own version.
    Run `pnpm release:version`; passing a tag additionally checks it:
    `pnpm release:version v0.1.0`. Update the Compose default and .env.example version
    when selecting a new recommended self-host release.
