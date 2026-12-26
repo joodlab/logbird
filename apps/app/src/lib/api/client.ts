@@ -81,7 +81,7 @@ interface RequestOptions {
 }
 
 /** Fill `:params` in a contract route path. */
-function pathFor(template: string, params: Record<string, string> = {}): string {
+export function pathFor(template: string, params: Record<string, string> = {}): string {
   return template.replace(/:(\w+)/g, (_, key: string) => {
     const value = params[key];
     if (value === undefined) throw new Error(`Missing route param "${key}" for ${template}`);
@@ -106,7 +106,7 @@ function withQuery(path: string, query?: Query): string {
  */
 const REQUEST_DEADLINE_MS = 30_000;
 
-async function request<S extends z.ZodType>(schema: S, method: string, path: string, options: RequestOptions = {}): Promise<z.output<S>> {
+export async function request<S extends z.ZodType>(schema: S, method: string, path: string, options: RequestOptions = {}): Promise<z.output<S>> {
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {

@@ -15,54 +15,36 @@ import {
 } from '@logbird/contracts';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { z } from 'zod';
-import { ApiRequestError, timeoutError, toApiError } from './errors';
+import { pathFor, request } from './client';
+import { ApiRequestError } from './errors';
 import { keys, shouldRetry } from './queries';
 
-const DEADLINE_MS = 30_000;
 /** Rules are evaluated every minute. */
 const REFRESH_MS = 30_000;
-
-async function send<S extends z.ZodType>(
-  schema: S,
-  route: { method: string; path: string },
-  params: { projectId: string; ruleId?: string },
-  { query = {}, body, signal }: { query?: Record<string, string | number | undefined>; body?: unknown; signal?: AbortSignal } = {},
-): Promise<z.output<S>> {
-  const path = route.path.replace(/:(projectId|ruleId)/g, (_, key: 'projectId' | 'ruleId') => encodeURIComponent(params[key] ?? ''));
-  const search = new URLSearchParams(Object.entries(query).flatMap(([key, value]) => (value === undefined ? [] : [[key, String(value)]])));
-  const deadline = AbortSignal.timeout(DEADLINE_MS);
-  try {
-    const response = await fetch(search.size ? `${path}?${search}` : path, {
-      method: route.method,
-      credentials: 'same-origin',
-      signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-      headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (!response.ok) throw await toApiError(response);
-    return schema.parse(response.status === 204 ? undefined : await response.json());
-  } catch (error) {
-    if (deadline.aborted && !signal?.aborted) throw timeoutError();
-    throw error;
-  }
-}
 
 const { alerts } = routes;
 
 export const alertsApi = {
-  rules: (projectId: string, signal?: AbortSignal) => send(alertRuleListSchema, alerts.list, { projectId }, { signal }).then((r) => r.data),
-  create: (projectId: string, body: CreateAlertRule) => send(alertRuleSchema, alerts.create, { projectId }, { body }),
-  update: (projectId: string, ruleId: string, body: UpdateAlertRule) => send(alertRuleSchema, alerts.update, { projectId, ruleId }, { body }),
-  remove: (projectId: string, ruleId: string) => send(z.undefined(), alerts.remove, { projectId, ruleId }),
-  overview: (projectId: string, signal?: AbortSignal) => send(alertOverviewSchema, alerts.overview, { projectId }, { signal }),
+  rules: (projectId: string, signal?: AbortSignal) =>
+    request(alertRuleListSchema, alerts.list.method, pathFor(alerts.list.path, { projectId }), { signal }).then((r) => r.data),
+  create: (projectId: string, body: CreateAlertRule) =>
+    request(alertRuleSchema, alerts.create.method, pathFor(alerts.create.path, { projectId }), { body }),
+  update: (projectId: string, ruleId: string, body: UpdateAlertRule) =>
+    request(alertRuleSchema, alerts.update.method, pathFor(alerts.update.path, { projectId, ruleId }), { body }),
+  remove: (projectId: string, ruleId: string) =>
+    request(z.object({ ok: z.literal(true) }), alerts.remove.method, pathFor(alerts.remove.path, { projectId, ruleId })),
+  overview: (projectId: string, signal?: AbortSignal) =>
+    request(alertOverviewSchema, alerts.overview.method, pathFor(alerts.overview.path, { projectId }), { signal }),
   preview: (projectId: string, query: AlertPreviewQuery, signal?: AbortSignal) =>
-    send(alertPreviewSchema, alerts.preview, { projectId }, { query, signal }),
+    request(alertPreviewSchema, alerts.preview.method, pathFor(alerts.preview.path, { projectId }), { query, signal }),
   incidents: (projectId: string, ruleId: string, query: { status?: IncidentStatus; cursor?: string }, signal?: AbortSignal) =>
-    send(alertIncidentListSchema, alerts.incidents, { projectId, ruleId }, { query, signal }),
+    request(alertIncidentListSchema, alerts.incidents.method, pathFor(alerts.incidents.path, { projectId, ruleId }), { query, signal }),
   /** Without `incidentIds`, every open alert of the rule. */
   acknowledge: (projectId: string, ruleId: string, body: { incidentIds?: string[]; note?: string }) =>
-    send(acknowledgeAlertResponseSchema, alerts.acknowledge, { projectId, ruleId }, { body }).then((r): AlertIncident[] => r.data),
-  test: (projectId: string, ruleId: string) => send(alertTestResponseSchema, alerts.test, { projectId, ruleId }),
+    request(acknowledgeAlertResponseSchema, alerts.acknowledge.method, pathFor(alerts.acknowledge.path, { projectId, ruleId }), { body }).then(
+      (r): AlertIncident[] => r.data,
+    ),
+  test: (projectId: string, ruleId: string) => request(alertTestResponseSchema, alerts.test.method, pathFor(alerts.test.path, { projectId, ruleId })),
 };
 
 export type AlertPreview = z.output<typeof alertPreviewSchema>;

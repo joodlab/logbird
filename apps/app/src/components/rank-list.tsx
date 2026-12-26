@@ -1,6 +1,7 @@
 import { EmptyState } from '@logbird/ui/components/states';
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { cn } from '@logbird/ui/lib/utils';
+import { ChevronRightIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { formatCompact } from '@/lib/format';
 import { placeholderKeys } from '@/lib/placeholders';
@@ -13,7 +14,7 @@ export interface RankItem {
   render?: (children: ReactNode, className: string) => ReactNode;
 }
 
-/** Ranked rows with proportional bars — "top actions / actors / tenants". */
+/** Ranked rows for actions, actors and tenants. */
 export function RankList({
   items,
   loading,
@@ -36,25 +37,20 @@ export function RankList({
     );
   }
   if (items.length === 0) return <EmptyState size="sm" title={empty} />;
-  const max = Math.max(...items.map((i) => i.count), 1);
   return (
     <ul className="flex flex-col gap-px p-1.5">
       {items.map((item) => {
         const className = cn(
-          'group/rank relative flex h-8 w-full min-w-0 items-center justify-between gap-3 overflow-hidden rounded-md px-2 text-start text-[13px] outline-none',
+          'flex h-8 w-full min-w-0 items-center justify-between gap-3 overflow-hidden rounded-md px-2 text-start text-[13px] outline-none',
           item.render && 'hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring/50',
         );
         const body = (
           <>
-            <span
-              aria-hidden
-              className="absolute inset-y-1 start-0 rounded-[5px] bg-brand/[0.07] transition-colors group-hover/rank:bg-brand/[0.12]"
-              style={{ width: `${(item.count / max) * 100}%` }}
-            />
-            <span className="relative min-w-0 flex-1 truncate" dir="auto">
+            <span className="min-w-0 flex-1 truncate" dir="auto">
               {item.label}
             </span>
-            <span className="relative shrink-0 text-muted-foreground text-xs tabular-nums">{formatCompact(item.count)}</span>
+            <span className="shrink-0 text-muted-foreground text-xs tabular-nums">{formatCompact(item.count)}</span>
+            {item.render ? <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" /> : null}
           </>
         );
         return <li key={item.key}>{item.render ? item.render(body, className) : <div className={className}>{body}</div>}</li>;

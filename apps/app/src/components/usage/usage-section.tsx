@@ -30,11 +30,7 @@ export function UsageSection({
 }) {
   const current = currentMonth();
   const month = requested && requested < current ? requested : undefined;
-  const usage = useQuery({
-    ...usageQuery(workspaceId, month),
-    // Another month of the same workspace stays on screen while the chosen one loads.
-    placeholderData: (previous: WorkspaceUsage | undefined) => (previous?.workspaceId === workspaceId ? previous : undefined),
-  });
+  const usage = useQuery(usageQuery(workspaceId, month));
   return (
     <SettingsSection
       action={
@@ -67,11 +63,7 @@ export function UsageSection({
       ) : usage.isError ? (
         <ErrorState error={usage.error} onRetry={() => usage.refetch()} size="sm" title="Could not load usage" />
       ) : (
-        <div
-          aria-busy={usage.isPlaceholderData}
-          className={cn('flex flex-col gap-6 transition-opacity', usage.isPlaceholderData && 'opacity-60')}
-          data-testid="usage"
-        >
+        <div className="flex flex-col gap-6" data-testid="usage">
           <UsageDetails usage={usage.data} />
         </div>
       )}

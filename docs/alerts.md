@@ -4,7 +4,8 @@ An alert rule watches one project. The worker evaluates every enabled rule once 
 condition is met, and sends one message to the rule's email recipients and webhooks. Owners and admins manage rules.
 Every member can read rules and incidents and acknowledge them.
 
-This is the API and the worker. The console has no alert pages yet.
+Open **Alerts** in a project to review open alerts and delivery problems. Select a rule to see its history.
+Owners and admins can choose **Create rule** to preview a condition and select email recipients or webhooks.
 
 ## Rule kinds
 
