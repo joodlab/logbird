@@ -1,4 +1,4 @@
-import { SCOPE_MASKS, type WebhookEndpoint } from '@logbird/contracts';
+import { SCOPE_MASKS, type WebhookEndpoint, webhookDeliveryStatusSchema } from '@logbird/contracts';
 import { CopyButton } from '@logbird/ui/components/copy-button';
 import { EmptyState, ErrorState } from '@logbird/ui/components/states';
 import { Button } from '@logbird/ui/components/ui/button';
@@ -17,16 +17,17 @@ import { RadioChoice, RadioGroup } from '@logbird/ui/components/ui/radio-group';
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { Switch } from '@logbird/ui/components/ui/switch';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { ChevronDownIcon, Loader2Icon, MoreHorizontalIcon, PlusIcon, TriangleAlertIcon, WebhookIcon } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { z } from 'zod';
 import { DisabledReason } from '@/components/admin-gate';
 import { CloseWithoutCopying, useSecretCloseGuard } from '@/components/one-time-secret';
 import { HelpTip, SettingsSection } from '@/components/settings-section';
 import { describedBy, FieldHint, Optional, TextField } from '@/components/text-field';
 import { Timestamp } from '@/components/timestamp';
-import { DeliveryLog } from '@/components/webhooks/delivery-log';
+import { DeliveryLog, type DeliveryStatus } from '@/components/webhooks/delivery-log';
 import { DeliveryWindowField } from '@/components/webhooks/delivery-window-field';
 import { EndpointStates } from '@/components/webhooks/endpoint-states';
 import { api } from '@/lib/api/client';
@@ -59,7 +60,25 @@ import {
   withKnownLateCount,
 } from '@/lib/webhooks';
 
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** This entry was added by opening a delivery log here, so the entry before it is the same page without the log. */
+    deliveryLogOpened?: boolean;
+  }
+}
+
+/** The open delivery log: its endpoint's id and its filter. Never the endpoint's URL, which can contain a secret. */
+const searchSchema = z.object({
+  log: z
+    .string()
+    .regex(/^[\w-]{1,64}$/)
+    .optional()
+    .catch(undefined),
+  logStatus: webhookDeliveryStatusSchema.optional().catch(undefined),
+});
+
 export const Route = createFileRoute('/_authed/_workspace/p/$projectId/settings/webhooks')({
+  validateSearch: searchSchema,
   head: () => ({ meta: [{ title: 'Webhooks · Logbird' }] }),
   staticData: { crumb: 'Webhooks' },
   component: WebhooksSettings,
@@ -67,10 +86,59 @@ export const Route = createFileRoute('/_authed/_workspace/p/$projectId/settings/
 
 type Issued = { endpoint: WebhookEndpoint; secret: string; overlapSeconds: number | null };
 
+/** Opens, filters and closes delivery logs through the URL. */
+function useDeliveryLogUrl(projectId: string) {
+  const { log, logStatus } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const router = useRouter();
+  // Going back takes a moment: a second Escape meanwhile must not go back twice.
+  const goingBack = useRef(false);
+  useEffect(() => {
+    if (!log) goingBack.current = false;
+  }, [log]);
+  /** Read when it matters: a resend can finish after its log was closed or the page was left. */
+  const isOpen = (endpointId: string) => {
+    const { pathname, search } = router.state.location;
+    return pathname.replace(/\/$/, '') === `/p/${projectId}/settings/webhooks` && searchSchema.parse(search).log === endpointId;
+  };
+  const drop = () => navigate({ search: ({ log: _log, logStatus: _status, ...rest }) => rest, replace: true, resetScroll: false });
+  return {
+    log,
+    logStatus,
+    drop,
+    /** Adds a history entry, so Back closes the log. */
+    open: (endpointId: string) =>
+      navigate({
+        search: (prev) => ({ ...prev, log: endpointId, logStatus: undefined }),
+        state: { deliveryLogOpened: true },
+        resetScroll: false,
+      }),
+    close: (endpointId: string) => {
+      if (goingBack.current || !isOpen(endpointId)) return;
+      if (!router.state.location.state.deliveryLogOpened) return drop();
+      goingBack.current = true;
+      router.history.back();
+    },
+    setStatus: (endpointId: string, status: DeliveryStatus | undefined) => {
+      if (isOpen(endpointId)) navigate({ search: (prev) => ({ ...prev, logStatus: status }), replace: true, resetScroll: false, state: true });
+    },
+  };
+}
+
 function WebhooksSettings() {
   const { projectId } = Route.useParams();
   const can = useCan();
   const list = useQuery({ ...webhooksQuery(projectId), enabled: can.isAdmin });
+  const logUrl = useDeliveryLogUrl(projectId);
+  const { log, drop } = logUrl;
+  // A link or history entry for an endpoint this project no longer has. Judged from a finished read of the list.
+  const logMissing = Boolean(log) && can.isAdmin && list.isSuccess && !list.isFetching && !list.data.some((e) => e.id === log);
+  useEffect(() => {
+    if (!logMissing) return;
+    toast.info('That webhook endpoint no longer exists', { id: 'delivery-log-missing' });
+    drop();
+    // Once per missing endpoint: `drop` is new on every render.
+  }, [logMissing, log]);
   const [editing, setEditing] = useState<WebhookEndpoint | 'new' | null>(null);
   // The server's explanation of a filter it rejected, carried into the editor so it stays beside the filter.
   const [editFilterError, setEditFilterError] = useState<string | null>(null);
@@ -128,10 +196,14 @@ function WebhooksSettings() {
               <EndpointCard
                 endpoint={endpoint}
                 key={endpoint.id}
+                logOpen={log === endpoint.id}
+                logStatus={log === endpoint.id ? logUrl.logStatus : undefined}
                 onEdit={(filterError) => {
                   setEditFilterError(filterError ?? null);
                   setEditing(endpoint);
                 }}
+                onLogOpenChange={(open) => (open ? logUrl.open(endpoint.id) : logUrl.close(endpoint.id))}
+                onLogStatusChange={(status) => logUrl.setStatus(endpoint.id, status)}
                 onRotate={() => setRotating(endpoint)}
                 projectId={projectId}
               />
@@ -175,11 +247,19 @@ function useEndpointMutations(projectId: string) {
 function EndpointCard({
   projectId,
   endpoint,
+  logOpen,
+  logStatus,
+  onLogOpenChange,
+  onLogStatusChange,
   onEdit,
   onRotate,
 }: {
   projectId: string;
   endpoint: WebhookEndpoint;
+  logOpen: boolean;
+  logStatus: DeliveryStatus | undefined;
+  onLogOpenChange: (open: boolean) => void;
+  onLogStatusChange: (status: DeliveryStatus | undefined) => void;
   /** Open the editor, optionally with the server's explanation of a rejected filter. */
   onEdit: (filterError?: string) => void;
   onRotate: () => void;
@@ -249,7 +329,7 @@ function EndpointCard({
       if (isHoldRefusal(error)) refresh();
     },
   });
-  const [logOpen, setLogOpen] = useState(false);
+  const logButton = useRef<HTMLButtonElement>(null);
   const off = !endpoint.enabled;
   const reason = disabledCopy(endpoint.disabledReason);
   const busy = [toggle, remove, confirmFilter, test].some((m) => m.isPending && m.failureCount > 0);
@@ -269,7 +349,7 @@ function EndpointCard({
               <Loader2Icon className="size-3.5 animate-spin" /> Busy, retrying…
             </span>
           ) : null}
-          <Button onClick={() => setLogOpen(true)} size="sm" variant="outline">
+          <Button onClick={() => onLogOpenChange(true)} ref={logButton} size="sm" variant="outline">
             Delivery log
           </Button>
           {/* No edit while a filter confirmation is in flight: it sends the filter it started with and would overwrite it. */}
@@ -354,10 +434,13 @@ function EndpointCard({
       </dl>
       <DeliveryLog
         endpoint={endpoint}
-        onOpenChange={setLogOpen}
+        onOpenChange={onLogOpenChange}
+        onStatusChange={onLogStatusChange}
         open={logOpen}
         projectId={projectId}
+        returnFocus={logButton}
         sendBlocked={sendBlockedCopy(endpoint, 'send a delivery again')}
+        status={logStatus}
       />
     </li>
   );

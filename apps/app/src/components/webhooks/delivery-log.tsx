@@ -1,4 +1,4 @@
-import type { WebhookEndpoint } from '@logbird/contracts';
+import type { WebhookEndpoint, webhookDeliveryStatusSchema } from '@logbird/contracts';
 import { TypePill } from '@logbird/ui/components/badges';
 import { CodeBlock } from '@logbird/ui/components/code-block';
 import { EmptyState, ErrorState } from '@logbird/ui/components/states';
@@ -9,8 +9,9 @@ import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ChevronDownIcon, HistoryIcon, Loader2Icon, RotateCcwIcon } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { type RefObject, useEffect, useId, useState } from 'react';
 import { toast } from 'sonner';
+import type { z } from 'zod';
 import { Timestamp } from '@/components/timestamp';
 import { api } from '@/lib/api/client';
 import { keys as queryKeys } from '@/lib/api/queries';
@@ -42,16 +43,17 @@ const PENDING_WATCH_PAGES = 5;
 const COUNT_START_MARGIN_MS = 2000;
 
 type Delivery = Awaited<ReturnType<typeof api.webhooks.deliveries>>['data'][number];
-const FILTERS = [
-  { value: '', label: 'All' },
+export type DeliveryStatus = z.infer<typeof webhookDeliveryStatusSchema>;
+const FILTERS: { value: DeliveryStatus | undefined; label: string }[] = [
+  { value: undefined, label: 'All' },
   { value: 'failed', label: 'Failed' },
   { value: 'pending', label: 'Pending' },
   { value: 'succeeded', label: 'Delivered' },
   { value: 'skipped', label: 'Skipped' },
-] as const;
+];
 
-const deliveriesKey = (projectId: string, endpointId: string, status: string) =>
-  [...queryKeys.project(projectId), 'webhooks', endpointId, 'deliveries', status] as const;
+const deliveriesKey = (projectId: string, endpointId: string, status: DeliveryStatus | undefined) =>
+  [...queryKeys.project(projectId), 'webhooks', endpointId, 'deliveries', status ?? ''] as const;
 
 /** One endpoint's recent deliveries (kept 30 days), newest first, with each attempt and why it failed. */
 export function DeliveryLog({
@@ -59,19 +61,30 @@ export function DeliveryLog({
   endpoint,
   open,
   onOpenChange,
+  status: requested,
+  onStatusChange,
+  returnFocus,
   sendBlocked,
 }: {
   projectId: string;
   endpoint: WebhookEndpoint;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Undefined: every status. */
+  status: DeliveryStatus | undefined;
+  /** Can be called after the log closed, when a resend finishes late. */
+  onStatusChange: (status: DeliveryStatus | undefined) => void;
+  /** The button that opens the log. A log opened from a link has no earlier focus to return to. */
+  returnFocus?: RefObject<HTMLElement | null>;
   /** Why the server would refuse "Send again" now (the endpoint is off or held), or null. Said once, above the list. */
   sendBlocked: string | null;
 }) {
-  const [status, setStatus] = useState('');
+  // The list keeps its filter while the sheet slides away, after the caller has already dropped it.
+  const [status, setStatus] = useState(requested);
+  if (open && status !== requested) setStatus(requested);
   const log = useInfiniteQuery({
     queryKey: deliveriesKey(projectId, endpoint.id, status),
-    queryFn: ({ pageParam, signal }) => api.webhooks.deliveries(projectId, endpoint.id, { status: status || undefined, cursor: pageParam }, signal),
+    queryFn: ({ pageParam, signal }) => api.webhooks.deliveries(projectId, endpoint.id, { status, cursor: pageParam }, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: open,
@@ -148,7 +161,7 @@ export function DeliveryLog({
   return (
     <Sheet onOpenChange={onOpenChange} open={open}>
       {/* The side classes win over plain widths (as in the event sheet): the whole screen on phones, wider on desktop. */}
-      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl" side="right">
+      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl" finalFocus={returnFocus} side="right">
         <SheetHeader className="border-b">
           <SheetTitle>Delivery log</SheetTitle>
           <SheetDescription className="truncate">
@@ -163,7 +176,12 @@ export function DeliveryLog({
               wrapped second line of filters would spill over the first delivery. */}
           <SegmentedControl aria-label="Show deliveries" className="shrink-0 self-start">
             {FILTERS.map((f) => (
-              <SegmentedControlItem active={status === f.value} aria-pressed={status === f.value} key={f.value} onClick={() => setStatus(f.value)}>
+              <SegmentedControlItem
+                active={status === f.value}
+                aria-pressed={status === f.value}
+                key={f.label}
+                onClick={() => onStatusChange(f.value)}
+              >
                 {f.label}
               </SegmentedControlItem>
             ))}
@@ -219,7 +237,7 @@ export function DeliveryLog({
                   // A resend is pending until it settles: a filter that hides pending deliveries (Failed, Delivered) would
                   // hide it and stop the log from following it, so show every status again.
                   onResent={(id) => {
-                    setStatus('');
+                    onStatusChange(undefined);
                     setWatching((current) => new Map(current).set(id, Date.now()));
                   }}
                   projectId={projectId}
