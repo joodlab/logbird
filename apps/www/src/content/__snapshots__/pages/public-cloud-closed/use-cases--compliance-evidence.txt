@@ -19,10 +19,8 @@ h2 Start with one event.
 
 text:
 [shell: skip link, header — see _shell.txt]
-Use case · Compliance evidence
 Answer the auditor with evidence.
 When an auditor or a customer's security team asks what happened, show them the events, and hand them an export they can match to Logbird's record of it.
-What an event can show
 Who acted, for whom, on which records, and what changed.
 Each field is optional except action. The more your code sends, the more an auditor can see.
 Actor. Who caused the action: a person, a service or a scheduled job, with its id and name.
@@ -36,7 +34,6 @@ The limit: Logbird records what your code sends. It can't add an actor or a chan
 [img: One event in detail: the actor who caused it and the worker that performed it, the customer account, two target records, a status changed from pending to confirmed, and the request and its completion that caused it.]
 [img: One event in detail: the actor who caused it and the worker that performed it, the customer account, two target records, a status changed from pending to confirmed, and the request and its completion that caused it.]
 One event in the console: who caused it and what performed it, the customer account, the records it touched, the before and after value, and what caused it. Select the image to open it full size.
-Retention
 Keep events as long as you need, then they are gone.
 Per project. Choose a window from 7 days to 10 years. The default for a new project is 90 days.
 Hourly deletion. A worker deletes events older than the window every hour. Settings shows the latest run.
@@ -47,7 +44,6 @@ Lowering it. Logbird shows an estimate of how many events will be deleted when i
 [sr-only: The limit: ] There's no archive and no undo.
 [sr-only: What you can rely on: ] Only an owner or admin can change a project’s retention.
 [sr-only: The limit: ] An owner or admin can shorten retention at any time, and the deletion starts right away. There is no retention lock or legal hold yet.
-The evidence export
 Hand over a file, and show it matches the record.
 [aria-hidden] 1
 Choose what to export
@@ -74,7 +70,6 @@ pre|
 pre| # Size in bytes
 pre| wc -c < "$file"
 What a match shows: Matching the file's SHA-256 and size to the export's completed record shows that the file you hold is the file Logbird produced for that export, not that the events were never changed before the export ran, and not who saved the file or when.
-On Windows
 The same check in PowerShell.
 [aria-hidden] 1
 Compute the SHA-256 and size
@@ -88,7 +83,6 @@ pre|
 pre| # Size in bytes
 pre| (Get-Item $file).Length
 Which events are in it: An export holds the matching events Logbird had received when it started. An event received after that, even one that happened earlier, is not in it.
-Workspace activity
 Logbird's own record of what your team does.
 Projects and retention. Creating, changing and deleting projects, and every retention change with its before and after.
 Keys. Keys created, rolled and revoked, without the key itself.
@@ -96,7 +90,6 @@ People. Invitations, members joining through an invitation or a link, members re
 Exports. Each export Logbird admits, and how it ended. A request refused at admission, because another export is running or the project is busy, leaves no record.
 Sessions. Sign-ins, sign-outs and revoked sessions, and failed sign-in attempts for members (repeated failures are summarised).
 The limit: It doesn't record who searched or opened events, or a member leaving the workspace on their own.
-What Logbird doesn't do
 Say these out loud before an auditor asks.
 [aria-hidden] Question
 [aria-hidden] Answer
@@ -112,10 +105,10 @@ Self-host Logbird today, or join the waitlist for Logbird Cloud.
 Join the waitlist
 Self-host it
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042

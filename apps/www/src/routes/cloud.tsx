@@ -40,9 +40,7 @@ export const Route = createFileRoute('/cloud')({
 function StatusPanel() {
   return (
     <div className="panel overflow-hidden">
-      <p className="border-b bg-[var(--surface-sunken)] px-5 py-3 font-mono text-muted-foreground text-xs uppercase tracking-wider">
-        {cloud.status.title}
-      </p>
+      <p className="border-b bg-[var(--surface-sunken)] px-5 py-3 font-medium text-muted-foreground text-sm">{cloud.status.title}</p>
       <dl>
         {cloud.status.rows.map((row) => (
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b px-5 py-4 last:border-b-0" key={row.label}>
@@ -78,13 +76,12 @@ function CloudPage() {
           </>
         }
         aside={<StatusPanel />}
-        eyebrow={hero.eyebrow}
         lead={hero.lead}
         title={hero.title}
       />
 
       <Section id="pricing" labelledBy="pricing-title" tone="sunken">
-        <SectionHeader eyebrow={pricing.cloud.eyebrow} id="pricing-title" lead={pricing.cloud.lead} title={pricing.cloud.title} />
+        <SectionHeader id="pricing-title" lead={pricing.cloud.lead} title={pricing.cloud.title} />
         <div className="mt-12">
           <PlanCards dimensions={pricing.dimensions} plans={pricing.plans} />
         </div>
@@ -97,7 +94,7 @@ function CloudPage() {
       </Section>
 
       <Section id="faq" labelledBy="faq-title">
-        <SectionHeader eyebrow={cloud.faq.eyebrow} id="faq-title" title={cloud.faq.title} />
+        <SectionHeader id="faq-title" title={cloud.faq.title} />
         <div className="mt-12">
           <FaqList items={faq} />
         </div>

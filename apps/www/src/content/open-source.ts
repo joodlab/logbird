@@ -43,14 +43,12 @@ export const openSource = {
     freedoms: ['Read it', 'Run it', 'Change it', 'Ship it in your product'],
   },
   hero: {
-    eyebrow: 'Open source',
     title: 'The product is MIT-licensed.',
     lead: 'The product is MIT-licensed: the API, the console, the retention worker, the SDK and the integrations, all in one repository. You can read the code, run it, change it and ship it in your own product. Experimental folders may carry their own licence; each one says so.',
     /** Under the hero actions while the repository is private. */
     privateNote: byRepo(SITE, { public: undefined, private: "The repository opens publicly soon. Until then, the code isn't public." }),
   },
   repo: {
-    eyebrow: "What's in the repository",
     title: 'One repository, one codebase.',
     caption: 'What each folder of the Logbird repository contains',
     column: 'What it is',
@@ -58,7 +56,6 @@ export const openSource = {
     rows: repo,
   },
   contributing: {
-    eyebrow: 'Contributing',
     title: 'How to contribute.',
     lead: `${byRepo(SITE, { public: 'Contributions', private: 'Once the repository is public, contributions' })} follow \`CONTRIBUTING.md\`. Use a focused branch and Conventional Commits. Explain what changed, why, and how you verified it. Include screenshots for UI changes and use fictional data in tests. Maintainers merge.`,
     checklist: contributing,
@@ -68,12 +65,10 @@ export const openSource = {
     ],
   },
   conduct: {
-    eyebrow: 'Code of conduct',
     title: 'Be kind and constructive.',
     body: 'The project follows the Contributor Covenant, version 2.1. Report conduct issues through the private channel described in `SECURITY.md`.',
   },
   security: {
-    eyebrow: 'Security reports',
     title: 'Found a vulnerability? Tell us privately.',
     /** The security contact (components/marketing/security-contact.tsx) sits between these two. */
     before: "Don't open a public issue. ",
@@ -82,7 +77,6 @@ export const openSource = {
     action: 'Security and data handling',
   },
   versions: {
-    eyebrow: 'Versions',
     title: 'Where the project is today.',
     lead: `${latestRelease && supportedLine ? `The supported line is ${supportedLine}, and the latest release is ${latestRelease.version}, with Docker images on GHCR for amd64 and arm64.` : NO_RELEASES} The SDK and the integrations share the platform's version. \`@logbird/sdk\`, \`@logbird/hono\`, \`@logbird/vue\`, \`@logbird/nuxt\` and \`@logbird/tanstack-start\` are on npm.`,
     action: 'Read the changelog',

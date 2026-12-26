@@ -32,7 +32,7 @@ export function ScreenshotFrame({
           <i />
           <i />
           <i />
-          {label ? <span className="ms-2 truncate font-mono text-[11px] text-muted-foreground">{label}</span> : null}
+          {label ? <span className="ms-2 truncate text-muted-foreground text-xs">{label}</span> : null}
           {zoomLabel ? (
             <span className="ms-auto inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
               <Maximize2Icon aria-hidden="true" className="size-3" />
@@ -55,7 +55,7 @@ export function ClipFrame({ id, caption, label, className }: { id: string; capti
           <i />
           <i />
           <i />
-          {label ? <span className="ms-2 truncate font-mono text-[11px] text-muted-foreground">{label}</span> : null}
+          {label ? <span className="ms-2 truncate text-muted-foreground text-xs">{label}</span> : null}
         </div>
         <Clip id={id} />
       </div>

@@ -34,7 +34,6 @@ export interface Plan {
   /** The one-line state shown large on the card, never a price while PRICING_APPROVED is false. */
   status: string;
   body: string;
-  icon: 'server' | 'cloud' | 'support';
   cta: Cta & { primary?: boolean; href?: string };
   /** Per-dimension figures, keyed by Dimension.id. Empty until pricing is approved. */
   figures: Record<string, Figure>;
@@ -69,7 +68,6 @@ export function pricingContent(site: SiteState, approved = PRICING_APPROVED) {
         public: 'Free and MIT-licensed. Every feature in the repository. You run it.',
         private: "Free and MIT-licensed once the source opens, with every feature in the repository. You'll run it.",
       }),
-      icon: 'server',
       cta: { ...shared.selfHostCta },
       figures: {},
     },
@@ -82,7 +80,6 @@ export function pricingContent(site: SiteState, approved = PRICING_APPROVED) {
         open: 'We run it for you. Free during early access, which is open to invited teams for now.',
         closed: "We'll run it for you. Free during early access; waitlist only for now.",
       }),
-      icon: 'cloud',
       cta: cloudCta,
       figures: {},
     },
@@ -91,7 +88,6 @@ export function pricingContent(site: SiteState, approved = PRICING_APPROVED) {
       name: 'Support and enterprise',
       status: 'Talk to us',
       body: "For teams that want help running Logbird, or terms we haven't covered here.",
-      icon: 'support',
       cta: { label: 'Contact us', to: '/contact' },
       figures: {},
     },
@@ -166,7 +162,8 @@ export function pricingContent(site: SiteState, approved = PRICING_APPROVED) {
       })} ${unset ? "Logbird Cloud's pricing isn't set yet." : "Logbird Cloud's prices are on this page."}`,
     },
     hero: {
-      eyebrow: 'Pricing',
+      /** The plans section's heading, for screen readers. */
+      plansHeading: 'Plans',
       title: unset
         ? byRepo(site, {
             public: 'Self-hosting is free. Cloud pricing isn’t set yet.',
@@ -183,7 +180,6 @@ export function pricingContent(site: SiteState, approved = PRICING_APPROVED) {
     },
     /** The pricing section and status row on /cloud, from the same source. */
     cloud: {
-      eyebrow: 'Pricing',
       title: unset ? "Pricing isn't set yet." : 'Pricing',
       lead: unset
         ? 'Self-hosting is free under the MIT licence. Logbird Cloud is free during early access; its pricing after that will be published before billing starts.'
@@ -201,14 +197,12 @@ export function pricingContent(site: SiteState, approved = PRICING_APPROVED) {
     plans,
     dimensions,
     included: {
-      eyebrow: 'Self-hosted',
       title: 'What you get when you self-host.',
       lead: 'Every feature below is in the repository today, under the MIT licence.',
       features,
     },
     roadmap,
     faq: {
-      eyebrow: 'Questions',
       title: 'Pricing questions.',
       items: [
         {

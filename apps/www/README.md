@@ -41,6 +41,17 @@ Stop the server's whole process tree when done. Never start the console or its s
   `/legal/privacy` or `/legal/terms` is taken back to `ready: false`: every page is `noindex`, `robots.txt`
   is `Disallow: /`, and `build:cloudflare` fails unless `LOGBIRD_WEB_ALLOW_INTERIM=1` (local previews only).
 
+### The demo (`/product/demo`)
+
+The page mounts the history kit from `packages/embed` on fictional events (`src/content/demo.ts`) through
+`createMemoryClient`: no server, token or network read. The view is in the URL (`src/lib/demo-view.ts`) and applies after
+mount, because one prerendered file serves every `?view=…`. The page lives under `/product` because the console proxy
+forwards only the listed first path segments (`apps/app/server/site-paths.ts`).
+
+The site resolves `@logbird/embed` through `paths` in `tsconfig.json`, not through a workspace dependency. The Docker
+image is built from `turbo prune @logbird/www`, which follows `package.json`: add `"@logbird/embed": "workspace:*"` (and
+the lockfile entry) before building that image, then remove the two `paths` entries.
+
 ## Configuration
 
 Only `WEB_*` variables reach the site (`src/env.ts` lists them; Turbo hashes them and every env file the loader reads, root `.env*` and `apps/www/.env*`, in `apps/www/turbo.json`, and a test keeps the list complete), so the

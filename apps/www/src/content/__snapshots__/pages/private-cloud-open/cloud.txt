@@ -20,7 +20,6 @@ h2 Want early access?
 
 text:
 [shell: skip link, header — see _shell.txt]
-Logbird Cloud
 The same Logbird, run by us.
 Logbird Cloud runs the same codebase you'll be able to self-host. We run the servers, the upgrades and the backups. It's in early access: sign-ups are limited to invited teams for now. Request access, or sign in if you've been invited.
 Request access
@@ -35,7 +34,6 @@ Published before billing starts
 Self-host
 When the source opens
 Free, MIT
-Pricing
 Pricing isn't set yet.
 Self-hosting is free under the MIT licence. Logbird Cloud is free during early access; its pricing after that will be published before billing starts.
 Self-host
@@ -52,7 +50,6 @@ For teams that want help running Logbird, or terms we haven't covered here.
 Contact us
 See pricing
 Nothing on this page is an offer.
-Questions
 Cloud questions, answered as far as we can today.
 When can everyone sign up?
 We haven't set a date. Logbird Cloud is in early access: sign-ups are limited to invited teams while we onboard them. Request access and we'll be in touch.
@@ -73,10 +70,10 @@ The source opens soon. Request access to Logbird Cloud, where sign-ups are limit
 Request access
 Self-host when the source opens
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042

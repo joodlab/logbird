@@ -13,12 +13,11 @@ h2 Start with one event.
 
 text:
 [shell: skip link, header — see _shell.txt]
-Compare
 Logbird and WorkOS Audit Logs
 WorkOS Audit Logs is a hosted service that records what users do in your product. You define a schema for each action and send events to the WorkOS API. Your customers' IT admins can view and export their events in the WorkOS Admin Portal. WorkOS can also add its own session and membership events. Events can stream to Datadog, Splunk, S3, Google Cloud Storage, Microsoft Sentinel, Snowflake or an HTTPS endpoint. [W1, W2, W3, W4, W5]
-Checked 23 December 2026
 At a glance
 Each claim about another product links to its source below. Anything we couldn't verify is left out.
+Checked 23 December 2026
 [sr-only] Logbird and WorkOS Audit Logs compared, with a source for each claim about WorkOS Audit Logs
 [sr-only: Topic]
 Logbird
@@ -182,10 +181,10 @@ The source opens soon. Join the waitlist to hear when you can self-host Logbird,
 Join the waitlist
 Self-host when the source opens
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042

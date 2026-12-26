@@ -1,3 +1,4 @@
+import { demo } from '../content/demo';
 import { homeMeta } from '../content/home';
 import { pricing } from '../content/pricing';
 import { complianceEvidence } from '../content/use-cases/compliance-evidence';
@@ -55,6 +56,17 @@ export const siteMap: SitePage[] = [
     inNav: true,
     inFooter: true,
     footerTitle: 'Product tour',
+  },
+  {
+    path: '/product/demo',
+    ...demo.meta,
+    section: 'product',
+    priority: 0.9,
+    changefreq: 'monthly',
+    ready: true,
+    ogSlug: 'demo',
+    inNav: true,
+    inFooter: true,
   },
   {
     path: '/developers',
@@ -179,7 +191,7 @@ export const siteMap: SitePage[] = [
     ogSlug: 'compare',
     ogTitle: 'Compare audit log tools',
     ogDescription: 'How Logbird compares with Retraced, WorkOS, Pangea and PgStack, with dated sources.',
-    inNav: true,
+    inNav: false,
     inFooter: true,
     footerTitle: 'All comparisons',
   },

@@ -19,12 +19,12 @@ it('keeps route files and manifest paths in exact parity', () => {
   expect(new Set(siteMap.map((page) => page.ogSlug)).size).toBe(siteMap.length);
   expect(siteMap.filter((page) => page.inNav).map((page) => page.title)).toEqual([
     'Product',
+    'Demo',
     'Developers',
     'Self-host',
     'Cloud',
     'Pricing',
     'Open source',
-    'Compare',
   ]);
 });
 it('defines the default domain only in env.ts, and never the old provisional one', () => {

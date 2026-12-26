@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { cx } from '../../lib/cx';
-import { Eyebrow } from './section';
 
 /**
  * A product-tour row: copy on one side, a real screenshot/clip/code sample on the other. `reverse` flips the sides
@@ -8,7 +7,6 @@ import { Eyebrow } from './section';
  */
 export function FeatureRow({
   id,
-  eyebrow,
   title,
   children,
   bullets,
@@ -18,7 +16,6 @@ export function FeatureRow({
   className,
 }: {
   id: string;
-  eyebrow: string;
   title: ReactNode;
   children: ReactNode;
   bullets?: ReactNode[];
@@ -32,7 +29,6 @@ export function FeatureRow({
     <section aria-labelledby={`${id}-title`} className={cx('scroll-mt-24 py-14 md:py-20', className)} id={id}>
       <div className="container-site grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] lg:items-center lg:gap-14">
         <div className={cx('flex flex-col gap-4', reverse && 'lg:order-2')}>
-          <Eyebrow>{eyebrow}</Eyebrow>
           <h2 className="font-semibold text-[clamp(1.5rem,2.6vw,2rem)] leading-tight tracking-[-0.025em]" id={`${id}-title`}>
             {title}
           </h2>
@@ -42,7 +38,7 @@ export function FeatureRow({
               {bullets.map((bullet, index) => (
                 // static copy, never reordered
                 <li className="flex gap-3" key={index}>
-                  <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-brand" />
+                  <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
                   <span>{bullet}</span>
                 </li>
               ))}
@@ -57,22 +53,9 @@ export function FeatureRow({
 }
 
 /** A compact card for smaller capabilities (live tail, saved views, ...). */
-export function MiniFeature({
-  id,
-  eyebrow,
-  title,
-  children,
-  limit,
-}: {
-  id: string;
-  eyebrow: string;
-  title: string;
-  children: ReactNode;
-  limit?: ReactNode;
-}) {
+export function MiniFeature({ id, title, children, limit }: { id: string; title: string; children: ReactNode; limit?: ReactNode }) {
   return (
     <section aria-labelledby={`${id}-title`} className="panel flex scroll-mt-24 flex-col gap-3 p-6" id={id}>
-      <Eyebrow>{eyebrow}</Eyebrow>
       <h3 className="h3" id={`${id}-title`}>
         {title}
       </h3>

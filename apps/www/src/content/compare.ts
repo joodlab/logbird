@@ -8,14 +8,12 @@ import { ACCESSED, longDate } from './comparisons';
 export const compareContent = {
   index: {
     hero: {
-      eyebrow: 'Compare',
       title: 'How Logbird compares.',
       lead: `These pages compare Logbird with other audit tools, using facts we could check in official docs, pricing pages and repositories. Each page says when the other tool is the better fit. We checked the facts about the other tools on ${longDate(ACCESSED)} and list every source. If something has changed, tell us and we'll correct it.`,
     },
     list: {
-      eyebrow: 'Which tool fits',
       title: 'When each tool fits.',
-      categoryBadge: 'Different category',
+      categoryNote: 'Different category',
       fitsWhen: 'Fits when: ',
       cardLink: (name: string) => `Logbird and ${name} compared`,
       logbird: {
@@ -24,7 +22,6 @@ export const compareContent = {
       },
     },
     method: {
-      eyebrow: 'How we compare',
       title: 'Our rules for these pages.',
       rules: [
         'Official sources only: product docs, pricing pages, licence files and repositories.',
@@ -36,7 +33,6 @@ export const compareContent = {
     },
   },
   page: {
-    eyebrow: 'Compare',
     figureLabel: (name: string) => `How Logbird and ${name} record history`,
     table: {
       checkedOn: (date: string) => `Checked ${date}`,

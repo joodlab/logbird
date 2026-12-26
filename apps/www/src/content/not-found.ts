@@ -2,7 +2,6 @@
 export const notFoundPage = {
   /** The document title; the page also sets noindex. */
   documentTitle: 'Page not found · Logbird',
-  eyebrow: '404',
   title: 'No event at this address.',
   lead: 'We searched and found nothing. The page may have moved, or the link may be wrong.',
   /** The decorative search line (aria-hidden): query → result. */

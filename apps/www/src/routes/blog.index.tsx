@@ -19,7 +19,6 @@ function BlogIndex() {
             {hero.changelog}
           </ButtonLink>
         }
-        eyebrow={hero.eyebrow}
         lead={hero.lead}
         title={hero.title}
       />
@@ -31,7 +30,7 @@ function BlogIndex() {
           <ol className="flex flex-col divide-y border-y">
             {newestFirst(posts).map((post) => (
               <li className="flex flex-col gap-2 py-8" key={post.slug}>
-                <time className="font-mono text-muted-foreground text-sm" dateTime={post.published}>
+                <time className="text-muted-foreground text-sm" dateTime={post.published}>
                   {publicationDate(post.published)}
                 </time>
                 <h3 className="h3">

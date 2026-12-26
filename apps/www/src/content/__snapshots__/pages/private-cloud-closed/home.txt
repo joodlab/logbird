@@ -19,10 +19,9 @@ h2 Start with one event.
 
 text:
 [shell: skip link, header — see _shell.txt]
-Retrace every step.
 The audit log your customers ask for, and the evidence your auditors ask for.
 Send one event per action over HTTP or the TypeScript SDK. Show each customer account its own history in your product, search your events in the console, and export them complete when an auditor asks. MIT-licensed: run it on your own servers once the source opens, or join the waitlist for Logbird Cloud.
-Join the waitlist
+Open the demo
 Self-host when the source opens
 Source on GitHub — coming soon. Logbird Cloud is not open yet.
 [aria-hidden] ExplorerFull size
@@ -35,7 +34,6 @@ pre|   -H "Authorization: Bearer $LOGBIRD_INGEST_KEY" \
 pre|   -H 'Content-Type: application/json' \
 pre|   -d '{"action":"booking.cancelled"}'
 That's a valid event. Only action is required.
-Customer-facing audit logs
 Show each customer their own history.
 Your customers' admins want to see who did what in their account. Send each event with the customer account it belongs to (tenant), and your product can show every account its own trail.
 Viewer tokens. Your server mints a token for one customer account and hands it to the browser. It expires after 15 minutes by default, one hour at most.
@@ -47,7 +45,6 @@ How to show customers their history
 [img: The Dar Al Wafa Hotels account shows activity in the last 24 hours and across its history, with a breakdown of actions by support agent.]
 [img: The Dar Al Wafa Hotels account shows activity in the last 24 hours and across its history, with a breakdown of actions by support agent.]
 A customer account's page in the console: its event counts, and how many events support did while signed in as the customer, by agent.
-Compliance evidence
 Answer the auditor with evidence.
 When an auditor or a customer's security team asks what happened, show them the events: who acted, for whom, on which records, and what changed.
 What a match shows: Matching the file's SHA-256 and size to the export's completed record shows that the file you hold is the file Logbird produced for that export, not that the events were never changed before the export ran, and not who saved the file or when.
@@ -66,7 +63,6 @@ The completed export's record in Workspace activity: its period, query, row coun
 [sr-only: What you can show: ] Workspace activity records what your team does in Logbird: project and retention changes, keys, members and roles, saved views, invite links, exports, sign-ins, sign-outs and revoked sessions.
 [sr-only: The limit: ] It doesn't record who searched or opened events.
 How to answer an auditor
-Support investigations
 Answer "what happened in this account?" in one search.
 Support and operations open a customer account or a single record and see its events in order, with the before and after values you send.
 [aria-hidden] Event detailFull size
@@ -80,7 +76,6 @@ Actors, tenants, executors and records get their own pages and timelines.
 Operation trees
 The events that share an operation id, from the request to the jobs it spawned, as one tree.
 How support investigates an account
-For developers
 One call per action. No schema to migrate.
 Only an action string is required, and each event must fit the ingest limits. Add the fields you have: who did it, in which customer account, to which records, what changed. Logbird lifts the fields it knows into their own columns. Custom top-level fields and anything under metadata are searchable as attributes within the indexing limits, and the full parsed event is available as JSON. Recommended fields are optional: an event is never rejected for missing them.
 TypeScript SDK with batching, retries and an explicit flush and shutdown.
@@ -106,7 +101,6 @@ pre|   await refunds.add('refund', { bookingId: id, carrier });
 pre|   return c.json({ ok: true });
 pre| });
 The actor is Lina on both events. The worker only carried it out.
-Self-host or Cloud
 Run it on your servers once the source opens, or join the Logbird Cloud waitlist.
 Self-host
 Every feature, MIT-licensed, once the source opens. Docker Compose on one VM, Coolify, or your own Postgres, ClickHouse and Redis. Your events stay on your infrastructure.
@@ -116,7 +110,6 @@ Logbird Cloud
 The same codebase you will be able to self-host, and we will run the servers, the upgrades and the backups. It isn't open yet: join the waitlist to hear when it opens.
 Join the waitlist
 About Logbird Cloud
-Guarantees and limits
 What Logbird promises, and where the promise ends.
 [aria-hidden] We guarantee
 [aria-hidden] The limit
@@ -131,17 +124,16 @@ What Logbird promises, and where the promise ends.
 [sr-only: We guarantee: ] Import history by sending events with their original occurredAt, up to 3650 days back.
 [sr-only: The limit: ] An older occurredAt is stored at receive time with a warning, and project retention still applies to imports. Logbird doesn't rebuild history from your database.
 Read how Logbird handles data
-Retrace every step.
 Start with one event.
 The source opens soon. Join the waitlist to hear when you can self-host Logbird, and when Logbird Cloud opens.
 Join the waitlist
 Self-host when the source opens
 Logbird is being integrated with a hotel-booking SaaS, our first design partner.
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042
@@ -150,7 +142,7 @@ Logbird is being integrated with a hotel-booking SaaS, our first design partner.
 
 links:
 [shell: skip link, header — see _shell.txt]
-Join the waitlist → /contact
+Open the demo → /product/demo
 Self-host when the source opens → /contact?interest=self-host
 [img: The explorer with the query -actor.type:system: 9,415 events in the last seven days, a histogram, and a table of what people did.] [aria-label: Open the image full size: Explorer] → /media/explorer-hero-light-1440.webp?v=*
 [img: The explorer with the query -actor.type:system: 9,415 events in the last seven days, a histogram, and a table of what people did.] [aria-label: Open the image full size: Explorer] → /media/explorer-hero-dark-1440.webp?v=*

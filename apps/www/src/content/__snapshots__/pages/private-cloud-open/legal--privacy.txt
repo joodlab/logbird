@@ -20,7 +20,6 @@ h2 12. Changes to this policy
 
 text:
 [shell: skip link, header — see _shell.txt]
-Legal
 Privacy policy
 What the operator of Logbird Cloud collects through this website and Logbird Cloud, why, who processes it for us, how long we keep it, and how to exercise your rights.
 Effective 11 November 2026.

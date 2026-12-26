@@ -16,7 +16,7 @@ import { pageHead } from '../lib/seo';
 /** A console capture opens full size on tap, so a phone reader can zoom; the link is named after the frame label. */
 const zoom = (label: string) => `${shared.openFullSize}: ${label}`;
 
-export const Route = createFileRoute('/product')({ head: () => pageHead('/product'), component: ProductPage });
+export const Route = createFileRoute('/product/')({ head: () => pageHead('/product'), component: ProductPage });
 
 // Words and samples: content/product.ts. This file is layout only (content-modules.test.ts).
 const sideSizes = '(min-width: 1024px) 640px, calc(100vw - 2rem)';
@@ -32,13 +32,12 @@ function ProductPage() {
       <PageHero
         actions={
           <>
-            <ButtonLink size="lg" to={shared.accessCta.to}>
-              {shared.accessCta.label}
+            <ButtonLink size="lg" to={shared.demoCta.to}>
+              {shared.demoCta.label}
             </ButtonLink>
             <SelfHostCta />
           </>
         }
-        eyebrow={hero.eyebrow}
         lead={hero.lead}
         title={hero.title}
       />
@@ -74,7 +73,6 @@ function ProductPage() {
           </>,
           explorer.lastBullet,
         ]}
-        eyebrow={explorer.eyebrow}
         id="explorer"
         title={explorer.title}
         visual={<ClipFrame caption={explorer.clipCaption} id="investigate" label={explorer.clipLabel} />}
@@ -84,7 +82,6 @@ function ProductPage() {
 
       <FeatureRow
         bullets={[...search.bullets]}
-        eyebrow={search.eyebrow}
         id="search"
         reverse
         title={search.title}
@@ -107,7 +104,6 @@ function ProductPage() {
       <Section compact id="sql-mode" labelledBy="sql-mode-title" tone="sunken">
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] lg:items-center lg:gap-14">
           <div className="flex flex-col gap-4">
-            <p className="eyebrow">{sql.eyebrow}</p>
             <h2 className="font-semibold text-[clamp(1.5rem,2.6vw,2rem)] leading-tight tracking-[-0.025em]" id="sql-mode-title">
               {sql.title.before}
               <code className={codeTitleClass}>{sql.title.code}</code>
@@ -122,7 +118,7 @@ function ProductPage() {
         <ol className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {sql.guards.map(([title, body], index) => (
             <li className="panel flex flex-col gap-2 p-5" key={title}>
-              <span className="font-mono text-muted-foreground text-xs">{sql.guardLabel(index + 1)}</span>
+              <span className="text-muted-foreground text-xs">{sql.guardLabel(index + 1)}</span>
               <h3 className="font-semibold">{title}</h3>
               <p className="text-muted-foreground text-sm leading-relaxed">{body}</p>
             </li>
@@ -135,7 +131,6 @@ function ProductPage() {
         bullets={entities.bullets.map((bullet) => (
           <Rich key={bullet} strongClassName={strongClass} text={bullet} />
         ))}
-        eyebrow={entities.eyebrow}
         id="entities"
         title={entities.title}
         visual={
@@ -152,7 +147,6 @@ function ProductPage() {
       </FeatureRow>
 
       <FeatureRow
-        eyebrow={operations.eyebrow}
         id="operations"
         reverse
         title={operations.title}
@@ -171,7 +165,6 @@ function ProductPage() {
 
       <FeatureRow
         bullets={[...eventDetail.bullets]}
-        eyebrow={eventDetail.eyebrow}
         id="event-detail"
         title={eventDetail.title}
         visual={
@@ -191,7 +184,7 @@ function ProductPage() {
         <SectionHeader id="more-title" title={more.title} />
         <div className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {more.items.map((item) => (
-            <MiniFeature eyebrow={item.eyebrow} id={item.id} key={item.id} limit={'limit' in item ? item.limit : undefined} title={item.title}>
+            <MiniFeature id={item.id} key={item.id} limit={'limit' in item ? item.limit : undefined} title={item.title}>
               {item.body}
             </MiniFeature>
           ))}
@@ -200,7 +193,6 @@ function ProductPage() {
 
       <FeatureRow
         bullets={[...setup.bullets]}
-        eyebrow={setup.eyebrow}
         id="setup"
         title={setup.title}
         visual={<ScreenshotFrame caption={setup.caption} id="setup" label={setup.frameLabel} zoomLabel={zoom(setup.frameLabel)} sizes={sideSizes} />}
@@ -209,7 +201,6 @@ function ProductPage() {
       </FeatureRow>
 
       <FeatureRow
-        eyebrow={retention.eyebrow}
         id="retention"
         limit={retention.limit}
         reverse
@@ -228,7 +219,6 @@ function ProductPage() {
       </FeatureRow>
 
       <FeatureRow
-        eyebrow={readApi.eyebrow}
         id="read-api"
         limit={readApi.limit}
         title={readApi.title}
@@ -246,7 +236,6 @@ function ProductPage() {
         bullets={webhooks.bullets.map((bullet) => (
           <Rich key={bullet} text={bullet} />
         ))}
-        eyebrow={webhooks.eyebrow}
         id="webhooks"
         limit={webhooks.limit}
         reverse
@@ -257,7 +246,7 @@ function ProductPage() {
       </FeatureRow>
 
       <Section labelledBy="roadmap-title">
-        <SectionHeader eyebrow={roadmap.eyebrow} id="roadmap-title" lead={roadmap.lead} title={roadmap.title} />
+        <SectionHeader id="roadmap-title" lead={roadmap.lead} title={roadmap.title} />
         <ul className="mt-10 grid gap-x-10 gap-y-3 md:grid-cols-2">
           {roadmap.items.map((item) => (
             <li className="flex gap-3 border-b py-3 text-sm leading-relaxed" key={item}>

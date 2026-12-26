@@ -79,7 +79,6 @@ const faq: CloudFaq[] = [
 
 export const cloud = {
   hero: {
-    eyebrow: 'Logbird Cloud',
     title: 'The same Logbird, run by us.',
     lead: byCloud(SITE, {
       open: `Logbird Cloud runs the same ${byRepo(SITE, { public: 'open-source codebase you can', private: "codebase you'll be able to" })} self-host. We run the servers, the upgrades and the backups. It's in early access: sign-ups are limited to invited teams for now. Request access, or sign in if you've been invited.`,
@@ -102,7 +101,6 @@ export const cloud = {
     ],
   },
   faq: {
-    eyebrow: 'Questions',
     title: 'Cloud questions, answered as far as we can today.',
     items: faq,
   },

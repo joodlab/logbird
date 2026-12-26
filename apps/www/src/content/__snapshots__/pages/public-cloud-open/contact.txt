@@ -9,7 +9,6 @@ h2 Other ways to reach us.
 
 text:
 [shell: skip link, header — see _shell.txt]
-Contact
 Request access, or ask us anything.
 Logbird Cloud is in early access, with sign-ups limited to invited teams. Leave your email to request access. If you have a question about self-hosting, support or something else, choose it below.
 Request access
@@ -47,7 +46,6 @@ What are you building, and what do you need from an audit log? For a privacy req
 [aria-hidden] Website
 Send
 We use these details to reply to you and handle access requests, and send product updates only if you choose "Product updates only". No trackers. By sending, you confirm you've read the privacy policy.
-Elsewhere
 Other ways to reach us.
 Security issues
 Email security@example.test.

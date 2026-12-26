@@ -15,14 +15,12 @@ function supportInvestigationsContent(_site: SiteState): UseCase {
         'Answer "what happened in this account?": open the account or the record, search its events, read who acted and what changed, and follow one operation from the request to its jobs.',
     },
     hero: {
-      eyebrow: 'Use case · Support investigations',
       title: 'Answer "what happened in this account?"',
       lead: 'When a customer asks why a booking changed or who removed a user, support and operations open the account or the record and read its events in order: who acted, what ran it, and the before and after values your code sends.',
     },
     sections: [
       {
         id: 'find',
-        eyebrow: 'Start from what the customer names',
         title: 'Open the account or the record.',
         points: [
           {
@@ -45,7 +43,6 @@ function supportInvestigationsContent(_site: SiteState): UseCase {
       },
       {
         id: 'search',
-        eyebrow: 'Search',
         title: 'Narrow it down in one search.',
         lead: 'The query language matches fields exactly, with prefixes, ranges and `OR`. The search bar suggests fields and values as you type, some values with counts from the events it checked. A guarded SQL `WHERE` expression is there when you need it.',
         points: [
@@ -67,7 +64,6 @@ function supportInvestigationsContent(_site: SiteState): UseCase {
       },
       {
         id: 'event',
-        eyebrow: 'One event',
         title: 'Read who acted, what ran it, and what changed.',
         points: [
           {
@@ -89,7 +85,6 @@ function supportInvestigationsContent(_site: SiteState): UseCase {
       },
       {
         id: 'operation',
-        eyebrow: 'Operations',
         title: 'Follow one operation from the request to its jobs.',
         points: [
           {
@@ -108,7 +103,6 @@ function supportInvestigationsContent(_site: SiteState): UseCase {
       },
       {
         id: 'not',
-        eyebrow: "What Logbird doesn't do",
         title: 'Know these before a customer asks.',
         limits: {
           questions: true,

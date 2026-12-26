@@ -3,7 +3,7 @@ description: Self-hosting Logbird is free under the MIT licence, with every feat
 
 headings:
 h1 Self-hosting is free. Cloud pricing isn’t set yet.
-h2 Pricing
+h2 Plans
 h3 Self-host
 h3 Cloud
 h3 Support and enterprise
@@ -18,10 +18,9 @@ h2 Start with one event.
 
 text:
 [shell: skip link, header — see _shell.txt]
-Pricing
 Self-hosting is free. Cloud pricing isn’t set yet.
 Logbird is MIT-licensed, and every feature in the repository is yours to run. Logbird Cloud runs the same codebase for you, in early access; its pricing will be published before billing starts.
-[sr-only] Pricing
+[sr-only] Plans
 Self-host
 Free, MIT
 Free and MIT-licensed. Every feature in the repository. You run it.
@@ -34,7 +33,6 @@ Support and enterprise
 Talk to us
 For teams that want help running Logbird, or terms we haven't covered here.
 Contact us
-Self-hosted
 What you get when you self-host.
 Every feature below is in the repository today, under the MIT licence.
 Ingest over HTTP or the TypeScript SDK
@@ -57,14 +55,11 @@ Integrations
 Hono, TanStack Start, Vue and Nuxt.
 Customer-facing history
 Tenant-scoped read keys, and short-lived viewer tokens for the browser.
-On the roadmap
 What's on our roadmap.
 These are candidates from our public roadmap, not features or commitments. Order and timing can change.
 Project-level redaction controls, behind the redaction your client already does.
-Alerts on chosen actions.
 Archive exports.
 Single sign-on for the console.
-Questions
 Pricing questions.
 Does self-hosting include every feature?
 Yes. Everything in the repository is MIT-licensed, and self-hosting gets all of it.
@@ -77,10 +72,10 @@ Self-host Logbird today, or request access to Logbird Cloud, where sign-ups are 
 Request access
 Self-host it
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042

@@ -14,10 +14,8 @@ h2 Start with one event.
 
 text:
 [shell: skip link, header — see _shell.txt]
-Compare
 How Logbird compares.
 These pages compare Logbird with other audit tools, using facts we could check in official docs, pricing pages and repositories. Each page says when the other tool is the better fit. We checked the facts about the other tools on 23 December 2026 and list every source. If something has changed, tell us and we'll correct it.
-Which tool fits
 When each tool fits.
 Retraced
 An open-source (Apache-2.0) audit log service with an embeddable React viewer. Self-hosted.
@@ -38,7 +36,6 @@ Fits when: You want inserts, updates and deletes in your Postgres tables recorde
 Logbird and PgStack Audit compared
 Logbird
 Fits when: your events must stay on your own servers, you want to send events without defining schemas first, and your team needs a console to search them.
-How we compare
 Our rules for these pages.
 Official sources only: product docs, pricing pages, licence files and repositories.
 Each claim about another tool lists its sources, with the date we checked them. Logbird cells describe the current release, and say so when a feature is not in a published release yet.
@@ -51,10 +48,10 @@ Self-host Logbird today, or request access to Logbird Cloud, where sign-ups are 
 Request access
 Self-host it
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042

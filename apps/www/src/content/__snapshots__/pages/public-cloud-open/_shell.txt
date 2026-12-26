@@ -11,23 +11,23 @@ text:
 Skip to content
 [region: header]
 Product
+Demo
 Developers
 Self-host
 Cloud
 Pricing
 Open source
-Compare
 GitHub
 [sr-only] Color theme
 Sign in
 Request access
 Product
+Demo
 Developers
 Self-host
 Cloud
 Pricing
 Open source
-Compare
 GitHub
 Request access
 Sign in
@@ -39,6 +39,7 @@ Retrace every step.
 The open-source audit log for your product.
 Product
 Product tour
+Demo
 Cloud
 Pricing
 Compliance evidence
@@ -71,27 +72,28 @@ Skip to content → #main
 [region: header]
 (no text) [aria-label: Logbird home] → /
 Product → /product
+Demo → /product/demo
 Developers → /developers
 Self-host → /self-hosting
 Cloud → /cloud
 Pricing → /pricing
 Open source → /open-source
-Compare → /compare
 GitHub → https://github.com/example-org/logbird
 Sign in → https://app.example.test/login
 Request access → /contact
 Product → /product
+Demo → /product/demo
 Developers → /developers
 Self-host → /self-hosting
 Cloud → /cloud
 Pricing → /pricing
 Open source → /open-source
-Compare → /compare
 GitHub → https://github.com/example-org/logbird
 Request access → /contact
 Sign in → https://app.example.test/login
 [region: footer]
 Product tour → /product
+Demo → /product/demo
 Cloud → /cloud
 Pricing → /pricing
 Compliance evidence → /use-cases/compliance-evidence

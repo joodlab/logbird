@@ -18,7 +18,6 @@ import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DevelopersRouteImport } from './routes/developers'
 import { Route as OpenSourceRouteImport } from './routes/open-source'
 import { Route as PricingRouteImport } from './routes/pricing'
-import { Route as ProductRouteImport } from './routes/product'
 import { Route as SecurityRouteImport } from './routes/security'
 import { Route as SelfHostingRouteImport } from './routes/self-hosting'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
@@ -30,6 +29,8 @@ import { Route as CompareRetracedRouteImport } from './routes/compare.retraced'
 import { Route as CompareWorkosAuditLogsRouteImport } from './routes/compare.workos-audit-logs'
 import { Route as LegalPrivacyRouteImport } from './routes/legal.privacy'
 import { Route as LegalTermsRouteImport } from './routes/legal.terms'
+import { Route as ProductIndexRouteImport } from './routes/product.index'
+import { Route as ProductDemoRouteImport } from './routes/product.demo'
 import { Route as UseCasesComplianceEvidenceRouteImport } from './routes/use-cases.compliance-evidence'
 import { Route as UseCasesCustomerAuditLogsRouteImport } from './routes/use-cases.customer-audit-logs'
 import { Route as UseCasesSupportInvestigationsRouteImport } from './routes/use-cases.support-investigations'
@@ -77,11 +78,6 @@ const OpenSourceRoute = OpenSourceRouteImport.update({
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ProductRoute = ProductRouteImport.update({
-  id: '/product',
-  path: '/product',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SecurityRoute = SecurityRouteImport.update({
@@ -139,6 +135,16 @@ const LegalTermsRoute = LegalTermsRouteImport.update({
   path: '/legal/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProductIndexRoute = ProductIndexRouteImport.update({
+  id: '/product/',
+  path: '/product/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductDemoRoute = ProductDemoRouteImport.update({
+  id: '/product/demo',
+  path: '/product/demo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UseCasesComplianceEvidenceRoute =
   UseCasesComplianceEvidenceRouteImport.update({
     id: '/use-cases/compliance-evidence',
@@ -168,7 +174,6 @@ export interface FileRoutesByFullPath {
   '/developers': typeof DevelopersRoute
   '/open-source': typeof OpenSourceRoute
   '/pricing': typeof PricingRoute
-  '/product': typeof ProductRoute
   '/security': typeof SecurityRoute
   '/self-hosting': typeof SelfHostingRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -178,11 +183,13 @@ export interface FileRoutesByFullPath {
   '/compare/workos-audit-logs': typeof CompareWorkosAuditLogsRoute
   '/legal/privacy': typeof LegalPrivacyRoute
   '/legal/terms': typeof LegalTermsRoute
+  '/product/demo': typeof ProductDemoRoute
   '/use-cases/compliance-evidence': typeof UseCasesComplianceEvidenceRoute
   '/use-cases/customer-audit-logs': typeof UseCasesCustomerAuditLogsRoute
   '/use-cases/support-investigations': typeof UseCasesSupportInvestigationsRoute
   '/blog/': typeof BlogIndexRoute
   '/compare/': typeof CompareIndexRoute
+  '/product/': typeof ProductIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -194,7 +201,6 @@ export interface FileRoutesByTo {
   '/developers': typeof DevelopersRoute
   '/open-source': typeof OpenSourceRoute
   '/pricing': typeof PricingRoute
-  '/product': typeof ProductRoute
   '/security': typeof SecurityRoute
   '/self-hosting': typeof SelfHostingRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -204,11 +210,13 @@ export interface FileRoutesByTo {
   '/compare/workos-audit-logs': typeof CompareWorkosAuditLogsRoute
   '/legal/privacy': typeof LegalPrivacyRoute
   '/legal/terms': typeof LegalTermsRoute
+  '/product/demo': typeof ProductDemoRoute
   '/use-cases/compliance-evidence': typeof UseCasesComplianceEvidenceRoute
   '/use-cases/customer-audit-logs': typeof UseCasesCustomerAuditLogsRoute
   '/use-cases/support-investigations': typeof UseCasesSupportInvestigationsRoute
   '/blog': typeof BlogIndexRoute
   '/compare': typeof CompareIndexRoute
+  '/product': typeof ProductIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -221,7 +229,6 @@ export interface FileRoutesById {
   '/developers': typeof DevelopersRoute
   '/open-source': typeof OpenSourceRoute
   '/pricing': typeof PricingRoute
-  '/product': typeof ProductRoute
   '/security': typeof SecurityRoute
   '/self-hosting': typeof SelfHostingRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -231,11 +238,13 @@ export interface FileRoutesById {
   '/compare/workos-audit-logs': typeof CompareWorkosAuditLogsRoute
   '/legal/privacy': typeof LegalPrivacyRoute
   '/legal/terms': typeof LegalTermsRoute
+  '/product/demo': typeof ProductDemoRoute
   '/use-cases/compliance-evidence': typeof UseCasesComplianceEvidenceRoute
   '/use-cases/customer-audit-logs': typeof UseCasesCustomerAuditLogsRoute
   '/use-cases/support-investigations': typeof UseCasesSupportInvestigationsRoute
   '/blog/': typeof BlogIndexRoute
   '/compare/': typeof CompareIndexRoute
+  '/product/': typeof ProductIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -249,7 +258,6 @@ export interface FileRouteTypes {
     | '/developers'
     | '/open-source'
     | '/pricing'
-    | '/product'
     | '/security'
     | '/self-hosting'
     | '/blog/$slug'
@@ -259,11 +267,13 @@ export interface FileRouteTypes {
     | '/compare/workos-audit-logs'
     | '/legal/privacy'
     | '/legal/terms'
+    | '/product/demo'
     | '/use-cases/compliance-evidence'
     | '/use-cases/customer-audit-logs'
     | '/use-cases/support-investigations'
     | '/blog/'
     | '/compare/'
+    | '/product/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -275,7 +285,6 @@ export interface FileRouteTypes {
     | '/developers'
     | '/open-source'
     | '/pricing'
-    | '/product'
     | '/security'
     | '/self-hosting'
     | '/blog/$slug'
@@ -285,11 +294,13 @@ export interface FileRouteTypes {
     | '/compare/workos-audit-logs'
     | '/legal/privacy'
     | '/legal/terms'
+    | '/product/demo'
     | '/use-cases/compliance-evidence'
     | '/use-cases/customer-audit-logs'
     | '/use-cases/support-investigations'
     | '/blog'
     | '/compare'
+    | '/product'
   id:
     | '__root__'
     | '/'
@@ -301,7 +312,6 @@ export interface FileRouteTypes {
     | '/developers'
     | '/open-source'
     | '/pricing'
-    | '/product'
     | '/security'
     | '/self-hosting'
     | '/blog/$slug'
@@ -311,11 +321,13 @@ export interface FileRouteTypes {
     | '/compare/workos-audit-logs'
     | '/legal/privacy'
     | '/legal/terms'
+    | '/product/demo'
     | '/use-cases/compliance-evidence'
     | '/use-cases/customer-audit-logs'
     | '/use-cases/support-investigations'
     | '/blog/'
     | '/compare/'
+    | '/product/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -328,7 +340,6 @@ export interface RootRouteChildren {
   DevelopersRoute: typeof DevelopersRoute
   OpenSourceRoute: typeof OpenSourceRoute
   PricingRoute: typeof PricingRoute
-  ProductRoute: typeof ProductRoute
   SecurityRoute: typeof SecurityRoute
   SelfHostingRoute: typeof SelfHostingRoute
   BlogSlugRoute: typeof BlogSlugRoute
@@ -338,11 +349,13 @@ export interface RootRouteChildren {
   CompareWorkosAuditLogsRoute: typeof CompareWorkosAuditLogsRoute
   LegalPrivacyRoute: typeof LegalPrivacyRoute
   LegalTermsRoute: typeof LegalTermsRoute
+  ProductDemoRoute: typeof ProductDemoRoute
   UseCasesComplianceEvidenceRoute: typeof UseCasesComplianceEvidenceRoute
   UseCasesCustomerAuditLogsRoute: typeof UseCasesCustomerAuditLogsRoute
   UseCasesSupportInvestigationsRoute: typeof UseCasesSupportInvestigationsRoute
   BlogIndexRoute: typeof BlogIndexRoute
   CompareIndexRoute: typeof CompareIndexRoute
+  ProductIndexRoute: typeof ProductIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -408,13 +421,6 @@ declare module '@tanstack/react-router' {
       path: '/pricing'
       fullPath: '/pricing'
       preLoaderRoute: typeof PricingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/product': {
-      id: '/product'
-      path: '/product'
-      fullPath: '/product'
-      preLoaderRoute: typeof ProductRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/security': {
@@ -494,6 +500,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LegalTermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/product/': {
+      id: '/product/'
+      path: '/product'
+      fullPath: '/product/'
+      preLoaderRoute: typeof ProductIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/product/demo': {
+      id: '/product/demo'
+      path: '/product/demo'
+      fullPath: '/product/demo'
+      preLoaderRoute: typeof ProductDemoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/use-cases/compliance-evidence': {
       id: '/use-cases/compliance-evidence'
       path: '/use-cases/compliance-evidence'
@@ -528,7 +548,6 @@ const rootRouteChildren: RootRouteChildren = {
   DevelopersRoute: DevelopersRoute,
   OpenSourceRoute: OpenSourceRoute,
   PricingRoute: PricingRoute,
-  ProductRoute: ProductRoute,
   SecurityRoute: SecurityRoute,
   SelfHostingRoute: SelfHostingRoute,
   BlogSlugRoute: BlogSlugRoute,
@@ -538,11 +557,13 @@ const rootRouteChildren: RootRouteChildren = {
   CompareWorkosAuditLogsRoute: CompareWorkosAuditLogsRoute,
   LegalPrivacyRoute: LegalPrivacyRoute,
   LegalTermsRoute: LegalTermsRoute,
+  ProductDemoRoute: ProductDemoRoute,
   UseCasesComplianceEvidenceRoute: UseCasesComplianceEvidenceRoute,
   UseCasesCustomerAuditLogsRoute: UseCasesCustomerAuditLogsRoute,
   UseCasesSupportInvestigationsRoute: UseCasesSupportInvestigationsRoute,
   BlogIndexRoute: BlogIndexRoute,
   CompareIndexRoute: CompareIndexRoute,
+  ProductIndexRoute: ProductIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

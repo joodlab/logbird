@@ -210,7 +210,6 @@ const limits: [string, string][] = [
 export const developers = {
   samples: { install, dotnetInstall, honoInstall, quickstart, dotnetQuickstart, http, smallest, worked, hono, workers, read, webhookReceiver },
   hero: {
-    eyebrow: 'Developers',
     title: 'Send your first event with one HTTP request.',
     lead: 'Send events with the TypeScript SDK, the .NET SDK or plain HTTP. Only `action` is required, so you can start with one line and fill in the envelope as you go. This page covers both SDKs, the envelope, workers, delivery guarantees and limits.',
     quickstartAction: 'Quickstart',
@@ -233,7 +232,6 @@ export const developers = {
     ],
   },
   quickstart: {
-    eyebrow: 'SDK quickstart',
     title: 'Install, create a client, track an event.',
     body: "The TypeScript SDK's capture entry point has no dependencies. It runs on Node 20 or later and in modern runtimes with Fetch and Web Crypto. It batches events, retries failures and gives each event an id and a timestamp if you don't.",
     bullets: [
@@ -244,8 +242,8 @@ export const developers = {
     ],
     limit:
       '**Redaction:** The tagged TypeScript quickstart uses `beforeSend: redact()` to replace common secret values before sending. SDK builds with client redaction apply the secret-key rules by default and support `addKeys` and `keepPaths` for your own policy. When you switch to client redaction, remove the hook before relying on `keepPaths` because the hook masks values first.',
-    installTitle: 'TypeScript · npm',
-    dotnetInstallTitle: '.NET · From source',
+    installTitle: 'TypeScript, from npm',
+    dotnetInstallTitle: '.NET, from source',
     tabs: { typescript: 'TypeScript', dotnet: '.NET' },
     dotnetNote:
       'The `Logbird` package targets .NET 8 and later and .NET Standard 2.0. `Track` never throws or waits for the network. `await audit.FlushAsync()` returns `false` if retries run out or you cancel the wait. Rejected events count as settled. Check `Stats` for every rejection and drop, since `OnDrop` notifications can be skipped. At shutdown, `await using` allows up to `ShutdownTimeout` (10 seconds by default) for delivery, then drops any remaining events.',
@@ -253,13 +251,11 @@ export const developers = {
       'The TypeScript SDK ships as ES modules. For .NET, check out the Logbird repository at `../logbird` and run the command from your application project. For ASP.NET Core, use `Logbird.AspNetCore/Logbird.AspNetCore.csproj` in place of `Logbird/Logbird.csproj`.',
   },
   http: {
-    eyebrow: 'No SDK? Use HTTP.',
     title: 'One request, one to a thousand events.',
     codeTitle: 'curl',
     body: '`POST /v1/events` accepts one event, a JSON array, or `{ "events": [...] }`. Authenticate with an ingest key. A `202` lists the stored event IDs in `ids` and rejected events in `rejected`.',
   },
   envelope: {
-    eyebrow: 'The envelope',
     title: 'The fields that make an audit log useful.',
     lead: 'Only an action string is required, and each event must fit the ingest limits. These recommended fields are normalized into columns: actor, tenant, executor, target and operation ids are indexed for search, and actors, workers, support agents, tenants, records and operations each get their own page in the console. The conformance score is the share of nine recommended checks an event passes.',
     tableCaption: 'Recommended envelope fields',
@@ -274,9 +270,9 @@ export const developers = {
       "**Everything else is kept.** Custom top-level keys and anything under `metadata` stay in the event's JSON and are indexed as searchable attributes, for example `metadata.channel:whatsapp`: up to 256 custom attributes per event, 6 levels deep, text values indexed up to their first 2 KiB (a number too long to index stays in the event JSON).",
     ],
     operation: {
-      title: 'operation · op_cancel_bk_1042',
-      parent: { action: 'booking.cancelled', detail: 'API server · Lina Haddad' },
-      child: { action: 'payment.refunded', detail: 'Refunds worker · attempt 2 · Lina Haddad' },
+      title: 'Operation op_cancel_bk_1042',
+      parent: { action: 'booking.cancelled', detail: 'Lina Haddad, through the API server' },
+      child: { action: 'payment.refunded', detail: 'Lina Haddad, through the refunds worker, attempt 2' },
       chips: ['Actors: Lina Haddad', 'Tenants: Azure Hotels', 'Records: booking:bk_1042'],
       caption:
         "Both events land on Lina's page, Azure Hotels' page and booking bk_1042's page. The operation page shows the refund nested under the cancellation.",
@@ -287,7 +283,6 @@ export const developers = {
     workedCodeTitle: 'Two events, one operation',
   },
   integrations: {
-    eyebrow: 'Integrations',
     title: 'Middleware for the stacks we run.',
     limit: 'There are no Express, Next.js, Laravel or Django integrations. Use the TypeScript SDK or plain HTTP from those stacks.',
     tabLabel: 'Hono',
@@ -301,35 +296,33 @@ export const developers = {
       {
         name: 'Hono `@logbird/hono`',
         body: 'Middleware that adds `c.var.audit` to each request. `autoTrack` also records `POST`, `PUT`, `PATCH` and `DELETE` requests.',
-        install: 'Hono 4.12.3 or later in 4.x · Node 20 or later',
+        install: 'Hono 4.12.3 or later in 4.x, Node 20 or later',
       },
       {
         name: 'TanStack Start `@logbird/tanstack-start`',
         body: 'Request middleware plus function middleware; call `context.audit(...)` inside server functions. Includes `readAuditTrail` and `trailQuery` for history routes.',
-        install: '`pnpm add @logbird/sdk @logbird/tanstack-start` · Node 22.12 or later',
+        install: '`pnpm add @logbird/sdk @logbird/tanstack-start`, Node 22.12 or later',
       },
       {
         name: 'Vue `@logbird/vue`',
         body: '`useAuditTrail` and a headless `AuditTimeline` that read history through your authenticated backend, with loading, error, refresh and load-more states.',
-        install: '`pnpm add @logbird/vue` · Node 20 or later',
+        install: '`pnpm add @logbird/vue`, Node 20 or later',
       },
       {
         name: 'Nuxt `@logbird/nuxt`',
         body: 'A Nitro plugin adds `event.context.audit`. A built-in history route denies every request until your `authorize(event, query)` hook returns a trusted query.',
-        install: '`pnpm add @logbird/sdk @logbird/nuxt` · Node 20.19 or later in 20.x, or 22.12 or later',
+        install: '`pnpm add @logbird/sdk @logbird/nuxt`, Node 20.19 or later in 20.x, or 22.12 or later',
       },
     ],
     installNote: 'All four integrations ship as ES modules on npm. Your framework may require a newer Node version.',
   },
   workers: {
-    eyebrow: 'Workers and jobs',
     title: 'Keep the actor when the work moves to a queue.',
     limit: 'A carrier is trusted internal data for correlation, not proof of identity.',
     codeTitle: 'Request → job',
     body: "`audit.carrier()` packs the operation id, request id, parent event, actor and tenant into plain JSON you put on the job. On the worker, `jobAudit()` turns it back into an `audit` function. The executor is filled from the job's queue, id and attempt number. There's no BullMQ dependency; any job object with `id`, `name`, `queueName` and `attemptsMade` works.",
   },
   delivery: {
-    eyebrow: 'Delivery semantics',
     /** "What happens between `track()` and the `202`.", in parts: the heading styles its code spans itself. */
     title: { before: 'What happens between ', call: 'track()', middle: ' and the ', status: '202', after: '.' },
     bullets: [
@@ -343,7 +336,6 @@ export const developers = {
     ],
   },
   limits: {
-    eyebrow: 'Ingest limits',
     title: 'The numbers to design around.',
     tableCaption: 'Ingest and read limits',
     rows: limits,
@@ -354,7 +346,6 @@ export const developers = {
     ],
   },
   read: {
-    eyebrow: 'Read API',
     title: 'Read your own history back.',
     limit:
       'A read key can read the whole project. A query filter is not authorization: your backend must check the tenant and record on every request, including each next page. The read API accepts the query language, not SQL mode.',
@@ -362,7 +353,6 @@ export const developers = {
     body: '`GET /v1/events` with a read key returns matching events, newest first, up to 200 per page, with a `nextCursor` for the next page. `GET /v1/events/:eventId` returns one event. Without `from` and `to`, the range is the last 24 hours.',
   },
   webhooks: {
-    eyebrow: 'Webhooks',
     title: 'Verify each delivery, then process it once.',
     body: 'Each delivery is a `POST` of the event as JSON, signed with the Standard Webhooks headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. Verify the raw body with `verifyWebhook` from `@logbird/sdk`, store or enqueue the event, then answer `2xx`.',
     bullets: [
@@ -376,7 +366,6 @@ export const developers = {
     codeTitle: 'Signature verification example',
   },
   reference: {
-    eyebrow: 'API reference',
     title: 'Your server documents itself.',
     body: 'Every Logbird server serves its OpenAPI document at `/openapi.json` and an interactive reference at `/docs`, so the reference always matches the version you run. The API listener stays on the private network; your public origin forwards `/api`, `/v1`, the health checks and these two read-only reference paths, and nothing else. Open `https://your-logbird-origin/docs`, or `localhost:4600/docs` when you run locally.',
     action: 'Self-host a server',

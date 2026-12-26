@@ -102,7 +102,9 @@ export function SiteHeader() {
               {shell.header.signIn}
             </a>
           ) : null}
-          <ButtonLink to={ACCESS_CTA.to}>{ACCESS_CTA.label}</ButtonLink>
+          <ButtonLink to={ACCESS_CTA.to} variant="outline">
+            {ACCESS_CTA.label}
+          </ButtonLink>
         </div>
         <details className="mobile-menu ms-auto lg:hidden" ref={menu}>
           <summary

@@ -13,12 +13,11 @@ h2 Start with one event.
 
 text:
 [shell: skip link, header — see _shell.txt]
-Compare
 Logbird and Retraced
 Retraced is an open-source audit log service from Replicated and BoxyHQ. It has an API to send events, a React viewer where your customers can search and export their own events, and an Enterprise API their IT teams can read events from. It runs on Postgres with optional Elasticsearch, and you deploy it yourself. Retraced's viewer is published on npm. Logbird's embeddable history views are not in a published release yet. [S1, S2, S3, S4, S14]
-Checked 23 December 2026
 At a glance
 Each claim about another product links to its source below. Anything we couldn't verify is left out.
+Checked 23 December 2026
 [sr-only] Logbird and Retraced compared, with a source for each claim about Retraced
 [sr-only: Topic]
 Logbird
@@ -197,10 +196,10 @@ Self-host Logbird today, or join the waitlist for Logbird Cloud.
 Join the waitlist
 Self-host it
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042

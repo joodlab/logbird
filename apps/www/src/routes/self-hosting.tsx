@@ -79,7 +79,6 @@ function SelfHostingPage() {
             <p className="text-muted-foreground text-sm">{hero.status}</p>
           </div>
         }
-        eyebrow={hero.eyebrow}
         lead={hero.lead}
         title={hero.title}
       />
@@ -88,13 +87,13 @@ function SelfHostingPage() {
         <Section id="quickstart" labelledBy="quickstart-title">
           <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
             <div className="flex flex-col gap-8">
-              <SectionHeader eyebrow={quickstart.eyebrow} id="quickstart-title" lead={quickstart.lead} title={quickstart.title} />
+              <SectionHeader id="quickstart-title" lead={quickstart.lead} title={quickstart.title} />
               <ol className="flex flex-col gap-4 text-sm leading-relaxed">
                 {quickstart.steps.map((step, index) => (
                   <li className="flex gap-4" key={step}>
                     <span
                       aria-hidden="true"
-                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-full border bg-background font-mono text-xs"
+                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-full border bg-background text-xs tabular-nums"
                     >
                       {index + 1}
                     </span>
@@ -127,7 +126,6 @@ function SelfHostingPage() {
       ) : (
         <Section id="quickstart" labelledBy="quickstart-title">
           <div className="panel flex flex-col gap-4 p-8 md:p-10">
-            <p className="eyebrow">{quickstart.eyebrow}</p>
             <h2 className="h2" id="quickstart-title">
               {quickstart.pending.title}
             </h2>
@@ -147,7 +145,7 @@ function SelfHostingPage() {
       )}
 
       <Section compact id="requirements" labelledBy="requirements-title" tone="sunken">
-        <SectionHeader eyebrow={requirements.eyebrow} id="requirements-title" title={requirements.title} />
+        <SectionHeader id="requirements-title" title={requirements.title} />
         <dl className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {requirements.items.map(([term, detail]) => (
             <div className="panel flex flex-col gap-2 p-5" key={term}>
@@ -162,7 +160,7 @@ function SelfHostingPage() {
       </Section>
 
       <Section compact id="options" labelledBy="options-title">
-        <SectionHeader eyebrow={options.eyebrow} id="options-title" title={options.title} />
+        <SectionHeader id="options-title" title={options.title} />
         <div className="mt-10 grid gap-6 lg:grid-cols-3">
           {[
             {
@@ -210,13 +208,7 @@ function SelfHostingPage() {
         </p>
       </Section>
 
-      <FeatureRow
-        eyebrow={tls.eyebrow}
-        id="tls"
-        limit={tls.limit}
-        title={tls.title}
-        visual={<SiteCode code={samples.tls} language="bash" title={tls.codeTitle} />}
-      >
+      <FeatureRow id="tls" limit={tls.limit} title={tls.title} visual={<SiteCode code={samples.tls} language="bash" title={tls.codeTitle} />}>
         <Rich text={tls.body} />
       </FeatureRow>
 
@@ -226,14 +218,12 @@ function SelfHostingPage() {
         </h2>
         <div className="grid gap-12 lg:grid-cols-2">
           <section aria-labelledby="smtp-title" className="flex flex-col gap-4" id="smtp">
-            <p className="eyebrow">{ops.smtp.eyebrow}</p>
             <h3 className="h2" id="smtp-title">
               {ops.smtp.title}
             </h3>
             <p className="body-copy text-muted-foreground leading-relaxed">{ops.smtp.body}</p>
           </section>
           <section aria-labelledby="upgrades-title" className="flex flex-col gap-6" id="upgrades">
-            <p className="eyebrow">{ops.upgrades.eyebrow}</p>
             <h3 className="h2" id="upgrades-title">
               {ops.upgrades.title}
             </h3>
@@ -250,7 +240,7 @@ function SelfHostingPage() {
       </Section>
 
       <Section compact id="not-yet" labelledBy="not-yet-title">
-        <SectionHeader eyebrow={notYet.eyebrow} id="not-yet-title" title={notYet.title} />
+        <SectionHeader id="not-yet-title" title={notYet.title} />
         <dl className="mt-10 grid gap-x-10 gap-y-2 md:grid-cols-2">
           {notYet.items.map(([term, detail]) => (
             <div className="flex flex-col gap-1 border-b py-4" key={term}>

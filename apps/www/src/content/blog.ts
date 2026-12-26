@@ -6,7 +6,6 @@ import { isReady } from '../lib/site-map';
  */
 export const blog = {
   hero: {
-    eyebrow: 'Blog',
     title: 'Notes from building Logbird.',
     lead: `Longer posts on how Logbird works and why: the decisions, the guarantees, and the limits.${isReady('/changelog') ? ' For day-by-day progress, see the changelog.' : ''}`,
     changelog: 'Changelog and build log',

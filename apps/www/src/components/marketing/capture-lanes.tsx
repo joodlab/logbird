@@ -7,7 +7,7 @@ type LaneNode = Lane['nodes'][number] & { labelCode?: string; detail?: string; d
 function LaneRow({ title, nodes }: Lane) {
   return (
     <div className="grid gap-3 lg:grid-cols-[6rem_minmax(0,1fr)] lg:items-center">
-      <p className="font-mono text-muted-foreground text-xs uppercase tracking-wider">{title}</p>
+      <p className="font-medium text-muted-foreground text-xs">{title}</p>
       <ol aria-label={compareContent.bemiLanes.laneLabel(title)} className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
         {(nodes as readonly LaneNode[]).map((node, index) => (
           <li className="flex min-w-0 flex-1 flex-col gap-2 lg:flex-row lg:items-center" key={node.id}>

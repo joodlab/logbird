@@ -13,7 +13,6 @@ h2 Start with one event.
 
 text:
 [shell: skip link, header — see _shell.txt]
-Compare
 Logbird and PgStack Audit (formerly Bemi)
 PgStack Audit records changes to rows in Postgres tables. It reads the write-ahead log, so it captures inserts, updates and deletes made by your application, by scripts and by SQL clients. You choose which tables to track. Optional ORM integrations add context such as the user or the API endpoint. Logbird records the actions your code sends, including actions that never touch your database. [B1, B4]
 Bemi is now PgStack
@@ -38,9 +37,9 @@ Logbird
 Explorer
 actor, tenant, executor, targets, changes
 PgStack Audit reads row changes in tracked tables from Postgres's write-ahead log. Logbird stores the actions your code sends, including ones that never touch your database.
-Checked 23 December 2026
 At a glance
 Each claim about another product links to its source below. Anything we couldn't verify is left out.
+Checked 23 December 2026
 [sr-only] Logbird and PgStack Audit compared, with a source for each claim about PgStack Audit
 [sr-only: Topic]
 Logbird
@@ -203,10 +202,10 @@ Self-host Logbird today, or join the waitlist for Logbird Cloud.
 Join the waitlist
 Self-host it
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042

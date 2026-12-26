@@ -8,6 +8,8 @@ export function sharedContent(site: SiteState) {
   return {
     /** The primary call to action, leading to the form on /contact. */
     accessCta: { label: byCloud(site, { open: 'Request access', closed: 'Join the waitlist' }), to: '/contact' } satisfies Cta,
+    /** The first action on the home and product pages: the sample history on /product/demo. */
+    demoCta: { label: 'Open the demo', to: '/product/demo' } satisfies Cta,
     /** One line on where the Cloud stands, for small print under hero actions. */
     cloudStatusLine: byCloud(site, {
       open: 'Logbird Cloud is in early access: sign-ups are limited to invited teams for now.',

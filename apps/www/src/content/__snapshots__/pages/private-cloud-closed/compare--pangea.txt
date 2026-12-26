@@ -13,14 +13,13 @@ h2 Start with one event.
 
 text:
 [shell: skip link, header — see _shell.txt]
-Compare
 Logbird and Pangea Secure Audit Log
 The Pangea Secure Audit Log documentation describes a hosted service with tamper evidence. Each event goes into a Merkle tree, and the tree's root hashes are published to Arweave, a public ledger. Search results can include a proof for each event, and events can be signed. Logs move through hot, warm and cold storage. A React viewer lets your customers search their logs and check the proofs. Logbird has no tamper evidence. [P1, P2, P3, P4, P9]
 Ownership and availability on 23 December 2026
 CrowdStrike completed its acquisition of Pangea on 26 September 2025. Pangea's Secure Audit Log service page and signup page now redirect to CrowdStrike's Falcon Guardian page, which doesn't mention Secure Audit Log. The Secure Audit Log documentation is still online. We couldn't confirm that new customers can buy the service. Ask CrowdStrike before you choose it. [P5, P6, P7]
-Checked 23 December 2026
 At a glance
 Each claim about another product links to its source below. Anything we couldn't verify is left out.
+Checked 23 December 2026
 [sr-only] Logbird and Pangea Secure Audit Log compared, with a source for each claim about Pangea Secure Audit Log
 [sr-only: Topic]
 Logbird
@@ -171,10 +170,10 @@ The source opens soon. Join the waitlist to hear when you can self-host Logbird,
 Join the waitlist
 Self-host when the source opens
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042

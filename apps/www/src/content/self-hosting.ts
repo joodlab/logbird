@@ -23,7 +23,6 @@ const buildFromSourceHref = `${repoFile('docs/self-hosting.md')}#build-from-sour
 export const selfHosting = {
   samples: { firstEvent, tls },
   hero: {
-    eyebrow: 'Self-hosting',
     title: 'Your audit log, on your servers.',
     lead: `Logbird is MIT-licensed and self-hosts with Docker Compose. Run it on one VM and your events stay on your own servers. It's the same codebase Logbird Cloud ${byCloud(SITE, { open: 'runs', closed: 'will run' })}.`,
     quickstartAction: 'Quickstart',
@@ -38,7 +37,6 @@ export const selfHosting = {
     }),
   },
   quickstart: {
-    eyebrow: 'Quickstart',
     title: 'From clone to your first event.',
     lead: 'You need Docker Engine and Docker Compose 2.24.4 or newer. Compose pulls the four published Logbird role images; nothing is compiled on your server.',
     steps: [
@@ -72,7 +70,6 @@ export const selfHosting = {
     },
   },
   requirements: {
-    eyebrow: 'Requirements',
     title: 'What you need.',
     items: [
       ['Host', 'A Linux host, or any machine that runs Linux containers, with Docker Engine and Compose 2.24.4 or newer.'],
@@ -89,7 +86,6 @@ export const selfHosting = {
     ],
   },
   options: {
-    eyebrow: 'Ways to run it',
     title: 'Pick the setup that fits what you already run.',
     bundled: {
       title: 'Bundled Compose',
@@ -114,7 +110,6 @@ export const selfHosting = {
     note: 'Upgrades and restores through Coolify are documented but not yet verified end to end.',
   },
   tls: {
-    eyebrow: 'HTTPS',
     title: 'Automatic HTTPS, or the proxy you already run.',
     limit: "Never expose the API server's own port. Everything goes through the console origin.",
     codeTitle: 'Caddy, built in',
@@ -123,12 +118,10 @@ export const selfHosting = {
   ops: {
     title: 'Operating Logbird',
     smtp: {
-      eyebrow: 'Email',
       title: 'Sign-in is by emailed code.',
       body: 'Logbird has no passwords. People sign in with a one-time code sent by email, so configure an SMTP provider. For a first local test you can log sign-in codes to the server log instead. Turn that off once SMTP works: anyone who can read the logs can sign in.',
     },
     upgrades: {
-      eyebrow: 'Upgrades and backups',
       title: 'Upgrade to a pinned release, after a backup.',
       steps: [
         {
@@ -156,7 +149,6 @@ export const selfHosting = {
     },
   },
   notYet: {
-    eyebrow: 'Not there yet',
     title: "What self-hosting doesn't include today.",
     items: [
       ['High availability', 'The Compose setup is a single VM. It has no failover.'],

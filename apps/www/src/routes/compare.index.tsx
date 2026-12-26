@@ -14,20 +14,16 @@ function CompareIndexPage() {
   const { hero, list, method } = compareContent.index;
   return (
     <>
-      <PageHero eyebrow={hero.eyebrow} lead={hero.lead} title={hero.title} />
+      <PageHero lead={hero.lead} title={hero.title} />
 
       <Section id="list" labelledBy="list-title">
-        <SectionHeader eyebrow={list.eyebrow} id="list-title" title={list.title} />
+        <SectionHeader id="list-title" title={list.title} />
         <ul className="mt-12 grid gap-4 md:grid-cols-2">
           {comparisons.map((comparison) => (
             <li className="panel panel-link relative flex flex-col gap-4 p-6 md:p-8" key={comparison.slug}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <h3 className="h3">{comparison.name}</h3>
-                {comparison.note?.kind === 'category' ? (
-                  <span className="rounded-full border px-2 py-0.5 font-mono text-[11px] text-muted-foreground uppercase tracking-wider">
-                    {list.categoryBadge}
-                  </span>
-                ) : null}
+                {comparison.note?.kind === 'category' ? <span className="text-muted-foreground text-sm">{list.categoryNote}</span> : null}
               </div>
               <p className="text-muted-foreground leading-relaxed">{comparison.card}</p>
               <p className="flex gap-3 text-sm leading-relaxed">
@@ -61,7 +57,7 @@ function CompareIndexPage() {
 
       <Section id="method" labelledBy="method-title" tone="sunken">
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start">
-          <SectionHeader eyebrow={method.eyebrow} id="method-title" title={method.title} />
+          <SectionHeader id="method-title" title={method.title} />
           <div className="flex flex-col gap-6">
             <ul className="flex flex-col gap-4">
               {method.rules.map((rule) => (

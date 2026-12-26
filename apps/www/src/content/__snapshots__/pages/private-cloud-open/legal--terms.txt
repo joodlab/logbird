@@ -19,7 +19,6 @@ h2 11. Governing law
 
 text:
 [shell: skip link, header — see _shell.txt]
-Legal
 Terms of service
 The terms for using this website and Logbird Cloud during early access. The open-source Logbird software stays under the MIT licence.
 Effective 11 November 2026.
