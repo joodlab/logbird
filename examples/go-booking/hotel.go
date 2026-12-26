@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -35,7 +36,12 @@ type hotel struct {
 	retryDelay time.Duration
 }
 
+var schemaName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
+
 func openHotel(config config) (*hotel, error) {
+	if !schemaName.MatchString(config.schema) {
+		return nil, errors.New("DATABASE_SCHEMA must be a lowercase name")
+	}
 	address, err := url.Parse(config.databaseURL)
 	if err != nil {
 		return nil, errors.New("DATABASE_URL must be a postgres:// URL") // Without the cause, which quotes the password.

@@ -36,7 +36,7 @@ curl -H "Authorization: Bearer demo-omar" http://127.0.0.1:8080/bookings/bkg_101
 Lina works for Azure Hotels, which has `bkg_101` and `bkg_102`. Omar works for Cedar Inn, which has `bkg_201` and `bkg_202`. Omar's
 request is refused, and the last history shows only that refusal. The fictional mail provider never answers the first attempt.
 
-`ADDR` changes the address. `DROP SCHEMA logbird_go_demo CASCADE` removes the stored data and starts the demo over.
+`ADDR` changes the address and `DATABASE_SCHEMA` the PostgreSQL schema. `DROP SCHEMA logbird_go_demo CASCADE` removes the stored data and starts the demo over.
 
 ## What is recorded, and when
 

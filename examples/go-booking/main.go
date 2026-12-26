@@ -33,7 +33,7 @@ func run() error {
 	}
 	hotel, err := openHotel(config{
 		databaseURL: values["DATABASE_URL"],
-		schema:      "logbird_go_demo",
+		schema:      cmp.Or(os.Getenv("DATABASE_SCHEMA"), "logbird_go_demo"),
 		endpoint:    values["LOGBIRD_ENDPOINT"],
 		ingestKey:   values["LOGBIRD_INGEST_KEY"],
 		readKey:     values["LOGBIRD_READ_KEY"],
