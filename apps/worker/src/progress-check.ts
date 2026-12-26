@@ -16,6 +16,7 @@ const HOUR = 3600;
  */
 export const EXPECTED_JOBS = [
   { queue: 'ingest-receipts', job: 'ingest-receipts.prune', lateAfterSeconds: 3 * MINUTE },
+  { queue: 'ingest-receipts', job: 'evidence-schedules.open', lateAfterSeconds: 3 * MINUTE },
   { queue: 'ingest-receipts', job: 'auth-records.sweep', lateAfterSeconds: 2 * HOUR },
   { queue: 'retention', job: 'retention.enforce', lateAfterSeconds: 2 * HOUR },
   { queue: 'webhook-discovery', job: 'webhook-discovery', lateAfterSeconds: 10 * MINUTE },

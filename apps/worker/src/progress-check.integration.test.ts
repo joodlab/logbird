@@ -72,6 +72,26 @@ it('notices that consumption stopped while every store is healthy', async () => 
   expect((await check()).jobs.find((job) => job.job === 'retention.enforce')).toMatchObject({ status: 'unknown', succeededSecondsAgo: null });
 });
 
+it('notices that scheduled evidence requests stopped opening while every other job is healthy', async () => {
+  const problems = async () => {
+    const { status, jobs } = await check();
+    return { status, jobs: jobs.filter((job) => job.status !== 'ok') };
+  };
+  await sql`UPDATE "WorkerProgress" SET "succeededAt" = "succeededAt" - interval '181 seconds' WHERE "job" = 'evidence-schedules.open'`;
+  expect(await problems()).toEqual({ status: 'late', jobs: [expect.objectContaining({ job: 'evidence-schedules.open', status: 'late' })] });
+  await sql`DELETE FROM "WorkerProgress" WHERE "job" = 'evidence-schedules.open'`;
+  expect(await problems()).toEqual({
+    status: 'unknown',
+    jobs: [expect.objectContaining({ job: 'evidence-schedules.open', status: 'unknown', succeededSecondsAgo: null })],
+  });
+  // Consumed by a real worker, it is healthy again.
+  await queue('ingest-receipts').add('evidence-schedules.open', {});
+  const worker = new Worker('ingest-receipts', async () => undefined, { connection: redis, prefix });
+  recordProgress(worker);
+  await expect.poll(problems).toEqual({ status: 'ok', jobs: [] });
+  await worker.close();
+});
+
 it('measures how long due work has waited, with no worker to promote it', async () => {
   const waiting = queue('retention');
   expect(await oldestDueSeconds(redis, prefix, 'retention')).toBe(0);

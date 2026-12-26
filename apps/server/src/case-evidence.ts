@@ -76,7 +76,7 @@ function groups(values: readonly string[]): string[][] {
 /**
  * Reads the named events as they are now. An id that is not in the answer is not stored, belongs to another tenant or
  * environment, or is past the project's retention: the answer never says which. Retention counts from the policy, not
- * from when the cleanup last ran, and while a `retention_pause` holds nothing expires.
+ * from when the cleanup last ran, and does not apply while a `retention_pause` holds. ClickHouse's storage limit does.
  */
 export async function readCaseEvents(scope: CaseScope, ids: readonly string[]): Promise<Map<string, AuditEvent>> {
   const cutoff = (await retentionPaused(scope.projectId)) ? Number.NEGATIVE_INFINITY : Date.now() - scope.retentionDays * DAY_MS;

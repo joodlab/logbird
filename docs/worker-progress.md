@@ -6,6 +6,7 @@ works when no worker is running.
 | Checked | Source | Late after |
 | --- | --- | --- |
 | Heartbeat: the last receipt sweep the worker consumed (it runs every minute) | Postgres `WorkerProgress` | 3 minutes |
+| Last success of the job that opens scheduled [evidence requests](export-evidence.md) (it runs every minute) | Postgres `WorkerProgress` | 3 minutes |
 | Last success of the webhook and alert jobs | Postgres `WorkerProgress` | 10 minutes |
 | Last success of the hourly retention, sign-in record and alert clean-up jobs | Postgres `WorkerProgress` | 2 hours |
 | Longest wait of a due job, per queue | Redis | 10 minutes; 2 hours for `retention`, whose jobs wait behind the sweep |
