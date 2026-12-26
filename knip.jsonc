@@ -14,6 +14,7 @@
         "!scripts/http.ts",
         "scripts/{rename-to-logbird,selfhost-smoke}.mjs",
         "sdks/dotnet/tests/{cross-sdk/*.ts,integration/fixture.ts,Logbird.Soak/local-only.mjs}",
+        "sdks/python/tests/typescript_outbox.mjs",
         "experiments/{measure,forge/prepare}.ts",
         "tests/npm-*/src/*.{ts,tsx}",
         "tests/npm-consumer/{cli,no-peers}.mjs",
