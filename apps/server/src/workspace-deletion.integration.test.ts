@@ -369,9 +369,12 @@ it('waits for an event that is still being counted, then removes the event and i
   const f = await workspace();
   const { id } = await accepted(await f.request(f.owner, f.org));
   const usage = async () => {
-    const [counted] = await prisma.$queryRaw<{ n: number }[]>`SELECT coalesce(sum(events), 0)::int AS n
-      FROM "WorkspaceEventDay" WHERE "organizationId" = ${f.org}`;
-    return counted?.n;
+    const where = { organizationId: f.org };
+    const [day, month] = await Promise.all([
+      prisma.workspaceEventDay.aggregate({ where, _sum: { events: true } }),
+      prisma.workspaceEventMonth.aggregate({ where, _sum: { events: true } }),
+    ]);
+    return { day: Number(day._sum.events ?? 0), month: Number(month._sum.events ?? 0) };
   };
   // Every row the confirmation could count this event in, uncommitted: whichever it picks, it waits for this transaction.
   const rolledBack = new Error('Released by the test');
@@ -427,13 +430,13 @@ it('waits for an event that is still being counted, then removes the event and i
     await writing?.catch(() => undefined);
   }
   expect(await writing).toMatchObject({ accepted: 1 });
-  expect(await usage()).toBe(1);
+  expect(await usage()).toEqual({ day: 1, month: 1 });
 
   await makeDue(id);
   expect(await runWorkspaceDeletion(id)).toMatchObject({ status: 'completed', projectsDeleted: 1, lastError: null });
   expect(await prisma.organization.count({ where: { id: f.org } })).toBe(0);
   expect(await prisma.ingestReceipt.count({ where: { projectId: f.project } })).toBe(0);
-  expect(await usage()).toBe(0);
+  expect(await usage()).toEqual({ day: 0, month: 0 });
   expect(await stored(f.project, `ws:${f.org}`)).toBe(0);
 });
 
