@@ -1084,10 +1084,10 @@ User journeys (each must work end-to-end against the real server):
    switcher → New project) that lands on the new project's Setup page.
    Invited people land on `/accept-invitation/$invitationId` (signed-out preview → OTP as the invited email → accept /
    decline; expired, accepted, canceled and wrong-account states).
-3. **Overview dashboard** (`/p/$projectId`): KPI cards with deltas (events, active actors, tenants, failure rate,
-   conformance), stacked area chart of events by outcome (click a band → explorer filtered), top actions / actors /
-   tenants / executors lists (click → filter or entity page), recent problems feed, ingestion health (last event,
-   events/min sparkline). Time range picker shared across pages.
+3. **Overview** (`/p/$projectId`) shows unacknowledged alerts and delivery problems, followed by event totals,
+   active actor IDs and failed or denied events for the selected range. Select an outcome to open the filtered
+   Explorer. Ranked actions, actors, tenants and executors link to filtered events or entity pages.
+   **Alerts** (`/p/$projectId/alerts`) lists rules, their history and open alerts.
 4. **Explorer** (`/p/$projectId/events`): query bar with syntax highlighting + autocomplete (fields, values from
    facets/entities), time range picker (presets 15m/1h/24h/7d/30d + custom), histogram (drag to zoom), facet
    sidebar (collapsible; counts; click to include, alt-click to exclude), virtualized table (TanStack Table +

@@ -69,7 +69,7 @@ lower bound (at least the rows returned, plus one when there is a next page). A 
 can therefore take up to one second longer than its rows. Other reads have
 ten-second guards.
 
-Minute rollups drive the ingestion sparkline. Filtered charts and KPIs read raw
+Minute rollups supply the overview API's per-minute counts. Filtered charts and totals read raw
 columns because arbitrary filters and partial minutes cannot be represented by
 the low-cardinality rollup. Entity directories use the aggregate table. Entity
 and attribute aggregates remain all-time: purge deletes and rebuilds only the
