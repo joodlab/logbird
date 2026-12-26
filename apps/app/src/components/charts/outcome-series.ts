@@ -97,8 +97,9 @@ export function timeTicks(rows: SeriesRow[], intervalSeconds: number, target = 7
   return { ticks, format };
 }
 
-/** Bars tick on bucket starts too; kept as its own name for the category axis. */
-export const bucketTicks = (rows: SeriesRow[], intervalSeconds: number) => timeTicks(rows, intervalSeconds);
+/** A point with nothing on either side of it: an area draws it with no width, so it needs a mark of its own. */
+export const isIsolated = (rows: SeriesRow[], index: number, key: SeriesKey): boolean =>
+  (rows[index]?.[key] ?? 0) > 0 && !rows[index - 1]?.[key] && !rows[index + 1]?.[key];
 
 /**
  * A bucket's span in the console zone. Buckets are aligned to UTC (see `timeTicks`): in UTC, and in zones whose
