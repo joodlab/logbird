@@ -5,6 +5,7 @@
 ```ts
 
 import { AuditEvent } from '@logbird/sdk/read';
+import { ChangeValueKind } from '@logbird/sdk/read';
 import { HistoryHorizon } from '@logbird/sdk/read';
 
 // @public (undocumented)
@@ -336,6 +337,9 @@ export type ReadSelector = {
     eventId: string;
 };
 
+// @public
+export function readSide(text: string, kind: ChangeValueKind | undefined, omittedMeansNotSet: boolean, hiddenMarkers?: readonly string[]): Side;
+
 // @public (undocumented)
 export type Reason =
 /** The producer recorded that the field changed, without its value. */
@@ -398,6 +402,9 @@ export interface RecordState {
     version: string | null;
     versions: readonly string[];
 }
+
+// @public (undocumented)
+export function sameValue(a: Value, b: Value): boolean;
 
 // @public
 export interface Scope {
