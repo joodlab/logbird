@@ -108,11 +108,31 @@ depth, `Before` and `After` of a change to such a field, and credentials and car
 checks these rules against the TypeScript and .NET SDKs.
 
 ```go
-redaction := &logbird.Redaction{AddKeys: []string{"guestEmail", "phone"}}
+redaction := &logbird.Redaction{
+	AddKeys:   []string{"email", "phone", "name"},
+	KeepPaths: []string{"actor.name", "tenant.name"},
+	Paths:     []string{"metadata.guest.contact"},
+	Enable:    logbird.DetectEmail | logbird.DetectPhone,
+}
 ```
 
-Set it on `outbox.Config` or `logbird.Config`. Identifiers are never redacted, so do not use personal data as an id. This SDK has no
-rules for exact paths and no detectors for email addresses, phone numbers, IBANs and IP addresses. Add a `ValuePattern` for those.
+Set it on `outbox.Config` or `logbird.Config`. The constructor returns an error for a path or pattern that it cannot use, and so does
+`Prepare`: no event is stored without your rules.
+
+- **Paths** start at the event and use its JSON names. `*` stands for one key or one index, as in `targets.*.name`. Write `\.`,
+  `\*` or `\\` for that character inside a name.
+- **`Paths`** always redacts the place it names. **`KeepPaths`** exempts a place from its own key and from the detectors, and
+  what is below it is still checked. A path in both is redacted. A rule that matches a whole `actor`, `tenant`, target or
+  `context` also wins over a path that keeps something inside it.
+- **Detectors** look inside text. `SecretDetectors` run by default. `PersonalDetectors` run only when you enable them: they
+  shorten an email address to `a***@***.com`, a phone number with a country code to `+****0958`, an IBAN to `****5432` and an
+  IPv4 address to `***.***.***.9`. `Disable` wins over `Enable`. Enabled detectors also change ids and version numbers in
+  `Metadata` that look like a phone number or an address, so keep those places with `KeepPaths`.
+- **`Patterns`** add your own expressions. `Replacement` changes `[redacted]`, for example to nothing with `new("")`.
+
+Identifiers are never redacted, also not by a path, so do not use personal data as an id. The [TypeScript
+reference](../../packages/sdk/README.md#scan-values) lists what each detector recognizes. Two things differ here: text of any
+length is scanned, and a rule that names an identifier is ignored without a warning.
 
 ## In production
 
@@ -124,6 +144,13 @@ rules for exact paths and no detectors for email addresses, phone numbers, IBANs
 - Receipts stay in the table until you delete them, for example with `prune` of `@logbird/outbox`.
 - Behind a proxy that asks for a client certificate or its own CA, pass an `HTTPClient`.
 
+## Version
+
+The module is used from a checkout, so its version is the commit you check out. Pin that commit: until there is a release, an
+update can change this API. `logbird.Version` is only what the SDK reports to Logbird. It repeats the version of the
+repository, and `TestVersion` fails when they differ. Whoever changes the version in the root `package.json` changes
+`Version` in [`client.go`](client.go) too.
+
 ## Test
 
 ```sh
@@ -132,4 +159,5 @@ cd outbox/integration && LOGBIRD_TEST_DATABASE_URL="postgres://...@127.0.0.1:543
 ```
 
 The second line needs a local PostgreSQL. It creates a schema per test, with the drivers `lib/pq` and `pgx`, and drops it again.
-Without the variable those tests are skipped.
+Without the variable those tests are skipped. [CI](../../.github/workflows/go.yml) runs them, the example and the race detector
+with Go 1.26 and the current release.

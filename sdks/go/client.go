@@ -57,6 +57,9 @@ func NewClient(config Config) (*Client, error) {
 	if strings.TrimSpace(config.IngestKey) == "" {
 		return nil, &Error{Code: "config_invalid", detail: "IngestKey is required"}
 	}
+	if err := config.Redaction.Validate(); err != nil {
+		return nil, err
+	}
 	if config.Timeout < 0 || config.Attempts < 0 {
 		return nil, &Error{Code: "config_invalid", detail: "Timeout and Attempts must not be negative"}
 	}

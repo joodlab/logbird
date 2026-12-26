@@ -25,19 +25,58 @@ type Redaction struct {
 	// ChangeFields replaces the rule for Change.Field, which is otherwise the key rule on the name and on each of its
 	// parts between dots.
 	ChangeFields *regexp.Regexp
-	// Patterns are replaced inside every string value, after the built-in detectors.
+	// Paths are exact places to redact, whatever their key, such as "metadata.guest.name" or "targets.*.name". They
+	// start at the event and use its JSON names. "*" stands for one key or index. A backslash makes a dot, a star or a
+	// backslash part of a name.
+	Paths []string
+	// KeepPaths are exact places that keep their value although their own key matches or a detector would change it.
+	// What is below them is still checked. Paths, ChangeFields and a match on a whole party or the context win.
+	KeepPaths []string
+	// Enable and Disable change which detectors look inside string values. SecretDetectors run by default.
+	Enable, Disable Detectors
+	// Patterns are replaced inside every string value, after the detectors.
 	Patterns []ValuePattern
-	// NoDetectors turns the built-in detectors for credentials and card numbers off.
-	NoDetectors bool
-	// Replacement is "[redacted]" when empty.
-	Replacement string
+	// Replacement is "[redacted]" when nil.
+	Replacement *string
 }
 
 // ValuePattern is text to replace inside string values.
 type ValuePattern struct {
 	Pattern *regexp.Regexp
-	// Replacement is literal text. It defaults to Redaction.Replacement.
-	Replacement string
+	// Replacement is literal text. Nil means Redaction.Replacement.
+	Replacement *string
+}
+
+// Detectors is a set of built-in detectors. Combine them with |.
+type Detectors uint16
+
+const (
+	DetectPrivateKey Detectors = 1 << iota
+	DetectURLCredentials
+	DetectAuthorization
+	DetectJWT
+	DetectAPIKey
+	// DetectPaymentCard keeps the last four digits.
+	DetectPaymentCard
+	// DetectEmail keeps the first letter and the top-level domain.
+	DetectEmail
+	// DetectPhone finds numbers with a + and a country code, and keeps the last four digits.
+	DetectPhone
+	// DetectIBAN keeps the last four characters.
+	DetectIBAN
+	// DetectIPv4 keeps the last number.
+	DetectIPv4
+
+	// SecretDetectors run by default.
+	SecretDetectors = DetectPrivateKey | DetectURLCredentials | DetectAuthorization | DetectJWT | DetectAPIKey | DetectPaymentCard
+	// PersonalDetectors run only when enabled.
+	PersonalDetectors = DetectEmail | DetectPhone | DetectIBAN | DetectIPv4
+)
+
+// Validate returns an [*Error] for a path or a pattern that cannot be used. NewClient and outbox.New call it.
+func (r *Redaction) Validate() error {
+	_, err := compileRedaction(r)
+	return err
 }
 
 // secretKeys is matched against a key in ASCII lower case, so that it cannot match look-alike letters.
@@ -69,20 +108,129 @@ var (
 
 type redactor struct {
 	Redaction
-	addKeys []string
+	addKeys     []string
+	paths       pathNode
+	detectors   Detectors
+	replacement string
+}
+
+func compileRedaction(options *Redaction) (*redactor, error) {
+	r := &redactor{replacement: defaultReplacement}
+	if options != nil {
+		r.Redaction = *options
+	}
+	if r.Replacement != nil {
+		r.replacement = *r.Replacement
+	}
+	r.detectors = (SecretDetectors | r.Enable) &^ r.Disable
+	for _, key := range r.AddKeys {
+		r.addKeys = append(r.addKeys, asciiLower(key))
+	}
+	for index, pattern := range r.Patterns {
+		if pattern.Pattern == nil {
+			return nil, &Error{Code: "redaction_options_invalid", detail: "Patterns[" + strconv.Itoa(index) + "] has no Pattern"}
+		}
+	}
+	for index, path := range r.Paths {
+		if !r.paths.add(path, func(node *pathNode) { node.redact = true }) {
+			return nil, &Error{Code: "redaction_options_invalid", detail: "Paths[" + strconv.Itoa(index) + "] is not a path"}
+		}
+	}
+	for index, path := range r.KeepPaths {
+		if !r.paths.add(path, func(node *pathNode) { node.keep = true }) {
+			return nil, &Error{Code: "redaction_options_invalid", detail: "KeepPaths[" + strconv.Itoa(index) + "] is not a path"}
+		}
+	}
+	return r, nil
+}
+
+// pathNode is a place that Paths and KeepPaths lead to.
+type pathNode struct {
+	redact, keep bool
+	children     map[string]*pathNode
+	// any is the child for "*".
+	any *pathNode
+}
+
+// add reports whether path is well formed. mark is called with its last place.
+func (n *pathNode) add(path string, mark func(*pathNode)) bool {
+	name, escaped, started := "", false, false
+	enter := func(wildcard bool) {
+		if wildcard {
+			if n.any == nil {
+				n.any = &pathNode{}
+			}
+			n = n.any
+			return
+		}
+		if n.children == nil {
+			n.children = map[string]*pathNode{}
+		}
+		if n.children[name] == nil {
+			n.children[name] = &pathNode{}
+		}
+		n = n.children[name]
+	}
+	wildcard := false
+	for index := 0; index <= len(path); index++ {
+		switch {
+		case index == len(path) || path[index] == '.' && !escaped:
+			if escaped || !started {
+				return false
+			}
+			enter(wildcard)
+			name, started, wildcard = "", false, false
+			continue
+		case wildcard:
+			return false // A star is a whole segment.
+		case escaped:
+			if !strings.ContainsRune(`.*\`, rune(path[index])) {
+				return false
+			}
+			escaped = false
+		case path[index] == '\\':
+			escaped, started = true, true
+			continue
+		case path[index] == '*':
+			if started {
+				return false
+			}
+			wildcard, started = true, true
+			continue
+		}
+		name, started = name+path[index:index+1], true
+	}
+	mark(n)
+	return true
+}
+
+// child is what the rules say about one member of an object or a list.
+type child struct {
+	paths []*pathNode
+	// matched replaces the value. A kept value is exempt from its own key and from the detectors.
+	matched, kept bool
+}
+
+func (r *redactor) child(parents []*pathNode, key string, forced bool) child {
+	next := child{matched: forced}
+	for _, parent := range parents {
+		for _, node := range []*pathNode{parent.children[key], parent.any} {
+			if node != nil {
+				next.paths = append(next.paths, node)
+				next.matched = next.matched || node.redact
+				next.kept = next.kept || node.keep
+			}
+		}
+	}
+	next.matched = next.matched || !next.kept && r.matchesKey(key)
+	return next
 }
 
 // redactJSON applies the rules of the TypeScript SDK's redact() to the JSON of one event.
 func redactJSON(raw []byte, options *Redaction) ([]byte, error) {
-	r := redactor{}
-	if options != nil {
-		r.Redaction = *options
-	}
-	if r.Replacement == "" {
-		r.Replacement = defaultReplacement
-	}
-	for _, key := range r.AddKeys {
-		r.addKeys = append(r.addKeys, asciiLower(key))
+	r, err := compileRedaction(options)
+	if err != nil {
+		return nil, err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
@@ -90,14 +238,15 @@ func redactJSON(raw []byte, options *Redaction) ([]byte, error) {
 	if err := decoder.Decode(&event); err != nil {
 		return nil, &Error{Code: "redaction_failed", cause: err}
 	}
-	if err := r.object(event, eventLevel, false, false, 1); err != nil {
+	if err := r.object(event, eventLevel, child{paths: []*pathNode{&r.paths}}, false, 1); err != nil {
 		return nil, err
 	}
 	return encodeJSON(event)
 }
 
-// object redacts the members of an object. all replaces everything but identifiers and values replaces before and after.
-func (r *redactor) object(object map[string]any, at *level, all, values bool, depth int) error {
+// object redacts the members of an object. When the object itself matched, only its identifiers stay. values replaces
+// before and after.
+func (r *redactor) object(object map[string]any, at *level, self child, values bool, depth int) error {
 	if depth > maxDepth {
 		return &Error{Code: "event_invalid", detail: "values nest too deeply"}
 	}
@@ -109,64 +258,59 @@ func (r *redactor) object(object map[string]any, at *level, all, values bool, de
 			}
 			continue
 		}
-		matched := all || values && (key == "before" || key == "after") || r.matchesKey(key)
+		member := r.child(self.paths, key, self.matched || values && (key == "before" || key == "after"))
 		next := at.objects[key]
-		switch child := value.(type) {
+		var err error
+		switch value := value.(type) {
 		case map[string]any:
 			if next != nil && next != targetsList {
-				if err := r.object(child, next, matched, false, depth+1); err != nil {
-					return err
-				}
-				continue
+				err = r.object(value, next, member, false, depth+1)
+			} else {
+				object[key], err = r.value(value, member, depth)
 			}
 		case []any:
 			if next == targetsList {
-				if err := r.targets(child, matched, depth+1); err != nil {
-					return err
-				}
-				continue
+				err = r.targets(value, member, depth+1)
+			} else if !member.matched && at == eventLevel && key == "changes" {
+				err = r.changes(value, member, depth+1)
+			} else {
+				object[key], err = r.value(value, member, depth)
 			}
-			if !matched && at == eventLevel && key == "changes" {
-				if err := r.changes(child, depth+1); err != nil {
-					return err
-				}
-				continue
-			}
+		default:
+			object[key], err = r.value(value, member, depth)
 		}
-		redacted, err := r.value(value, matched, depth)
 		if err != nil {
 			return err
 		}
-		object[key] = redacted
 	}
 	return nil
 }
 
 // targets never replaces a target as a whole: it keeps its type and id.
-func (r *redactor) targets(targets []any, all bool, depth int) error {
-	return r.entries(targets, all, depth, func(target map[string]any, matched bool) (any, error) {
-		return target, r.object(target, targetLevel, matched, false, depth+1)
+func (r *redactor) targets(targets []any, self child, depth int) error {
+	return r.entries(targets, self, depth, func(target map[string]any, entry child) (any, error) {
+		return target, r.object(target, targetLevel, entry, false, depth+1)
 	})
 }
 
-func (r *redactor) changes(changes []any, depth int) error {
-	return r.entries(changes, false, depth, func(change map[string]any, matched bool) (any, error) {
-		if matched {
-			return r.Replacement, nil
+func (r *redactor) changes(changes []any, self child, depth int) error {
+	return r.entries(changes, self, depth, func(change map[string]any, entry child) (any, error) {
+		if entry.matched {
+			return r.replacement, nil
 		}
 		field, ok := change["field"].(string)
-		return change, r.object(change, changeLevel, false, ok && r.matchesChangeField(field), depth+1)
+		return change, r.object(change, changeLevel, entry, ok && r.matchesChangeField(field), depth+1)
 	})
 }
 
-func (r *redactor) entries(list []any, all bool, depth int, visit func(object map[string]any, matched bool) (any, error)) error {
-	for index, entry := range list {
-		matched := all || r.matchesKey(strconv.Itoa(index))
+func (r *redactor) entries(list []any, self child, depth int, visit func(object map[string]any, entry child) (any, error)) error {
+	for index, value := range list {
+		entry := r.child(self.paths, strconv.Itoa(index), self.matched)
 		var err error
-		if object, ok := entry.(map[string]any); ok {
-			list[index], err = visit(object, matched)
+		if object, ok := value.(map[string]any); ok {
+			list[index], err = visit(object, entry)
 		} else {
-			list[index], err = r.value(entry, matched, depth)
+			list[index], err = r.value(value, entry, depth)
 		}
 		if err != nil {
 			return err
@@ -175,26 +319,25 @@ func (r *redactor) entries(list []any, all bool, depth int, visit func(object ma
 	return nil
 }
 
-func (r *redactor) value(value any, matched bool, depth int) (any, error) {
-	if matched {
-		return r.Replacement, nil
+func (r *redactor) value(value any, self child, depth int) (any, error) {
+	if self.matched {
+		return r.replacement, nil
 	}
 	switch value := value.(type) {
 	case string:
+		if self.kept {
+			return value, nil
+		}
 		return r.scan(value), nil
 	case map[string]any:
-		return value, r.object(value, nested, false, false, depth+1)
+		return value, r.object(value, nested, self, false, depth+1)
 	case []any:
 		if depth >= maxDepth {
 			return nil, &Error{Code: "event_invalid", detail: "values nest too deeply"}
 		}
-		for index, entry := range value {
-			redacted, err := r.value(entry, r.matchesKey(strconv.Itoa(index)), depth+1)
-			if err != nil {
-				return nil, err
-			}
-			value[index] = redacted
-		}
+		return value, r.entries(value, self, depth+1, func(object map[string]any, entry child) (any, error) {
+			return r.value(object, entry, depth+1)
+		})
 	}
 	return value, nil
 }

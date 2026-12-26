@@ -55,6 +55,9 @@ func New(db *sql.DB, config Config) (*Outbox, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := config.Redaction.Validate(); err != nil {
+		return nil, err
+	}
 	if config.BatchSize == 0 {
 		config.BatchSize = 100
 	}
