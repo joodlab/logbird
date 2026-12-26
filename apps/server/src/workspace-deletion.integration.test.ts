@@ -114,6 +114,11 @@ it.each(['retention_lock', 'retention_pause', 'export_approval'])(
     expect((await prisma.organization.findUniqueOrThrow({ where: { id: f.org } })).deletionRequestedAt).toBeNull();
     // Deleting the row directly does not get around a lock or a pause either.
     if (kind !== 'export_approval') await expect(prisma.organization.delete({ where: { id: f.org } })).rejects.toThrow(/logbird_project_safeguard/);
+    // Export approval holds the workspace, not the single project.
+    const { slug } = await prisma.project.findUniqueOrThrow({ where: { id: other.id } });
+    const single = await f.console(f.owner, `/api/projects/${other.id}?confirm=${slug}`, 'DELETE');
+    expect(single.status).toBe(kind === 'export_approval' ? 204 : 409);
+    expect(await stored(f.project)).toBeGreaterThan(0);
   },
 );
 

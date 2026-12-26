@@ -13,6 +13,18 @@ It is refused with `409 project_held` while any project has an active [safeguard
 a retention pause or export approval. `details.projects` lists them. Nothing has changed at that point. Releasing a safeguard
 takes two owners, so a workspace with one owner has to add a second first.
 
+Export approval counts here although it doesn't protect a single project:
+
+| Active safeguard on a project | Delete that project | Delete its workspace |
+| --- | --- | --- |
+| `retention_lock` | refused | refused |
+| `retention_pause` | refused | refused |
+| `export_approval` | allowed | refused |
+
+Export approval decides who may take a copy, not whether events may go, so an owner or admin can still delete that one
+project, along with its approval rule and requests. Deleting a workspace removes every project at once on one owner's
+word, so there every active safeguard has to be released first, by two owners.
+
 Once accepted (`202`), it **can't be canceled**. From that moment:
 
 - API keys are revoked and running exports are invalidated.
