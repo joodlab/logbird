@@ -1,5 +1,4 @@
-import type { Project, RetentionStatus } from '@logbird/contracts';
-import { OutcomeDot } from '@logbird/ui/components/badges';
+import { EVENT_STORAGE_LIMIT_DAYS, type Project, type RetentionStatus } from '@logbird/contracts';
 import { StableText } from '@logbird/ui/components/stable-text';
 import { ErrorState } from '@logbird/ui/components/states';
 import {
@@ -21,7 +20,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { Loader2Icon, TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { AdminNote } from '@/components/admin-gate';
+import { ProtectionSection, SAFEGUARD_COPY } from '@/components/lifecycle/protection';
 import { PendingHint } from '@/components/pending-hint';
 import { RetentionPicker } from '@/components/retention-picker';
 import { NextPurge, StatusItem } from '@/components/retention-status';
@@ -30,6 +29,7 @@ import { Timestamp } from '@/components/timestamp';
 import { api } from '@/lib/api/client';
 import { current } from '@/lib/api/current';
 import { ApiRequestError, errorMessage } from '@/lib/api/errors';
+import { deletionHolds, safeguardsQuery } from '@/lib/api/lifecycle';
 import { keys, projectQuery, retentionQuery } from '@/lib/api/queries';
 import { formatNumber, formatRetention, pluralize } from '@/lib/format';
 import { useCan } from '@/lib/permissions';
@@ -52,9 +52,13 @@ function RetentionSettings() {
 function RetentionForm({ project }: { project: Project }) {
   const queryClient = useQueryClient();
   const status = useQuery(retentionQuery(project.id));
-  const [days, setDays] = useState(project.retentionDays);
+  const [picked, setDays] = useState(project.retentionDays);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const manage = useCan()('retention.manage');
+  // Unknown while loading or after a failure: the server refuses a lower window under a lock or pause either way.
+  const hold = deletionHolds(useQuery(safeguardsQuery(project.id)).data)[0];
+  // A shorter window picked before the lock or pause was known falls back to the current one.
+  const days = hold ? Math.max(picked, project.retentionDays) : picked;
   const lowering = days < project.retentionDays;
   const changed = days !== project.retentionDays;
   const cutoff = new Date(Date.now() - days * DAY);
@@ -72,10 +76,12 @@ function RetentionForm({ project }: { project: Project }) {
       toast.success(`Retention set to ${formatRetention(updated.retentionDays)}`, {
         description: lowering
           ? `${doomed === undefined ? 'Events' : pluralize(doomed, 'event')} past the new window ${doomed === 1 ? 'was' : 'were'} permanently deleted.`
-          : 'Future events will be kept longer.',
+          : undefined,
       });
     },
     onError: (error) => {
+      // A lock or pause placed since this page loaded refuses it: show it.
+      queryClient.invalidateQueries({ queryKey: safeguardsQuery(project.id).queryKey });
       if (!(error instanceof ApiRequestError && error.code === 'confirmation_required'))
         toast.error('Could not change retention', { description: errorMessage(error) });
     },
@@ -85,10 +91,7 @@ function RetentionForm({ project }: { project: Project }) {
     <div className="flex flex-col gap-5">
       <SettingsSection
         description={
-          <>
-            Events older than the retention window are <span className="font-medium text-foreground">permanently deleted</span> — from search,
-            dashboards, entity pages and exports. There is no archive and no undo.
-          </>
+          manage ? 'Older events are permanently deleted.' : 'Older events are permanently deleted. Only owners and admins can change this.'
         }
         footer={
           manage ? (
@@ -112,35 +115,28 @@ function RetentionForm({ project }: { project: Project }) {
         }
         title="Retention"
       >
-        {manage ? null : <AdminNote>Only workspace owners and admins can change how long this project keeps events.</AdminNote>}
-        <RetentionPicker current={project.retentionDays} disabled={!manage} onChange={setDays} value={days} />
+        <RetentionPicker current={project.retentionDays} disabled={!manage} min={hold ? project.retentionDays : 0} onChange={setDays} value={days} />
+        {hold && manage ? <p className="text-sm">{SAFEGUARD_COPY[hold.kind].name} is on, so retention can only be raised.</p> : null}
         {lowering ? (
-          <div
-            className="tm-fade-in flex items-start gap-2.5 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2.5 text-sm"
-            role="status"
-          >
+          <div className="tm-fade-in flex items-start gap-2.5 rounded-lg bg-destructive/5 px-3 py-2.5 text-sm" role="status">
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
             <p>
               Lowering to {formatRetention(days)} deletes every event before{' '}
               <Timestamp className="font-medium" format="full" iso={cutoff.toISOString()} />.{' '}
-              <DoomedCount count={doomed} error={preview.isError} loading={preview.isFetching} /> It happens as soon as you confirm.
+              <DoomedCount count={doomed} error={preview.isError} loading={preview.isFetching} />
             </p>
           </div>
         ) : changed ? (
-          <p className="text-muted-foreground text-sm">Raising retention keeps future events longer. Events already deleted do not come back.</p>
+          <p className="text-muted-foreground text-sm">Events already deleted do not come back.</p>
         ) : null}
       </SettingsSection>
 
-      <SettingsSection
-        description="Logbird checks for expired events every hour. Lowering retention starts deletion immediately. Saving can take several minutes on a large project."
-        title="Status"
-      >
+      <SettingsSection help="Logbird deletes expired events every hour, and right after retention is lowered." title="Deletion status">
         {status.isPending ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Skeleton className="h-12" />
-            <Skeleton className="h-12" />
-            <Skeleton className="h-12" />
-            <Skeleton className="h-12" />
+          <div className="grid gap-x-6 gap-y-5 sm:grid-cols-3">
+            <Skeleton className="h-10" />
+            <Skeleton className="h-10" />
+            <Skeleton className="h-10" />
           </div>
         ) : status.isError ? (
           <ErrorState className="py-6" error={status.error} onRetry={() => status.refetch()} title="Retention status is unavailable" />
@@ -148,6 +144,8 @@ function RetentionForm({ project }: { project: Project }) {
           <RetentionStatusGrid status={status.data} />
         )}
       </SettingsSection>
+
+      <ProtectionSection project={project} />
 
       <LowerRetentionDialog
         cutoff={cutoff}
@@ -172,7 +170,7 @@ function DoomedCount({ count, loading, error }: { count: number | undefined; loa
     return (
       <span>
         That is <span className="font-semibold tabular-nums">{pluralize(count, 'event')}</span>
-        {count === 0 ? ' — nothing is old enough to be removed yet.' : '.'}
+        {count === 0 ? ': nothing is old enough yet.' : '.'}
       </span>
     );
   if (loading)
@@ -185,24 +183,26 @@ function DoomedCount({ count, loading, error }: { count: number | undefined; loa
   return null;
 }
 
-const RUN_OUTCOME: Record<string, string> = {
-  completed: 'success',
-  succeeded: 'success',
-  failed: 'failure',
-  running: 'unknown',
-  staging: 'unknown',
-  materializing: 'unknown',
-  canceled: 'unknown',
-};
 // The hourly run's background states (#268): deleting in ClickHouse while ingest and reads continue.
-const RUN_LABEL: Record<string, string> = { staging: 'Preparing', materializing: 'Finishing', canceled: 'Skipped' };
+const RUN_LABEL: Record<string, string> = { staging: 'Preparing', materializing: 'Finishing', canceled: 'Skipped', failed: 'Failed' };
 
 function RetentionStatusGrid({ status }: { status: RetentionStatus }) {
   const run = status.lastRun;
+  // The storage limit deletes events whatever protection is on: said once a pause makes it the only limit left.
+  const storage = status.purgePaused ? status.storageExpiryFrom : null;
   return (
-    <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
-      <StatusItem label="Current window">{formatRetention(status.retentionDays)}</StatusItem>
-      <StatusItem detail={status.oldestEventAt ? <Timestamp format="relative" iso={status.oldestEventAt} /> : null} label="Oldest event">
+    <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-3">
+      <StatusItem
+        detail={
+          storage ? (
+            <span data-testid="storage-limit">
+              Deleted from <Timestamp format="date" iso={storage} /> despite the pause: events are stored for at most{' '}
+              {formatNumber(status.storageLimitDays ?? EVENT_STORAGE_LIMIT_DAYS)} days.
+            </span>
+          ) : null
+        }
+        label="Oldest event"
+      >
         {status.oldestEventAt ? (
           <Timestamp format="date" iso={status.oldestEventAt} />
         ) : (
@@ -211,44 +211,35 @@ function RetentionStatusGrid({ status }: { status: RetentionStatus }) {
       </StatusItem>
       <StatusItem
         detail={
-          run ? (
-            run.error ? (
-              <span className="text-destructive">{run.error}</span>
-            ) : run.status === 'running' ? (
-              <span data-testid="purge-running">
-                Still removing events from before <Timestamp format="date" iso={run.cutoff} />, in the background. Started{' '}
-                <Timestamp format="full" iso={run.startedAt} />.
-              </span>
-            ) : (
-              <>
-                {run.deletedEvents === null ? 'Removed' : `Removed ${pluralize(run.deletedEvents, 'event')}`} before{' '}
-                <Timestamp format="date" iso={run.cutoff} />
-              </>
-            )
+          !run ? null : run.error ? (
+            <span className="text-destructive">{run.error}</span>
+          ) : run.status === 'running' ? (
+            <span data-testid="purge-running">
+              Removing events from before <Timestamp format="date" iso={run.cutoff} />
+            </span>
+          ) : run.deletedEvents ? (
+            `Removed ${pluralize(run.deletedEvents, 'event')}`
           ) : null
         }
-        label="Last purge"
+        label="Last deletion"
       >
-        {run?.status === 'running' ? (
-          // Still deleting: say when it started, never imply it is done.
+        {!run ? (
+          <span className="font-normal text-muted-foreground">None yet</span>
+        ) : run.status === 'running' ? (
           <>
             <Loader2Icon aria-hidden className="size-3.5 animate-spin text-muted-foreground motion-reduce:animate-none" />
-            <span>Running</span>
-            <span className="font-normal text-muted-foreground">
-              started <Timestamp format="relative" iso={run.startedAt} />
+            <span>
+              Started <Timestamp format="relative" iso={run.startedAt} />
             </span>
           </>
-        ) : run ? (
-          <>
-            <OutcomeDot outcome={RUN_OUTCOME[run.status] ?? 'unknown'} />
-            <span className="capitalize">{RUN_LABEL[run.status] ?? run.status}</span>
-            <Timestamp className="font-normal text-muted-foreground" format="relative" iso={run.finishedAt ?? run.startedAt} />
-          </>
         ) : (
-          <span className="font-normal text-muted-foreground">No purge has run yet</span>
+          <>
+            {RUN_LABEL[run.status] ? <span className={run.status === 'failed' ? 'text-destructive' : undefined}>{RUN_LABEL[run.status]}</span> : null}
+            <Timestamp format="relative" iso={run.finishedAt ?? run.startedAt} />
+          </>
         )}
       </StatusItem>
-      <NextPurge at={status.nextPurgeAt} running={run?.status === 'running'} />
+      <NextPurge at={status.nextPurgeAt} paused={status.purgePaused} running={run?.status === 'running'} />
     </dl>
   );
 }
@@ -296,34 +287,21 @@ function LowerRetentionDialog({
             <AlertDialogMedia className="bg-destructive/10 text-destructive">
               <TriangleAlertIcon />
             </AlertDialogMedia>
-            <AlertDialogTitle>{doomed ? `Permanently delete ${formatNumber(doomed)} events?` : 'Permanently delete older events?'}</AlertDialogTitle>
+            <AlertDialogTitle>{doomed ? `Permanently delete ${pluralize(doomed, 'event')}?` : 'Permanently delete older events?'}</AlertDialogTitle>
             <AlertDialogDescription>
               Lowering <span className="font-medium text-foreground">{project.name}</span> from {formatRetention(project.retentionDays)} to{' '}
               {formatRetention(days)} deletes every event before{' '}
-              <Timestamp className="font-medium text-foreground" format="full" iso={cutoff.toISOString()} />. They are removed from search, dashboards
-              and exports, and cannot be recovered.
+              <Timestamp className="font-medium text-foreground" format="full" iso={cutoff.toISOString()} />. They cannot be recovered.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="confirm-slug">
               Type <span className="font-mono font-semibold">{project.slug}</span> to confirm
             </Label>
-            <Input
-              autoComplete="off"
-              autoFocus
-              id="confirm-slug"
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder={project.slug}
-              spellCheck={false}
-              value={typed}
-            />
+            <Input autoComplete="off" autoFocus id="confirm-slug" onChange={(e) => setTyped(e.target.value)} spellCheck={false} value={typed} />
             {error ? <p className="text-destructive text-xs">{error}</p> : null}
           </div>
-          <PendingHint
-            pending={pending}
-            slow="Deleting events older than the new window…"
-            slower="Large projects can take a minute. Search keeps working; the project briefly answers “busy” while rollups rebuild."
-          />
+          <PendingHint pending={pending} slow="Deleting events older than the new window…" slower="Large projects can take several minutes." />
           <AlertDialogFooter>
             <AlertDialogCancel type="button">Keep {formatRetention(project.retentionDays)}</AlertDialogCancel>
             <Button disabled={!matches} loading={pending} type="submit" variant="destructive">

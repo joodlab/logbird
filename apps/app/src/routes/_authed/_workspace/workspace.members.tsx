@@ -1,6 +1,5 @@
-import { TypePill } from '@logbird/ui/components/badges';
 import { CopyButton } from '@logbird/ui/components/copy-button';
-import { EmptyState, ErrorState } from '@logbird/ui/components/states';
+import { ErrorState } from '@logbird/ui/components/states';
 import { Button } from '@logbird/ui/components/ui/button';
 import { useConfirm } from '@logbird/ui/components/ui/confirm';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@logbird/ui/components/ui/dropdown-menu';
@@ -8,11 +7,11 @@ import { NativeSelect, NativeSelectOption } from '@logbird/ui/components/ui/nati
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@logbird/ui/components/ui/tooltip';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { Loader2Icon, LogOutIcon, MailIcon, MoreHorizontalIcon, RotateCwIcon, ShieldIcon, UserMinusIcon, XIcon } from 'lucide-react';
+import { MoreHorizontalIcon } from 'lucide-react';
 import { z } from 'zod';
 import { UserAvatar } from '@/components/account/user-avatar';
 import { InviteForm } from '@/components/members/invite-form';
-import { InviteLinkPanel, PanelHeading } from '@/components/members/invite-link-panel';
+import { InviteLinkPanel } from '@/components/members/invite-link-panel';
 import { SettingsSection } from '@/components/settings-section';
 import { Timestamp } from '@/components/timestamp';
 import { WorkspaceLinkNotice } from '@/components/workspace-link-notice';
@@ -76,32 +75,32 @@ function MembersSettings() {
   return (
     <div className="flex flex-col gap-5">
       {me.data ? <WorkspaceLinkNotice active={workspace} linked={linkedWorkspace} organizations={me.data.organizations} /> : null}
-      <SettingsSection
-        description={
-          <>
-            Everyone in <span className="font-medium text-foreground">{org.data?.name ?? 'this workspace'}</span> can see every project. Invite
-            someone by email, or share a link with a group.
-          </>
-        }
-        title="Invite people"
-      >
-        {/* Explicit minmax(0,1fr) tracks + min-w-0: an implicit auto track grows to the untruncated invite URL on phones. */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-0 lg:divide-x">
-          <div className="flex min-w-0 flex-col gap-3 lg:pe-6" data-testid="invite-by-email">
-            <PanelHeading
-              description="A personal link for one address, valid for 48 hours. Copy it from Pending invitations."
-              icon={MailIcon}
-              title="Email invitation"
-            />
-            <InviteForm />
-          </div>
-          <div className="min-w-0 max-lg:border-t max-lg:pt-6 lg:ps-6">
+      {canManage ? (
+        <SettingsSection title="Invite people">
+          {/* Explicit minmax(0,1fr) tracks + min-w-0: an implicit auto track grows to the untruncated invite URL on phones. */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-10">
+            <div className="flex min-w-0 flex-col gap-3" data-testid="invite-by-email">
+              <h3 className="flex h-(--control-size-compact) items-center font-medium text-sm">By email</h3>
+              <InviteForm />
+            </div>
             <InviteLinkPanel />
           </div>
-        </div>
-      </SettingsSection>
+        </SettingsSection>
+      ) : null}
 
-      <SettingsSection title={`Members${org.data ? ` · ${org.data.members.length}` : ''}`}>
+      <SettingsSection
+        description={canManage ? undefined : 'Only owners and admins can invite people and change roles.'}
+        help={
+          <span className="flex flex-col gap-1">
+            {(['owner', 'admin', 'member'] as Role[]).map((r) => (
+              <span key={r}>
+                {ROLE_INFO[r].label}: {ROLE_INFO[r].description}
+              </span>
+            ))}
+          </span>
+        }
+        title="Members"
+      >
         {org.isPending ? (
           <div className="flex flex-col gap-2">
             {placeholderKeys(3).map((k) => (
@@ -111,21 +110,19 @@ function MembersSettings() {
         ) : org.isError ? (
           <ErrorState error={org.error} onRetry={() => org.refetch()} size="sm" />
         ) : (
-          <ul className="divide-y rounded-lg border" data-testid="members-list">
+          <ul className="divide-y" data-testid="members-list">
             {members.map((m) => {
               const p = permissions(m);
               const name = m.user.name || m.user.email;
               return (
-                <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3" key={m.id}>
+                <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-3" key={m.id}>
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <UserAvatar size="md" user={{ id: m.userId, name: m.user.name, email: m.user.email }} />
                     <div className="flex min-w-0 flex-col">
                       <span className="truncate font-medium text-sm" dir="auto">
                         {name} {p.self ? <span className="font-normal text-muted-foreground">(you)</span> : null}
                       </span>
-                      <span className="truncate text-muted-foreground text-xs">
-                        {m.user.email} · joined <Timestamp format="date" iso={new Date(m.createdAt).toISOString()} />
-                      </span>
+                      {m.user.name ? <span className="truncate text-muted-foreground text-xs">{m.user.email}</span> : null}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 ps-11 sm:ps-0">
@@ -145,12 +142,12 @@ function MembersSettings() {
                         ))}
                       </NativeSelect>
                     ) : (
-                      <Tooltip>
-                        <TooltipTrigger render={<span />}>
-                          <TypePill tone={m.role === 'owner' ? 'brand' : 'neutral'}>
-                            {m.role === 'owner' ? <ShieldIcon className="me-1 size-3" /> : null}
-                            {roleLabel(m.role).toLowerCase()}
-                          </TypePill>
+                      <Tooltip toggleable>
+                        <TooltipTrigger
+                          className="cursor-default rounded-sm text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          type="button"
+                        >
+                          {roleLabel(m.role)}
                         </TooltipTrigger>
                         <TooltipContent>
                           {p.lastOwner
@@ -180,7 +177,6 @@ function MembersSettings() {
                             }}
                             variant="destructive"
                           >
-                            <UserMinusIcon />
                             Remove from workspace
                           </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -196,49 +192,28 @@ function MembersSettings() {
         )}
       </SettingsSection>
 
-      <SettingsSection
-        description="People who were invited but have not accepted yet. Re-sending extends the link by 48 hours."
-        title={`Pending invitations${org.data ? ` · ${pending.length}` : ''}`}
-      >
-        {org.isPending ? (
-          <Skeleton className="h-14 w-full" />
-        ) : org.isError && (!org.data || pending.length === 0) ? (
-          // The list could not be loaded: never claim there are none.
-          <ErrorState error={org.error} onRetry={() => org.refetch()} size="sm" title="Could not load pending invitations" />
-        ) : pending.length === 0 ? (
-          <EmptyState
-            description="Invite someone above — they show up here until they accept."
-            icon={MailIcon}
-            size="sm"
-            title="No pending invitations"
-          />
-        ) : (
-          <ul className="divide-y rounded-lg border" data-testid="pending-invitations">
+      {pending.length ? (
+        <SettingsSection title="Pending invitations">
+          <ul className="divide-y" data-testid="pending-invitations">
             {pending.map((i) => (
-              <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3" key={i.id}>
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-dashed text-muted-foreground">
-                    <MailIcon className="size-3.5" />
+              <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-3" key={i.id}>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-sm">{i.email}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {roleLabel(i.role ?? 'member')}, expires <Timestamp format="relative" iso={new Date(i.expiresAt).toISOString()} />
                   </span>
-                  <div className="flex min-w-0 flex-col">
-                    <span className="truncate text-sm">{i.email}</span>
-                    <span className="text-muted-foreground text-xs">
-                      {roleLabel(i.role ?? 'member').toLowerCase()} · expires{' '}
-                      <Timestamp format="relative" iso={new Date(i.expiresAt).toISOString()} />
-                    </span>
-                  </div>
                 </div>
                 {canManage ? (
-                  <div className="flex items-center gap-1 ps-11 sm:ps-0">
+                  <div className="flex items-center gap-1">
                     <CopyButton label="Copy link" showLabel size="sm" value={invitationUrl(i.id)} variant="outline" />
                     <Button
                       disabled={resend.isPending}
+                      loading={resend.isPending && resend.variables?.email === i.email}
                       onClick={() => resend.mutate({ email: i.email, role: (i.role ?? 'member') as Role, resend: true })}
                       size="sm"
                       variant="ghost"
                     >
-                      {resend.isPending && resend.variables?.email === i.email ? <Loader2Icon className="animate-spin" /> : <RotateCwIcon />}
-                      Resend
+                      Resend email
                     </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger render={<Button aria-label={`Actions for ${i.email}`} size="icon-sm" variant="ghost" />}>
@@ -257,7 +232,6 @@ function MembersSettings() {
                           }}
                           variant="destructive"
                         >
-                          <XIcon />
                           Cancel invitation
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -267,34 +241,17 @@ function MembersSettings() {
               </li>
             ))}
           </ul>
-        )}
-      </SettingsSection>
-
-      <SettingsSection title="Roles">
-        <ul className="grid gap-2 sm:grid-cols-3">
-          {(['owner', 'admin', 'member'] as Role[]).map((r) => (
-            <li className="flex flex-col gap-0.5 rounded-lg border p-3" key={r}>
-              <span className="font-medium text-sm">{ROLE_INFO[r].label}</span>
-              <span className="text-muted-foreground text-xs">{ROLE_INFO[r].description}</span>
-            </li>
-          ))}
-        </ul>
-      </SettingsSection>
+        </SettingsSection>
+      ) : null}
 
       {/* Any member may leave; the last owner may not, since nobody could manage the workspace after them (#2). */}
       {org.data ? (
         <SettingsSection
-          description={
-            lastOwnerSelf
-              ? 'You are the only owner. Make another member an owner first, so someone can still manage the workspace.'
-              : `You lose access to every project in ${org.data.name}. An owner or admin can invite you again.`
-          }
-          title="Leave this workspace"
-        >
-          <div>
+          action={
             <Button
               data-testid="leave-workspace"
-              disabled={lastOwnerSelf || leave.isPending}
+              disabled={lastOwnerSelf}
+              loading={leave.isPending}
               onClick={async () => {
                 const workspace = org.data;
                 if (!workspace) return;
@@ -309,11 +266,14 @@ function MembersSettings() {
               size="sm"
               variant="outline"
             >
-              {leave.isPending ? <Loader2Icon className="animate-spin" /> : <LogOutIcon />}
               Leave workspace
             </Button>
-          </div>
-        </SettingsSection>
+          }
+          description={
+            lastOwnerSelf ? 'You are the only owner. Make another member an owner first.' : `You lose access to every project in ${org.data.name}.`
+          }
+          title="Leave workspace"
+        />
       ) : null}
     </div>
   );

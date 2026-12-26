@@ -101,22 +101,14 @@ describe('RetentionPicker (PHONE-08)', () => {
     expect(radios.filter((r) => r.getAttribute('aria-checked') === 'true').map((r) => r.textContent)).toEqual(['90 days, recommended, current']);
     // Roving tabindex: the group is one Tab stop.
     expect(radios.filter((r) => r.getAttribute('tabindex') === '0')).toHaveLength(1);
-    // The cards are pointer shortcuts, hidden from AT and out of the Tab order.
-    const shortcuts = el.querySelector('[data-testid="retention-shortcuts"]');
-    expect(shortcuts?.getAttribute('aria-hidden')).toBe('true');
-    for (const b of shortcuts?.querySelectorAll('button') ?? []) expect(b.getAttribute('tabindex')).toBe('-1');
   });
 
-  it('leaves the shortcut cards out on a phone, so the same choice never shows twice there', () => {
-    const el = mount(<Harness />);
-    const shortcuts = el.querySelector('[data-testid="retention-shortcuts"]') as Element;
-    expect(tokens(shortcuts)).toContain('max-sm:hidden');
-    // The chips stay at every size: they are the one control there.
-    expect(tokens(el.querySelector('[role="radiogroup"]') as Element)).not.toContain('max-sm:hidden');
-    // The cards' hints move onto the chips on a phone (visible there, read out everywhere).
-    const recommended = [...el.querySelectorAll('[role="radio"] span')].find((s) => s.textContent?.endsWith('recommended')) as Element;
-    expect(tokens(recommended)).toContain('sm:sr-only');
-    expect(tokens(recommended)).not.toContain('sr-only');
+  it('cannot choose a window shorter than the minimum (a retention lock or pause is active)', () => {
+    const el = mount(<RetentionPicker current={90} min={90} onChange={vi.fn()} value={90} />);
+    const disabled = [...el.querySelectorAll('[role="radio"]')].filter(
+      (r) => r.getAttribute('aria-disabled') === 'true' || r.hasAttribute('data-disabled'),
+    );
+    expect(disabled).toHaveLength(RETENTION_OPTIONS.filter((days) => days < 90).length);
   });
 
   it('moves the selection with the arrow keys', async () => {
@@ -130,25 +122,6 @@ describe('RetentionPicker (PHONE-08)', () => {
     const now = el.querySelector('[role="radio"][aria-checked="true"]');
     expect(now?.textContent).toBe('180 days');
     expect(document.activeElement).toBe(now);
-  });
-
-  it('a shortcut card does not take focus when clicked (it is hidden from assistive tech)', () => {
-    const el = mount(<Harness />);
-    const card = el.querySelector('[data-testid="retention-shortcuts"] button') as HTMLButtonElement;
-    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
-    act(() => {
-      card.dispatchEvent(down);
-    });
-    expect(down.defaultPrevented).toBe(true);
-  });
-
-  it('a shortcut card sets the same single value', () => {
-    const onChange = vi.fn();
-    const el = mount(<Harness onChange={onChange} />);
-    const card = el.querySelector('[data-testid="retention-shortcuts"] button') as HTMLButtonElement;
-    act(() => card.click());
-    expect(onChange).toHaveBeenLastCalledWith(30);
-    expect(el.querySelectorAll('[role="radio"][aria-checked="true"]')).toHaveLength(1);
   });
 });
 

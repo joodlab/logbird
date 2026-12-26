@@ -7,13 +7,10 @@ import { Textarea } from '@logbird/ui/components/ui/textarea';
 import { useForm } from '@tanstack/react-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { ArrowRightIcon, BookOpenIcon, Loader2Icon } from 'lucide-react';
+import { ArrowRightIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { AdminNote } from '@/components/admin-gate';
 import { SettingsSection } from '@/components/settings-section';
-import { ProgressRing } from '@/components/setup/steps';
-import { Timestamp } from '@/components/timestamp';
 import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
 import { keys, projectQuery, projectSetupQuery } from '@/lib/api/queries';
@@ -35,7 +32,7 @@ function GeneralSettings() {
   return <GeneralForm key={project.data.id + project.data.name} project={project.data} />;
 }
 
-function GeneralForm({ project }: { project: { id: string; name: string; slug: string; description: string | null; createdAt: string } }) {
+function GeneralForm({ project }: { project: { id: string; name: string; slug: string; description: string | null } }) {
   const queryClient = useQueryClient();
   const manage = useCan()('project.update');
   const save = useMutation({
@@ -66,7 +63,7 @@ function GeneralForm({ project }: { project: { id: string; name: string; slug: s
         }}
       >
         <SettingsSection
-          description="How this project appears across the console."
+          description={manage ? undefined : 'Only owners and admins can edit this project.'}
           footer={
             manage ? (
               <form.Subscribe selector={(s) => [s.isDirty, s.isSubmitting, s.canSubmit] as const}>
@@ -77,8 +74,7 @@ function GeneralForm({ project }: { project: { id: string; name: string; slug: s
                         Discard
                       </Button>
                     ) : null}
-                    <Button disabled={!dirty || submitting || !canSubmit} size="sm" type="submit">
-                      {submitting ? <Loader2Icon className="animate-spin" /> : null}
+                    <Button disabled={!dirty || !canSubmit} loading={submitting} size="sm" type="submit">
                       Save changes
                     </Button>
                   </>
@@ -88,28 +84,32 @@ function GeneralForm({ project }: { project: { id: string; name: string; slug: s
           }
           title="Project"
         >
-          {manage ? null : <AdminNote>Only workspace owners and admins can rename this project or change its description.</AdminNote>}
           <form.Field name="name" validators={{ onChange: nameSchema }}>
             {(field) => {
               const message = fieldErrorMessage(field.state.meta.errors);
               return (
-                <div className="flex max-w-xl flex-col gap-1.5">
+                <div className="flex flex-col gap-1.5">
                   <Label htmlFor="settings-name">Name</Label>
                   <Input
+                    aria-describedby={message ? 'settings-name-error' : undefined}
                     aria-invalid={Boolean(message) || undefined}
                     disabled={!manage}
                     id="settings-name"
                     onChange={(e) => field.handleChange(e.target.value)}
                     value={field.state.value}
                   />
-                  {message ? <p className="text-destructive text-xs">{message}</p> : null}
+                  {message ? (
+                    <p className="text-destructive text-xs" id="settings-name-error" role="alert">
+                      {message}
+                    </p>
+                  ) : null}
                 </div>
               );
             }}
           </form.Field>
           <form.Field name="description">
             {(field) => (
-              <div className="flex max-w-xl flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5">
                 <Label htmlFor="settings-description">Description</Label>
                 <Textarea
                   className="min-h-20"
@@ -117,30 +117,23 @@ function GeneralForm({ project }: { project: { id: string; name: string; slug: s
                   id="settings-description"
                   maxLength={280}
                   onChange={(e) => field.handleChange(e.target.value)}
-                  placeholder="What sends events to this project?"
                   value={field.state.value}
                 />
-                <p className="text-muted-foreground text-xs tabular-nums">{field.state.value.length}/280</p>
               </div>
             )}
           </form.Field>
         </SettingsSection>
       </form>
 
-      <SettingsSection description="Use these when calling the API or filing an issue." title="Identifiers">
+      <SettingsSection title="Identifiers">
         <dl className="grid gap-3 text-sm sm:grid-cols-[140px_1fr]">
-          <dt className="text-muted-foreground">Project id</dt>
+          <dt className="text-muted-foreground">Project ID</dt>
           <dd>
             <CopyValue value={project.id} />
           </dd>
           <dt className="text-muted-foreground">Slug</dt>
-          <dd className="flex flex-col gap-0.5">
-            <CopyValue value={project.slug} />
-            <span className="text-muted-foreground text-xs">Typed to confirm destructive changes (retention, deletion).</span>
-          </dd>
-          <dt className="text-muted-foreground">Created</dt>
           <dd>
-            <Timestamp format="full" iso={project.createdAt} />
+            <CopyValue value={project.slug} />
           </dd>
         </dl>
       </SettingsSection>
@@ -152,46 +145,22 @@ function GeneralForm({ project }: { project: { id: string; name: string; slug: s
 
 /** The Setup page's permanent home once the sidebar stops promoting it (setup completed at least once). */
 function IntegrationGuide({ projectId }: { projectId: string }) {
-  const setup = useQuery(projectSetupQuery(projectId));
-  const data = setup.data;
+  const { data } = useQuery(projectSetupQuery(projectId));
   return (
     <SettingsSection
-      description="Setup checklist, ingest snippets, the recommended event envelope, query language and keyboard shortcuts."
-      title="Integration guide"
-    >
-      <div className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center" data-testid="settings-integration-guide">
-        <span className="flex min-w-0 flex-1 items-center gap-3">
-          {data ? (
-            <ProgressRing className="shrink-0" done={data.progress.done} size={20} total={data.progress.total} />
-          ) : (
-            <BookOpenIcon className="size-5 shrink-0 text-muted-foreground" />
-          )}
-          <span className="flex min-w-0 flex-col">
-            <span className="font-medium text-sm">
-              {!data
-                ? 'Setup'
-                : data.complete
-                  ? 'Setup complete'
-                  : data.completedAt
-                    ? `${data.progress.done} of ${data.progress.total} checks passing`
-                    : `${data.progress.done} of ${data.progress.total} setup steps done`}
-            </span>
-            <span className="text-muted-foreground text-xs">
-              {data?.completedAt ? (
-                <>
-                  First completed <Timestamp format="date" iso={data.completedAt} /> · checks stay live
-                </>
-              ) : (
-                'Checked live against what this project receives.'
-              )}
-            </span>
-          </span>
-        </span>
-        <Button className="self-start sm:self-auto" render={<Link params={{ projectId }} to="/p/$projectId/setup" />} size="sm" variant="outline">
+      action={
+        <Button
+          data-testid="settings-integration-guide"
+          render={<Link params={{ projectId }} to="/p/$projectId/setup" />}
+          size="sm"
+          variant="outline"
+        >
           Open integration guide
           <ArrowRightIcon />
         </Button>
-      </div>
-    </SettingsSection>
+      }
+      description={data && !data.complete ? `${data.progress.done} of ${data.progress.total} setup steps done` : undefined}
+      title="Integration guide"
+    />
   );
 }

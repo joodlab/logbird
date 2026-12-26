@@ -155,8 +155,7 @@ export function DeliveryLog({
             <span className="font-mono">
               {host}
               {path}
-            </span>{' '}
-            · the last 30 days, newest first
+            </span>
           </SheetDescription>
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
@@ -204,17 +203,13 @@ export function DeliveryLog({
             <ErrorState error={log.error} onRetry={() => log.refetch()} size="sm" title="Could not load deliveries" />
           ) : rows.length === 0 ? (
             <EmptyState
-              description={
-                status
-                  ? 'Nothing with this status in the last 30 days.'
-                  : 'Nothing sent in the last 30 days. Matching events are sent as they arrive; a test ping shows up here too.'
-              }
+              description={status ? 'Nothing with this status in the last 30 days.' : 'Nothing sent in the last 30 days.'}
               icon={HistoryIcon}
               size="sm"
               title="No deliveries"
             />
           ) : (
-            <ul aria-busy={log.isFetchingNextPage || undefined} className="flex flex-col gap-2" data-testid="webhook-deliveries">
+            <ul aria-busy={log.isFetchingNextPage || undefined} className="divide-y" data-testid="webhook-deliveries">
               {rows.map((d) => (
                 <DeliveryRow
                   blocked={Boolean(sendBlocked)}
@@ -233,8 +228,7 @@ export function DeliveryLog({
             </ul>
           )}
           {log.hasNextPage ? (
-            <Button className="self-center" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()} size="sm" variant="outline">
-              {log.isFetchingNextPage ? <Loader2Icon className="animate-spin" /> : null}
+            <Button className="self-center" loading={log.isFetchingNextPage} onClick={() => log.fetchNextPage()} size="sm" variant="outline">
               Show older deliveries
             </Button>
           ) : null}
@@ -242,10 +236,6 @@ export function DeliveryLog({
       </SheetContent>
     </Sheet>
   );
-}
-
-function statusTone(status: string): 'brand' | 'neutral' | 'failure' {
-  return status === 'failed' ? 'failure' : status === 'succeeded' ? 'brand' : 'neutral';
 }
 
 function DeliveryRow({
@@ -283,9 +273,13 @@ function DeliveryRow({
   const last = delivery.attempts.at(-1);
   const why = last ? attemptWhy(last, delivery.status === 'pending') : null;
   return (
-    <li className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
+    <li className="flex min-w-0 flex-col gap-2 py-3 first:pt-0">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <TypePill tone={statusTone(delivery.status)}>{DELIVERY_STATUS_LABEL[delivery.status] ?? delivery.status}</TypePill>
+        {delivery.status === 'failed' ? (
+          <TypePill tone="failure">{DELIVERY_STATUS_LABEL.failed}</TypePill>
+        ) : (
+          <span className="text-sm">{DELIVERY_STATUS_LABEL[delivery.status] ?? delivery.status}</span>
+        )}
         <span className="text-sm">{DELIVERY_KIND_LABEL[delivery.kind]}</span>
         {delivery.kind === 'event' ? (
           <Link
@@ -303,11 +297,11 @@ function DeliveryRow({
       </div>
       <p className="text-muted-foreground text-xs">
         {delivery.attemptCount === 0 ? 'Not attempted yet' : `${delivery.attemptCount} ${delivery.attemptCount === 1 ? 'attempt' : 'attempts'}`}
-        {last?.responseCode ? ` · last answer ${last.responseCode}` : ''}
+        {last?.responseCode ? `, last answer ${last.responseCode}` : ''}
         {last?.latencyMs != null ? ` in ${last.latencyMs} ms` : ''}
         {delivery.status === 'pending' && delivery.nextAttemptAt ? (
           <>
-            {' · next try '}
+            {', next attempt '}
             <Timestamp format="relative" iso={delivery.nextAttemptAt} />
           </>
         ) : null}
@@ -337,11 +331,10 @@ function DeliveryRow({
           <li className="flex min-w-0 flex-col gap-1 rounded-md bg-muted/40 p-2 text-xs" key={a.number}>
             <span>
               <span className="font-medium">
-                #{a.number} {ATTEMPT_STATUS_LABEL[a.status] ?? a.status}
-              </span>
-              {' · '}
+                Attempt {a.number}: {ATTEMPT_STATUS_LABEL[a.status] ?? a.status}
+              </span>{' '}
               <Timestamp format="full" iso={a.startedAt} />
-              {a.responseCode ? ` · answered ${a.responseCode}` : ''}
+              {a.responseCode ? `, answered ${a.responseCode}` : ''}
               {a.latencyMs != null ? ` in ${a.latencyMs} ms` : ''}
             </span>
             {attemptWhy(a) ? <span>{attemptWhy(a)}</span> : null}

@@ -14,18 +14,19 @@ import { Input } from '@logbird/ui/components/ui/input';
 import { Label } from '@logbird/ui/components/ui/label';
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { HourglassIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { AdminNote, AdminOnly } from '@/components/admin-gate';
+import { DisabledReason } from '@/components/admin-gate';
+import { SAFEGUARD_COPY } from '@/components/lifecycle/protection';
 import { PendingHint } from '@/components/pending-hint';
 import { SettingsSection } from '@/components/settings-section';
 import { api } from '@/lib/api/client';
 import { errorMessage } from '@/lib/api/errors';
+import { deletionHolds, safeguardsQuery } from '@/lib/api/lifecycle';
 import { keys, projectQuery } from '@/lib/api/queries';
-import { formatNumber } from '@/lib/format';
-import { useCan } from '@/lib/permissions';
+import { ADMINS_ONLY_HINT, useCan } from '@/lib/permissions';
 import { type DeleteBlock, deleteBlock, deleteBlockedMessage, secondsUntil } from '@/lib/project-delete';
 
 export const Route = createFileRoute('/_authed/_workspace/p/$projectId/settings/danger')({
@@ -45,6 +46,9 @@ function DangerZone() {
   const slugInput = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState('');
   const manage = useCan()('project.delete');
+  // The server refuses a deletion under a lock or pause whatever this page knows; a failed read does not block the button.
+  const safeguards = useQuery(safeguardsQuery(projectId));
+  const hold = deletionHolds(safeguards.data)[0];
   /** Set when the server refused because writes were still settling (503 ingest_pending / maintenance_pending). */
   const [block, setBlock] = useState<DeleteBlock | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -62,7 +66,7 @@ function DangerZone() {
       // The deletion keeps running if the person left this page meanwhile: only bring them home when they are still
       // inside the deleted project (its pages would 404 now).
       const stillHere = router.state.location.pathname.startsWith(`/p/${projectId}`);
-      toast.success(`Deleted ${project.data?.name}`, { description: 'The project and all of its events are gone.' });
+      toast.success(`Deleted ${project.data?.name}`);
       // Leave first, then drop the deleted project's cache: mounted project pages would otherwise refetch it into 404s.
       if (stillHere) await navigate({ to: '/' });
       queryClient.removeQueries({ queryKey: keys.project(projectId) });
@@ -75,6 +79,8 @@ function DangerZone() {
     onError: (error, slug) => {
       const refused = deleteBlock(error);
       if (refused === null) {
+        // A lock or pause placed since this page loaded refuses it: show it.
+        queryClient.invalidateQueries({ queryKey: safeguardsQuery(projectId).queryKey });
         toast.error('Could not delete the project', { description: errorMessage(error) });
         return;
       }
@@ -95,27 +101,31 @@ function DangerZone() {
     <div className="flex flex-col gap-5">
       <SettingsSection
         description={
-          <>
-            Deletes <span className="font-medium text-foreground">{p.name}</span>, its API keys, saved views and every stored event. Products still
-            sending to its keys will get 401s. This cannot be undone.
-          </>
+          hold ? (
+            <>
+              {SAFEGUARD_COPY[hold.kind].name} is on.{' '}
+              <Link className="text-foreground underline underline-offset-4" params={{ projectId }} to="/p/$projectId/settings/retention">
+                Release it
+              </Link>{' '}
+              before deleting this project.
+            </>
+          ) : (
+            'Permanently deletes this project and all its events. Its API keys stop working.'
+          )
         }
         footer={
-          <AdminOnly allowed={manage}>
-            <Button disabled={!manage} onClick={() => setOpen(true)} ref={deleteButton} size="sm" variant="destructive">
-              <Trash2Icon />
-              Delete project…
-            </Button>
-          </AdminOnly>
+          hold ? undefined : (
+            <DisabledReason reason={manage ? null : ADMINS_ONLY_HINT}>
+              <Button disabled={!manage || safeguards.isPending} onClick={() => setOpen(true)} ref={deleteButton} size="sm" variant="destructive">
+                <Trash2Icon />
+                Delete project…
+              </Button>
+            </DisabledReason>
+          )
         }
         title="Delete project"
         tone="danger"
-      >
-        <p className="text-muted-foreground text-sm">
-          Last 24 hours: <span className="font-medium text-foreground tabular-nums">{formatNumber(p.eventsLast24h)}</span> events received.
-        </p>
-        {manage ? null : <AdminNote>Only workspace owners and admins can delete a project.</AdminNote>}
-      </SettingsSection>
+      />
       <AlertDialog
         onOpenChange={(next) => {
           setOpen(next);
@@ -139,9 +149,7 @@ function DangerZone() {
                 <Trash2Icon />
               </AlertDialogMedia>
               <AlertDialogTitle>Delete {p.name}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Every event, key and saved view in this project is permanently deleted. Workspace activity keeps a record that you did this.
-              </AlertDialogDescription>
+              <AlertDialogDescription>Every event, key and saved view in this project is permanently deleted.</AlertDialogDescription>
             </AlertDialogHeader>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="delete-slug">
@@ -151,7 +159,6 @@ function DangerZone() {
                 autoComplete="off"
                 id="delete-slug"
                 onChange={(e) => setTyped(e.target.value)}
-                placeholder={p.slug}
                 ref={slugInput}
                 spellCheck={false}
                 value={typed}
@@ -161,9 +168,7 @@ function DangerZone() {
                 text: announced when refused and once when the wait is over, never every second. */}
             <p
               className={
-                block !== null && !remove.isPending
-                  ? 'flex items-start gap-2 rounded-lg border border-outcome-denied/30 bg-outcome-denied/[0.07] px-3 py-2.5 text-sm'
-                  : 'sr-only'
+                block !== null && !remove.isPending ? 'flex items-start gap-2 rounded-lg bg-outcome-denied/[0.07] px-3 py-2.5 text-sm' : 'sr-only'
               }
               data-testid="delete-retry-notice"
               role="status"
@@ -178,7 +183,7 @@ function DangerZone() {
             <PendingHint
               pending={remove.isPending}
               slow={`Deleting ${p.name}: removing its events, keys and saved views…`}
-              slower="Projects with many events can take a few minutes. You can leave this page — the deletion continues, and you will see a confirmation when it is done."
+              slower="This can take several minutes. You can leave this page."
             />
             <AlertDialogFooter>
               {/* While deleting, this only hides the dialog: the request keeps running. */}

@@ -17,7 +17,7 @@ import { awaiting, current } from '@/lib/api/current';
 import { workspaceActivityQuery, workspaceProjectsQuery } from '@/lib/api/queries';
 import { useCan } from '@/lib/permissions';
 import { formatTerm } from '@/lib/query-language';
-import { rangeLabel, resolveRange } from '@/lib/range';
+import { resolveRange } from '@/lib/range';
 import { createSearchCommitter } from '@/lib/search-committer';
 import { formatSearchTotal, searchTotal } from '@/lib/search-total';
 import { useConsoleZone } from '@/lib/time-zone';
@@ -138,38 +138,18 @@ function WorkspaceActivity() {
       <div className="flex flex-col gap-3 border-b px-4 py-4 sm:px-6">
         {noProjects ? (
           // A new workspace (managed before its first project exists): say what to do next.
-          <div
-            className="flex flex-col gap-3 rounded-lg border border-dashed bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between"
-            data-testid="no-projects"
-          >
-            <div className="flex flex-col gap-0.5">
-              <p className="font-medium text-sm">This workspace has no projects yet</p>
-              <p className="text-muted-foreground text-sm">
-                {canCreateProject
-                  ? 'Create your first project to get an ingest key and start sending events. Workspace actions are recorded here either way.'
-                  : 'Ask a workspace owner or admin to create the first project. Workspace actions are recorded here either way.'}
-              </p>
-            </div>
+          <div className="flex flex-col gap-3 rounded-lg bg-muted/50 p-4 sm:flex-row sm:items-center sm:justify-between" data-testid="no-projects">
+            <p className="text-sm">
+              {canCreateProject ? 'This workspace has no projects.' : 'This workspace has no projects. Ask an owner or admin to create one.'}
+            </p>
             {canCreateProject ? (
               <Button render={<Link search={{ new: true }} to="/projects" />} size="sm">
                 <FolderPlusIcon />
-                Create your first project
+                Create project
               </Button>
             ) : null}
           </div>
         ) : null}
-        <p className="max-w-3xl text-muted-foreground text-sm">
-          Logbird records its own management actions — projects, keys, retention, members, views, invite links, sign-ins, sessions and exports — into
-          this stream. It is the same event model you send, shown with the same components.{' '}
-          <a
-            className="underline underline-offset-4"
-            href="https://github.com/joodlab/logbird/blob/master/docs/workspace-audit.md"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Activity action catalogue
-          </a>
-        </p>
         {/* Search and the count on one row from sm, the area chips on a full-width row below: eight areas never fit beside
             the search box, and wrapping them under it left a ragged second line (audit P12). The source order stays search,
             chips, count (with the phone's time-zone switch), so keyboard and phone order are what they were. */}
@@ -208,7 +188,15 @@ function WorkspaceActivity() {
             ))}
           </fieldset>
           <span className="text-muted-foreground text-xs sm:col-start-2 sm:row-start-1 sm:self-center sm:justify-self-end">
-            {pages ? `${formatSearchTotal(activityTotal)} ${activityTotal.count === 1 ? 'action' : 'actions'} · ${rangeLabel(range)}` : null}
+            {pages ? `${formatSearchTotal(activityTotal)} ${activityTotal.count === 1 ? 'action' : 'actions'}` : null}
+            <a
+              className="ms-3 underline underline-offset-4 hover:text-foreground"
+              href="https://github.com/joodlab/logbird/blob/master/docs/workspace-audit.md"
+              rel="noreferrer"
+              target="_blank"
+            >
+              What each action means
+            </a>
             {/* Below md the table has no column header: name the zone here (and switch it). */}
             <TimeZoneInline className="md:hidden" />
           </span>
@@ -220,13 +208,7 @@ function WorkspaceActivity() {
         ) : (
           <EventsTable
             columns={COLUMNS}
-            empty={
-              <EmptyState
-                description="Management actions in this workspace show up here as they happen."
-                icon={ActivityIcon}
-                title="No activity in this range"
-              />
-            }
+            empty={<EmptyState icon={ActivityIcon} title="No activity in this range" />}
             fetchingMore={activity.isFetchingNextPage}
             focusFallback={() => searchInput.current}
             hasMore={activity.hasNextPage}

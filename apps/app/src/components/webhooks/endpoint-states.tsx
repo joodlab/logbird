@@ -1,7 +1,7 @@
 import type { WebhookEndpoint } from '@logbird/contracts';
 import { Button } from '@logbird/ui/components/ui/button';
 import { cn } from '@logbird/ui/lib/utils';
-import { ExternalLinkIcon, Loader2Icon, PauseCircleIcon, TriangleAlertIcon } from 'lucide-react';
+import { ExternalLinkIcon, PauseCircleIcon, TriangleAlertIcon } from 'lucide-react';
 import { useId } from 'react';
 import { CURSOR_REVIEW_DOCS, type EndpointState, endpointStates } from '@/lib/webhooks';
 
@@ -51,8 +51,7 @@ export function EndpointStates({
                 </Button>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  <Button disabled={confirming} onClick={onConfirmFilter} size="sm">
-                    {confirming ? <Loader2Icon className="animate-spin" /> : null}
+                  <Button loading={confirming} onClick={onConfirmFilter} size="sm">
                     Confirm this filter
                   </Button>
                   {/* A confirmation sends the filter it started with: an edit saved meanwhile could be overwritten. */}
@@ -94,10 +93,7 @@ function StatePanel({ state, children }: { state: EndpointState; children: React
   return (
     <section
       aria-labelledby={titleId}
-      className={cn(
-        'flex flex-col gap-2 rounded-md border p-3 text-sm',
-        hold ? 'border-outcome-denied/40 bg-outcome-denied/[0.06]' : 'border-amber-500/40 bg-amber-500/[0.06]',
-      )}
+      className={cn('flex flex-col gap-2 rounded-lg p-3 text-sm', hold ? 'bg-outcome-denied/[0.07]' : 'bg-amber-500/[0.07]')}
       data-state={state.key}
       data-testid="endpoint-state"
     >

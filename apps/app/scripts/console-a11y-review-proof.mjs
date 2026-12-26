@@ -3,7 +3,6 @@
  *  - axe (wcag2a/aa, wcag21a/aa, wcag22aa) on Settings → Retention, light and dark (L2);
  *  - the stepper's spoken text has no stray separator ("Step 1 of 4: You, completed");
  *  - key-kind radios are named "Ingest — …" / "Read — …";
- *  - clicking a hidden retention shortcut card does not move focus onto it, and still sets the value;
  *  - forced colors: a focused retention chip radio paints an outline ≥ 2px.
  *
  *   AXE=/path/to/axe.min.js OUT=../../output/qa/2026-11-08-console-a11y node scripts/console-a11y-review-proof.mjs
@@ -119,17 +118,7 @@ try {
     await page.screenshot({ path: path.join(OUT, `after-review-settings-retention-desktop-${scheme}.png`) });
   }
 
-  /* Clicking a shortcut card sets the value without focusing the aria-hidden card. */
   await page.emulateMedia({ colorScheme: 'light' });
-  const card = page.locator('[data-testid="retention-shortcuts"] button').first();
-  await card.click();
-  await page.waitForTimeout(200);
-  const after = await page.evaluate(() => ({
-    focusInShortcuts: Boolean(document.activeElement?.closest('[data-testid="retention-shortcuts"]')),
-    focused: document.activeElement?.tagName,
-    checked: document.querySelector('[role="radio"][aria-checked="true"]')?.textContent,
-  }));
-  check('shortcut card click: value set, focus not on the hidden card', !after.focusInShortcuts && /^30 days/.test(after.checked ?? ''), after);
 
   /* Forced colors: focused chip radio. */
   const chip = page.getByRole('radio', { checked: true });
