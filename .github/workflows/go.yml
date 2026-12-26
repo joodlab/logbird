@@ -1,0 +1,74 @@
+name: Go SDK
+
+on:
+  pull_request:
+    paths:
+      - 'sdks/go/**'
+      - 'examples/go-booking/**'
+      # Files outside the modules that their tests read: the version, the outbox table and the redaction cases.
+      - 'package.json'
+      - 'packages/integrations/outbox/src/sql.ts'
+      - 'sdks/dotnet/tests/Logbird.Tests/Fixtures/redaction-parity.json'
+      - '.github/workflows/go.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'sdks/go/**'
+      - 'examples/go-booking/**'
+      - 'package.json'
+      - 'packages/integrations/outbox/src/sql.ts'
+      - 'sdks/dotnet/tests/Logbird.Tests/Fixtures/redaction-parity.json'
+      - '.github/workflows/go.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go ${{ matrix.go }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        # The minimum in go.mod, and the current release.
+        go: ['1.26.x', 'stable']
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: logbird
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U ci -d logbird" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      GOTOOLCHAIN: local
+      LOGBIRD_TEST_DATABASE_URL: postgres://ci:ci@127.0.0.1:5432/logbird?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: |
+            sdks/go/outbox/integration/go.sum
+            examples/go-booking/go.sum
+      - name: Format
+        run: |
+          gofmt -d sdks/go examples/go-booking
+          test -z "$(gofmt -l sdks/go examples/go-booking)"
+      - name: SDK
+        working-directory: sdks/go
+        run: go mod tidy -diff && go vet ./... && go test -race ./...
+      - name: Outbox with lib/pq and pgx
+        working-directory: sdks/go/outbox/integration
+        run: go mod tidy -diff && go vet ./... && go test -race ./...
+      # The run against a live Logbird needs its keys and is skipped here.
+      - name: Booking example
+        working-directory: examples/go-booking
+        run: go mod tidy -diff && go vet ./... && go test -race ./...
