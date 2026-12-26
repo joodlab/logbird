@@ -4,7 +4,8 @@ Logbird counts what each workspace stores and reads, and shows it to the workspa
 the server's operator sets a limit. An operator can also give sets of limits a name ([plans](#plans)). There are no
 prices, subscriptions or payments in this feature.
 
-Contract: `packages/contracts/src/usage.ts`. The console has no usage page yet.
+Owners can open **Workspace settings**, choose **General** and select a month under **Usage**.
+The API contract is in `packages/contracts/src/usage.ts`.
 
 ## Read usage
 

@@ -8,7 +8,8 @@ Four opt-in parts, all off until you turn them on:
 - [Retention lock and retention pause](#retention-lock-and-retention-pause): events can't be deleted early, or Logbird's
   retention stops until you release it. Neither extends ClickHouse's 3,650-day storage limit.
 
-They are API-only for now; the console has no screens for them yet.
+In a project, open **Cases** and choose **Evidence requests** to review exports or **Safeguards** to review protections.
+An operator configures manifest signing on the server.
 
 ## Signed manifests
 

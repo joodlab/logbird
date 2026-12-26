@@ -45,7 +45,7 @@ function AlertsPage() {
   const overview = overviewQuery.data;
   const rules = rulesQuery.data;
   const create = (
-    <Button render={<Link params={{ projectId }} search={(prev) => ({ ...prev, rule: NEW_RULE })} to="/p/$projectId/alerts" />} size="sm">
+    <Button render={<Link params={{ projectId }} search={{ rule: NEW_RULE }} to="/p/$projectId/alerts" />} size="sm">
       Create rule
     </Button>
   );

@@ -1,8 +1,8 @@
 # Support cases
 
 A support case keeps one investigation against a ticket: which customer, what was found, who may see it, and how it ended.
-It works without MCP and without AI. The console screens are not built yet; the API, its contracts and the console's data
-hooks (`apps/app/src/lib/api/cases.ts`) are.
+Open **Cases** in a project to find a case or start an investigation. Case links respect the reader's permissions.
+You can use cases without MCP or AI.
 
 Try it on fictional data, with the local services running:
 

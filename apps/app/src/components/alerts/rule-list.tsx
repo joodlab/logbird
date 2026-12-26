@@ -21,7 +21,7 @@ export function RuleList({ projectId, rules }: { projectId: string; rules: Alert
               <Link
                 className="flex items-center gap-3 px-4 py-2.5 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50"
                 params={{ projectId }}
-                search={(prev) => ({ ...prev, rule: rule.id })}
+                search={{ rule: rule.id }}
                 to="/p/$projectId/alerts"
               >
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">

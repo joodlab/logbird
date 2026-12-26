@@ -1,7 +1,7 @@
 # Account and workspace deletion
 
-Both are permanent and API-only for now; the console has no screens for them yet. The routes need a signed-in session,
-not an API key.
+Both actions are permanent and require a signed-in session. API keys cannot authorize deletion.
+Workspace owners can request deletion under **General** in **Workspace settings**.
 
 ## Delete a workspace
 
