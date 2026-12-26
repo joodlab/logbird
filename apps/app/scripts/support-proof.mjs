@@ -341,7 +341,7 @@ try {
   // the agent page opens on 7 days.
   await page.goto(`${BASE}/p/${projectId}/support/${agentId(2)}`);
   await settle(page, 1200);
-  check('agent page defaults to the last 7 days', (await page.getByText('Done as support · Last 7 days').count()) === 1);
+  check('agent page defaults to the last 7 days', (await page.getByText('Done as support in the last 7 days').count()) === 1);
 
   // a summary query over budget → page banner + "Couldn't load" in that panel; Retry recovers everything.
   let failActions = true;

@@ -1,8 +1,9 @@
 import type { AuditEvent } from '@logbird/contracts';
-import { Fragment } from 'react';
+import { useState } from 'react';
 import { EntityLink } from '@/components/entity-link';
 import { SupportAgentLink } from '@/components/impersonation';
 import { NotRecorded, UnlinkedParty } from '@/components/not-recorded';
+import { targetEntityId } from '@/lib/entities';
 import { distinctParties, partyKey } from '@/lib/events';
 import { formatNumber } from '@/lib/format';
 
@@ -90,26 +91,24 @@ export function OperationParties({ events, projectId }: { events: readonly Audit
   }
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-sm" data-testid="operation-parties">
-      <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2" data-testid="operation-actors">
+      {/* A wider gap between causes than inside one ("Sam acting as Lina") keeps each cause together. */}
+      <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-4 gap-y-2" data-testid="operation-actors">
         <span className="text-muted-foreground text-xs">Caused by</span>
         {causes.length === 0 ? <NotRecorded /> : null}
-        {causes.slice(0, SHOWN_ACTORS).map(({ actor, agent }, index) => {
+        {causes.slice(0, SHOWN_ACTORS).map(({ actor, agent }) => {
           const key = JSON.stringify([actor ? partyKey(actor) : '', agent?.id ?? '']);
           return (
-            <Fragment key={key}>
-              {index > 0 ? <span className="text-muted-foreground">·</span> : null}
-              <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-                {agent ? (
-                  <>
-                    <SupportAgentLink agentId={agent.id} className="font-medium text-support-foreground hover:underline" projectId={projectId}>
-                      <bdi>{agent.name || agent.id}</bdi>
-                    </SupportAgentLink>
-                    <span className="text-muted-foreground text-xs">acting as</span>
-                  </>
-                ) : null}
-                {actor ? <ActorValue actor={actor} projectId={projectId} /> : <span className="text-muted-foreground">an unknown customer</span>}
-              </span>
-            </Fragment>
+            <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5" key={key}>
+              {agent ? (
+                <>
+                  <SupportAgentLink agentId={agent.id} className="font-medium text-support-foreground hover:underline" projectId={projectId}>
+                    <bdi>{agent.name || agent.id}</bdi>
+                  </SupportAgentLink>
+                  <span className="text-muted-foreground text-xs">acting as</span>
+                </>
+              ) : null}
+              {actor ? <ActorValue actor={actor} projectId={projectId} /> : <span className="text-muted-foreground">an unknown customer</span>}
+            </span>
           );
         })}
         {causes.length > SHOWN_ACTORS ? (
@@ -127,6 +126,52 @@ export function OperationParties({ events, projectId }: { events: readonly Audit
           ),
         )}
       </span>
+    </div>
+  );
+}
+
+/** How many records the operation summary lists before "Show more". */
+const SHOWN_RECORDS = 6;
+
+/**
+ * The records the operation's events name, each once, in the order first named: where to look for what else the
+ * operation touched. Nothing when no event names a record. A record past an event's indexed targets is not listed.
+ */
+export function OperationRecords({ events, projectId }: { events: readonly AuditEvent[]; projectId: string }) {
+  const [all, setAll] = useState(false);
+  const records = new Map<string, AuditEvent['targets'][number]>();
+  for (const { targets } of events) {
+    for (const target of targets) {
+      const key = JSON.stringify([target.type, target.id]);
+      // A later event may carry the name an earlier one left out.
+      if (!records.get(key)?.name) records.set(key, target);
+    }
+  }
+  if (records.size === 0) return null;
+  const shown = all ? [...records] : [...records].slice(0, SHOWN_RECORDS);
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-testid="operation-records">
+      <span className="text-muted-foreground text-xs">Records</span>
+      {shown.map(([key, record]) => (
+        <EntityLink
+          id={targetEntityId(record.type, record.id)}
+          key={key}
+          kind="target"
+          meta={record.type}
+          name={record.name || record.id}
+          projectId={projectId}
+          type={record.type}
+        />
+      ))}
+      {records.size > shown.length ? (
+        <button
+          className="text-muted-foreground text-xs underline-offset-2 hover:text-foreground hover:underline"
+          onClick={() => setAll(true)}
+          type="button"
+        >
+          Show {formatNumber(records.size - shown.length)} more
+        </button>
+      ) : null}
     </div>
   );
 }

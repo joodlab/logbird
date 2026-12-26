@@ -24,7 +24,7 @@ import { outcomeBandQuery } from '@/lib/overview-queries';
 import { withPresence } from '@/lib/presence-filter';
 import { failureSummary } from '@/lib/query-budget';
 import { formatTerm } from '@/lib/query-language';
-import { rangeLabel, rangePhrase } from '@/lib/range';
+import { rangePhrase } from '@/lib/range';
 import { useConsoleZone } from '@/lib/time-zone';
 import { useDocumentTitle } from '@/lib/use-document-title';
 
@@ -106,10 +106,6 @@ export function SupportAgentProfile({ projectId, agentId, timeline, onTimelineCh
           <div className="flex min-w-0 items-center gap-4">
             <EntityAvatar id={agentId} name={name} size="lg" />
             <div className="flex min-w-0 flex-col gap-1">
-              <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
-                <VenetianMaskIcon aria-hidden className="size-3.5 text-support" />
-                <span>Support agent</span>
-              </div>
               {self.isPending ? (
                 <Skeleton className="h-7 w-48" />
               ) : (
@@ -189,9 +185,8 @@ export function SupportAgentProfile({ projectId, agentId, timeline, onTimelineCh
               <VenetianMaskIcon />
               <AlertDescription className="text-[13px] text-foreground">
                 <span>
-                  These are the actions <bdi className="font-medium">{name}</bdi> did while signed in as customers. Each one is recorded under the
-                  customer's name; <bdi>{name}</bdi> was at the keyboard.
-                  {ownEvents > 0 ? ' What they did under their own account is on their actor page.' : null}
+                  <bdi className="font-medium">{name}</bdi> did these actions while signed in as customers. Each one is recorded under the customer's
+                  name.
                 </span>
               </AlertDescription>
             </Alert>
@@ -199,7 +194,7 @@ export function SupportAgentProfile({ projectId, agentId, timeline, onTimelineCh
             <StatTileGrid className="grid-cols-2 sm:grid-cols-3">
               <StatTile
                 className="col-span-2 sm:col-span-1"
-                label={`Done as support · ${rangeLabel(range)}`}
+                label={`Done as support in ${phrase}`}
                 loading={total === undefined && !self.isError}
                 value={self.isError && total === undefined ? failedValue : formatNumber(total ?? 0)}
               />
@@ -217,7 +212,7 @@ export function SupportAgentProfile({ projectId, agentId, timeline, onTimelineCh
             </StatTileGrid>
 
             <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
-              <Panel className="self-start" description="Click a band to filter the timeline below" title="Activity as support">
+              <Panel className="self-start" title="Activity as support">
                 <div className="p-3 pb-2">
                   {seriesData ? (
                     <OutcomeAreaChart
@@ -233,7 +228,7 @@ export function SupportAgentProfile({ projectId, agentId, timeline, onTimelineCh
                 </div>
               </Panel>
               <div className="flex min-w-0 flex-col gap-3">
-                <Panel description="Whose account they were using" title="Acted as">
+                <Panel title="Acted as">
                   {actedAs.isError && !actedAsData ? (
                     <CouldNotLoad />
                   ) : (

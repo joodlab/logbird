@@ -3,7 +3,7 @@ import type { AuditEvent } from '@logbird/contracts';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { distinguishingId, executorIdHints, OperationParties } from './operation-parties';
+import { distinguishingId, executorIdHints, OperationParties, OperationRecords } from './operation-parties';
 
 // A profile link needs the router; stand in a plain link that carries what the real one shows.
 vi.mock('@/components/entity-link', () => ({
@@ -120,8 +120,42 @@ describe('OperationParties', () => {
     const lina = actor('u1', 'Lina Haddad');
     const { actors } = show([ev(1, lina), ev(2, lina, null, sam), ev(3, null, null, sam)]);
     expect(links(actors)).toEqual(['Lina Haddad', 'Sam Support', 'Lina Haddad', 'Sam Support']);
-    expect(actors.textContent).toContain('acting asLina Haddad·Sam Support');
+    expect(actors.textContent).toContain('acting asLina HaddadSam Support');
     expect(actors.textContent).toContain('acting asan unknown customer');
+  });
+});
+
+describe('OperationRecords', () => {
+  const target = (type: string, id: string, name = '') => ({ type, id, name });
+  const naming = (n: number, targets: AuditEvent['targets']) => ({ id: `evt_${n}`, targets }) as AuditEvent;
+  const records = (events: AuditEvent[]) => {
+    act(() => root?.render(<OperationRecords events={events} projectId="prj_lab" />));
+    return host.querySelector('[data-testid="operation-records"]') as HTMLElement | null;
+  };
+
+  it('lists each record once, by the name any event gave it, and links it by type and id', () => {
+    const list = records([naming(1, [target('room', 'rm_12')]), naming(2, [target('room', 'rm_12', 'Garden room'), target('folio', 'fol_31')])]);
+    expect(links(list as HTMLElement)).toEqual(['Garden room', 'fol_31']);
+    expect([...(list as HTMLElement).querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
+      '/profile/room:rm_12',
+      '/profile/folio:fol_31',
+    ]);
+  });
+
+  it('shows nothing when no event names a record', () => {
+    expect(records([naming(1, [])])).toBeNull();
+  });
+
+  it('lists six records and shows the rest on request', () => {
+    const list = records([
+      naming(
+        1,
+        Array.from({ length: 8 }, (_, i) => target('room', `rm_${i}`)),
+      ),
+    ]) as HTMLElement;
+    expect(links(list)).toHaveLength(6);
+    act(() => list.querySelector('button')?.click());
+    expect(links(list)).toHaveLength(8);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { EntityKind, EntityProfile as Profile } from '@logbird/contracts';
-import { outcomeColor, TypePill } from '@logbird/ui/components/badges';
+import { outcomeColor } from '@logbird/ui/components/badges';
 import { CopyValue } from '@logbird/ui/components/copy-button';
 import { EntityAvatar } from '@logbird/ui/components/entity-chip';
 import { Panel } from '@logbird/ui/components/page-header';
@@ -7,12 +7,14 @@ import { StatTile, StatTileGrid } from '@logbird/ui/components/stat-card';
 import { EmptyState, ErrorState } from '@logbird/ui/components/states';
 import { Button } from '@logbird/ui/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@logbird/ui/components/ui/popover';
+import { SegmentedControl, SegmentedControlItem } from '@logbird/ui/components/ui/segmented-control';
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link } from '@tanstack/react-router';
 import { ArrowLeftIcon, BookmarkIcon, InfoIcon, Rows3Icon, SearchXIcon, VenetianMaskIcon } from 'lucide-react';
 import { ActionName } from '@/components/action-name';
 import { OutcomeAreaChart } from '@/components/charts/outcome-area-chart';
+import { RecordChangeHistory, type RecordChangesState } from '@/components/entities/record-change-history';
 import { SupportSplitPanel, useSupportCounts, WhoSegmentedControl } from '@/components/entities/support-split';
 import { EntityProfileLink } from '@/components/entity-link';
 import { Explorer, type ExplorerState } from '@/components/explorer/explorer';
@@ -38,7 +40,7 @@ import { formatNumber } from '@/lib/format';
 import { type WhoFilter, whoFilter, withWhoFilter } from '@/lib/impersonation';
 import { outcomeBandQuery } from '@/lib/overview-queries';
 import { formatTerm, scopedQuery } from '@/lib/query-language';
-import { ALL_RANGE, historyRange, rangeInSentence, rangeLabel } from '@/lib/range';
+import { ALL_RANGE, historyRange, rangeInSentence, rangeLabel, rangePhrase } from '@/lib/range';
 import { useConsoleZone } from '@/lib/time-zone';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { useRange } from '@/lib/use-range';
@@ -52,14 +54,19 @@ interface EntityProfileProps {
   targetType?: string;
   timeline: ExplorerState;
   onTimelineChange: (patch: Partial<ExplorerState>) => void;
+  /** Records only: the history's Changes view, and what it keeps in the URL. */
+  changes?: {
+    open: boolean;
+    state: RecordChangesState;
+    onChange: (patch: RecordChangesState & { open?: boolean }) => void;
+  };
 }
 
-export function EntityProfile({ projectId, section, entityId, targetType, timeline, onTimelineChange }: EntityProfileProps) {
+export function EntityProfile({ projectId, section, entityId, targetType, timeline, onTimelineChange, changes }: EntityProfileProps) {
   useConsoleZone(); // Range labels and times read the console zone: re-render when the reader switches it.
   const meta = ENTITY_SECTIONS[section];
   const kind = meta.kind;
   const profile = useQuery(entityProfileQuery(projectId, kind, entityId, timeline.range, targetType));
-  const navigate = useNavigate();
   // Never another entity's or range's numbers under this URL: a placeholder (the previous query's result) renders as
   // loading, so the name, stats, charts and related lists always belong to this entity and this range.
   const p = current(profile);
@@ -146,17 +153,14 @@ export function EntityProfile({ projectId, section, entityId, targetType, timeli
               <Skeleton className="size-11 rounded-full" />
             )}
             <div className="flex min-w-0 flex-col gap-1">
-              {/* min-h-5: the type pill's height, so the header does not grow when the profile (and its type) arrives. */}
-              <div className="flex min-h-5 items-center gap-2 text-muted-foreground text-xs">
-                <Link className="hover:text-foreground" params={{ projectId }} to={`/p/$projectId/${section}` as '/p/$projectId/actors'}>
-                  {meta.singular}
-                </Link>
-                {p?.entity.type ? <TypePill>{p.entity.type}</TypePill> : null}
-              </div>
               <h1 className="truncate font-semibold text-xl tracking-tight" dir="auto">
                 {p ? p.entity.name || displayId : <Skeleton className="h-7 w-48" />}
               </h1>
-              <CopyValue className="text-muted-foreground" value={displayId} />
+              {/* The type follows the id, so the id does not move when the profile (and its type) arrives. */}
+              <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
+                <CopyValue className="text-muted-foreground" value={displayId} />
+                {p?.entity.type ? <span className="shrink-0 font-mono text-[12px]">{p.entity.type}</span> : null}
+              </div>
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -197,18 +201,14 @@ export function EntityProfile({ projectId, section, entityId, targetType, timeli
         </div>
 
         <StatTileGrid className="grid-cols-2 sm:grid-cols-4">
-          <StatTile
-            label={`${kind === 'target' ? 'Activity' : 'Events'} · ${rangeInSentence(rangeLabel(timeline.range))}`}
-            loading={!p}
-            value={p ? formatNumber(outcomeTotal) : ''}
-          />
+          <StatTile label={`Events in ${rangeInSentence(rangePhrase(timeline.range))}`} loading={!p} value={p ? formatNumber(outcomeTotal) : ''} />
           <StatTile
             label={
               countsMentions(kind, entityId) ? (
                 // For a record whose id has one colon the server reads the rollup, which counts each time an event names
                 // the record (twice if it lists it twice). With more colons it counts the events themselves.
                 <span className="inline-flex items-center gap-1">
-                  Mentions · all time
+                  All-time mentions
                   {/* A popover, not a tooltip: it opens by click, tap or keyboard, so every reader can get the explanation. */}
                   <Popover>
                     <PopoverTrigger
@@ -228,7 +228,7 @@ export function EntityProfile({ projectId, section, entityId, targetType, timeli
                   </Popover>
                 </span>
               ) : (
-                'Events · all time'
+                'All-time events'
               )
             }
             loading={!p}
@@ -249,62 +249,49 @@ export function EntityProfile({ projectId, section, entityId, targetType, timeli
 
         <section aria-labelledby="entity-history" className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3">
-            <div className="flex min-w-0 flex-col gap-0.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               <h2 className="font-medium text-sm" id="entity-history">
                 History
               </h2>
-              <div className="min-h-4 text-muted-foreground text-xs">
-                {rangeChosen ? (
-                  <>
-                    {rangeLabel(timeline.range)}, from the time range above ·{' '}
-                    <button className="font-medium text-foreground underline-offset-2 hover:underline" onClick={clearRange} type="button">
-                      Clear time range
-                    </button>
-                  </>
-                ) : !own ? (
-                  <Skeleton className="h-4 w-56" />
-                ) : kind === 'target' ? (
-                  // The history matches this record's type and id at the same position (`record:`), but the all-time count
-                  // comes from the colon-joined rollup key, which another type can share: no exact count is claimed here.
-                  <>
-                    Every event for this record since <Timestamp format="date" iso={own.entity.firstSeen} />, newest first
-                  </>
-                ) : timeline.live ? (
-                  // The directory's count was read before live tail started: it would go stale as events stream in (#201).
-                  <>
-                    Every event since <Timestamp format="date" iso={own.entity.firstSeen} />, newest first, as it arrives
-                  </>
-                ) : (
-                  <>
-                    All {formatNumber(own.entity.events)} event{own.entity.events === 1 ? '' : 's'} since{' '}
-                    <Timestamp format="date" iso={own.entity.firstSeen} />, newest first
-                  </>
-                )}
-              </div>
+              {changes ? (
+                <SegmentedControl aria-label="History view" role="group" size="sm">
+                  {/* The open event belongs to the view it was opened in. */}
+                  <SegmentedControlItem active={!changes.open} onClick={() => changes.onChange({ open: false, ev: undefined })}>
+                    Events
+                  </SegmentedControlItem>
+                  <SegmentedControlItem active={changes.open} onClick={() => changes.onChange({ open: true, ev: undefined })}>
+                    Changes
+                  </SegmentedControlItem>
+                </SegmentedControl>
+              ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-3">
+              {/* Without a chosen range the history covers everything, and the list says so itself. */}
+              {rangeChosen ? (
+                <span className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs">
+                  {rangeLabel(timeline.range)}
+                  <button className="font-medium text-foreground underline-offset-2 hover:underline" onClick={clearRange} type="button">
+                    Clear time range
+                  </button>
+                </span>
+              ) : null}
               {/* The history spans more than the charts' range: offer the support filter whatever the charts counted. */}
-              <WhoSegmentedControl kind={kind} onWho={onWho} who={who} />
-              <button
-                className="text-muted-foreground text-xs hover:text-foreground disabled:opacity-50"
-                disabled={!timelineRange || historyQuery === null}
-                onClick={() =>
-                  timelineRange && historyQuery !== null
-                    ? navigate({
-                        to: '/p/$projectId/events',
-                        params: { projectId },
-                        search: { range: linkRange, q: historyQuery },
-                      })
-                    : undefined
-                }
-                type="button"
-              >
-                Open in the explorer →
-              </button>
+              {changes?.open ? null : <WhoSegmentedControl kind={kind} onWho={onWho} who={who} />}
             </div>
           </div>
           <div className="flex h-[600px] min-h-0 flex-col">
-            {timelineRange && baseQuery ? (
+            {timelineRange && baseQuery && changes?.open ? (
+              <RecordChangeHistory
+                baseQuery={baseQuery}
+                onChange={changes.onChange}
+                onQueryChange={(q) => onTimelineChange({ q })}
+                projectId={projectId}
+                query={timeline.q}
+                range={timelineRange}
+                record={splitTargetId(entityId, targetType ?? p?.entity.type)}
+                state={changes.state}
+              />
+            ) : timelineRange && baseQuery ? (
               <Explorer
                 baseLabel={`${kind}: ${p?.entity.name || displayId}`}
                 baseQuery={baseQuery}
@@ -328,7 +315,7 @@ export function EntityProfile({ projectId, section, entityId, targetType, timeli
         </section>
 
         <div className="grid gap-3 lg:grid-cols-[1fr_320px]">
-          <Panel description={`${rangeLabel(timeline.range)} · click a band to filter the history`} title="Activity">
+          <Panel title="Activity">
             <div className="p-3 pb-2">
               {p ? (
                 <OutcomeAreaChart data={p.series} height={236} onSelectOutcome={(o) => onTimelineChange({ q: outcomeBandQuery(o), ev: undefined })} />
@@ -344,30 +331,23 @@ export function EntityProfile({ projectId, section, entityId, targetType, timeli
                   outcomeTotal === 0 ? (
                     <p className="text-muted-foreground text-sm">No events in this range.</p>
                   ) : (
-                    <>
-                      <div className="flex h-2 overflow-hidden rounded-full bg-muted">
-                        {sortedOutcomes.map(([o, n]) => (
-                          <span key={o} style={{ width: `${(n / outcomeTotal) * 100}%`, background: outcomeColor(o) }} title={`${o}: ${n}`} />
-                        ))}
-                      </div>
-                      <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px]">
-                        {sortedOutcomes.map(([o, n]) => (
-                          <li key={o}>
-                            <button
-                              className="flex w-full items-center justify-between gap-2 rounded-sm text-start hover:text-foreground"
-                              onClick={() => onTimelineChange({ q: formatTerm('outcome', o), ev: undefined })}
-                              type="button"
-                            >
-                              <span className="flex items-center gap-1.5 text-muted-foreground">
-                                <span className="size-2 rounded-full" style={{ background: outcomeColor(o) }} />
-                                {o}
-                              </span>
-                              <span className="tabular-nums">{formatNumber(n)}</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
+                    <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[13px]">
+                      {sortedOutcomes.map(([o, n]) => (
+                        <li key={o}>
+                          <button
+                            className="flex w-full items-center justify-between gap-2 rounded-sm text-start hover:text-foreground"
+                            onClick={() => onTimelineChange({ q: formatTerm('outcome', o), ev: undefined })}
+                            type="button"
+                          >
+                            <span className="flex items-center gap-1.5 text-muted-foreground">
+                              <span className="size-2 rounded-full" style={{ background: outcomeColor(o) }} />
+                              {o}
+                            </span>
+                            <span className="tabular-nums">{formatNumber(n)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                   )
                 ) : (
                   <Skeleton className="h-16 w-full" />
@@ -403,11 +383,11 @@ function Related({ projectId, related }: { projectId: string; related: Profile['
   const groups = new Map<EntityKind, Profile['related']>();
   for (const r of related) groups.set(r.kind, [...(groups.get(r.kind) ?? []), r]);
   return (
-    <Panel description="Entities that appear in the same events" title="Related">
+    <Panel title="Related">
       <div className="grid divide-y sm:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] sm:divide-x sm:divide-y-0">
         {[...groups.entries()].map(([kind, items]) => (
           <div className="flex flex-col gap-1 p-3" key={kind}>
-            <span className="px-1 pb-1 text-[11px] text-muted-foreground uppercase tracking-wider">{RELATED_LABEL[kind]}</span>
+            <span className="px-1 pb-1 text-muted-foreground text-xs">{RELATED_LABEL[kind]}</span>
             {items.map((r) => {
               const showIcon = !(kind === 'actor' && (r.type === 'user' || r.type === 'anonymous'));
               return (

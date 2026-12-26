@@ -7,17 +7,17 @@ import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { cn } from '@logbird/ui/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { GitBranchIcon, Rows3Icon, SearchXIcon } from 'lucide-react';
+import { Rows3Icon, SearchXIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { z } from 'zod';
 import { ActionName } from '@/components/action-name';
 import { EventSheet } from '@/components/explorer/event-sheet';
-import { executorIdHints, OperationParties } from '@/components/operation-parties';
+import { executorIdHints, OperationParties, OperationRecords } from '@/components/operation-parties';
 import { Timestamp } from '@/components/timestamp';
 import { ApiRequestError } from '@/lib/api/errors';
 import { operationQuery } from '@/lib/api/queries';
 import { useSetCrumb } from '@/lib/crumbs';
-import { distinctParties, eventSentence } from '@/lib/events';
+import { eventSentence } from '@/lib/events';
 import { formatDuration, formatNumber } from '@/lib/format';
 import { placeholderKeys } from '@/lib/placeholders';
 import { formatTerm } from '@/lib/query-language';
@@ -122,7 +122,6 @@ function OperationPage() {
   const spanRange = times.length ? absoluteRange(t0, t1 + 1) : undefined;
   const titleEvent = nodes[0]?.event ?? unplaced[0];
   const failures = events.filter((e) => e.outcome === 'failure' || e.outcome === 'denied').length;
-  const executors = distinctParties(events.map((e) => e.executor));
   const executorHints = useMemo(() => executorIdHints((op.data ?? []).map((e) => e.executor)), [op.data]);
   const selectedId = search.ev;
   // The drawer steps through the tree, then any events the tree could not place.
@@ -175,9 +174,6 @@ function OperationPage() {
     <div className="flex flex-col gap-5 p-4 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
-            <GitBranchIcon className="size-3.5" /> Operation
-          </span>
           <h1 className="line-clamp-2 font-semibold text-xl tracking-tight" title={titleEvent ? eventSentence(titleEvent) : undefined}>
             {titleEvent ? eventSentence(titleEvent) : <Skeleton className="h-7 w-80" />}
           </h1>
@@ -207,13 +203,12 @@ function OperationPage() {
         )}
       </div>
 
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-5 [&>div:last-child]:col-span-2 md:[&>div:last-child]:col-span-1">
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4">
         {[
           ['Events', op.data ? formatNumber(events.length) : ''],
           ['Duration', op.data ? formatDuration(t1 - t0) : ''],
           ['Problems', op.data ? formatNumber(failures) : ''],
           ['Started', times.length ? <Timestamp iso={new Date(t0).toISOString()} key="started" /> : ''],
-          ['Executors', op.data ? formatNumber(executors.length) : ''],
         ].map(([label, value]) => (
           <div className="flex flex-col gap-1 bg-card px-4 py-3" key={String(label)}>
             <dt className="text-muted-foreground text-xs">{label}</dt>
@@ -231,15 +226,20 @@ function OperationPage() {
       </dl>
 
       {/* Both parties, always once the events are in: one the events did not name says so, as in the event drawer. */}
-      {events.length > 0 ? <OperationParties events={events} projectId={projectId} /> : null}
+      {events.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <OperationParties events={events} projectId={projectId} />
+          <OperationRecords events={events} projectId={projectId} />
+        </div>
+      ) : null}
 
       <section aria-label="Causation tree" className="overflow-hidden rounded-xl border bg-card shadow-xs">
-        <div className="grid grid-cols-[minmax(0,1fr)] border-b bg-muted/30 text-[11px] text-muted-foreground uppercase tracking-wider md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] border-b bg-muted/30 text-muted-foreground text-xs md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <span className="px-4 py-2">Event</span>
           <div className="relative hidden px-4 py-2 md:block">
             {ticks.map((t) => (
               <span
-                className="absolute top-2 whitespace-nowrap font-mono text-[10px] normal-case tracking-normal"
+                className="absolute top-2 whitespace-nowrap font-mono text-[10px]"
                 key={t}
                 style={{
                   left: `calc(1rem + (100% - 2rem) * ${t})`,
@@ -310,11 +310,11 @@ function OperationPage() {
                             problem ? 'bg-outcome-failure/70' : n.childCount ? 'bg-brand/60' : 'bg-foreground/35',
                           )}
                           style={{ left: `${left}%`, width: `${width}%`, minWidth: 3 }}
-                          title={`${formatDuration(n.start - t0)} after start · spans ${formatDuration(n.end - n.start)}`}
+                          title={`Starts ${formatDuration(n.start - t0)} in and lasts ${formatDuration(n.end - n.start)}`}
                         />
                         <span
                           className={cn(
-                            'absolute top-1/2 -translate-y-1/2 whitespace-nowrap font-mono text-[10.5px]',
+                            'absolute top-1/2 flex -translate-y-1/2 gap-2 whitespace-nowrap font-mono text-[10.5px]',
                             // Wide bars carry their label inside; others put it beside the bar, never over the tree.
                             left + width > 70 && left <= 25 ? 'start-1.5 rounded bg-background/85 px-1 text-foreground' : 'text-muted-foreground',
                           )}
@@ -322,8 +322,8 @@ function OperationPage() {
                             left + width > 70 ? (left > 25 ? { right: `${100 - left + 1}%` } : undefined) : { left: `calc(${left + width}% + 6px)` }
                           }
                         >
-                          +{formatDuration(n.start - t0)}
-                          {n.end > n.start ? ` · ${formatDuration(n.end - n.start)}` : ''}
+                          <span>+{formatDuration(n.start - t0)}</span>
+                          {n.end > n.start ? <span>{formatDuration(n.end - n.start)}</span> : null}
                         </span>
                       </span>
                     </span>

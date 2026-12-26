@@ -499,6 +499,13 @@ lb "$LOGBIRD_URL/v1/events/evt_0600_values" | jq -c '.event.changes[]'
 
 ### Which record a change belongs to
 
+In the console, open a record and choose **Changes**. Select **Values at** to see the last recorded value for
+each field by event time. Use **Compare with** to choose an earlier point. Expand a field to inspect the events
+behind it. If the same ID appears in several environments or tenants, select one before comparing.
+
+The comparison uses the events loaded for the selected range. **Load older changes** extends that history.
+Missing events can leave gaps. A recorded value alone cannot establish what was saved in the source database.
+
 A change can carry `record` (`type`, `id` and optionally `version`): the record the producer said it belongs to. When it
 is there, apply the change to that record and to no other target of the event.
 

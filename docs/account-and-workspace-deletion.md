@@ -2,6 +2,8 @@
 
 Both actions are permanent and require a signed-in session. API keys cannot authorize deletion.
 Workspace owners can request deletion under **General** in **Workspace settings**.
+To delete your own account, open **Account** and choose **Delete account**. If you are the only owner of
+a workspace, transfer ownership or delete the workspace first.
 
 ## Delete a workspace
 

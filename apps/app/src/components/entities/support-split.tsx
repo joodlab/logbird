@@ -103,7 +103,7 @@ export function SupportSplitPanel({
         ) : null}
         {counts.agents.length > 0 ? (
           <div className="flex flex-col gap-1">
-            <span className="px-1 text-[11px] text-muted-foreground uppercase tracking-wider">Support agents</span>
+            <span className="px-1 text-muted-foreground text-xs">Support agents</span>
             <ul className="grid gap-px sm:grid-cols-2 lg:grid-cols-3">
               {counts.agents.slice(0, 6).map((a) => (
                 <li key={a.id}>
