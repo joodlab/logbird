@@ -2,7 +2,7 @@ title: Self-host · Logbird
 description: Run Logbird on your own server with Docker Compose or Coolify. Bring your own Postgres, ClickHouse and Redis, add TLS, back it up.
 
 headings:
-h1 Your audit log, on your servers.
+h1 Self-host Logbird
 h2 The quickstart is published when the repository opens.
 h2 What you need.
 h2 Pick the setup that fits what you already run.
@@ -24,8 +24,8 @@ h2 Rather not run it yourself?
 
 text:
 [shell: skip link, header — see _shell.txt]
-Your audit log, on your servers.
-Logbird is MIT-licensed and self-hosts with Docker Compose. Run it on one VM and your events stay on your own servers. It's the same codebase Logbird Cloud will run.
+Self-host Logbird
+Run Logbird on one server with Docker Compose. Your events stay on that server.
 Tell me when the source opens
 Join the Cloud waitlist
 docker-compose.yml

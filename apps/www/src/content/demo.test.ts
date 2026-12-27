@@ -43,13 +43,13 @@ describe('the demo sample', () => {
 });
 
 describe('the demo words', () => {
-  it('never call the kit released, and link to its guide only while the source is public', () => {
+  it('never say the kit is on npm, and link to its guide only while the source is public', () => {
     const state = { repoPublic: true, cloudOpen: false, scopedReadLive: true };
     const open = demoContent({ ...state, githubUrl: 'https://github.example.test/acme/logbird/' }).embed;
     const closed = demoContent({ ...state, repoPublic: false }).embed;
-    expect(open.limit).toBe('`@logbird/embed` is not in a published release yet. Build it from a checkout of the repository.');
+    expect(open.limit).toBe('Install `@logbird/embed` from the GitHub release.');
     expect(open.guide?.href).toBe('https://github.example.test/acme/logbird/tree/master/packages/embed#readme');
-    expect(closed.limit).toBe('`@logbird/embed` is not in a published release yet.');
+    expect(closed.limit).toBe('`@logbird/embed` is not on npm.');
     expect(closed.guide).toBeUndefined();
   });
 });

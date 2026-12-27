@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { ScreenshotFrame } from '../components/marketing/frame';
 import { Rich } from '../components/marketing/rich';
-import { PageHero, Section, SectionHeader } from '../components/marketing/section';
+import { Section, SectionHeader } from '../components/marketing/section';
 import { changelog } from '../content/changelog';
 import { GITHUB_PUBLIC, GITHUB_URL } from '../env';
 import { buildLog, publicationDate as longDate, newestFirst } from '../lib/publications';
@@ -18,33 +18,30 @@ function Empty({ children }: { children: string }) {
 }
 
 function ChangelogPage() {
-  const { hero, releases: releaseWords, buildLog: logWords } = changelog;
+  const { releases: releaseWords, buildLog: logWords } = changelog;
   return (
     <>
-      <PageHero lead={<Rich text={hero.lead} />} title={hero.title} />
-
-      <Section labelledBy="releases-title">
-        <SectionHeader id="releases-title" title={releaseWords.title} />
+      <Section compact labelledBy="releases-title">
+        <h1 className="h1" id="releases-title">
+          {releaseWords.title}
+        </h1>
         {releases.length ? (
           <ol className="mt-8 flex flex-col gap-6">
-            {[...releases].sort(byVersionDesc).map((release, index) => {
+            {[...releases].sort(byVersionDesc).map((release) => {
               const href = releaseNotesHref(release);
               return (
                 <li className="panel flex flex-col gap-4 p-5 md:p-6" key={release.version}>
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <h3 className="font-semibold text-xl">
+                    <h2 className="font-semibold text-xl">
                       <span className="sr-only">{releaseWords.versionPrefix}</span>
                       {release.version}
-                    </h3>
+                    </h2>
                     <time className="text-base text-muted-foreground" dateTime={release.date}>
                       {longDate(release.date)}
                     </time>
-                    {index === 0 ? (
-                      <span className="rounded-full border px-2 py-0.5 text-muted-foreground text-xs">{releaseWords.latest}</span>
-                    ) : null}
                   </div>
                   {release.highlights.length ? (
-                    <ul className="flex list-disc flex-col gap-1 ps-5 text-muted-foreground">
+                    <ul className="flex list-disc flex-col gap-1 ps-5 wrap-anywhere text-muted-foreground">
                       {release.highlights.map((item) => (
                         <li key={item}>
                           <Rich text={item} />
@@ -54,8 +51,8 @@ function ChangelogPage() {
                   ) : null}
                   {href ? (
                     <p className="text-sm">
-                      <a className="text-link" href={href}>
-                        {releaseWords.notesLink(release.version)}
+                      <a aria-label={releaseWords.notesLabel(release.version)} className="text-link" href={href}>
+                        {releaseWords.notesLink}
                       </a>
                     </p>
                   ) : null}
@@ -68,9 +65,9 @@ function ChangelogPage() {
         )}
       </Section>
 
-      <Section labelledBy="build-log-title" tone="sunken">
-        <SectionHeader id="build-log-title" lead={logWords.lead} title={logWords.title} />
-        {buildLog.length ? (
+      {buildLog.length ? (
+        <Section labelledBy="build-log-title" tone="sunken">
+          <SectionHeader id="build-log-title" title={logWords.title} />
           <ol className="mt-10 flex flex-col gap-12">
             {newestFirst(buildLog).map((entry, index) => (
               // entries are sorted once at build time; two may share a date and title
@@ -88,10 +85,8 @@ function ChangelogPage() {
               </li>
             ))}
           </ol>
-        ) : (
-          <Empty>{logWords.empty}</Empty>
-        )}
-      </Section>
+        </Section>
+      ) : null}
     </>
   );
 }
