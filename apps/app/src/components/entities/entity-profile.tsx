@@ -3,15 +3,13 @@ import { outcomeColor } from '@logbird/ui/components/badges';
 import { CopyValue } from '@logbird/ui/components/copy-button';
 import { EntityAvatar } from '@logbird/ui/components/entity-chip';
 import { Panel } from '@logbird/ui/components/page-header';
-import { StatTile, StatTileGrid } from '@logbird/ui/components/stat-card';
 import { EmptyState, ErrorState } from '@logbird/ui/components/states';
 import { Button } from '@logbird/ui/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@logbird/ui/components/ui/popover';
 import { SegmentedControl, SegmentedControlItem } from '@logbird/ui/components/ui/segmented-control';
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeftIcon, BookmarkIcon, InfoIcon, Rows3Icon, SearchXIcon, VenetianMaskIcon } from 'lucide-react';
+import { ArrowLeftIcon, BookmarkIcon, Rows3Icon, SearchXIcon, VenetianMaskIcon } from 'lucide-react';
 import { ActionName } from '@/components/action-name';
 import { OutcomeAreaChart } from '@/components/charts/outcome-area-chart';
 import { RecordChangeHistory, type RecordChangesState } from '@/components/entities/record-change-history';
@@ -19,7 +17,6 @@ import { SupportSplitPanel, useSupportCounts, WhoSegmentedControl } from '@/comp
 import { EntityProfileLink } from '@/components/entity-link';
 import { Explorer, type ExplorerState } from '@/components/explorer/explorer';
 import { RankList } from '@/components/rank-list';
-import { Timestamp } from '@/components/timestamp';
 import { SaveEntityViewButton } from '@/components/views/save-entity-view-button';
 import { current } from '@/lib/api/current';
 import { ApiRequestError } from '@/lib/api/errors';
@@ -40,7 +37,7 @@ import { formatNumber } from '@/lib/format';
 import { type WhoFilter, whoFilter, withWhoFilter } from '@/lib/impersonation';
 import { outcomeBandQuery } from '@/lib/overview-queries';
 import { formatTerm, scopedQuery } from '@/lib/query-language';
-import { ALL_RANGE, historyRange, rangeInSentence, rangeLabel, rangePhrase } from '@/lib/range';
+import { ALL_RANGE, historyRange, rangeLabel } from '@/lib/range';
 import { useConsoleZone } from '@/lib/time-zone';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { useRange } from '@/lib/use-range';
@@ -199,44 +196,6 @@ export function EntityProfile({ projectId, section, entityId, targetType, timeli
             )}
           </div>
         </div>
-
-        <StatTileGrid className="grid-cols-2 sm:grid-cols-4">
-          <StatTile label={`Events in ${rangeInSentence(rangePhrase(timeline.range))}`} loading={!p} value={p ? formatNumber(outcomeTotal) : ''} />
-          <StatTile
-            label={
-              countsMentions(kind, entityId) ? (
-                // For a record whose id has one colon the server reads the rollup, which counts each time an event names
-                // the record (twice if it lists it twice). With more colons it counts the events themselves.
-                <span className="inline-flex items-center gap-1">
-                  All-time mentions
-                  {/* A popover, not a tooltip: it opens by click, tap or keyboard, so every reader can get the explanation. */}
-                  <Popover>
-                    <PopoverTrigger
-                      render={
-                        <button
-                          aria-label="About this count"
-                          className="rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                          type="button"
-                        />
-                      }
-                    >
-                      <InfoIcon className="size-3" />
-                    </PopoverTrigger>
-                    <PopoverContent className="w-64 p-3 text-sm">
-                      How many times events named this record. An event that lists it twice counts twice.
-                    </PopoverContent>
-                  </Popover>
-                </span>
-              ) : (
-                'All-time events'
-              )
-            }
-            loading={!p}
-            value={p ? formatNumber(p.entity.events) : ''}
-          />
-          <StatTile label="First seen" loading={!p} value={p ? <Timestamp format="date" iso={p.entity.firstSeen} /> : ''} />
-          <StatTile label="Last seen" loading={!p} value={p ? <Timestamp format="relative" iso={p.entity.lastSeen} /> : ''} />
-        </StatTileGrid>
 
         <SupportSplitPanel
           counts={support}
