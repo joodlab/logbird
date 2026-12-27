@@ -345,7 +345,9 @@ describe.runIf(enabled)('#138 phase 2: database-enforced tenant binding for scop
 
   it('detail picks one deterministic canonical version even when legacy rows tie on both timestamps', async () => {
     const tied = `tie-${randomUUID()}`;
-    const at = new Date(now.getTime() + 5000);
+    // Use a quiet monthly partition within the retention window. Concurrent inserts in the
+    // current month can trigger a ReplacingMergeTree merge and remove the tie mid-test.
+    const at = new Date(Date.UTC(now.getUTCFullYear() - 5, 4, 15));
     const version = (tenant: string, note: string) => {
       const row = normalizeEvent(
         { id: tied, action: 'row.policy.tie', tenant: { id: tenant }, metadata: { note }, occurredAt: at.toISOString() },
@@ -357,13 +359,6 @@ describe.runIf(enabled)('#138 phase 2: database-enforced tenant binding for scop
       if (!row.ok) throw new Error('Fixture normalization failed');
       return row.row;
     };
-    // One insert without on-insert deduplication keeps both same-key versions (as legacy data can).
-    await main!.insert({
-      table: 'events',
-      values: [version('tA', 'first'), version('tB', 'second')],
-      format: 'JSONEachRow',
-      clickhouse_settings: { optimize_on_insert: 0 },
-    });
     const child = normalizeEvent(
       {
         id: `tie-child-${randomUUID()}`,
@@ -375,7 +370,13 @@ describe.runIf(enabled)('#138 phase 2: database-enforced tenant binding for scop
       { projectId: tenantProject, receivedAt: new Date(at.getTime() + 1000) },
     );
     if (!child.ok) throw new Error('Fixture normalization failed');
-    await insertEvents(main!, [child.row]);
+    // Keep the child and both legacy versions in one part.
+    await main!.insert({
+      table: 'events',
+      values: [version('tA', 'first'), version('tB', 'second'), child.row],
+      format: 'JSONEachRow',
+      clickhouse_settings: { optimize_on_insert: 0 },
+    });
     const canonical = await getEvent(main!, tenantProject, tied);
     const owner = canonical?.event.tenant?.id;
     expect(['tA', 'tB']).toContain(owner);
@@ -405,6 +406,12 @@ describe.runIf(enabled)('#138 phase 2: database-enforced tenant binding for scop
     );
     expect(maskedChild?.event.id).toBe(child.row.event_id);
     expect(maskedChild?.parents).toEqual([]);
+    const versions = await read<{ tenant_id: string }>(
+      main!,
+      'SELECT tenant_id FROM events WHERE project_id={p:String} AND event_id={id:String} ORDER BY tenant_id',
+      { p: tenantProject, id: tied },
+    );
+    expect(versions.map((row) => row.tenant_id)).toEqual(['tA', 'tB']);
   });
 
   it('a masked search of the maximum 64 terms runs through the restricted client within its SQL limits (#333)', async () => {

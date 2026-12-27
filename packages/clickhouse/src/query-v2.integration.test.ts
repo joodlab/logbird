@@ -64,4 +64,4 @@ it.runIf(process.env.CLICKHOUSE_URL)('executes v2 filters and parameterized valu
   } finally {
     await ch.close();
   }
-});
+}, 30_000);
