@@ -20,7 +20,7 @@ import { pluralize } from '@/lib/format';
 import { placeholderKeys } from '@/lib/placeholders';
 import { formatTerm } from '@/lib/query-language';
 import { CAUSES_END, recordLabel, SETTLEMENT_LABELS, sideText } from './case-copy';
-import { EventLine, Field, GapList } from './parts';
+import { CasesLink, EventLine, Field, GapList } from './parts';
 
 type Fact = InternalSummary['facts'][number];
 const UNREADABLE = 'This event cannot be read in this case. It may be past retention, belong to another tenant or environment, or not exist.';
@@ -67,6 +67,18 @@ export function CaseEvidence({
   return (
     <div className="flex flex-col gap-4">
       {editable ? <AddEvent busy={change.isPending} eventId={eventId} held={detail.evidence} onAdd={send} onAdded={onEventAdded} /> : null}
+      {/* The Explorer sent an event along, and this case cannot take it. */}
+      {eventId && !editable && !detail.evidence.some((entry) => entry.eventId === eventId) ? (
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm" data-testid="event-not-added">
+          <span>
+            Event <code className="wrap-anywhere font-mono text-xs">{eventId}</code>{' '}
+            {detail.permissions.edit ? 'cannot be added to a resolved case.' : 'cannot be added, because you can only view this case.'}
+          </span>
+          <CasesLink className="underline underline-offset-4" projectId={projectId} search={{ eventId }}>
+            Choose another case
+          </CasesLink>
+        </p>
+      ) : null}
       {detail.evidence.length === 0 ? (
         <div className="rounded-xl border border-dashed">
           <EmptyState
@@ -114,14 +126,16 @@ export function CaseEvidence({
               </li>
             ))}
           </ul>
-          <p className="text-muted-foreground text-xs">
-            This project keeps events for {pluralize(summary.data.history.retentionDays, 'day')}.
+          {/* The server reads the oldest event inside the case's tenant. Other tenants and events without one can reach further back. */}
+          <p className="text-muted-foreground text-xs" data-testid="case-horizon">
+            This project keeps events for {pluralize(summary.data.history.retentionDays, 'day')}.{' '}
             {summary.data.history.oldestEventAt ? (
               <>
-                {' '}
-                Its oldest stored event is from <Timestamp format="date" iso={summary.data.history.oldestEventAt} />.
+                The oldest stored event of this tenant is from <Timestamp format="date" iso={summary.data.history.oldestEventAt} />.
               </>
-            ) : null}
+            ) : (
+              'No event of this tenant is stored.'
+            )}
           </p>
         </>
       )}
@@ -261,9 +275,9 @@ function EvidenceRow({
             // one event can change a field twice
             <li className="flex min-w-0 flex-wrap items-baseline gap-x-2" key={`${entry.field}-${index}`}>
               <span className="font-mono text-[12px] text-muted-foreground">{entry.field}</span>
-              <Value side={entry.before} />
+              <Value name={`the old value of ${entry.field}`} side={entry.before} />
               <ArrowRightIcon aria-label="to" className="size-3 shrink-0 self-center text-muted-foreground" />
-              <Value side={entry.after} />
+              <Value name={`the new value of ${entry.field}`} side={entry.after} />
               {fact.settlement === 'mixed' ? <span className="text-muted-foreground text-xs">{SETTLEMENT_LABELS[entry.settlement]}</span> : null}
             </li>
           ))}
@@ -279,9 +293,37 @@ function EvidenceRow({
   );
 }
 
-function Value({ side }: { side: Fact['changes'][number]['before'] }) {
+/** A stored value longer than this starts cut, so one long value does not push the rest of the list off the screen. */
+const VALUE_PREVIEW = 120;
+
+/** One side of a change. `name` says which value the button opens, for someone who hears only the button. */
+function Value({ side, name }: { side: Fact['changes'][number]['before']; name: string }) {
+  const id = useId();
+  const [whole, setWhole] = useState(false);
   const { text, stated } = sideText(side);
-  return <span className={cn('wrap-anywhere min-w-0', stated ? 'font-mono text-[12px]' : 'text-muted-foreground text-xs')}>{text}</span>;
+  if (!stated) return <span className="min-w-0 text-muted-foreground text-xs">{text}</span>;
+  // By code point: a cut never splits a character.
+  const characters = [...text];
+  const long = characters.length > VALUE_PREVIEW;
+  return (
+    <span className="min-w-0">
+      <span className="wrap-anywhere font-mono text-[12px]" dir="auto" id={id}>
+        {long && !whole ? `${characters.slice(0, VALUE_PREVIEW).join('')}…` : text}
+      </span>
+      {long ? (
+        <button
+          aria-controls={id}
+          aria-expanded={whole}
+          className="ms-2 rounded-sm text-muted-foreground text-xs underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => setWhole(!whole)}
+          type="button"
+        >
+          {whole ? 'Show less' : 'Show more'}
+          <span className="sr-only"> of {name}</span>
+        </button>
+      ) : null}
+    </span>
+  );
 }
 
 /** What the events themselves say came before and after one event, and the other attempts of its job. */

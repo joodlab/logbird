@@ -87,7 +87,13 @@ export function OpenCaseDialog({
       ...(attach && eventId ? { evidenceIds: [eventId] } : {}),
     });
     if (!parsed.success) {
-      setErrors(Object.fromEntries(parsed.error.issues.map((issue) => [String(issue.path[0]), REQUIRED[String(issue.path[0])] ?? issue.message])));
+      const invalid = Object.fromEntries(
+        parsed.error.issues.map((issue) => [String(issue.path[0]), REQUIRED[String(issue.path[0])] ?? issue.message]),
+      );
+      setErrors(invalid);
+      // The first field to correct, in the order the form shows them.
+      const first = FIELDS.find((field) => invalid[field]);
+      if (first) requestAnimationFrame(() => document.getElementById(`${ids}-${first}`)?.focus());
       return;
     }
     setErrors({});
@@ -147,7 +153,7 @@ export function OpenCaseDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <TextInput
               error={errors.tenantId}
-              id={`${ids}-tenant`}
+              id={`${ids}-tenantId`}
               label="Tenant ID"
               mono
               onChange={(value) => {
@@ -173,7 +179,7 @@ export function OpenCaseDialog({
           <TextInput error={errors.title} id={`${ids}-title`} label="Title" maxLength={200} onChange={setTitle} value={title} />
           <TextInput
             error={errors.ticketRef}
-            id={`${ids}-ticket`}
+            id={`${ids}-ticketRef`}
             label="Ticket reference (optional)"
             mono
             onChange={setTicketRef}
@@ -211,6 +217,8 @@ export function OpenCaseDialog({
   );
 }
 
+/** The form's fields, in order. Each input's id ends with its name. */
+const FIELDS = ['tenantId', 'environment', 'title', 'ticketRef'] as const;
 const REQUIRED: Record<string, string> = {
   title: 'Enter a title.',
   tenantId: 'Enter the tenant ID.',

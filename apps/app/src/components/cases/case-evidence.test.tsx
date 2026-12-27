@@ -159,3 +159,70 @@ it('refuses an event that is already in the case before asking the server', asyn
   await act(async () => host.querySelector('form')?.requestSubmit());
   expect(evidence).not.toHaveBeenCalled();
 });
+
+it.each([
+  [
+    'someone who may only view the case',
+    detail({ permissions: { edit: false, manage: false } }),
+    'cannot be added, because you can only view this case.',
+  ],
+  ['a resolved case', detail({ status: 'resolved' }), 'cannot be added to a resolved case.'],
+])('tells %s why the Explorer’s event cannot be added, and keeps the event for another case', async (_who, shown, reason) => {
+  const { host } = await render(shown, 'evt_new');
+  const notice = host.querySelector('[data-testid="event-not-added"]');
+  expect(notice?.querySelector('span')?.textContent).toBe(`Event evt_new ${reason}`);
+  const link = notice?.querySelector('a');
+  expect(link?.textContent).toBe('Choose another case');
+  expect(link?.getAttribute('href')).toBe('/p/prj/cases?eventId=evt_new');
+});
+
+it('says nothing about an event the closed case already holds, or when the Explorer sent none', async () => {
+  const held = await render(detail({ status: 'resolved' }), 'evt_kept');
+  expect(held.host.querySelector('[data-testid="event-not-added"]')).toBeNull();
+  act(() => root?.unmount());
+  const none = await render(detail({ status: 'resolved' }));
+  expect(none.host.querySelector('[data-testid="event-not-added"]')).toBeNull();
+});
+
+it('names the oldest stored event as the tenant’s, since the project’s can be older', async () => {
+  const none = await render(detail());
+  expect(none.host.querySelector('[data-testid="case-horizon"]')?.textContent).toBe(
+    'This project keeps events for 90 days. No event of this tenant is stored.',
+  );
+  act(() => root?.unmount());
+
+  // Midday, so the date reads the same in every time zone the tests run in.
+  internalSummary.mockImplementation(async () => ({ ...summary, history: { retentionDays: 90, oldestEventAt: '2026-12-20T12:00:00.000Z' } }));
+  const { host } = await render(detail());
+  const horizon = host.querySelector('[data-testid="case-horizon"]')?.textContent;
+  expect(horizon).toContain('The oldest stored event of this tenant is from Dec 20, 2026.');
+  expect(horizon).not.toContain('Its oldest');
+});
+
+it('cuts a long value and opens it with a button that says which value it is', async () => {
+  const long = `${'a'.repeat(120)}TAIL`;
+  const [fact] = summary.facts;
+  if (!fact) throw new Error('no fact');
+  const changes = [
+    { field: 'notes', before: { state: 'value', text: 'short' }, after: { state: 'value', text: long }, record, settlement: 'committed' },
+  ];
+  internalSummary.mockImplementation(async () => ({ ...summary, facts: [{ ...fact, changes }] }));
+  const { host } = await render(detail());
+  const row = host.querySelector('[data-testid="evidence-row"]') as HTMLElement;
+  // The row's menu button is expandable too: these are the ones that open a value.
+  const toggles = () => [...row.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].filter((b) => b.textContent?.startsWith('Show'));
+  // Only the long value gets a button.
+  expect(toggles().map((toggle) => toggle.textContent)).toEqual(['Show more of the new value of notes']);
+  const [toggle] = toggles();
+  const value = row.querySelector(`[id="${toggle?.getAttribute('aria-controls')}"]`);
+  expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+  expect(value?.textContent).toBe(`${'a'.repeat(120)}…`);
+
+  await act(async () => toggle?.click());
+  expect(value?.textContent).toBe(long);
+  expect(toggles()[0]?.getAttribute('aria-expanded')).toBe('true');
+  expect(toggles()[0]?.textContent).toBe('Show less of the new value of notes');
+
+  await act(async () => toggles()[0]?.click());
+  expect(value?.textContent).toBe(`${'a'.repeat(120)}…`);
+});

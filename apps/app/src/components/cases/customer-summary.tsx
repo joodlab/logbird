@@ -38,9 +38,9 @@ export function CustomerSummaryPanel({ projectId, detail, onEditWording }: { pro
         </div>
       ) : null}
       <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <h2 className="font-medium text-sm">Text for the customer</h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {can.isAdmin && !noWording ? (
               <Button onClick={onEditWording} size="sm" variant="ghost">
                 Edit customer wording
@@ -57,14 +57,16 @@ export function CustomerSummaryPanel({ projectId, detail, onEditWording }: { pro
         <section className="flex flex-col gap-2" data-testid="customer-left-out">
           <h2 className="font-medium text-sm">Left out of the text</h2>
           <ul className="flex flex-col gap-1 text-sm">
-            {review.withheld.map((entry) => (
-              <li className="flex min-w-0 flex-wrap items-baseline gap-x-2" key={entry.eventId}>
+            {review.withheld.map((entry, index) => (
+              // the list is read once and never reordered, and one event can be listed more than once
+              <li className="flex min-w-0 flex-wrap items-baseline gap-x-2" key={`${entry.eventId}\n${index}`}>
                 <code className="truncate font-mono text-xs">{entry.eventId}</code>
                 <span className="text-muted-foreground">{WITHHELD_LABELS[entry.reason]}</span>
               </li>
             ))}
-            {review.valuesWithheld.map((entry) => (
-              <li className="flex min-w-0 flex-wrap items-baseline gap-x-2" key={`${entry.eventId}\n${entry.field}\n${entry.reason}`}>
+            {review.valuesWithheld.map((entry, index) => (
+              // one event can change the same field twice, for the same reason
+              <li className="flex min-w-0 flex-wrap items-baseline gap-x-2" key={`${entry.eventId}\n${entry.field}\n${index}`}>
                 <code className="truncate font-mono text-xs">{entry.eventId}</code>
                 <span className="text-muted-foreground">
                   The value of <code className="font-mono text-xs">{entry.field}</code>: {VALUE_WITHHELD_LABELS[entry.reason]}
