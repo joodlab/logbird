@@ -509,7 +509,7 @@ internal sealed class BatchSender
                 }
             }, CancellationToken.None);
             var grace = limit < MaxCancelGrace ? limit : MaxCancelGrace;
-            if (await Task.WhenAny(send, Task.Delay(grace, CancellationToken.None)).ConfigureAwait(false) != send)
+            if (!await TimedWait.WithinAsync(send, grace).ConfigureAwait(false))
             {
                 Interlocked.Increment(ref _abandonedAttempts);
                 _ = send.ContinueWith(

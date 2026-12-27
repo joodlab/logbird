@@ -550,7 +550,7 @@ public class HardeningFollowUpTests
 
         refuse.Set();
         await first;
-        Assert.Same(waited, await Task.WhenAny(waited, Task.Delay(TimeSpan.FromSeconds(10))));
+        Assert.True(await Deadline.Met(waited, TimeSpan.FromSeconds(10)), "the wait was not released");
         Assert.Equal(0, ran);
         Assert.Equal(2, lost);
     }
