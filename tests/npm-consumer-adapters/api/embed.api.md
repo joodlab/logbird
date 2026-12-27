@@ -66,6 +66,9 @@ export function createHistory(client: ViewerClient, source: HistorySource, input
 }): History_2;
 
 // @public
+export function createMemoryClient(events: readonly AuditEvent[], input: MemoryClientOptions): ViewerClient;
+
+// @public
 export function createViewerClient(options: ViewerClientOptions): ViewerClient;
 
 // @public (undocumented)
@@ -149,6 +152,12 @@ export interface HistoryState {
     total: number;
     // (undocumented)
     totalExact: boolean;
+}
+
+// @public (undocumented)
+export interface MemoryClientOptions {
+    retentionDays?: number;
+    scope: ReadScope;
 }
 
 // @public

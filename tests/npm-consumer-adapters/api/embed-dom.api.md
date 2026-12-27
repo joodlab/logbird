@@ -168,10 +168,6 @@ export interface Messages {
     // (undocumented)
     showFullValue: string;
     // (undocumented)
-    showLess: string;
-    // (undocumented)
-    showMore: string;
-    // (undocumented)
     shown(shown: string, total: string, exact: boolean): string;
     // (undocumented)
     showRelated: string;
