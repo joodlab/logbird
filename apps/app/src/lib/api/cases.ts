@@ -1,6 +1,7 @@
 import type {
   CaseDetail,
   CaseSearch,
+  CreateCase,
   ListCases,
   ReopenCase,
   ResolveCase,
@@ -8,15 +9,13 @@ import type {
   SupportLookup,
   UpdateCase,
   UpdateCaseEvidence,
+  UpdateSupportSettings,
 } from '@logbird/contracts';
 import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import { keepPreviousInProject, keys, shouldRetry } from './queries';
 
-/**
- * Data hooks for support cases; the screens that use them come later. Every key starts with the project, so leaving a
- * project or workspace clears its cases with the rest.
- */
+/** Data hooks for support cases. Every key starts with the project, so leaving a project or workspace clears its cases with the rest. */
 const caseKeys = {
   all: (projectId: string) => [...keys.project(projectId), 'cases'] as const,
   one: (projectId: string, caseId: string) => [...keys.project(projectId), 'cases', 'one', caseId] as const,
@@ -111,10 +110,40 @@ export function sendCaseChange(projectId: string, { id, revision }: Pick<CaseDet
   }
 }
 
+/**
+ * Several changes in a row, each sent with the revision the one before it returned. It stops at the first that fails;
+ * the ones before it stay saved.
+ */
+export async function sendCaseChanges(projectId: string, current: Pick<CaseDetail, 'id' | 'revision'>, changes: readonly CaseChangeInput[]) {
+  let latest = current;
+  for (const change of changes) latest = await sendCaseChange(projectId, latest, change);
+  return latest;
+}
+
 export function useCaseChange(projectId: string, current: Pick<CaseDetail, 'id' | 'revision'>) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (change: CaseChangeInput) => sendCaseChange(projectId, current, change),
+    mutationFn: (changes: readonly CaseChangeInput[]) => sendCaseChanges(projectId, current, changes),
     onSettled: () => queryClient.invalidateQueries({ queryKey: caseKeys.all(projectId) }),
+  });
+}
+
+export function useOpenCase(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateCase) => api.cases.create(projectId, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: caseKeys.all(projectId) }),
+  });
+}
+
+export function useUpdateSupportSettings(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateSupportSettings) => api.cases.updateSettings(projectId, input),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(supportSettingsQuery(projectId).queryKey, settings);
+      // A ticket link and every customer summary are built from these settings.
+      return queryClient.invalidateQueries({ queryKey: caseKeys.all(projectId) });
+    },
   });
 }

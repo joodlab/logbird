@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 vi.stubGlobal('fetch', fetchMock);
 
-import { caseSearchQuery, sendCaseChange } from './cases';
+import { caseSearchQuery, sendCaseChange, sendCaseChanges } from './cases';
 import { api } from './client';
 
 const answer = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
@@ -55,6 +55,30 @@ describe('support case requests', () => {
     expect(url).toBe(`/api/projects/prj/cases/case_1${path}`);
     expect(init.method).toBe(method);
     expect(JSON.parse(init.body)).toEqual({ ...body, revision: 4 });
+  });
+
+  it('sends each change of a series with the revision the one before it returned', async () => {
+    fetchMock.mockImplementationOnce(async () => answer({ ...detail, revision: 5 }));
+    fetchMock.mockImplementationOnce(async () => answer({ ...detail, revision: 6 }));
+    const saved = await sendCaseChanges('prj', detail, [
+      { kind: 'update', assigneeMemberId: 'mem_1' },
+      { kind: 'share', grants: [] },
+    ]);
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).revision)).toEqual([4, 5]);
+    expect(saved.revision).toBe(6);
+  });
+
+  it('stops a series at the first change the server refuses', async () => {
+    fetchMock.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ error: { code: 'case_changed', message: 'The case changed.' } }), { status: 409 }),
+    );
+    await expect(
+      sendCaseChanges('prj', detail, [
+        { kind: 'update', title: 'x' },
+        { kind: 'share', grants: [] },
+      ]),
+    ).rejects.toMatchObject({ code: 'case_changed' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the first page’s range on later pages', () => {
