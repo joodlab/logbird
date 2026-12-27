@@ -534,6 +534,9 @@ importers:
       '@fontsource-variable/geist':
         specifier: ^5.3.1
         version: 5.3.1
+      '@logbird/embed':
+        specifier: workspace:*
+        version: link:../../packages/embed
       '@logbird/ui':
         specifier: workspace:*
         version: link:../../packages/ui
