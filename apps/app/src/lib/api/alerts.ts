@@ -31,8 +31,9 @@ export const alertsApi = {
     request(alertRuleSchema, alerts.create.method, pathFor(alerts.create.path, { projectId }), { body }),
   update: (projectId: string, ruleId: string, body: UpdateAlertRule) =>
     request(alertRuleSchema, alerts.update.method, pathFor(alerts.update.path, { projectId, ruleId }), { body }),
-  remove: (projectId: string, ruleId: string) =>
-    request(z.object({ ok: z.literal(true) }), alerts.remove.method, pathFor(alerts.remove.path, { projectId, ruleId })),
+  remove: async (projectId: string, ruleId: string) => {
+    await request(z.object({ ok: z.literal(true) }), alerts.remove.method, pathFor(alerts.remove.path, { projectId, ruleId }));
+  },
   overview: (projectId: string, signal?: AbortSignal) =>
     request(alertOverviewSchema, alerts.overview.method, pathFor(alerts.overview.path, { projectId }), { signal }),
   preview: (projectId: string, query: AlertPreviewQuery, signal?: AbortSignal) =>
