@@ -421,8 +421,8 @@ export function RecordChangeHistory({ projectId, record, baseQuery, range, query
             />
           </div>
           <div className="min-h-0 flex-1 overflow-auto">
-            <Table className="text-[13px]">
-              <TableHeader>
+            <Table className="text-[13px] max-sm:block">
+              <TableHeader className="max-sm:sr-only">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="ps-4 font-normal text-muted-foreground text-xs">Field</TableHead>
                   {comparing ? <TableHead className="font-normal text-muted-foreground text-xs">{sinceLabel}</TableHead> : null}
@@ -446,7 +446,7 @@ export function RecordChangeHistory({ projectId, record, baseQuery, range, query
                   <TableHead className="pe-4 font-normal text-muted-foreground text-xs">{comparing ? 'Changes' : 'Last change'}</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="max-sm:block">
                 {visible.map((row) => {
                   const open = state.field === row.field;
                   const last = row.between.at(-1);
@@ -454,10 +454,10 @@ export function RecordChangeHistory({ projectId, record, baseQuery, range, query
                   return (
                     <Fragment key={row.field}>
                       <TableRow
-                        className={cn('cursor-pointer', open && 'bg-muted/40')}
+                        className={cn('cursor-pointer max-sm:grid max-sm:grid-cols-2 max-sm:px-4 max-sm:py-3', open && 'bg-muted/40')}
                         onClick={() => onChange({ field: open ? undefined : row.field })}
                       >
-                        <TableCell className="max-w-64 whitespace-normal ps-4 align-top">
+                        <TableCell className="whitespace-normal ps-4 align-top max-sm:col-span-2 max-sm:p-0 sm:min-w-36 sm:max-w-64">
                           <button
                             aria-expanded={open}
                             aria-label={`${open ? 'Hide' : 'Show'} the changes of ${name}`}
@@ -477,20 +477,30 @@ export function RecordChangeHistory({ projectId, record, baseQuery, range, query
                           </button>
                         </TableCell>
                         {comparing ? (
-                          <TableCell className="whitespace-normal align-top">
+                          <TableCell className="whitespace-normal align-top max-sm:min-w-0 max-sm:ps-0">
+                            <span aria-hidden className="block text-muted-foreground text-xs sm:hidden">
+                              Earlier
+                            </span>
                             <RecordedValue value={row.from} />
                           </TableCell>
                         ) : null}
-                        <TableCell className="whitespace-normal align-top">
+                        <TableCell
+                          className={cn('whitespace-normal align-top max-sm:min-w-0 max-sm:pe-0', !comparing && 'max-sm:col-span-2 max-sm:ps-0')}
+                        >
+                          {comparing ? (
+                            <span aria-hidden className="block text-muted-foreground text-xs sm:hidden">
+                              Later
+                            </span>
+                          ) : null}
                           <RecordedValue value={row.to} />
                         </TableCell>
-                        <TableCell className="pe-4 align-top text-muted-foreground text-xs">
+                        <TableCell className="pe-4 align-top text-muted-foreground text-xs max-sm:col-span-2 max-sm:p-0">
                           {comparing ? pluralize(row.between.length, 'change') : last ? <Timestamp iso={last.event.timestamp} /> : null}
                         </TableCell>
                       </TableRow>
                       {open ? (
-                        <TableRow className="hover:bg-transparent">
-                          <TableCell className="whitespace-normal px-4 py-0" colSpan={comparing ? 4 : 3}>
+                        <TableRow className="hover:bg-transparent max-sm:block">
+                          <TableCell className="whitespace-normal px-4 py-0 max-sm:block" colSpan={comparing ? 4 : 3}>
                             <div className="flex flex-col ps-5.5">
                               <FieldChanges onOpen={(ev) => onChange({ ev })} projectId={projectId} row={row} />
                             </div>
