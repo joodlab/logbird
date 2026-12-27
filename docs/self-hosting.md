@@ -5,13 +5,13 @@
 ## Quickstart
 
 Install Docker Engine and Compose >=2.24.4 (Linux containers). The default stack
-pulls the four published GHCR images for `LOGBIRD_VERSION=0.6.0`; it does not
+pulls the four published GHCR images for `LOGBIRD_VERSION=0.7.0`; it does not
 compile source. Images are available only after the corresponding tagged release
 finishes publishing. Check the [release page](https://github.com/joodlab/logbird/releases)
 before installing; release preparation in Git is not proof of registry availability.
 
 ```sh
-git clone --branch v0.6.0 https://github.com/joodlab/logbird.git
+git clone --branch v0.7.0 https://github.com/joodlab/logbird.git
 cd logbird
 sh scripts/selfhost-init.sh
 # Configure SMTP in .env, or explicitly set AUTH_LOG_SIGN_IN_CODES=true.
@@ -103,7 +103,7 @@ One .env.example serves source development and containers. Empty URL overrides l
 | WORKSPACE_MONTHLY_EVENT_LIMIT / WORKSPACE_MONTHLY_QUERY_LIMIT | Empty: unlimited. Events stored and queries run per workspace and month. See [usage and monthly limits](usage-and-limits.md) |
 | WORKSPACE_PLANS_ENABLED / WORKSPACE_PLANS | false / empty. Named sets of those limits that you define. See [plans](usage-and-limits.md#plans) |
 | LOGBIRD_BIND / LOGBIRD_HTTP_PORT | 127.0.0.1 / 4600; only app is published |
-| LOGBIRD_IMAGE_REGISTRY / LOGBIRD_VERSION | ghcr.io/joodlab / 0.6.0; pulls `<registry>/logbird-<role>:<version>` |
+| LOGBIRD_IMAGE_REGISTRY / LOGBIRD_VERSION | ghcr.io/joodlab / 0.7.0; pulls `<registry>/logbird-<role>:<version>` |
 | LOGBIRD_SOURCE_VERSION | local; only the source-build override uses this tag |
 | LOGBIRD_DOMAIN / ACME_EMAIL | TLS hostname / optional ACME email |
 | NODE_ENV / PORT | Source development / 4601; containers force production and service ports |
@@ -450,8 +450,8 @@ start, and needs a backup that was restored and compared.
    values and warns if the file still pins the old `LOGBIRD_IMAGE_REGISTRY=logbird`
    namespace; remove that line so the default `ghcr.io/joodlab` applies. It keeps the
    existing `LOGBIRD_VERSION`, and that value overrides the new revision's Compose
-   default, so set it to the tested release without the `v` (tag `v0.6.0` means
-   `LOGBIRD_VERSION=0.6.0`). A `LOGBIRD_VERSION` or `LOGBIRD_IMAGE_REGISTRY` exported in
+   default, so set it to the tested release without the `v` (tag `v0.7.0` means
+   `LOGBIRD_VERSION=0.7.0`). A `LOGBIRD_VERSION` or `LOGBIRD_IMAGE_REGISTRY` exported in
    your shell overrides the env file: unset it, or set it to the same values. Run
    `docker compose config --images` with the installation's project, env-file and `-f`
    flags and check the full names: all four must be
@@ -471,6 +471,56 @@ below for older Trailmark installations.
 
 See the [maintainer migration-cancellation check](releases.md#migration-cancellation-check)
 for signal handling; its live acceptance is pending in #77.
+
+### Upgrade to 0.7.0
+
+Upgrade directly from 0.4.1 or later. Use the numbered steps above, and note:
+
+1. **Before you stop anything**, find API clients and bookmarks that use `change.before` or `change.after` as attribute names
+   and change them to `attr.change.before` and `attr.change.after`. From 0.5.0 or earlier, do the same for attributes
+   whose name starts with `client.` or `geo.`, such as `attr.geo.country`: those names are
+   [event fields](query-language.md#event-client-and-location) since 0.6.0. Every version from 0.4.1 accepts the `attr.`
+   spelling, so you can change them before the upgrade.
+2. **Stop every API server and worker**, also those outside this Compose project. From 0.4.1 this is essential: see
+   [background retention](#background-retention-on-upgrade-and-rollback).
+3. **Take the final backup and rehearse on it.** [`logbird preflight`](operator-commands.md#before-an-upgrade-preflight),
+   run from the 0.7.0 checkout, needs that backup restored and migrated as a copy. The bundled Compose databases publish
+   no ports, so `restore --migrate` needs [separate servers](operator-commands.md#back-up-and-prove-it-backup-restore)
+   that the checkout can reach, with the same versions. Rehearse once on an earlier backup and time it: the restore and
+   check of the final backup run while ingress is blocked, so plan the outage for them.
+4. **Let migrate finish** before the new API and worker start. Nothing is backfilled in ClickHouse.
+5. **Start the API and the worker together, then the console.** After that, save filters with change pairs, create alert rules
+   and set limits.
+6. **Check before you reopen ingress:**
+   - plain `/readyz` answers 200, and the worker log has `worker.ready`;
+   - the heartbeat is fresh: in the [worker report](worker-progress.md#watch-it), the job `ingest-receipts.prune` succeeded
+     within the last three minutes;
+   - a test event that you send can be read back;
+   - held webhook filters in Webhook Settings are reviewed. From 0.5.0 or earlier, see
+     [client and location fields](#client-and-location-fields-on-upgrade).
+
+   Do not wait for `/readyz?require=worker` here. It answers 503 until each scheduled job has run once, up to an hour
+   for the hourly ones. Check it after that, from a monitor and never as a container health check.
+
+| You upgrade from | Read these sections |
+| --- | --- |
+| Any earlier version | [Webhook filters with change pairs](#webhook-filters-with-change-pairs), [alerts](#alerts-on-upgrade), [usage metering](#usage-metering-on-upgrade), [safeguards](#project-safeguards-on-upgrade-and-rollback), [deletion](account-and-workspace-deletion.md#upgrade) |
+| 0.6.0 or earlier | [Webhook delivery](#webhook-delivery-on-upgrade) |
+| 0.5.0 or earlier | [Client and location fields](#client-and-location-fields-on-upgrade) |
+| 0.4.1 | [Background retention](#background-retention-on-upgrade-and-rollback) |
+
+#### Roll back from 0.7.0
+
+1. Block ingress. Disable alert rules and let pending deliveries finish. Then disable
+   [webhooks with change pairs](#webhook-filters-with-change-pairs): a disabled webhook also stops sending.
+2. Stop the worker. Keep the 0.7.0 API running until pending retention deletes are done. See
+   [stuck retention deletes](#stuck-retention-deletes) if they do not finish.
+3. Stop the console and API. Start the earlier revision with its own images, `LOGBIRD_VERSION` and the same credentials.
+   Do not remove columns, tables or triggers.
+4. Check sign-in, reading events, webhooks and retention before you reopen ingress.
+
+Safeguards still hold after a rollback, but only 0.7.0 or later can release them. To return to the data from before the
+upgrade, restore the [matched backup](#native-backup-and-fresh-storage-restore) instead.
 
 ### Project safeguards on upgrade and rollback
 

@@ -2,7 +2,23 @@
 
 ## Unreleased
 
+## 0.7.0
+
+This release includes [0.6.1](#061), which was never published. Read both sections when you upgrade from 0.6.0.
+
 ### Highlights
+
+- Search for a field and its value on the same change with `change.after:status:PUBLISHED` and `change.before:status:DRAFT`. Each change can also state which record it belongs to and whether it was committed. Queries that used these two names for attributes need an `attr.` prefix. (#410)
+- New TypeScript packages store an event in the transaction of the change it describes (`@logbird/outbox`), rebuild what a record held (`@logbird/investigation`), show history inside your product (`@logbird/embed`) and find writes in your code that record no event (`@logbird/cli`).
+- Projects can have alert rules, support cases, signed exports and two-person export approval. Owners can read their workspace's usage and delete a workspace with all its events.
+
+### Breaking changes
+
+- `change.before` and `change.after` in a query now take a field and value pair. In queries that your code, API clients or bookmarks send, write `attr.change.after` for an attribute with that name. A plain value is refused with 422 `invalid_query`, and a value with a colon reads as a pair without an error. Saved views and webhook filters stored before the upgrade keep their meaning. [Query language](docs/query-language.md#a-field-and-its-value-on-the-same-change) (#410)
+- TypeScript: add `ingest_warning` to exhaustive switches on `LogbirdWarning`. `context.client.device` is now a `string`.
+- Operators must follow the [upgrade steps for 0.7.0](docs/self-hosting.md#upgrade-to-070): stop every old API server and worker, migrate, then start the new ones together.
+
+### Changes
 
 - Search for a field and its value on the same change with `change.after:status:PUBLISHED` and `change.before:status:DRAFT`, in the API, the console, exports and webhook filters. The SDKs add `changeTerm` and `EventSearch.ChangeAfter`/`ChangeBefore`. (#410)
 - An event that changes several records can state on each change which `record` it belongs to, that record's version, and what is known about the `commit`. Logbird returns what was stated and never infers it. Both SDKs accept it, and `changesBetween` and `AuditChanges.Between` can add it to every change. [Changes to several records](docs/concepts.md#changes-to-several-records)
@@ -41,7 +57,32 @@
 - Apply the additive `support_cases`, `alerts`, `workspace_usage` and `workspace_plan` Postgres migrations before starting the API and worker. Usage is counted from the moment `workspace_usage` runs, and creating its trigger briefly blocks event confirmation. Events confirmed by servers of the previous version are counted too.
 - Apply the additive `account_and_workspace_deletion` Postgres migration before starting the API, and update every API replica before anyone deletes a workspace or an account. (#354, #373)
 
+### Upgrade from 0.4.1
+
+You can upgrade straight to 0.7.0. The migrate service applies every migration since 0.4.1 in one run: two in ClickHouse and twelve in Postgres. Take a matched backup and rehearse the migrations on a restored copy first. [Steps](docs/self-hosting.md#upgrade-to-070)
+
+- Stop **every** 0.4.1 API server before the new worker starts, including servers outside your Compose project. 0.4.1 does not report heartbeats, so the worker cannot see one that still runs.
+- External ClickHouse needs 26.9 or later with `apply_mutations_on_fly`. Both Compose files already use 26.9.
+- Webhook filters that contain `client.` or `geo.` names are held until an owner or admin reviews them. In queries that your code, API clients or bookmarks send, write `attr.geo.country`, for example, for an attribute with such a name.
+- Before you reopen ingress, check plain `/readyz`, `worker.ready` in the worker log, a fresh worker heartbeat and a test event that you send and read back. `/readyz?require=worker` answers 503 until each scheduled job has run once, up to an hour. Never use it as a container health check.
+- `logbird restore --migrate` needs database servers that the checkout can reach. The bundled Compose databases publish no ports: restore the backup on separate servers with the same versions.
+- Before you update the SDKs, read the 0.6.0 breaking changes: they scan string values for secrets by default.
+- Read the sections for [0.5.0](#050), [0.6.0](#060) and [0.6.1](#061) too.
+
+### Recovery and rollback
+
+- Before a rollback, disable alert rules, let pending deliveries finish, and then disable webhooks whose filter uses change pairs. Follow the [rollback order](docs/self-hosting.md#roll-back-from-070). 0.4.1 also needs all pending retention deletes to finish before it starts.
+- Leave the new columns, tables and triggers in place. Safeguards keep holding, but only 0.7.0 or later can release them. An unfinished workspace deletion waits until 0.7.0 or later runs again.
+- A rollback of the images does not undo data changes. Use the matched backup to return to the state before the upgrade.
+
+### Known limits
+
+- Workspace deletion supports a single ClickHouse node only.
+- The Python, Go, PHP and Java SDKs and `Logbird.EntityFrameworkCore` are not on a package registry.
+
 ## 0.6.1
+
+Never published on its own. 0.7.0 contains these changes.
 
 ### Highlights
 

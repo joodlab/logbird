@@ -7,15 +7,15 @@ require a private workspace package. Keep envelope additions synchronized with c
 ## Install
 
 ```sh
-npm install --save-exact @logbird/sdk@0.6.0
+npm install --save-exact @logbird/sdk@0.7.0
 # or
-pnpm add --save-exact @logbird/sdk@0.6.0
+pnpm add --save-exact @logbird/sdk@0.7.0
 ```
 
-See the [0.6.0 API](https://github.com/joodlab/logbird/blob/v0.6.0/packages/sdk/README.md#capture) for this release.
-This guide also covers features that 0.6.0 does not have: `@logbird/sdk/delivery`, `changeTerm`, `record` and `commit`
-on a change, `ingest_warning` and `LogbirdError.serverCode`.
-To try them, [build and install local tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
+If npm doesn't list 0.7.0, [install from the GitHub Release](#install-from-a-github-release).
+
+New in 0.7.0: `@logbird/sdk/delivery`, `changeTerm`, `record` and `commit` on a change, `ingest_warning` and
+`LogbirdError.serverCode`.
 
 The SDK ships ES modules only. TypeScript 6 and 7 check the declarations under `nodenext`
 and `bundler` resolution.
@@ -273,9 +273,8 @@ if (horizon.oldestEventAt) {
 }
 ```
 
-`changeTerm` writes the search term for a field that took a value, both on the same change. It is not in
-SDK 0.6.0. The server must support change pairs, which arrived with ClickHouse migration `014_change_attribution.sql`; an
-older one reads the term as an attribute lookup:
+`changeTerm` writes the search term for a field that took a value, both on the same change. It needs
+SDK and server 0.7.0 or later; an older server reads the term as an attribute lookup:
 
 ```ts
 trailQuery({ target: { type: 'article', id }, range, q: changeTerm('after', 'status', 'PUBLISHED') });
@@ -703,8 +702,8 @@ audit('rooms.cleaned', {
 
 A combined list keeps the `changes_truncated` warnings, one for each cut comparison, as long as it holds the change objects
 themselves and not copies such as `{ ...change }`. The server also reports more than 256 changes in total. If you confirmed the write, add `commit: { state: 'committed', id: transactionId }`. Leave it out otherwise: Logbird
-never infers it from `outcome`. SDK 0.6.0 has neither. Both need
-a server with ClickHouse migration `014_change_attribution.sql` applied; an older one keeps them in the original payload only.
+never infers it from `outcome`. Both need SDK and
+server 0.7.0 or later; an older server keeps them in the original payload only.
 
 `defineActions({...})` declares an application's actions once (copied and frozen; a declared `targets` list names at
 least one type). `typedAudit(audit, actions)` from `@logbird/sdk/integration` makes TypeScript refuse:
@@ -755,7 +754,7 @@ sent.
 
 ## Build your own durable queue
 
-This entry point is not in 0.6.0. [Build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs) to use it.
+New in 0.7.0.
 
 `@logbird/sdk/delivery` has the two steps [`@logbird/outbox`](../integrations/outbox/README.md) is built on, for a store it
 does not support. `eventPreparer(options)` returns a function that fixes an event's id, time and redacted JSON once, or

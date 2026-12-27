@@ -10,7 +10,7 @@ Use the Git repository Docker Compose build pack. The default file pulls publish
 4. Under Domains, assign app `https://audit.example.com:4600`. The suffix selects the internal listener; visitors use ordinary HTTPS. Do not assign domains to data services, server, migrate or worker.
 5. In Environment Variables, confirm SERVICE_URL_APP_4600 represents the public console URL with scheme. Set APP_URL explicitly to `https://audit.example.com` if necessary; the definition defaults it to SERVICE_URL_APP_4600. SERVICE_FQDN_APP_4600 contains a hostname without scheme and cannot be APP_URL.
 6. Confirm generated SERVICE_PASSWORD_64_POSTGRES, SERVICE_PASSWORD_64_CLICKHOUSE, SERVICE_HEX_64_QUERY and SERVICE_PASSWORD_64_AUTH. Reuse identical names across services; never regenerate on redeploy. Query password must be exactly 64 lowercase hex characters. Configure SMTP_* and MAIL_FROM (for Postmark on 587 set SMTP_REQUIRE_TLS=true; see [SMTP](self-hosting.md#smtp-and-first-login)), or explicitly enable AUTH_LOG_SIGN_IN_CODES=true temporarily. On a public instance set AUTH_SIGNUP=restricted and AUTH_SIGNUP_DOMAINS to your company domain before configuring SMTP, so strangers cannot create accounts. Keep the default TRUST_PROXY=2 (Coolify's proxy plus the console) while the API stays private. Leave database URL overrides empty for bundled services.
-7. Set LOGBIRD_VERSION to `0.6.0` (or another tested release, without `v`), then deploy and inspect Deployment Logs: data services become healthy, migrate exits successfully, API becomes healthy, then worker/app start. Correct migration failures before continuing. Check Runtime Logs for unhealthy services.
+7. Set LOGBIRD_VERSION to `0.7.0` (or another tested release, without `v`), then deploy and inspect Deployment Logs: data services become healthy, migrate exits successfully, API becomes healthy, then worker/app start. Correct migration failures before continuing. Check Runtime Logs for unhealthy services.
 8. Open the console, request the code, sign in, create workspace/project, and send the [quickstart curl](self-hosting.md). Check /readyz publicly. Disable code logging and redeploy once SMTP works.
 9. Upgrades: block ingress and stop writers, take matched backups, pin the matching tested Git revision and LOGBIRD_VERSION, redeploy, then verify login, event readback, readiness and worker receipts before reopening ingress. Preserve volumes and generated credentials; do not delete storage to fix an upgrade. Coolify does not run `selfhost-init.sh`: if Environment Variables contains `LOGBIRD_IMAGE_REGISTRY=logbird` (the pre-2026-11-08 default), delete it so the default `ghcr.io/joodlab` names apply. Preserve LOGBIRD_VERSION and all generated secrets across redeploys.
 
@@ -35,7 +35,22 @@ When upgrading from a release older than 0.5.0, verify every old API replica has
 redeploying the worker. This includes replicas outside the Coolify resource. See
 [Background retention on upgrade and rollback](self-hosting.md#background-retention-on-upgrade-and-rollback).
 
-For the 0.6.0 upgrade, check Webhook Settings for filters held for review and
+For the 0.7.0 upgrade, follow [Upgrade to 0.7.0](self-hosting.md#upgrade-to-070). From 0.4.1, stop `app`, `server` and
+`worker` on the destination host as in the [next section](#first-webhook-delivery-upgrade) before you redeploy, so no
+0.4.1 API server runs next to the new worker.
+
+[`logbird restore --migrate` and `preflight`](operator-commands.md#before-an-upgrade-preflight) on Coolify:
+
+- This file publishes no database ports. Restore the backup on separate Postgres and ClickHouse servers of the same
+  versions that the checkout can reach.
+- If you name the databases with `--postgres-container` and `--clickhouse-container`, preflight cannot see the writers.
+  Block ingress at the proxy or in front of it, and check with `docker ps` that `app`, `server` and `worker` are stopped.
+- Rehearse on an earlier backup and time it. The restore and check of the final backup run inside the outage.
+- Keep `AUTH_SIGNUP`, `AUTH_SIGNUP_DOMAINS` and the other settings as they are during the upgrade.
+
+This procedure has not been run on Coolify ([#77](https://github.com/joodlab/logbird/issues/77)).
+
+When upgrading from a release older than 0.6.0, check Webhook Settings for filters held for review and
 verify affected saved views open with explicit attribute references before
 reopening ingress. See [Client and location fields on upgrade](self-hosting.md#client-and-location-fields-on-upgrade).
 

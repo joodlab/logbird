@@ -1,7 +1,7 @@
 {
   "name": "logbird-coverage",
   "displayName": "Logbird Coverage",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "license": "MIT",
   "description": "Shows which writes in your code record a Logbird event, using the Logbird CLI installed in your application.",

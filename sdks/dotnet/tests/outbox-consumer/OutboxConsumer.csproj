@@ -31,6 +31,6 @@
   </ItemGroup>
 
   <Target Name="RequireLogbirdVersion" BeforeTargets="CollectPackageReferences" Condition="'$(LogbirdVersion)' == ''">
-    <Error Text="Set LogbirdVersion to the version of the packages in ./packages (for example -p:LogbirdVersion=0.6.1)." />
+    <Error Text="Set LogbirdVersion to the version of the packages in ./packages (for example -p:LogbirdVersion=0.7.0)." />
   </Target>
 </Project>

@@ -14,9 +14,9 @@
 ## Install
 
 ```sh
-npm install --save-exact @logbird/sdk@0.6.0 @logbird/hono@0.6.0
+npm install --save-exact @logbird/sdk@0.7.0 @logbird/hono@0.7.0
 # or
-pnpm add --save-exact @logbird/sdk@0.6.0 @logbird/hono@0.6.0
+pnpm add --save-exact @logbird/sdk@0.7.0 @logbird/hono@0.7.0
 ```
 
 To use GitHub release assets or test unreleased changes, [install matching tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs)

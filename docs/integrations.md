@@ -74,7 +74,7 @@ transaction committed: see [what each change states](../packages/integrations/pr
 
 [`@logbird/embed`](../packages/embed/README.md) shows history inside your product from the browser, with short-lived
 viewer tokens instead of a read key. [`@logbird/investigation`](investigation.md) rebuilds what a record held from
-captured events. These two and the outbox are [not in a release yet](integrating-a-backend.md#install-the-sdk).
+captured events. These two and the outbox arrived in 0.7.0: see [how to install them](integrating-a-backend.md#install-the-sdk).
 
 ## AI agents
 
@@ -83,8 +83,10 @@ agent and model, each tool attempt, approvals, changed records and cost. It reco
 data, and your application keeps authorizing every call.
 
 [`@logbird/mcp`](../packages/integrations/mcp/README.md) is a read-only MCP server that lets an AI client investigate one
-scope of the history. Both can link events to your trace, error and deployment tools. Neither is [in a
-release yet](integrating-a-backend.md#install-the-sdk). `examples/agents` runs them together without services.
+scope of the history. Both can link events to your trace, error and deployment tools.
+
+Version 0.7.0 includes both packages. If npm doesn't list them, [install the release tarballs](integrating-a-backend.md#install-from-tarballs).
+`examples/agents` runs them together without services.
 
 ## Next.js and NestJS
 

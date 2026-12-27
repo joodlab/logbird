@@ -887,12 +887,13 @@ See [scoped read access](scoped-read-access.md) for the full rules.
 - **Who did it:** the switch shows all events, events with an indexed impersonator ID, or events without one.
 - **Order:** within each loaded page, the console lists a same-millisecond child before its parent. In live mode, new
   arrivals are added at the top as they arrive, so a late event dated in the past can appear above newer events.
-- **Event drawer** (click a row): **Who** names the actor (marked "whose account" when support acted), the executor
-  and the support person ("at the keyboard"). The drawer shows verified counts, such as 64 of 70 targets or 256 of 270
-  changes, when the payload confirms them. The **Changes** table shows each before and after with its kind ("not set",
-  `null`, quoted text, "value redacted"); **Causation** shows the parent chain and "This event caused N events";
-  **Context** shows the operation, parent, request and when it was received; **Raw payload** shows the original
-  document. **Copy as curl** copies the read-key call for this event's detail.
+- **Event drawer** (click a row): **Who** names the actor ("The account that was used" when support acted), the executor
+  and the support person ("The support agent at the keyboard"). **Targets** and **Changes** show verified counts, such
+  as 64 of 70 targets or 256 of 270 changes, when the payload confirms them. The **Changes** table shows each before and
+  after with its kind ("not set", `null`, quoted text, "value redacted"); **Cause and effects** shows the parent chain,
+  "This event" with "caused N events", and the first of those events; **Context** shows the operation, parent, request,
+  client, location and when it was received; **Attributes** lists the event's attributes; **Raw payload** shows the
+  original document. **Copy as curl** copies the read-key call for this event's detail.
 - **Operation page** (from an event's operation): every event of the operation as a causation tree, with an attempt
   label on retries (attempt 2 and later). The operation page lists events it cannot place in the tree separately.
 - The actor and tenant pages show the same history for a person or a customer.

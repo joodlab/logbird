@@ -1,6 +1,6 @@
 # SDK comparison
 
-What the TypeScript, .NET and Python SDKs do in the source of the next release, and where they differ. The Go, PHP and
+What the TypeScript, .NET and Python SDKs do in 0.7.0, and where they differ. The Go, PHP and
 Java SDKs cover less and have [a section of their own](#go-php-and-java). Every SDK sends the same event to the same API, so one
 project can receive events from all of them.
 
@@ -35,8 +35,7 @@ Checked on 2026-12-23. **Pack** means that you build the package file yourself f
 - PHP: a Composer path repository, as in the [README](../sdks/php/README.md#install).
 - Java: `mvn -f sdks/java/pom.xml install`, as in the [README](../sdks/java/README.md#install).
 
-The version number does not tell you what a checkout can do. The source has said 0.6.1 since before some of these
-features existed, and 0.6.1 is not published. These are not in the published 0.6.0:
+0.7.0 is the first release with these. A checkout that says 0.6.1, which was never published, may or may not have them:
 
 - `@logbird/outbox` and `@logbird/sdk/delivery`
 - `record` and `commit` on a change, also those that `@logbird/prisma` adds, and `changeTerm`
@@ -200,8 +199,7 @@ replay an event from one SDK that another one sent.
 
 - Events stored before the migration have no `record` or `commit` in search results. Nothing is filled in later.
 - A server without the pair search reads `change.after` as an attribute name. It finds nothing and gives no error.
-- Look for the file in `packages/clickhouse/migrations` of the server's source. The version number does not tell you:
-  0.6.1 exists with and without it.
+- 0.7.0 is the first release with it. In a checkout that says 0.6.1, look for the file in `packages/clickhouse/migrations`.
 
 Everything else in the Python column also ran against a server without migration 014.
 

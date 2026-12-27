@@ -1,9 +1,9 @@
 # Logbird for Prisma
 
 Capture top-level model writes from a generated Prisma 6 or 7 client in Node.js.
-Install `@logbird/prisma` and `@logbird/sdk` at the same version. For 0.6.0, use the
-[GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs)
-for both packages. The Prisma adapter is unavailable on npm at that version.
+Install `@logbird/prisma` and `@logbird/sdk` at the same version from the
+[GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
+Check `npm view @logbird/prisma versions` before you install it from npm.
 Use a Node version supported by your Prisma client.
 
 Choose the setup for your Prisma version. For Prisma 7 with PostgreSQL,
@@ -97,10 +97,7 @@ row targets and values. Nested writes, cascades and raw SQL writes such as
 
 ### What each change states
 
-> Not in 0.6.0. Until a release carries it,
-> [build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
-> The server needs ClickHouse migration `014_change_attribution.sql`; an older one keeps these fields in the original payload
-> only.
+> New in 0.7.0. An older server keeps these fields in the original payload only.
 
 With `capture: 'full'`, every entry of `changes` says which record it belongs to and what is known of the commit:
 

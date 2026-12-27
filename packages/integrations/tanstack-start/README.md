@@ -3,9 +3,9 @@
 ## Install
 
 ```sh
-npm install --save-exact @logbird/sdk@0.6.0 @logbird/tanstack-start@0.6.0
+npm install --save-exact @logbird/sdk@0.7.0 @logbird/tanstack-start@0.7.0
 # or
-pnpm add --save-exact @logbird/sdk@0.6.0 @logbird/tanstack-start@0.6.0
+pnpm add --save-exact @logbird/sdk@0.7.0 @logbird/tanstack-start@0.7.0
 ```
 
 The example imports both packages. Keep them on the same version.

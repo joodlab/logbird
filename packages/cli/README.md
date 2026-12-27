@@ -10,21 +10,16 @@ arrived**: see [Code and delivered events](#code-and-delivered-events).
 
 ## Install
 
-The CLI is not in a release yet, on npm or on GitHub. Build the tarballs from a checkout of this repository and commit
-the CLI to your application:
+First released in 0.7.0. Download `logbird-cli-X.Y.Z.tgz` from the [GitHub Release](https://github.com/joodlab/logbird/releases)
+to `vendor/logbird` in your application, verify it with the
+[tarball instructions](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs), and commit it:
 
 ```sh
-pnpm install
-node scripts/npm-release-assets.mjs pack .tmp/npm
-mkdir -p /path/to/your-app/vendor/logbird
-cp .tmp/npm/logbird-cli-X.Y.Z.tgz /path/to/your-app/vendor/logbird/
-cd /path/to/your-app
 pnpm add --save-dev ./vendor/logbird/logbird-cli-X.Y.Z.tgz
 ```
 
-Install the packages that `init` names from the same folder, with the
-[tarball instructions](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
-npm does not have their unreleased versions, and has never had `@logbird/prisma`.
+Install the packages that `init` names from the same release. Check `npm view <package> versions` before you install one
+from npm.
 
 It needs Node 22.18 or later in 22.x, or 24.11 or later. Your application can run on another version.
 
