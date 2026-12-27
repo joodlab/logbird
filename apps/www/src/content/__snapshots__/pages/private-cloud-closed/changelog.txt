@@ -4,6 +4,7 @@ description: What changed in Logbird, release by release, plus the build log of 
 headings:
 h1 What changed, and when.
 h2 Releases
+h3 [sr-only: Version ] 0.7.0
 h3 [sr-only: Version ] 0.6.0
 h3 [sr-only: Version ] 0.5.0
 h3 [sr-only: Version ] 0.4.1
@@ -21,9 +22,14 @@ text:
 What changed, and when.
 Two lists live here. Releases are the versions published on GitHub, with the highlights from the repository's CHANGELOG.md. The build log holds short updates on what we shipped, with a capture from the product when there is one.
 Releases
+[sr-only: Version ] 0.7.0
+27 December 2026
+Latest
+Search for a field and its value on the same change with change.after:status:PUBLISHED and change.before:status:DRAFT. Each change can also state which record it belongs to and whether it was committed. Queries that used these two names for attributes need an attr. prefix. (#410)
+New TypeScript packages store an event in the transaction of the change it describes (@logbird/outbox), rebuild what a record held (@logbird/investigation), show history inside your product (@logbird/embed) and find writes in your code that record no event (@logbird/cli).
+Projects can have alert rules, support cases, signed exports and two-person export approval. Owners can read their workspace's usage and delete a workspace with all its events.
 [sr-only: Version ] 0.6.0
 29 November 2026
-Latest
 Logbird derives browser, OS and device from incoming user agents. Install a local GeoIP database to add location from an IP address, and search or facet on the stored client and location fields. (#431)
 Capture richer audit trails with request and job context, request summaries, record diffs and action catalogues in the TypeScript and .NET SDKs. The new @logbird/prisma extension captures committed top-level writes on Prisma 6 and 7. (#433, #435, #440)
 Both SDKs redact recognizable credentials and payment-card numbers inside strings before sending events. (#434)

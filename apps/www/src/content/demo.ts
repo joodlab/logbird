@@ -209,8 +209,8 @@ export function demoContent(site: SiteState) {
       codeTitle: 'React',
       code: sample,
       limit: byRepo(site, {
-        public: '`@logbird/embed` is not in a published release yet. Build it from a checkout of the repository.',
-        private: '`@logbird/embed` is not in a published release yet.',
+        public: '`@logbird/embed` is not on npm. Install the tarball from the GitHub Release.',
+        private: '`@logbird/embed` is not on npm.',
       }),
       guide: repository ? { label: 'Read the embed guide', href: `${repository}/tree/master/packages/embed#readme` } : undefined,
       readApi: { label: 'Read history from your backend', to: '/developers', hash: 'read-api' } satisfies Cta,

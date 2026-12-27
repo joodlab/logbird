@@ -14,7 +14,7 @@ h2 Start with one event.
 text:
 [shell: skip link, header — see _shell.txt]
 Logbird and Retraced
-Retraced is an open-source audit log service from Replicated and BoxyHQ. It has an API to send events, a React viewer where your customers can search and export their own events, and an Enterprise API their IT teams can read events from. It runs on Postgres with optional Elasticsearch, and you deploy it yourself. Retraced's viewer is published on npm. Logbird's embeddable history views are not in a published release yet. [S1, S2, S3, S4, S14]
+Retraced is an open-source audit log service from Replicated and BoxyHQ. It has an API to send events, a React viewer where your customers can search and export their own events, and an Enterprise API their IT teams can read events from. It runs on Postgres with optional Elasticsearch, and you deploy it yourself. Retraced's viewer is published on npm. Logbird's embeddable history views are in the current release, but not on npm. [S1, S2, S3, S4, S14]
 At a glance
 Each claim about another product links to its source below. Anything we couldn't verify is left out.
 Checked 23 December 2026
@@ -44,7 +44,7 @@ Retention
 Per project, 7 days to 10 years; hourly permanent deletion with a preview
 No retention setting in the documented configuration [S13]
 Customer-facing viewer
-Headless Vue helpers in the current release. Embeddable history views for web pages, React and Vue are not in a published release yet
+Headless Vue helpers and embeddable history views for web pages, React and Vue in the current release. The history views are not on npm
 Embeddable React viewer (@retracedhq/logs-viewer) with viewer tokens for one group. The docs say it needs a React site [S14]
 Programmatic read
 GET /v1/events with a project read key
@@ -56,7 +56,7 @@ Pricing
 Self-host free (MIT); Cloud pricing not set
 No pricing page found [S8]
 Latest release
-v0.6.0, 29 Nov 2026; first release v0.1.0, 9 Nov 2026
+v0.7.0, 27 Dec 2026; first release v0.1.0, 9 Nov 2026
 v1.13.1, 6 Nov 2024; latest commit on main 26 Aug 2025; not archived [S16, S17]
 Licence
 Logbird
@@ -95,7 +95,7 @@ Retraced
 No retention setting in the documented configuration [S13]
 Customer-facing viewer
 Logbird
-Headless Vue helpers in the current release. Embeddable history views for web pages, React and Vue are not in a published release yet
+Headless Vue helpers and embeddable history views for web pages, React and Vue in the current release. The history views are not on npm
 Retraced
 Embeddable React viewer (@retracedhq/logs-viewer) with viewer tokens for one group. The docs say it needs a React site [S14]
 Programmatic read
@@ -115,7 +115,7 @@ Retraced
 No pricing page found [S8]
 Latest release
 Logbird
-v0.6.0, 29 Nov 2026; first release v0.1.0, 9 Nov 2026
+v0.7.0, 27 Dec 2026; first release v0.1.0, 9 Nov 2026
 Retraced
 v1.13.1, 6 Nov 2024; latest commit on main 26 Aug 2025; not archived [S16, S17]
 When to choose Retraced

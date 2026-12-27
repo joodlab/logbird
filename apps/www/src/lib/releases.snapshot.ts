@@ -7,6 +7,15 @@ import type { Release } from './releases';
  */
 export const snapshotReleases: Release[] = [
   {
+    version: '0.7.0',
+    date: '2026-12-27',
+    highlights: [
+      'Search for a field and its value on the same change with `change.after:status:PUBLISHED` and `change.before:status:DRAFT`. Each change can also state which record it belongs to and whether it was committed. Queries that used these two names for attributes need an `attr.` prefix. (#410)',
+      'New TypeScript packages store an event in the transaction of the change it describes (`@logbird/outbox`), rebuild what a record held (`@logbird/investigation`), show history inside your product (`@logbird/embed`) and find writes in your code that record no event (`@logbird/cli`).',
+      "Projects can have alert rules, support cases, signed exports and two-person export approval. Owners can read their workspace's usage and delete a workspace with all its events.",
+    ],
+  },
+  {
     version: '0.6.0',
     date: '2026-11-29',
     highlights: [

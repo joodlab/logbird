@@ -46,7 +46,7 @@ Retention
 Per project, 7 days to 10 years; hourly permanent deletion
 Hot up to 14 days, warm up to 10 years, cold up to 10 years (cold retrievable on request) [P4, P15]
 Customer-facing viewer
-Headless Vue helpers in the current release. The source checkout has embeddable history views for web pages, React and Vue (@logbird/embed), which are not in a published release yet
+Headless Vue helpers and embeddable history views for web pages, React and Vue (@logbird/embed) in the current release. @logbird/embed is a GitHub Release tarball, not on npm
 Embeddable React component, @pangeacyber/react-mui-audit-log-viewer, wired to your backend [P9]
 Pricing
 Self-host free (MIT); Cloud pricing not set
@@ -88,7 +88,7 @@ Pangea Secure Audit Log
 Hot up to 14 days, warm up to 10 years, cold up to 10 years (cold retrievable on request) [P4, P15]
 Customer-facing viewer
 Logbird
-Headless Vue helpers in the current release. The source checkout has embeddable history views for web pages, React and Vue (@logbird/embed), which are not in a published release yet
+Headless Vue helpers and embeddable history views for web pages, React and Vue (@logbird/embed) in the current release. @logbird/embed is a GitHub Release tarball, not on npm
 Pangea Secure Audit Log
 Embeddable React component, @pangeacyber/react-mui-audit-log-viewer, wired to your backend [P9]
 Pricing

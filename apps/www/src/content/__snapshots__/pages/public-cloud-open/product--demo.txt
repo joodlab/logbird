@@ -17,7 +17,7 @@ All activity
 [noscript] The demo needs JavaScript.
 Add this history to your product
 This page reads nine sample events from memory. In your product, the same component reads Logbird in the browser with a viewer token that your server creates for the signed-in customer account.
-@logbird/embed is not in a published release yet. Build it from a checkout of the repository.
+@logbird/embed is not on npm. Install the tarball from the GitHub Release.
 Read the embed guide
 Read history from your backend
 React
