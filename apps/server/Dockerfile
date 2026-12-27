@@ -25,6 +25,9 @@ RUN pnpm --child-concurrency="$BUILD_CONCURRENCY" --network-concurrency="$DOWNLO
 FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS migrate
 WORKDIR /workspace
 ENV NODE_ENV=production
+# pnpm 12 looks up its pinned version and reinstalls dependencies before it runs a script. This image has no lockfile and no
+# package store, so both would need the npm registry at startup.
+ENV pnpm_config_pm_on_fail=ignore pnpm_config_verify_deps_before_run=false
 RUN apt-get update && apt-get install -y --no-install-recommends openssl tini && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/local/lib/node_modules/pnpm /usr/local/lib/node_modules/pnpm
 RUN test -x /usr/local/lib/node_modules/pnpm/pnpm && ln -s /usr/local/lib/node_modules/pnpm/pnpm /usr/local/bin/pnpm
