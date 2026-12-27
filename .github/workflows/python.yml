@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'sdks/python/**'
+      - 'packages/integrations/outbox/**'
+      - 'packages/sdk/src/**'
+      - 'packages/contracts/**'
       - 'sdks/dotnet/tests/Logbird.Tests/Fixtures/**'
       - 'examples/django/**'
       - 'examples/fastapi/**'
@@ -13,6 +16,9 @@ on:
     branches: [master]
     paths:
       - 'sdks/python/**'
+      - 'packages/integrations/outbox/**'
+      - 'packages/sdk/src/**'
+      - 'packages/contracts/**'
       - 'sdks/dotnet/tests/Logbird.Tests/Fixtures/**'
       - 'examples/django/**'
       - 'examples/fastapi/**'
@@ -50,6 +56,14 @@ jobs:
       LOGBIRD_TEST_DATABASE_URL: postgresql://postgres:fictional@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.23.5'
+          cache: pnpm
+      - name: Install the TypeScript outbox and its test runner
+        working-directory: .
+        run: pnpm install --frozen-lockfile --filter . --filter '@logbird/outbox...'
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
