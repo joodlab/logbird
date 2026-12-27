@@ -30,6 +30,8 @@ import { Route as AuthedWorkspaceWorkspaceActivityRouteImport } from './routes/_
 import { Route as AuthedWorkspaceWorkspaceMembersRouteImport } from './routes/_authed/_workspace/workspace.members'
 import { Route as AuthedOnboardingFirstEventProjectIdRouteImport } from './routes/_authed/onboarding.first-event.$projectId'
 import { Route as AuthedWorkspacePProjectIdIndexRouteImport } from './routes/_authed/_workspace/p.$projectId.index'
+import { Route as AuthedWorkspacePProjectIdAlertsRouteImport } from './routes/_authed/_workspace/p.$projectId.alerts'
+import { Route as AuthedWorkspacePProjectIdCasesRouteImport } from './routes/_authed/_workspace/p.$projectId.cases'
 import { Route as AuthedWorkspacePProjectIdDocsRouteImport } from './routes/_authed/_workspace/p.$projectId.docs'
 import { Route as AuthedWorkspacePProjectIdEventsRouteImport } from './routes/_authed/_workspace/p.$projectId.events'
 import { Route as AuthedWorkspacePProjectIdFieldsRouteImport } from './routes/_authed/_workspace/p.$projectId.fields'
@@ -38,6 +40,7 @@ import { Route as AuthedWorkspacePProjectIdSetupRouteImport } from './routes/_au
 import { Route as AuthedWorkspacePProjectIdViewsRouteImport } from './routes/_authed/_workspace/p.$projectId.views'
 import { Route as AuthedWorkspacePProjectIdActorsIndexRouteImport } from './routes/_authed/_workspace/p.$projectId.actors.index'
 import { Route as AuthedWorkspacePProjectIdActorsEntityIdRouteImport } from './routes/_authed/_workspace/p.$projectId.actors.$entityId'
+import { Route as AuthedWorkspacePProjectIdCasesCaseIdRouteImport } from './routes/_authed/_workspace/p.$projectId.cases_.$caseId'
 import { Route as AuthedWorkspacePProjectIdOperationsOperationIdRouteImport } from './routes/_authed/_workspace/p.$projectId.operations.$operationId'
 import { Route as AuthedWorkspacePProjectIdRecordsIndexRouteImport } from './routes/_authed/_workspace/p.$projectId.records.index'
 import { Route as AuthedWorkspacePProjectIdRecordsEntityIdRouteImport } from './routes/_authed/_workspace/p.$projectId.records.$entityId'
@@ -165,6 +168,18 @@ const AuthedWorkspacePProjectIdIndexRoute =
     path: '/',
     getParentRoute: () => AuthedWorkspacePProjectIdRoute,
   } as any)
+const AuthedWorkspacePProjectIdAlertsRoute =
+  AuthedWorkspacePProjectIdAlertsRouteImport.update({
+    id: '/alerts',
+    path: '/alerts',
+    getParentRoute: () => AuthedWorkspacePProjectIdRoute,
+  } as any)
+const AuthedWorkspacePProjectIdCasesRoute =
+  AuthedWorkspacePProjectIdCasesRouteImport.update({
+    id: '/cases',
+    path: '/cases',
+    getParentRoute: () => AuthedWorkspacePProjectIdRoute,
+  } as any)
 const AuthedWorkspacePProjectIdDocsRoute =
   AuthedWorkspacePProjectIdDocsRouteImport.update({
     id: '/docs',
@@ -211,6 +226,12 @@ const AuthedWorkspacePProjectIdActorsEntityIdRoute =
   AuthedWorkspacePProjectIdActorsEntityIdRouteImport.update({
     id: '/actors/$entityId',
     path: '/actors/$entityId',
+    getParentRoute: () => AuthedWorkspacePProjectIdRoute,
+  } as any)
+const AuthedWorkspacePProjectIdCasesCaseIdRoute =
+  AuthedWorkspacePProjectIdCasesCaseIdRouteImport.update({
+    id: '/cases_/$caseId',
+    path: '/cases/$caseId',
     getParentRoute: () => AuthedWorkspacePProjectIdRoute,
   } as any)
 const AuthedWorkspacePProjectIdOperationsOperationIdRoute =
@@ -323,6 +344,8 @@ export interface FileRoutesByFullPath {
   '/workspace/members': typeof AuthedWorkspaceWorkspaceMembersRoute
   '/onboarding/first-event/$projectId': typeof AuthedOnboardingFirstEventProjectIdRoute
   '/workspace/': typeof AuthedWorkspaceWorkspaceIndexRoute
+  '/p/$projectId/alerts': typeof AuthedWorkspacePProjectIdAlertsRoute
+  '/p/$projectId/cases': typeof AuthedWorkspacePProjectIdCasesRoute
   '/p/$projectId/docs': typeof AuthedWorkspacePProjectIdDocsRoute
   '/p/$projectId/events': typeof AuthedWorkspacePProjectIdEventsRoute
   '/p/$projectId/fields': typeof AuthedWorkspacePProjectIdFieldsRoute
@@ -331,6 +354,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/views': typeof AuthedWorkspacePProjectIdViewsRoute
   '/p/$projectId/': typeof AuthedWorkspacePProjectIdIndexRoute
   '/p/$projectId/actors/$entityId': typeof AuthedWorkspacePProjectIdActorsEntityIdRoute
+  '/p/$projectId/cases/$caseId': typeof AuthedWorkspacePProjectIdCasesCaseIdRoute
   '/p/$projectId/operations/$operationId': typeof AuthedWorkspacePProjectIdOperationsOperationIdRoute
   '/p/$projectId/records/$entityId': typeof AuthedWorkspacePProjectIdRecordsEntityIdRoute
   '/p/$projectId/settings/activity': typeof AuthedWorkspacePProjectIdSettingsActivityRoute
@@ -363,6 +387,8 @@ export interface FileRoutesByTo {
   '/workspace/members': typeof AuthedWorkspaceWorkspaceMembersRoute
   '/onboarding/first-event/$projectId': typeof AuthedOnboardingFirstEventProjectIdRoute
   '/workspace': typeof AuthedWorkspaceWorkspaceIndexRoute
+  '/p/$projectId/alerts': typeof AuthedWorkspacePProjectIdAlertsRoute
+  '/p/$projectId/cases': typeof AuthedWorkspacePProjectIdCasesRoute
   '/p/$projectId/docs': typeof AuthedWorkspacePProjectIdDocsRoute
   '/p/$projectId/events': typeof AuthedWorkspacePProjectIdEventsRoute
   '/p/$projectId/fields': typeof AuthedWorkspacePProjectIdFieldsRoute
@@ -370,6 +396,7 @@ export interface FileRoutesByTo {
   '/p/$projectId/views': typeof AuthedWorkspacePProjectIdViewsRoute
   '/p/$projectId': typeof AuthedWorkspacePProjectIdIndexRoute
   '/p/$projectId/actors/$entityId': typeof AuthedWorkspacePProjectIdActorsEntityIdRoute
+  '/p/$projectId/cases/$caseId': typeof AuthedWorkspacePProjectIdCasesCaseIdRoute
   '/p/$projectId/operations/$operationId': typeof AuthedWorkspacePProjectIdOperationsOperationIdRoute
   '/p/$projectId/records/$entityId': typeof AuthedWorkspacePProjectIdRecordsEntityIdRoute
   '/p/$projectId/settings/activity': typeof AuthedWorkspacePProjectIdSettingsActivityRoute
@@ -409,6 +436,8 @@ export interface FileRoutesById {
   '/_authed/_workspace/workspace/members': typeof AuthedWorkspaceWorkspaceMembersRoute
   '/_authed/onboarding/first-event/$projectId': typeof AuthedOnboardingFirstEventProjectIdRoute
   '/_authed/_workspace/workspace/': typeof AuthedWorkspaceWorkspaceIndexRoute
+  '/_authed/_workspace/p/$projectId/alerts': typeof AuthedWorkspacePProjectIdAlertsRoute
+  '/_authed/_workspace/p/$projectId/cases': typeof AuthedWorkspacePProjectIdCasesRoute
   '/_authed/_workspace/p/$projectId/docs': typeof AuthedWorkspacePProjectIdDocsRoute
   '/_authed/_workspace/p/$projectId/events': typeof AuthedWorkspacePProjectIdEventsRoute
   '/_authed/_workspace/p/$projectId/fields': typeof AuthedWorkspacePProjectIdFieldsRoute
@@ -417,6 +446,7 @@ export interface FileRoutesById {
   '/_authed/_workspace/p/$projectId/views': typeof AuthedWorkspacePProjectIdViewsRoute
   '/_authed/_workspace/p/$projectId/': typeof AuthedWorkspacePProjectIdIndexRoute
   '/_authed/_workspace/p/$projectId/actors/$entityId': typeof AuthedWorkspacePProjectIdActorsEntityIdRoute
+  '/_authed/_workspace/p/$projectId/cases_/$caseId': typeof AuthedWorkspacePProjectIdCasesCaseIdRoute
   '/_authed/_workspace/p/$projectId/operations/$operationId': typeof AuthedWorkspacePProjectIdOperationsOperationIdRoute
   '/_authed/_workspace/p/$projectId/records/$entityId': typeof AuthedWorkspacePProjectIdRecordsEntityIdRoute
   '/_authed/_workspace/p/$projectId/settings/activity': typeof AuthedWorkspacePProjectIdSettingsActivityRoute
@@ -455,6 +485,8 @@ export interface FileRouteTypes {
     | '/workspace/members'
     | '/onboarding/first-event/$projectId'
     | '/workspace/'
+    | '/p/$projectId/alerts'
+    | '/p/$projectId/cases'
     | '/p/$projectId/docs'
     | '/p/$projectId/events'
     | '/p/$projectId/fields'
@@ -463,6 +495,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/views'
     | '/p/$projectId/'
     | '/p/$projectId/actors/$entityId'
+    | '/p/$projectId/cases/$caseId'
     | '/p/$projectId/operations/$operationId'
     | '/p/$projectId/records/$entityId'
     | '/p/$projectId/settings/activity'
@@ -495,6 +528,8 @@ export interface FileRouteTypes {
     | '/workspace/members'
     | '/onboarding/first-event/$projectId'
     | '/workspace'
+    | '/p/$projectId/alerts'
+    | '/p/$projectId/cases'
     | '/p/$projectId/docs'
     | '/p/$projectId/events'
     | '/p/$projectId/fields'
@@ -502,6 +537,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/views'
     | '/p/$projectId'
     | '/p/$projectId/actors/$entityId'
+    | '/p/$projectId/cases/$caseId'
     | '/p/$projectId/operations/$operationId'
     | '/p/$projectId/records/$entityId'
     | '/p/$projectId/settings/activity'
@@ -540,6 +576,8 @@ export interface FileRouteTypes {
     | '/_authed/_workspace/workspace/members'
     | '/_authed/onboarding/first-event/$projectId'
     | '/_authed/_workspace/workspace/'
+    | '/_authed/_workspace/p/$projectId/alerts'
+    | '/_authed/_workspace/p/$projectId/cases'
     | '/_authed/_workspace/p/$projectId/docs'
     | '/_authed/_workspace/p/$projectId/events'
     | '/_authed/_workspace/p/$projectId/fields'
@@ -548,6 +586,7 @@ export interface FileRouteTypes {
     | '/_authed/_workspace/p/$projectId/views'
     | '/_authed/_workspace/p/$projectId/'
     | '/_authed/_workspace/p/$projectId/actors/$entityId'
+    | '/_authed/_workspace/p/$projectId/cases_/$caseId'
     | '/_authed/_workspace/p/$projectId/operations/$operationId'
     | '/_authed/_workspace/p/$projectId/records/$entityId'
     | '/_authed/_workspace/p/$projectId/settings/activity'
@@ -723,6 +762,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedWorkspacePProjectIdIndexRouteImport
       parentRoute: typeof AuthedWorkspacePProjectIdRoute
     }
+    '/_authed/_workspace/p/$projectId/alerts': {
+      id: '/_authed/_workspace/p/$projectId/alerts'
+      path: '/alerts'
+      fullPath: '/p/$projectId/alerts'
+      preLoaderRoute: typeof AuthedWorkspacePProjectIdAlertsRouteImport
+      parentRoute: typeof AuthedWorkspacePProjectIdRoute
+    }
+    '/_authed/_workspace/p/$projectId/cases': {
+      id: '/_authed/_workspace/p/$projectId/cases'
+      path: '/cases'
+      fullPath: '/p/$projectId/cases'
+      preLoaderRoute: typeof AuthedWorkspacePProjectIdCasesRouteImport
+      parentRoute: typeof AuthedWorkspacePProjectIdRoute
+    }
     '/_authed/_workspace/p/$projectId/docs': {
       id: '/_authed/_workspace/p/$projectId/docs'
       path: '/docs'
@@ -777,6 +830,13 @@ declare module '@tanstack/react-router' {
       path: '/actors/$entityId'
       fullPath: '/p/$projectId/actors/$entityId'
       preLoaderRoute: typeof AuthedWorkspacePProjectIdActorsEntityIdRouteImport
+      parentRoute: typeof AuthedWorkspacePProjectIdRoute
+    }
+    '/_authed/_workspace/p/$projectId/cases_/$caseId': {
+      id: '/_authed/_workspace/p/$projectId/cases_/$caseId'
+      path: '/cases/$caseId'
+      fullPath: '/p/$projectId/cases/$caseId'
+      preLoaderRoute: typeof AuthedWorkspacePProjectIdCasesCaseIdRouteImport
       parentRoute: typeof AuthedWorkspacePProjectIdRoute
     }
     '/_authed/_workspace/p/$projectId/operations/$operationId': {
@@ -940,6 +1000,8 @@ const AuthedWorkspacePProjectIdSettingsRouteWithChildren =
   )
 
 interface AuthedWorkspacePProjectIdRouteChildren {
+  AuthedWorkspacePProjectIdAlertsRoute: typeof AuthedWorkspacePProjectIdAlertsRoute
+  AuthedWorkspacePProjectIdCasesRoute: typeof AuthedWorkspacePProjectIdCasesRoute
   AuthedWorkspacePProjectIdDocsRoute: typeof AuthedWorkspacePProjectIdDocsRoute
   AuthedWorkspacePProjectIdEventsRoute: typeof AuthedWorkspacePProjectIdEventsRoute
   AuthedWorkspacePProjectIdFieldsRoute: typeof AuthedWorkspacePProjectIdFieldsRoute
@@ -948,6 +1010,7 @@ interface AuthedWorkspacePProjectIdRouteChildren {
   AuthedWorkspacePProjectIdViewsRoute: typeof AuthedWorkspacePProjectIdViewsRoute
   AuthedWorkspacePProjectIdIndexRoute: typeof AuthedWorkspacePProjectIdIndexRoute
   AuthedWorkspacePProjectIdActorsEntityIdRoute: typeof AuthedWorkspacePProjectIdActorsEntityIdRoute
+  AuthedWorkspacePProjectIdCasesCaseIdRoute: typeof AuthedWorkspacePProjectIdCasesCaseIdRoute
   AuthedWorkspacePProjectIdOperationsOperationIdRoute: typeof AuthedWorkspacePProjectIdOperationsOperationIdRoute
   AuthedWorkspacePProjectIdRecordsEntityIdRoute: typeof AuthedWorkspacePProjectIdRecordsEntityIdRoute
   AuthedWorkspacePProjectIdSupportAgentIdRoute: typeof AuthedWorkspacePProjectIdSupportAgentIdRoute
@@ -961,6 +1024,8 @@ interface AuthedWorkspacePProjectIdRouteChildren {
 
 const AuthedWorkspacePProjectIdRouteChildren: AuthedWorkspacePProjectIdRouteChildren =
   {
+    AuthedWorkspacePProjectIdAlertsRoute: AuthedWorkspacePProjectIdAlertsRoute,
+    AuthedWorkspacePProjectIdCasesRoute: AuthedWorkspacePProjectIdCasesRoute,
     AuthedWorkspacePProjectIdDocsRoute: AuthedWorkspacePProjectIdDocsRoute,
     AuthedWorkspacePProjectIdEventsRoute: AuthedWorkspacePProjectIdEventsRoute,
     AuthedWorkspacePProjectIdFieldsRoute: AuthedWorkspacePProjectIdFieldsRoute,
@@ -971,6 +1036,8 @@ const AuthedWorkspacePProjectIdRouteChildren: AuthedWorkspacePProjectIdRouteChil
     AuthedWorkspacePProjectIdIndexRoute: AuthedWorkspacePProjectIdIndexRoute,
     AuthedWorkspacePProjectIdActorsEntityIdRoute:
       AuthedWorkspacePProjectIdActorsEntityIdRoute,
+    AuthedWorkspacePProjectIdCasesCaseIdRoute:
+      AuthedWorkspacePProjectIdCasesCaseIdRoute,
     AuthedWorkspacePProjectIdOperationsOperationIdRoute:
       AuthedWorkspacePProjectIdOperationsOperationIdRoute,
     AuthedWorkspacePProjectIdRecordsEntityIdRoute:
