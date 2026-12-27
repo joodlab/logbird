@@ -23,8 +23,8 @@ const buildFromSourceHref = `${repoFile('docs/self-hosting.md')}#build-from-sour
 export const selfHosting = {
   samples: { firstEvent, tls },
   hero: {
-    title: 'Your audit log, on your servers.',
-    lead: `Logbird is MIT-licensed and self-hosts with Docker Compose. Run it on one VM and your events stay on your own servers. It's the same codebase Logbird Cloud ${byCloud(SITE, { open: 'runs', closed: 'will run' })}.`,
+    title: 'Self-host Logbird',
+    lead: 'Run Logbird on one server with Docker Compose. Your events stay on that server.',
     quickstartAction: 'Quickstart',
     notifyAction: 'Tell me when the source opens',
     cloudAction: byCloud(SITE, { open: 'Request Cloud access', closed: 'Join the Cloud waitlist' }),
@@ -37,8 +37,8 @@ export const selfHosting = {
     }),
   },
   quickstart: {
-    title: 'From clone to your first event.',
-    lead: 'You need Docker Engine and Docker Compose 2.24.4 or newer. Compose pulls the four published Logbird role images; nothing is compiled on your server.',
+    title: 'Send your first event',
+    lead: 'You need Docker Engine and Docker Compose 2.24.4 or newer.',
     steps: [
       'Open `http://localhost:4600` and sign in with the code sent to your email, or printed in the server log if you set `AUTH_LOG_SIGN_IN_CODES=true`.',
       "Create a workspace and a project. Copy the ingest key; it's shown once.",

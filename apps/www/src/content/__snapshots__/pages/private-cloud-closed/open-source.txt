@@ -7,7 +7,7 @@ h2 One repository, one codebase.
 h2 How to contribute.
 h2 Be kind and constructive.
 h2 Found a vulnerability? Tell us privately.
-h2 Where the project is today.
+h2 Supported versions
 h2 Start with one event.
 [shell: footer — see _shell.txt]
 
@@ -100,17 +100,9 @@ The project follows the Contributor Covenant, version 2.1. Report conduct issues
 Found a vulnerability? Tell us privately.
 Don't open a public issue. Email security@example.test. Include the affected version, a reproduction with fictional data, and the impact. We coordinate the fix and the disclosure with you privately. We don't offer a response-time SLA yet.
 Security and data handling
-Where the project is today.
+Supported versions
 The supported line is 0.7, and the latest release is 0.7.0, with Docker images on GHCR for amd64 and arm64. The SDK and the integrations share the platform's version. @logbird/sdk, @logbird/hono, @logbird/vue, @logbird/nuxt and @logbird/tanstack-start are on npm.
 Read the changelog
-Supported line
-0.7
-Latest release
-0.7.0
-Docker images
-GHCR
-npm packages
-5
 Start with one event.
 The source opens soon. Join the waitlist to hear when you can self-host Logbird, and when Logbird Cloud opens.
 Join the waitlist

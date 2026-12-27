@@ -150,24 +150,13 @@ function OpenSourcePage() {
       </Section>
 
       <Section id="versions" labelledBy="versions-title" tone="sunken">
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center">
-          <div className="flex flex-col gap-6">
-            <SectionHeader id="versions-title" lead={<Rich text={versions.lead} />} title={versions.title} />
-            <div>
-              <ButtonLink to="/changelog" variant="outline">
-                {versions.action}
-              </ButtonLink>
-            </div>
+        <SectionHeader id="versions-title" lead={<Rich text={versions.lead} />} title={versions.title}>
+          <div>
+            <ButtonLink to="/changelog" variant="outline">
+              {versions.action}
+            </ButtonLink>
           </div>
-          <dl className="panel grid grid-cols-2 overflow-hidden">
-            {versions.facts.map((item) => (
-              <div className="flex flex-col gap-1 border-b p-5 odd:border-e [&:nth-last-child(-n+2)]:border-b-0" key={item.label}>
-                <dt className="text-muted-foreground text-sm">{item.label}</dt>
-                <dd className="font-mono font-semibold text-lg">{item.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+        </SectionHeader>
       </Section>
 
       <CtaBand />

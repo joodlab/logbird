@@ -209,7 +209,7 @@ export function demoContent(site: SiteState) {
       codeTitle: 'React',
       code: sample,
       limit: byRepo(site, {
-        public: '`@logbird/embed` is not on npm. Install the tarball from the GitHub Release.',
+        public: 'Install `@logbird/embed` from the GitHub release.',
         private: '`@logbird/embed` is not on npm.',
       }),
       guide: repository ? { label: 'Read the embed guide', href: `${repository}/tree/master/packages/embed#readme` } : undefined,

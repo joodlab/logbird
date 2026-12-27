@@ -50,7 +50,7 @@ Retention
 Per project, 7 days to 10 years; can be lowered, with a preview and permanent deletion
 Per organization. 30 days by default, up to 10 years. It can be raised, and lowering it isn't supported [W2, W11]
 Customer-facing viewer
-Headless Vue helpers and embeddable history views for web pages, React and Vue (@logbird/embed) in the current release. @logbird/embed is a GitHub Release tarball, not on npm
+History views for plain JavaScript, React and Vue. Install @logbird/embed from the GitHub release.
 Admin Portal: view and export events [W3]
 Programmatic read
 GET /v1/events with a project read key
@@ -105,7 +105,7 @@ WorkOS Audit Logs
 Per organization. 30 days by default, up to 10 years. It can be raised, and lowering it isn't supported [W2, W11]
 Customer-facing viewer
 Logbird
-Headless Vue helpers and embeddable history views for web pages, React and Vue (@logbird/embed) in the current release. @logbird/embed is a GitHub Release tarball, not on npm
+History views for plain JavaScript, React and Vue. Install @logbird/embed from the GitHub release.
 WorkOS Audit Logs
 Admin Portal: view and export events [W3]
 Programmatic read

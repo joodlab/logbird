@@ -47,7 +47,7 @@ describe('the demo words', () => {
     const state = { repoPublic: true, cloudOpen: false, scopedReadLive: true };
     const open = demoContent({ ...state, githubUrl: 'https://github.example.test/acme/logbird/' }).embed;
     const closed = demoContent({ ...state, repoPublic: false }).embed;
-    expect(open.limit).toBe('`@logbird/embed` is not on npm. Install the tarball from the GitHub Release.');
+    expect(open.limit).toBe('Install `@logbird/embed` from the GitHub release.');
     expect(open.guide?.href).toBe('https://github.example.test/acme/logbird/tree/master/packages/embed#readme');
     expect(closed.limit).toBe('`@logbird/embed` is not on npm.');
     expect(closed.guide).toBeUndefined();

@@ -75,8 +75,8 @@ describe('Cloud state', () => {
         expect(notes.map((link) => link.attrs.href)).toEqual(
           ['1.10.0', '1.9.1', '1.9.0'].map((version) => `${PUBLIC_REPO.WEB_GITHUB_URL}/releases/tag/v${version}`),
         );
-        expect(intro).toContain('From clone to your first event.');
-        expect(intro).toContain('Compose pulls the four published Logbird role images');
+        expect(intro).toContain('Send your first event');
+        expect(intro).toContain('Docker Engine and Docker Compose 2.24.4 or newer');
         expect(intro).toContain('Open http://localhost:4600 and sign in');
         expect(commands[0]?.split('\n')[0]).toBe(`git clone --branch v1.10.0 ${repo}`);
         expect(commands[0]).toContain('docker compose pull\ndocker compose up -d --no-build');

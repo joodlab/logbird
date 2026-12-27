@@ -84,10 +84,9 @@ const LOGBIRD_CLOUD = CLOUD_OPEN ? 'Logbird Cloud early access (invited teams)' 
 const LOGBIRD_HOSTING = GITHUB_PUBLIC ? `Self-hosted, MIT; ${LOGBIRD_CLOUD}` : `Self-hosted when the source opens (MIT); ${LOGBIRD_CLOUD}`;
 const LOGBIRD_HOSTED_OFFERING = CLOUD_OPEN ? 'Logbird Cloud: early access for invited teams' : 'Logbird Cloud: waitlist only';
 const LOGBIRD_PRICING = 'Self-host free (MIT); Cloud pricing not set';
-// 0.7.0 released packages/embed as a GitHub Release tarball; npm has no @logbird/embed. Update this cell when npm lists it.
 const LOGBIRD_VIEWER = GITHUB_PUBLIC
-  ? 'Headless Vue helpers and embeddable history views for web pages, React and Vue (`@logbird/embed`) in the current release. `@logbird/embed` is a GitHub Release tarball, not on npm'
-  : 'Headless Vue helpers and embeddable history views for web pages, React and Vue in the current release. The history views are not on npm';
+  ? 'History views for plain JavaScript, React and Vue. Install `@logbird/embed` from the GitHub release.'
+  : 'History views for plain JavaScript, React and Vue. The history views are not on npm.';
 const LOGBIRD_READ = '`GET /v1/events` with a project read key';
 const LOGBIRD_STORAGE = 'ClickHouse for events, Postgres for metadata';
 
@@ -97,8 +96,8 @@ const retraced: Comparison = {
   name: 'Retraced',
   title: 'Logbird and Retraced',
   summary:
-    "Retraced is an open-source audit log service from Replicated and BoxyHQ. It has an API to send events, a React viewer where your customers can search and export their own events, and an Enterprise API their IT teams can read events from. It runs on Postgres with optional Elasticsearch, and you deploy it yourself. Retraced's viewer is published on npm. Logbird's embeddable history views are in the current release, but not on npm.",
-  summarySourceIds: [...range('S', 1, 4), 'S14'],
+    'Retraced is an open-source audit log service from Replicated and BoxyHQ. You send events through its API. Customers can search and export their events in a React viewer or read them through the Enterprise API.',
+  summarySourceIds: [...range('S', 1, 3), 'S14', 'S15'],
   card: 'An open-source (Apache-2.0) audit log service with an embeddable React viewer. Self-hosted.',
   fit: 'You want to embed an audit log viewer in your own React app, in a self-hosted Apache-2.0 service.',
   rows: [
