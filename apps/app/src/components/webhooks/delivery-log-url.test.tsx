@@ -187,14 +187,23 @@ it('reads nothing for a member, link or not', async () => {
 
 it('a resend shows every status again, and one that finishes after the page was left does not return to it', async () => {
   const { router, go, at } = await visit([`${PAGE}?log=ep_a&logStatus=failed`]);
-  await go(() => button('Send again', sheet() as Element).click());
+  const sendAgain = async () => {
+    const action = await vi.waitFor(() => {
+      const dialog = sheet();
+      const send = dialog && button('Send again', dialog);
+      if (!send || send.disabled) throw new Error('Waiting for the failed delivery to be ready for resend');
+      return send;
+    });
+    await go(() => action.click());
+  };
+  await sendAgain();
   expect(resend).toHaveBeenCalledWith('qa-project', 'ep_a', 'qa-delivery-1');
   expect(at()).toBe(`${PAGE}?log=ep_a`);
 
   await go(() => button('Failed', sheet() as Element).click());
   let finish: (value: unknown) => void = () => undefined;
   resend.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
-  await go(() => button('Send again', sheet() as Element).click());
+  await sendAgain();
   await go(() => router.history.push('/away'));
   await go(() => finish({}));
   expect(at()).toBe('/away');
