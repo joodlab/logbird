@@ -20,7 +20,17 @@ import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { HighlightedText } from '@/components/query-input/highlighted';
 import { Timestamp } from '@/components/timestamp';
-import { alertErrorText, alertIncidentsQuery, alertMutationRetry, alertsApi, alertsKey, type IncidentStatus, isMuted } from '@/lib/api/alerts';
+import {
+  alertErrorText,
+  alertIncidentsQuery,
+  alertMutationRetry,
+  alertOverviewQuery,
+  alertRulesQuery,
+  alertsApi,
+  alertsKey,
+  type IncidentStatus,
+  isMuted,
+} from '@/lib/api/alerts';
 import { personLabel } from '@/lib/events';
 import { pluralize } from '@/lib/format';
 import { useOrganization } from '@/lib/organization';
@@ -105,7 +115,11 @@ function RuleDetail({
     onSuccess: () => {
       toast.success('Rule deleted');
       onDeleted();
-      return refresh();
+      // The sheet stays mounted during its exit animation. Its history no longer exists.
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: alertRulesQuery(projectId).queryKey }),
+        queryClient.invalidateQueries({ queryKey: alertOverviewQuery(projectId).queryKey }),
+      ]);
     },
     onError: (error) => toast.error('Could not delete the rule', { description: alertErrorText(error) }),
   });

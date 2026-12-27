@@ -17,7 +17,7 @@ export function DailyEventsChart({ rows, month }: { rows: { day: string; events:
       >
         <CartesianGrid stroke="var(--border)" vertical={false} />
         <XAxis axisLine={false} dataKey="day" minTickGap={32} tickFormatter={utcDay} tickLine={false} tickMargin={8} />
-        <YAxis allowDecimals={false} axisLine={false} tickFormatter={formatAxis} tickLine={false} width={40} />
+        <YAxis allowDecimals={false} axisLine={false} interval={0} tickFormatter={formatAxis} tickLine={false} width={40} />
         <ChartTooltip
           content={({ active, payload }) => {
             const row = active ? (payload?.[0]?.payload as (typeof rows)[number] | undefined) : undefined;

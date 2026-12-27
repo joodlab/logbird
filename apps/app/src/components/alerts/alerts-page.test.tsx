@@ -174,6 +174,11 @@ it('creates a rule for an owner, emails them by default and opens it', async () 
 });
 
 it('asks before deleting a rule, in the same sheet', async () => {
+  const historyAfterDelete: string[] = [];
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    if (requests.some((request) => request.method === 'DELETE') && input.includes('/incidents')) historyAfterDelete.push(input);
+    return serve(input, init);
+  });
   await open('owner', '?rule=rule_1');
   await click('More actions');
   await click('Delete rule');
@@ -183,6 +188,7 @@ it('asks before deleting a rule, in the same sheet', async () => {
   await click('Delete rule');
   await until(() => says('No alert rules'));
   expect(requests).toEqual([expect.objectContaining({ method: 'DELETE' })]);
+  expect(historyAfterDelete).toEqual([]);
 });
 
 it('turns a rule back on and says when a linked rule is gone', async () => {

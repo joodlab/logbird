@@ -282,7 +282,7 @@ function Editor({ projectId, rule, overview, onCancel, onSaved, userId }: Editor
               {error('silenceMinutes')}
             </div>
           ) : null}
-          <Preview form={form} projectId={projectId} />
+          {errors.q ? null : <Preview form={form} projectId={projectId} />}
         </div>
 
         <RecipientFields errors={errors} form={form} id={id} onChange={set} projectId={projectId} />

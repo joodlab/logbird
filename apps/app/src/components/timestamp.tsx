@@ -36,7 +36,9 @@ export function Timestamp({
   if (!iso) return <span className={cn('text-muted-foreground', className)}>{fallback}</span>;
   return (
     <Tooltip>
-      <TooltipTrigger render={<time className={cn('tabular-nums', className)} dateTime={iso} />}>{FORMATS[format](iso)}</TooltipTrigger>
+      <TooltipTrigger aria-label={formatFull(iso)} render={<time className={cn('tabular-nums', className)} dateTime={iso} />}>
+        {FORMATS[format](iso)}
+      </TooltipTrigger>
       <TooltipContent className="flex-col items-start gap-0.5">
         <span>{formatFull(iso)}</span>
         {/* Both zones, whichever the console shows: the UTC instant (as in exports) and, in UTC mode, the local time. */}
