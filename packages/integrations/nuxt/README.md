@@ -3,9 +3,9 @@
 ## Install
 
 ```sh
-npm install --save-exact @logbird/nuxt@0.6.0
+npm install --save-exact @logbird/nuxt@0.7.0
 # or
-pnpm add --save-exact @logbird/nuxt@0.6.0
+pnpm add --save-exact @logbird/nuxt@0.7.0
 ```
 
 The module installs matching versions of `@logbird/sdk` and `@logbird/vue`.
@@ -42,7 +42,7 @@ export default {
 export default defineEventHandler(event => { event.context.audit('record.updated'); return { ok: true }; });
 ```
 
-In unreleased builds, set `onWarning` in the server hooks module to receive SDK warnings. It receives non-fatal
+Set `onWarning` in the server hooks module to receive SDK warnings. It receives non-fatal
 diagnostics such as `geo_invalid`, `changes_truncated` and typed catalogue warnings. Delivery errors go to `onError`.
 
 Auto-imported `useAuditTrail({ target: { id: '123' }, range: { from: '2026-01-01T00:00:00Z' } })` uses the server route

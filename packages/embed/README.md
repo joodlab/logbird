@@ -11,9 +11,9 @@ You need Logbird 0.4.1 or later. React 18.3 or 19 and Vue 3.5.22 or later are op
 
 ## Install
 
-`@logbird/embed` is not in a release yet, on npm or on GitHub.
-[Build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs) and install `logbird-embed` and
-`logbird-sdk` from the same build. `react` and `vue` are optional peers: install the one you use, or neither.
+First released in 0.7.0. Install `@logbird/embed` and `@logbird/sdk` at the same version from the
+[GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
+Check `npm view @logbird/embed versions` before you install from npm. `react` and `vue` are optional peers: install the one you use, or neither.
 
 ## 1. Allow your site
 

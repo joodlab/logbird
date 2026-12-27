@@ -16,7 +16,7 @@ import (
 )
 
 // Version is sent to Logbird as the version of this SDK.
-const Version = "0.6.1"
+const Version = "0.7.0"
 
 const (
 	defaultTimeout = 30 * time.Second

@@ -49,10 +49,6 @@ mount, because one prerendered file serves every `?view=…`. Each view opened i
 page's Back button goes back in that history, or to the sample booking when the view was opened from a link. The page lives under `/product` because the console proxy
 forwards only the listed first path segments (`apps/app/server/site-paths.ts`).
 
-The site resolves `@logbird/embed` through `paths` in `tsconfig.json`, not through a workspace dependency. The Docker
-image is built from `turbo prune @logbird/www`, which follows `package.json`: add `"@logbird/embed": "workspace:*"` (and
-the lockfile entry) before building that image, then remove the two `paths` entries.
-
 ## Configuration
 
 Only `WEB_*` variables reach the site (`src/env.ts` lists them; Turbo hashes them and every env file the loader reads, root `.env*` and `apps/www/.env*`, in `apps/www/turbo.json`, and a test keeps the list complete), so the

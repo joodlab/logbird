@@ -26,7 +26,7 @@ backend using the read API.
 
 ## Later candidates
 
-- Alert pages in the console ([alerts](alerts.md) has the API) and archive exports.
+- Archive exports.
 - Scoped customer exports and action schema hints.
 - Console SSO and data-subject erasure with explicit deletion semantics.
 

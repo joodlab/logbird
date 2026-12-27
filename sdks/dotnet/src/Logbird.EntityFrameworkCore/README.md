@@ -21,7 +21,7 @@ dotnet add reference ../logbird/sdks/dotnet/src/Logbird.EntityFrameworkCore/Logb
 ### Or as a local package
 
 Pack `Logbird` with it, because the package depends on that version or a later one. Pack `Logbird.AspNetCore` too if you
-use it: it needs exactly the same version. The suffix keeps your build apart from any other `0.6.1`. Raise it each time you
+use it: it needs exactly the same version. The suffix keeps your build apart from any other `0.7.0`. Raise it each time you
 pack, because NuGet keeps the first package it saw of a version.
 
 ```sh
@@ -52,7 +52,7 @@ Put this `nuget.config` next to your solution, so Logbird packages come only fro
 ```
 
 ```sh
-dotnet add package Logbird.EntityFrameworkCore --version 0.6.1-local.1
+dotnet add package Logbird.EntityFrameworkCore --version 0.7.0-local.1
 dotnet add package Npgsql.EntityFrameworkCore.PostgreSQL   # the version that matches your EF Core
 ```
 

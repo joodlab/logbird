@@ -2,9 +2,7 @@
   "extends": "@logbird/tsconfig/react.json",
   "compilerOptions": {
     "paths": {
-      "@/*": ["./src/*"],
-      "@logbird/embed": ["../../packages/embed/src/index.ts"],
-      "@logbird/embed/react": ["../../packages/embed/src/react.tsx"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src", "scripts", "vite.config.ts", "vitest.config.ts", "server"],

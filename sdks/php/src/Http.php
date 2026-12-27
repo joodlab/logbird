@@ -9,7 +9,7 @@ use SensitiveParameter;
 /** @internal One request to Logbird. It never follows a redirect, because that would hand the key to another host. */
 final readonly class Http
 {
-    public const VERSION = '0.6.1';
+    public const VERSION = '0.7.0';
 
     private const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
 

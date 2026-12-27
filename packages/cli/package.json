@@ -1,6 +1,6 @@
 {
   "name": "@logbird/cli",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "license": "MIT",
   "description": "Set up Logbird in an application, check which writes its code records, and operate a self-hosted installation.",
   "repository": {

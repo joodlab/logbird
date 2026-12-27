@@ -10,9 +10,9 @@ The full guide, including how to connect your own event schema, is
 
 ## Install
 
-`@logbird/investigation` is not in a release yet, on npm or on GitHub.
-[Build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs) and install `logbird-investigation` and
-`logbird-sdk` from the same build. It needs Node 20 or later and is an ES module.
+First released in 0.7.0. Install `@logbird/investigation` and `@logbird/sdk` at the same version from the
+[GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
+Check `npm view @logbird/investigation versions` before you install from npm. It needs Node 20 or later and is an ES module.
 
 ## Use
 

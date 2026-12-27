@@ -74,7 +74,7 @@ transaction committed: see [what each change states](../packages/integrations/pr
 
 [`@logbird/embed`](../packages/embed/README.md) shows history inside your product from the browser, with short-lived
 viewer tokens instead of a read key. [`@logbird/investigation`](investigation.md) rebuilds what a record held from
-captured events. These two and the outbox are [not in a release yet](integrating-a-backend.md#install-the-sdk).
+captured events. These two and the outbox arrived in 0.7.0: see [how to install them](integrating-a-backend.md#install-the-sdk).
 
 ## AI agents
 

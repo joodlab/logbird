@@ -26,25 +26,22 @@ variable is passed to `endpoint`; the SDK does not read it automatically.
 ### Install the SDK
 
 ```sh
-npm install --save-exact @logbird/sdk@0.6.0
+npm install --save-exact @logbird/sdk@0.7.0
 # or
-pnpm add --save-exact @logbird/sdk@0.6.0
+pnpm add --save-exact @logbird/sdk@0.7.0
 ```
 
-For Hono, add `@logbird/hono@0.6.0` to the same command. The registry also lists
-`@logbird/vue`, `@logbird/nuxt` and `@logbird/tanstack-start` at 0.6.0. Keep all Logbird
+For Hono, add `@logbird/hono@0.7.0` to the same command. The registry also lists
+`@logbird/vue`, `@logbird/nuxt` and `@logbird/tanstack-start`. Keep all Logbird
 packages on the same version and commit your lockfile.
 
-Get `@logbird/prisma@0.6.0` from the [v0.6.0 release](https://github.com/joodlab/logbird/releases/tag/v0.6.0)
-using the [tarball instructions](#install-from-tarballs). This version is unavailable on npm.
-For later releases, check
-`pnpm view @logbird/prisma versions` before installing from npm.
-
 `@logbird/outbox`, `@logbird/investigation`, `@logbird/embed`, `@logbird/cli`, `@logbird/agents`, `@logbird/mcp`, the SDK's `@logbird/sdk/delivery`
-entry point, `changeTerm`, and `record` and `commit` on a change, also from `@logbird/prisma`, are not in 0.6.0, on npm or on its GitHub Release. Until a release carries them,
-[build the tarballs from a checkout](#install-from-tarballs).
+entry point, `changeTerm`, and `record` and `commit` on a change, also from `@logbird/prisma`, arrived in 0.7.0.
 
-#### Requirements for 0.6.0
+The GitHub Release has a tarball of every package. npm may not list `@logbird/prisma` and the packages that are new in 0.7.0:
+check with `pnpm view @logbird/prisma versions`, for example, and otherwise use the [tarballs](#install-from-tarballs).
+
+#### Requirements
 
 - The SDK, Hono, Vue and Prisma packages require Node 20+. Nuxt requires Node
   `^20.19.0 || >=22.12.0` and TanStack Start requires Node `>=22.12.0`. Check your

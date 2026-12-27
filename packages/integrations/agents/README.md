@@ -36,9 +36,9 @@ run.output({
 run.finish({ outcome: 'success', usage: { input: 1840, output: 212 } });
 ```
 
-The package is not in a release yet, on npm or on GitHub. Until one carries it,
-[build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs) and install `@logbird/agents`
-with the `@logbird/sdk` built beside it. [`examples/agents`](https://github.com/joodlab/logbird/tree/master/examples/agents)
+First released in 0.7.0. Install `@logbird/agents` and `@logbird/sdk` at the same version from the
+[GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
+Check `npm view @logbird/agents versions` before you install from npm. [`examples/agents`](https://github.com/joodlab/logbird/tree/master/examples/agents)
 runs it without services.
 
 ## It observes and never decides

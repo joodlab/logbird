@@ -1,6 +1,6 @@
 # Prisma and the transactional outbox
 
-> `@logbird/outbox` is not in a release yet, and `@logbird/prisma` 0.6.0 does not state records or commits.
+> Needs `@logbird/outbox` and `@logbird/prisma` 0.7.0 or later.
 
 A fictional hotel confirms a booking and reserves its room in one Prisma transaction. Both changes are recorded, in the
 two ways Logbird offers:

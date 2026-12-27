@@ -8,9 +8,9 @@ Use it when losing an event in a crash is not acceptable. Otherwise the [SDK](..
 
 ## Install
 
-`@logbird/outbox` is not in a release yet, on npm or on GitHub.
-[Build the tarballs from a checkout](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs) and install `logbird-outbox` and
-`logbird-sdk` from the same build. It needs Node 20 or later and is an ES module. `bullmq` (6.7.14 or later in 6.x) is an
+First released in 0.7.0. Install `@logbird/outbox` and `@logbird/sdk` at the same version from the
+[GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
+Check `npm view @logbird/outbox versions` before you install from npm. It needs Node 20 or later and is an ES module. `bullmq` (6.7.14 or later in 6.x) is an
 optional peer. Install it only if you use `@logbird/outbox/bullmq`, together with `ioredis`, which BullMQ 6 needs for
 connection options and does not install itself.
 
