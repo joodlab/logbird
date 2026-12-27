@@ -6,7 +6,7 @@
     "dev": "next dev --port 4730 --hostname 127.0.0.1",
     "start": "next build && next start --port 4730 --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "test": "dotenv -e ../../.env -- vitest run"
+    "test": "dotenv -e ../../.env -- vitest run --passWithNoTests"
   },
   "dependencies": {
     "@logbird/example-booking-service": "workspace:*",

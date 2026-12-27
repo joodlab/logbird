@@ -9,7 +9,7 @@
   "scripts": {
     "worker": "tsx src/worker.ts",
     "typecheck": "tsc --noEmit",
-    "test": "dotenv -e ../../.env -- vitest run"
+    "test": "dotenv -e ../../.env -- vitest run --passWithNoTests"
   },
   "dependencies": {
     "@logbird/outbox": "workspace:*",
