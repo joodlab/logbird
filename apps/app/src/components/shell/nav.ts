@@ -1,8 +1,10 @@
 import {
+  BellIcon,
   BookmarkIcon,
   Building2Icon,
   CogIcon,
   LayoutDashboardIcon,
+  LifeBuoyIcon,
   ListTreeIcon,
   type LucideIcon,
   PackageIcon,
@@ -22,6 +24,9 @@ export interface NavItem {
 /**
  * Project navigation, shared by the sidebar and the command palette. Setup is deliberately not here: while it is
  * incomplete the sidebar footer shows "Finish setup n/m"; afterwards it lives under Settings → General and ⌘K.
+ *
+ * Every item is for every member, Cases and Alerts included: the server decides which cases a member may open, and
+ * members read and acknowledge alerts while owners and admins manage the rules.
  */
 export const PROJECT_NAV: { group: string | null; items: NavItem[] }[] = [
   {
@@ -29,6 +34,8 @@ export const PROJECT_NAV: { group: string | null; items: NavItem[] }[] = [
     items: [
       { to: '/p/$projectId', label: 'Overview', icon: LayoutDashboardIcon, exact: true, keywords: 'dashboard home kpi' },
       { to: '/p/$projectId/events', label: 'Explorer', icon: Rows3Icon, keywords: 'events search logs query' },
+      { to: '/p/$projectId/cases', label: 'Cases', icon: LifeBuoyIcon, keywords: 'support tickets customers investigations' },
+      { to: '/p/$projectId/alerts', label: 'Alerts', icon: BellIcon, keywords: 'rules incidents notifications capture health' },
     ],
   },
   {

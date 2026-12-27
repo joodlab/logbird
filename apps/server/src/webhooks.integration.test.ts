@@ -10,6 +10,8 @@ import {
   listWebhooksResponseSchema,
   MAX_WEBHOOK_ENDPOINTS,
   SCOPE_MASKS,
+  savedViewListResponseSchema,
+  savedViewSchema,
   webhookEndpointSchema,
   webhookLookupBusySchema,
   webhookSettingsPath,
@@ -589,6 +591,57 @@ it('clears a quoted-value enrichment hold without moving its cursor or sending a
       expect(response.ok).toBe(true);
     }
   }
+});
+
+it('shows a filter stored before change pairs as the attribute it runs as, and takes a saved change.after as a pair', async () => {
+  const stored = 'change.after:status:PUBLISHED -change.before:DRAFT';
+  const { endpoint } = await create();
+  const legacy = { filterQuery: stored, changePairFilter: null };
+  await prisma.webhookEndpoint.update({ where: { id: endpoint.id }, data: legacy });
+  const row = () => prisma.webhookEndpoint.findUniqueOrThrow({ where: { id: endpoint.id } });
+  const url = `${base()}/${endpoint.id}`;
+  const answer = async (method = 'GET', body?: unknown) => {
+    const response = await request(url, method, body);
+    expect(response.status, await response.clone().text()).toBe(200);
+    return webhookEndpointSchema.parse(await response.json());
+  };
+  const shown = 'attr.change.after:status:PUBLISHED -attr.change.before:DRAFT';
+  expect((await answer()).filterQuery).toBe(shown);
+  // Other settings, including a mask that recompiles the filter, leave the stored text and its meaning alone.
+  expect((await answer('PATCH', { description: 'QA', scope: { tenantId: 't1', mask: ['ip'] } })).filterQuery).toBe(shown);
+  expect(await row()).toMatchObject(legacy);
+
+  // Held for the enrichment review as well: confirming what the console shows keeps the attributes.
+  await prisma.webhookEndpoint.update({ where: { id: endpoint.id }, data: { filterReviewRequired: true } });
+  const held = await answer();
+  expect(held).toMatchObject({ filterQuery: shown, filterWarning: 'webhook_filter_review_required' });
+  const confirmed = await answer('PATCH', { filterQuery: held.filterQuery });
+  expect(confirmed.filterQuery).toBe(shown);
+  expect(confirmed).not.toHaveProperty('filterWarning');
+  expect(await row()).toMatchObject({ filterQuery: shown, changePairFilter: null, filterReviewRequired: false });
+
+  // Typing the pair is the only way to get the pair.
+  const pair = 'change.after:status:PUBLISHED';
+  expect((await answer('PATCH', { filterQuery: pair })).filterQuery).toBe(pair);
+  expect(await row()).toMatchObject({ filterQuery: pair, changePairFilter: pair });
+  expect((await answer('PATCH', { filterQuery: 'action:x' })).filterQuery).toBe('action:x');
+  expect(await row()).toMatchObject({ filterQuery: 'action:x', changePairFilter: null });
+  const { endpoint: created } = await create('owner', { url: receiver, filterQuery: pair });
+  expect(created.filterQuery).toBe(pair);
+});
+
+it('returns a saved view with the meaning it was saved with', async () => {
+  const views = `/api/projects/${projectId}/views`;
+  const q = 'change.after:status:PUBLISHED';
+  const old = await prisma.savedView.create({ data: { projectId, name: 'QA before pairs', state: { q } } });
+  const response = await request(views, 'POST', { name: 'QA pairs', description: null, state: { q, changePairs: false } });
+  expect(response.status).toBe(201);
+  const saved = savedViewSchema.parse(await response.json());
+  expect(saved.state).toEqual({ q });
+  const listed = savedViewListResponseSchema.parse(await (await request(views)).json()).data;
+  expect(listed.find(({ id }) => id === old.id)).toMatchObject({ legacyQueries: [q], state: { q: `attr.${q}` } });
+  expect(listed.find(({ id }) => id === saved.id)).toEqual(saved);
+  expect((await prisma.savedView.findUniqueOrThrow({ where: { id: old.id } })).state).toEqual({ q });
 });
 
 it('retries settlement of a known 204 under the same claim without posting again', async () => {

@@ -1,4 +1,4 @@
-import { CheckIcon, ExternalLinkIcon, InfoIcon, LayersIcon } from 'lucide-react';
+import { CheckIcon, ExternalLinkIcon } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { compareContent } from '../../content/compare';
 import { type Comparison, type ComparisonSource, longDate, TRADEMARK_LINE } from '../../content/comparisons';
@@ -97,12 +97,11 @@ export function ComparisonPage({ comparison, figure }: { comparison: Comparison;
       <PageHero
         aside={
           note ? (
-            <Callout icon={note.kind === 'category' ? <LayersIcon className="size-5" /> : <InfoIcon className="size-5" />} title={note.title}>
+            <Callout title={note.title}>
               <Rich text={note.body} /> <SourceRefs ids={note.sourceIds} />
             </Callout>
           ) : undefined
         }
-        eyebrow={page.eyebrow}
         lead={
           <>
             <Rich text={comparison.summary} /> <SourceRefs ids={comparison.summarySourceIds} />
@@ -118,12 +117,9 @@ export function ComparisonPage({ comparison, figure }: { comparison: Comparison;
       ) : null}
 
       <Section id="table" labelledBy="table-title">
-        <SectionHeader
-          eyebrow={sharedDate ? page.table.checkedOn(sharedDate) : page.table.checkedFallback}
-          id="table-title"
-          lead={page.table.lead}
-          title={page.table.title}
-        />
+        <SectionHeader id="table-title" lead={page.table.lead} title={page.table.title}>
+          <p className="text-muted-foreground text-sm">{sharedDate ? page.table.checkedOn(sharedDate) : page.table.checkedFallback}</p>
+        </SectionHeader>
         <StackedTable
           caption={page.table.caption(name)}
           className="mt-10"

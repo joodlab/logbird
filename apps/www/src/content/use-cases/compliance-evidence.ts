@@ -15,14 +15,12 @@ export function complianceEvidenceContent(_site: SiteState): UseCase {
         'Answer an auditor with the events: who acted, for whom, on which records and what changed, an export you can match to its record, and the limits stated plainly.',
     },
     hero: {
-      eyebrow: 'Use case · Compliance evidence',
       title: 'Answer the auditor with evidence.',
       lead: "When an auditor or a customer's security team asks what happened, show them the events, and hand them an export they can match to Logbird's record of it.",
     },
     sections: [
       {
         id: 'event',
-        eyebrow: 'What an event can show',
         title: 'Who acted, for whom, on which records, and what changed.',
         lead: 'Each field is optional except `action`. The more your code sends, the more an auditor can see.',
         points: [
@@ -50,7 +48,6 @@ export function complianceEvidenceContent(_site: SiteState): UseCase {
       },
       {
         id: 'retention',
-        eyebrow: 'Retention',
         title: 'Keep events as long as you need, then they are gone.',
         points: [
           { title: 'Per project', body: 'Choose a window from 7 days to 10 years. The default for a new project is 90 days.' },
@@ -76,7 +73,6 @@ export function complianceEvidenceContent(_site: SiteState): UseCase {
       },
       {
         id: 'export',
-        eyebrow: 'The evidence export',
         title: 'Hand over a file, and show it matches the record.',
         steps: [
           {
@@ -108,7 +104,6 @@ export function complianceEvidenceContent(_site: SiteState): UseCase {
       },
       {
         id: 'windows',
-        eyebrow: 'On Windows',
         title: 'The same check in PowerShell.',
         steps: [
           {
@@ -128,7 +123,6 @@ export function complianceEvidenceContent(_site: SiteState): UseCase {
       },
       {
         id: 'activity',
-        eyebrow: 'Workspace activity',
         title: "Logbird's own record of what your team does.",
         points: [
           {
@@ -153,7 +147,6 @@ export function complianceEvidenceContent(_site: SiteState): UseCase {
       },
       {
         id: 'not',
-        eyebrow: "What Logbird doesn't do",
         title: 'Say these out loud before an auditor asks.',
         limits: {
           questions: true,

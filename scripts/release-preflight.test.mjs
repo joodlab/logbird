@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { checkVersions, msbuildVersion, repositoryVersion } from './check-version-consistency.mjs';
+import { checkVersions, msbuildVersion, pythonVersion, PYTHON_VERSION_FILE, repositoryVersion } from './check-version-consistency.mjs';
 import { requireQuality } from './release-preflight.mjs';
 
 test('all manifests, including examples and integrations, must match the stable tag', () => {
@@ -24,6 +24,12 @@ test('the .NET SDK version in Directory.Build.props must match the release', () 
   assert.throws(() => checkVersions([root, ['sdks/dotnet/Directory.Build.props', { version: '0.1.1' }]]), /sdks\/dotnet/);
   assert.throws(() => checkVersions([root, ['sdks/dotnet/Directory.Build.props', { version: undefined }]]), /sdks\/dotnet/);
   assert.equal(msbuildVersion(readFileSync('sdks/dotnet/Directory.Build.props', 'utf8')), JSON.parse(readFileSync('package.json', 'utf8')).version);
+});
+
+test('the Python SDK version must match the release', () => {
+  assert.equal(pythonVersion('__version__ = "0.1.2"\n'), '0.1.2');
+  assert.equal(pythonVersion('# __version__ = "0.1.2"\n'), undefined);
+  assert.equal(pythonVersion(readFileSync(PYTHON_VERSION_FILE, 'utf8')), JSON.parse(readFileSync('package.json', 'utf8')).version);
 });
 
 test('requires the latest exact-head Quality from successful master CI, rejects PRs and lookalikes', () => {

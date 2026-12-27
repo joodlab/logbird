@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { eventSchema } from './events';
 import { QUERY_FIELDS, queryLangSchema } from './query';
-import { MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES } from './query-syntax';
+import { MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES } from './query-syntax';
+import { supportQuestionSchema } from './questions';
 export const API_KEY_SCOPES = { read: 'events:read', ingest: 'events:ingest' } as const;
 export const updateWorkspaceSchema = z
   .object({
@@ -33,7 +34,7 @@ export const DEFAULT_RANGE_MS = 86_400_000;
 export const rangeQuerySchema = z.object({
   from: z.string().optional(), // ISO; default to − 24h
   to: z.string().optional(), // ISO; default now
-  q: z.string().max(MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES).optional().meta({ example: 'action:document.updated' }),
+  q: z.string().max(MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES).optional().meta({ example: 'action:document.updated' }),
   lang: queryLangSchema.optional(), // absent = 'query'
 });
 export type RangeQuery = z.infer<typeof rangeQuerySchema>;
@@ -160,7 +161,7 @@ const publicWindow = {
       'End of the time window, exclusive. Same format as `from`. Default: the server clock when the request is read. `from` must be before `to` (422 invalid_query otherwise).',
     example: '2026-12-01T00:00:00.000Z',
   }),
-  q: z.string().max(MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES).optional().meta({
+  q: z.string().max(MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES).optional().meta({
     description:
       'Filter in the Logbird query language (docs/query-language.md), at most 4096 UTF-8 bytes excluding `attr.` prefixes on `client.*` and `geo.*` field names. It narrows the time window and never widens it: a time term (such as `receivedAt:>…`) applies inside the window. A relative time (such as `receivedAt:>now-1h`) is read against the clock of each request.',
     example: 'action:document.updated',
@@ -405,6 +406,11 @@ export type EntityProfile = z.infer<typeof entityProfileSchema>;
 /* Projects, keys, views, fields                                       */
 /* ------------------------------------------------------------------ */
 
+/**
+ * ClickHouse deletes an event this many days after Logbird received it (the table's TTL). No setting or safeguard
+ * extends it.
+ */
+export const EVENT_STORAGE_LIMIT_DAYS = 3650;
 export const RETENTION_OPTIONS = [7, 14, 30, 60, 90, 180, 365, 730, 1825, 3650] as const;
 
 export const projectSchema = z.object({
@@ -598,14 +604,18 @@ export const savedViewSchema = z.object({
   projectId: z.string(),
   name: z.string(),
   description: z.string().nullable(),
-  /** Original query when opening a pre-enrichment saved view through an older saved-view URL. */
+  /** Stored query when `state.q` spells out `attr.` for names that became fields after it was saved. */
   legacyQuery: z.string().optional(),
+  /** Every earlier spelling that a link to this view can carry, `legacyQuery` included. */
+  legacyQueries: z.array(z.string()).optional(),
   /** Serialized explorer state: q, relative/absolute range, visible columns. */
   state: z.object({
     q: z.string().optional(),
     /** Language of `q`; absent = 'query' (views saved before SQL mode). */
     lang: queryLangSchema.optional(),
     range: z.string().optional(), // "24h" | "7d" | "<isoFrom>..<isoTo>"
+    /** The support question `q` was compiled from. Absent once the reader edited the query. */
+    question: supportQuestionSchema.optional(),
     columns: z.array(z.string()).optional(),
     /**
      * Display names for entity terms in `q` (e.g. `tenant:biz_5` → "Bayt Al Rimal"), captured when the view is saved so
@@ -648,7 +658,16 @@ export const fieldsResponseSchema = z.object({
 
 export const meResponseSchema = z.object({
   user: z.object({ id: z.string(), name: z.string(), email: z.string(), image: z.string().nullable() }),
-  organizations: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string(), role: z.string() })),
+  organizations: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      slug: z.string(),
+      role: z.string(),
+      /** Set once an owner asked to delete the workspace: it then answers 409 `workspace_deleting`. Absent on older servers. */
+      deletionRequestedAt: z.string().nullable().optional(),
+    }),
+  ),
   activeOrganizationId: z.string().nullable(),
 });
 export type MeResponse = z.infer<typeof meResponseSchema>;

@@ -1,1 +1,84 @@
 #nullable enable
+Logbird.AuditChange.AttributedTo(Logbird.ChangeRecord? record, Logbird.ChangeCommit? commit = null) -> Logbird.AuditChange!
+Logbird.AuditChange.Commit.get -> Logbird.ChangeCommit?
+Logbird.AuditChange.Record.get -> Logbird.ChangeRecord?
+Logbird.ChangeCommit
+Logbird.ChangeCommit.<Clone>$() -> Logbird.ChangeCommit!
+Logbird.ChangeCommit.ChangeCommit(string! State) -> void
+Logbird.ChangeCommit.Deconstruct(out string! State) -> void
+Logbird.ChangeCommit.Equals(Logbird.ChangeCommit? other) -> bool
+Logbird.ChangeCommit.Id.get -> string?
+Logbird.ChangeCommit.Id.init -> void
+Logbird.ChangeCommit.State.get -> string!
+Logbird.ChangeCommit.State.init -> void
+Logbird.ChangeCommitState
+Logbird.ChangeRecord
+Logbird.ChangeRecord.<Clone>$() -> Logbird.ChangeRecord!
+Logbird.ChangeRecord.ChangeRecord(string! Type, string! Id) -> void
+Logbird.ChangeRecord.Deconstruct(out string! Type, out string! Id) -> void
+Logbird.ChangeRecord.Equals(Logbird.ChangeRecord? other) -> bool
+Logbird.ChangeRecord.Id.get -> string!
+Logbird.ChangeRecord.Id.init -> void
+Logbird.ChangeRecord.Type.get -> string!
+Logbird.ChangeRecord.Type.init -> void
+Logbird.ChangeRecord.Version.get -> string?
+Logbird.ChangeRecord.Version.init -> void
+Logbird.ChangesOptions.Commit.get -> Logbird.ChangeCommit?
+Logbird.ChangesOptions.Commit.init -> void
+Logbird.ChangesOptions.Record.get -> Logbird.ChangeRecord?
+Logbird.ChangesOptions.Record.init -> void
+Logbird.Delivery.DeliveryAttempt
+Logbird.Delivery.DeliveryAttempt.Failure.get -> Logbird.Delivery.DeliveryFailure?
+Logbird.Delivery.DeliveryAttempt.Outcomes.get -> System.Collections.Generic.IReadOnlyList<Logbird.Delivery.DeliveryOutcome!>!
+Logbird.Delivery.DeliveryAttempt.RetryAfter.get -> System.TimeSpan?
+Logbird.Delivery.DeliveryFailure
+Logbird.Delivery.DeliveryFailure.Code.get -> string!
+Logbird.Delivery.DeliveryFailure.StatusCode.get -> System.Net.HttpStatusCode?
+Logbird.Delivery.DeliveryOutcome
+Logbird.Delivery.DeliveryOutcome.RejectionCode.get -> string?
+Logbird.Delivery.DeliveryOutcome.State.get -> Logbird.Delivery.DeliveryState
+Logbird.Delivery.DeliveryOutcome.Warnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Logbird.Delivery.DeliveryState
+Logbird.Delivery.DeliveryState.Delivered = 1 -> Logbird.Delivery.DeliveryState
+Logbird.Delivery.DeliveryState.Rejected = 2 -> Logbird.Delivery.DeliveryState
+Logbird.Delivery.DeliveryState.Unsettled = 0 -> Logbird.Delivery.DeliveryState
+Logbird.Delivery.EventPreparer
+Logbird.Delivery.EventPreparer.EventPreparer(Logbird.RedactionOptions? redaction = null, string? environment = null, string? source = null, System.Action<Logbird.LogbirdEventWarning!>? onWarning = null) -> void
+Logbird.Delivery.EventPreparer.Prepare(Logbird.AuditEvent! auditEvent) -> Logbird.Delivery.PreparedEvent!
+Logbird.Delivery.EventSender
+Logbird.Delivery.EventSender.Dispose() -> void
+Logbird.Delivery.EventSender.EventSender(System.Uri! endpoint, string! ingestKey, System.TimeSpan? requestTimeout = null, bool allowInsecureHttp = false, System.Net.Http.HttpClient? httpClient = null) -> void
+Logbird.Delivery.EventSender.SendAsync(System.Collections.Generic.IReadOnlyList<Logbird.Delivery.PreparedEvent!>! events, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Logbird.Delivery.DeliveryAttempt!>!
+Logbird.Delivery.PreparedEvent
+Logbird.Delivery.PreparedEvent.HasSameContent(System.Text.Json.JsonElement payload) -> bool
+Logbird.Delivery.PreparedEvent.Id.get -> string!
+Logbird.Delivery.PreparedEvent.Json.get -> string!
+Logbird.Delivery.PreparedEvent.PreparedEvent(string! id, string! json) -> void
+Logbird.StoredChange.Commit.get -> Logbird.ChangeCommit?
+Logbird.StoredChange.Commit.init -> void
+Logbird.StoredChange.Record.get -> Logbird.ChangeRecord?
+Logbird.StoredChange.Record.init -> void
+const Logbird.ChangeCommitState.Committed = "committed" -> string!
+const Logbird.ChangeCommitState.RolledBack = "rolled_back" -> string!
+const Logbird.ChangeCommitState.Unknown = "unknown" -> string!
+const Logbird.Delivery.DeliveryFailure.HttpError = "ingest_http_error" -> string!
+const Logbird.Delivery.DeliveryFailure.Pending = "ingest_pending" -> string!
+const Logbird.Delivery.DeliveryFailure.Redirect = "ingest_redirect" -> string!
+const Logbird.Delivery.DeliveryFailure.RequestFailed = "ingest_request_failed" -> string!
+const Logbird.Delivery.DeliveryFailure.Timeout = "ingest_timeout" -> string!
+const Logbird.Delivery.DeliveryFailure.Unacknowledged = "ingest_unacknowledged" -> string!
+const Logbird.Delivery.DeliveryFailure.Unavailable = "ingest_unavailable" -> string!
+const Logbird.Delivery.EventSender.MaxEvents = 1000 -> int
+const Logbird.Delivery.EventSender.MaxRequestBytes = 5242880 -> int
+override Logbird.ChangeCommit.Equals(object? obj) -> bool
+override Logbird.ChangeCommit.GetHashCode() -> int
+override Logbird.ChangeCommit.ToString() -> string!
+override Logbird.ChangeRecord.Equals(object? obj) -> bool
+override Logbird.ChangeRecord.GetHashCode() -> int
+override Logbird.ChangeRecord.ToString() -> string!
+static Logbird.ChangeCommit.operator !=(Logbird.ChangeCommit? left, Logbird.ChangeCommit? right) -> bool
+static Logbird.ChangeCommit.operator ==(Logbird.ChangeCommit? left, Logbird.ChangeCommit? right) -> bool
+static Logbird.ChangeRecord.operator !=(Logbird.ChangeRecord? left, Logbird.ChangeRecord? right) -> bool
+static Logbird.ChangeRecord.operator ==(Logbird.ChangeRecord? left, Logbird.ChangeRecord? right) -> bool
+static Logbird.EventSearch.ChangeAfter(string! field, string! value) -> string!
+static Logbird.EventSearch.ChangeBefore(string! field, string! value) -> string!

@@ -18,7 +18,7 @@ type HintPart =
     };
 
 export interface Hint {
-  /** Short label before the parts ("tenant · string"). */
+  /** Short label before the parts ("tenant"). */
   label?: string;
   parts: HintPart[];
   tone?: 'warn';
@@ -31,11 +31,21 @@ function join(codes: string[], sep = ' '): HintPart[] {
 }
 
 function refusedFieldHint(field: string): Hint | null {
-  const label = `${field} · not a field`;
+  const label = `${field} is not a field`;
   if (isUnknownChangesKey(field))
     return {
       label,
-      parts: ['Use ', c('changes.field'), ', ', c('changes.before'), ' or ', c('changes.after'), ' · a literal attribute is ', c(`attr.${field}`)],
+      parts: [
+        'Use ',
+        c('changes.field'),
+        ', ',
+        c('changes.before'),
+        ' or ',
+        c('changes.after'),
+        ', or ',
+        c(`attr.${field}`),
+        ' for an attribute with this name',
+      ],
     };
   const hint = unknownQueryFieldHint(field);
   return hint ? { label, parts: [hint] } : null;
@@ -46,7 +56,7 @@ export function queryHint(context: QueryCompletion, draft: string, caret: number
   if (fix) {
     return {
       label: fix.soft ? 'Did you mean' : 'Converted when run',
-      parts: [fix.message, ' → ', c(fix.replacement), fix.incomplete ? '' : ' · press → to apply'],
+      parts: [fix.message, ' → ', c(fix.replacement), fix.incomplete ? '' : ', press → to apply'],
       tone: 'warn',
     };
   }
@@ -60,15 +70,11 @@ export function queryHint(context: QueryCompletion, draft: string, caret: number
     case 'key': {
       if (!draft.trim()) {
         return {
-          parts: [
-            'Type a field, a value or free text — ',
-            ...join(['field:value', '-field:value', '"exact phrase"', 'a OR b', '(a OR b) c']),
-            ' · Ctrl+Space shows suggestions',
-          ],
+          parts: ['Type a field, a value or free text: ', ...join(['field:value', '-field:value', '"exact phrase"', 'a OR b', '(a OR b) c'])],
         };
       }
       if (context.prefix && /^[A-Z]+$/.test(context.prefix) && context.afterTerm && 'ANDORNOT'.includes(context.prefix)) {
-        return { label: 'Operator', parts: [...join(['OR', 'AND', 'NOT']), ' must be upper-case · AND binds tighter than OR'] };
+        return { label: 'Operator', parts: [...join(['OR', 'AND', 'NOT']), ' must be upper-case. AND binds tighter than OR.'] };
       }
       if (context.prefix) {
         return {
@@ -77,66 +83,65 @@ export function queryHint(context: QueryCompletion, draft: string, caret: number
         };
       }
       if (context.afterTerm) {
-        return { label: 'Next term', parts: ['A space means AND · ', ...join(['OR', 'NOT', '-field:x', '( )'], ' · '), ' · Enter runs the query'] };
+        return { label: 'Next term', parts: ['A space means AND. You can also use ', ...join(['OR', 'NOT', '-field:x', '( )'])] };
       }
       return { label: 'Term', parts: ['A field (', c('field:value'), '), free text, ', c('NOT'), ' or a group ', c('( )')] };
     }
     case 'exists':
-      return { label: 'Lucene _exists_', parts: ['Written ', c('field:*'), ' here (', c('-field:*'), ' = missing); pick the field'] };
+      return { label: 'Lucene _exists_', parts: ['Written ', c('field:*'), ' here. ', c('-field:*'), ' finds events without it.'] };
     case 'range':
       return {
-        label: `${context.field} · range`,
-        parts: [c('[a TO b]'), ' inclusive · ', c('{a TO b}'), ' exclusive · ', c('*'), ' leaves an end open · dates are UTC'],
+        label: `${context.field} range`,
+        parts: [c('[a TO b]'), ' includes the ends, ', c('{a TO b}'), ' excludes them, ', c('*'), ' leaves an end open. Dates are UTC.'],
       };
     case 'regex':
       return {
-        label: `${context.field} · regex`,
-        parts: ['RE2, matched against the whole value — ', c('/booking\\.(created|cancelled)/'), ' · escape / as \\/'],
+        label: `${context.field} regex`,
+        parts: ['RE2, matched against the whole value: ', c('/booking\\.(created|cancelled)/'), '. Write / as \\/.'],
       };
     case 'phrase':
       return { label: 'Phrase', parts: ['Searches descriptions and actor, tenant and target names, case-insensitive'] };
     case 'value': {
       const core = coreField(context.field);
       const name = core?.key ?? attributeKey(context.field);
+      if (core?.type === 'change') {
+        const examples = context.inGroup ? [`${name}:(status:DRAFT OR status:HIDDEN)`] : [`${name}:status:PUBLISHED`, `${name}:status:PUB*`];
+        return { label: name, parts: ['A field and its value on the same change: ', ...join(examples)] };
+      }
       if (context.inGroup) {
-        return { label: `${name} · any of`, parts: ['Values separated by ', c('OR'), ' — ', c(`${name}:(a OR b*)`), ' · members may end in *'] };
+        return { label: `${name}, any of`, parts: ['Values separated by ', c('OR'), ': ', c(`${name}:(a OR b*)`)] };
       }
       switch (core?.type) {
         case 'number':
           return {
-            label: `${name} · number`,
+            label: `${name} (number)`,
             parts: context.op
               ? ['A number, e.g. ', c(`${name}:${context.op}2`)]
               : join([`${name}:>2`, `${name}:>=2`, `${name}:<5`, `${name}:[2 TO 5]`]),
           };
         case 'date':
           return {
-            label: `${name} · date (UTC)`,
+            label: `${name} (UTC date)`,
             parts: context.op
               ? ['YYYY-MM-DD (UTC midnight) or ISO-8601, e.g. ', c('2026-11-03T12:00:00Z')]
-              : [...join([`${name}:>2026-11-01`, `${name}:[2026-11-01 TO 2026-11-03]`]), ' · the time range picker still applies'],
+              : [...join([`${name}:>2026-11-01`, `${name}:[2026-11-01 TO 2026-11-03]`]), ', within the selected time range'],
           };
         case 'text':
-          return { label: `${name} · text`, parts: ['Words or a ', c('"quoted phrase"'), ' searched in the description'] };
+          return { label: name, parts: ['Words or a ', c('"quoted phrase"'), ' searched in the description'] };
         case 'array':
           return {
-            label: `${name} · list`,
-            parts: ['Matches when any element matches — ', ...join([`${name}:value`, `${name}:prefix*`, `${name}:*`, `${name}:(a OR b)`])],
+            label: name,
+            parts: ['Matches when any of its values matches: ', ...join([`${name}:value`, `${name}:prefix*`, `${name}:*`, `${name}:(a OR b)`])],
           };
         case 'string':
           return {
-            label: `${name} · ${core.suggest === 'entities' ? 'id' : 'string'}`,
-            parts: [core.description, ' — ', ...join([`${name}:value`, `${name}:prefix*`, `${name}:*`, `${name}:(a OR b)`, `${name}:/re2/`])],
+            label: name,
+            parts: [core.description, ': ', ...join([`${name}:value`, `${name}:prefix*`, `${name}:*`, `${name}:(a OR b)`, `${name}:/re2/`])],
           };
         default:
           return {
-            label: `${name} · attribute`,
-            parts: [
-              'Strings — ',
-              ...join([`${name}:value`, `${name}:*`]),
-              ' · numbers and dates with ',
-              ...join([`${name}:>10`, `${name}:[1 TO 5]`]),
-            ],
+            label: name,
+            parts: [...join([`${name}:value`, `${name}:*`]), ', or ', ...join([`${name}:>10`, `${name}:[1 TO 5]`]), ' for numbers and dates'],
           };
       }
     }
@@ -172,7 +177,7 @@ export function sqlHint(context: SqlCompletion, draft: string, call: { name: str
   }
   if (!draft.trim()) {
     return {
-      parts: ['A ClickHouse WHERE expression — ', c("outcome = 'failure' AND job_attempt > 2"), ' · Shift+Enter adds a line · Ctrl+Space suggests'],
+      parts: ['A ClickHouse WHERE expression: ', c("outcome = 'failure' AND job_attempt > 2"), '. Shift+Enter adds a line.'],
     };
   }
   switch (context.kind) {
@@ -180,23 +185,23 @@ export function sqlHint(context: SqlCompletion, draft: string, call: { name: str
       if (context.after === 'column') {
         const type = sqlColumn(context.column ?? '')?.type;
         if (type === 'array')
-          return { label: `${context.column} · array`, parts: ['Use ', c(`has(${context.column}, 'value')`), ' or ', c('arrayExists(x -> …, …)')] };
+          return { label: `${context.column} (array)`, parts: ['Use ', c(`has(${context.column}, 'value')`), ' or ', c('arrayExists(x -> …, …)')] };
         return { label: context.column, parts: ['Compare with ', ...join(['=', '!=', '>', "IN ('a', 'b')", "LIKE '%x%'", 'BETWEEN 1 AND 5'])] };
       }
       if (context.after === 'operand')
-        return { label: 'Combine', parts: [...join(['AND', 'OR', 'AND NOT']), ' · wrap ORs in ( ) when mixing with AND'] };
+        return { label: 'Combine', parts: [...join(['AND', 'OR', 'AND NOT']), '. Wrap ORs in ( ) when mixing with AND.'] };
       return { label: 'Expression', parts: ['A column, ', c("attributes['key']"), ', a function or ', c('NOT')] };
     case 'attrKey':
       return { label: 'Attribute key', parts: ['Values are strings; compare numbers with ', c("toFloat64OrNull(attributes['key']) > 5")] };
     case 'value':
       return {
-        label: `${context.column === 'attributes' ? context.field.replace(/^attr\./, '') : context.column} · value`,
-        parts: ['Most frequent first · quote with single quotes'],
+        label: context.column === 'attributes' ? context.field.replace(/^attr\./, '') : context.column,
+        parts: ['A value in single quotes'],
       };
     case 'operand': {
       const type = sqlColumn(context.column)?.type;
       return {
-        label: `${context.column}${type ? ` · ${type}` : ''}`,
+        label: `${context.column}${type ? ` (${type})` : ''}`,
         parts: type === 'date' ? ['e.g. ', c('now() - INTERVAL 7 DAY')] : ['A number, e.g. ', c(`${context.column} > 2`)],
       };
     }

@@ -26,6 +26,7 @@
     "@logbird/clickhouse": "workspace:*",
     "@logbird/contracts": "workspace:*",
     "@logbird/database": "workspace:*",
+    "@logbird/investigation": "workspace:*",
     "@logbird/sdk": "workspace:*",
     "@logbird/worker": "workspace:*",
     "@scalar/hono-api-reference": "^0.12.31",
@@ -40,12 +41,15 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@logbird/agents": "workspace:*",
     "@logbird/tsconfig": "workspace:*",
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "^22.20.8",
     "dotenv-cli": "^11.1.0",
     "tsdown": "^0.23.10",
     "tsx": "4.23.16",
     "typescript": "^7.0.2",
+    "@logbird/outbox": "workspace:*",
     "@prisma/client": "7.10.1"
   }
 }

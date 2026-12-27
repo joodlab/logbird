@@ -158,7 +158,7 @@ public class FinalCycleTests
         var server = new FakeServer().Then(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) });
         using var reader = new LogbirdReadClient(new LogbirdReadOptions { Endpoint = Endpoint, ReadKey = "k", Timeout = TimeSpan.FromSeconds(2) }, new HttpClient(server));
         var search = reader.SearchAsync();
-        Assert.Same(search, await Task.WhenAny(search, Task.Delay(TimeSpan.FromSeconds(60))));
+        Assert.True(await Deadline.Met(search, TimeSpan.FromSeconds(60)), "the search outlived the read timeout");
         var error = await Assert.ThrowsAsync<LogbirdApiException>(() => search);
         Assert.Equal("unreachable", error.Code);
         Assert.True(body.Reads >= 1, "no body read had started");
@@ -531,7 +531,7 @@ public class FinalCycleTests
     /// <summary>Awaits a task the test expects to finish; the watchdog only turns a hang into a failure.</summary>
     private static async Task<T> Within<T>(Task<T> task)
     {
-        if (await Task.WhenAny(task, Task.Delay(TimeSpan.FromMinutes(2))) != task)
+        if (!await Deadline.Met(task, TimeSpan.FromMinutes(2)))
         {
             throw new TimeoutException("The test hung waiting for the SDK.");
         }

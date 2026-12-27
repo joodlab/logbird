@@ -38,6 +38,12 @@ internal static class JsonSize
     /// <summary>The fewest bytes a change adds besides its field text and values: <c>{"field":""}</c> and a comma.</summary>
     internal const int ChangeFraming = 13;
 
+    /// <summary>The fewest bytes a change's record adds besides its text: <c>,"record":{"type":"","id":""}</c>.</summary>
+    internal const int ChangeRecordFraming = 29;
+
+    /// <summary>The fewest bytes a change's commit adds besides its text: <c>,"commit":{"state":""}</c>.</summary>
+    internal const int ChangeCommitFraming = 22;
+
     public enum Shape
     {
         Ok,
@@ -112,7 +118,9 @@ internal static class JsonSize
             }
 
             // "before": and "after": with their commas when present; a present null value writes null.
-            if (Add(change.Field, ChangeFraming + (change.HasBefore ? 10 : 0) + (change.HasAfter ? 9 : 0)))
+            if (Add(change.Field, ChangeFraming + (change.HasBefore ? 10 : 0) + (change.HasAfter ? 9 : 0))
+                || (change.Record is { } record && (Add(record.Type, ChangeRecordFraming) || Add(record.Id) || Add(record.Version)))
+                || (change.Commit is { } commit && (Add(commit.State, ChangeCommitFraming) || Add(commit.Id))))
             {
                 return Shape.TooLarge;
             }

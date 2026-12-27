@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { compileMaskedQuery, lateEventCounts, WEBHOOK_FILTER } from '@logbird/clickhouse';
+import { compileMaskedQuery, lateEventCounts, QueryError, WEBHOOK_FILTER } from '@logbird/clickhouse';
 import {
   apiErrorSchema,
   createWebhookResponseSchema,
@@ -12,8 +12,10 @@ import {
   queuedWebhookDeliverySchema,
   rotateWebhookSecretResponseSchema,
   rotateWebhookSecretSchema,
+  storedWebhookFilter,
   storedWebhookScope,
   updateWebhookSchema,
+  usesChangePairs,
   type WebhookScope,
   webhookEndpointSchema,
   webhookMutationBusySchema,
@@ -23,7 +25,7 @@ import {
   webhookTestConflictSchema,
   webhookUrlOrMutationBusySchema,
 } from '@logbird/contracts';
-import { Prisma, prisma, type WebhookAttempt, type WebhookEndpoint } from '@logbird/database';
+import { Prisma, prisma, type WebhookAttempt, type WebhookDelivery, type WebhookEndpoint } from '@logbird/database';
 import {
   activeWebhookSecrets,
   encryptWebhookSecret,
@@ -108,11 +110,22 @@ const lateOrUnknown = (endpoint: LateInput, now: Date): Promise<ResponseLate> =>
       return { count: null, since: lateEventsSince(endpoint, now) };
     },
   );
+/** The filter as it runs, or the stored text when it cannot run at all. */
+function shownFilter(endpoint: WebhookEndpoint) {
+  try {
+    return storedWebhookFilter(endpoint);
+  } catch (error) {
+    if (error instanceof QueryError) return endpoint.filterQuery;
+    throw error;
+  }
+}
+const filterColumns = (filterQuery: string) => ({ filterQuery, changePairFilter: usesChangePairs(filterQuery) ? filterQuery : null });
 function serialize(endpoint: WebhookEndpoint, late: ResponseLate, activeSecretCount = 0) {
   const scope = storedWebhookScope(endpoint);
   const responseScope = scope === undefined ? (webhookEndpointSchema.shape.scope.safeParse(webhookScopeFromColumns(endpoint)).data ?? null) : scope;
   return webhookEndpointSchema.parse({
     ...endpoint,
+    filterQuery: shownFilter(endpoint),
     ...(activeSecretCount > MAX_WEBHOOK_SIGNATURES && { secretOverlapWarning: 'webhook_secret_overlap_limit' }),
     ...(scope === undefined && { scopeWarning: 'webhook_invalid_scope' }),
     ...(endpoint.cursorReviewRequired && { cursorWarning: 'webhook_cursor_review_required' }),
@@ -128,7 +141,7 @@ function serialize(endpoint: WebhookEndpoint, late: ResponseLate, activeSecretCo
 }
 const activeSecretCount = (now: Date) => ({ _count: { select: { secrets: { where: activeWebhookSecrets(now) } } } });
 /** PostgreSQL time: the worker signs, expires secrets and schedules attempts on this clock, so the API uses it too. */
-async function databaseNow(db: Pick<Prisma.TransactionClient, '$queryRaw'> = prisma) {
+export async function databaseNow(db: Pick<Prisma.TransactionClient, '$queryRaw'> = prisma) {
   const [{ now }] = await db.$queryRaw<[{ now: Date }]>`SELECT clock_timestamp() AS now`;
   return now;
 }
@@ -147,6 +160,7 @@ async function allowedUrl(c: Context<AppEnv>, url: string) {
     throw error;
   }
 }
+const deliveryKind = (row: WebhookDelivery) => (row.alertNotificationId ? 'alert' : row.receivedAt ? 'event' : 'test');
 function requireEnabled(endpoint: WebhookEndpoint) {
   if (!endpoint.enabled) throw new ApiError(409, 'webhook_disabled', 'Enable this webhook before queuing a delivery.');
   if (storedWebhookScope(endpoint) === undefined)
@@ -164,7 +178,11 @@ const webhookBody = (result: { success: boolean; error?: readonly { path?: reado
 };
 /** Serialize endpoint mutations and the project limit; keep DNS outside the transaction. NO KEY UPDATE still serializes these
  * transactions but doesn't block the FOR KEY SHARE that foreign-key inserts into the project's other child tables take. */
-async function lockedProject<T>(c: Context<AppEnv>, work: (tx: Prisma.TransactionClient) => Promise<T>) {
+export async function lockedProject<T>(
+  c: Context<AppEnv>,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+  busy = { code: 'webhook_mutation_busy', message: 'The webhook or project is busy. Retry shortly.' },
+) {
   try {
     return await prisma.$transaction(
       async (tx) => {
@@ -184,7 +202,7 @@ async function lockedProject<T>(c: Context<AppEnv>, work: (tx: Prisma.Transactio
       c.req.method === 'DELETE' ? { timeout: 30_000 } : undefined,
     );
   } catch (error) {
-    if (isDatabaseFailure(error)) throw new ApiError(503, 'webhook_mutation_busy', 'The webhook or project is busy. Retry shortly.', undefined, 3);
+    if (isDatabaseFailure(error)) throw new ApiError(503, busy.code, busy.message, undefined, 3);
     throw error;
   }
 }
@@ -255,7 +273,7 @@ export const webhookRoutes = new Hono<AppEnv>()
             enabled: input.enabled ?? true,
             disabledReason: input.enabled === false ? 'manual' : null,
             disabledAt: input.enabled === false ? createdAt : null,
-            filterQuery: input.filterQuery ?? '',
+            ...filterColumns(input.filterQuery ?? ''),
             ...scopeColumns(input.scope ?? null),
             deliveryWindowSeconds: input.deliveryWindowSeconds === undefined ? DEFAULT_WEBHOOK_DELIVERY_WINDOW_SECONDS : input.deliveryWindowSeconds,
             deliveryWindowChangedAt: createdAt,
@@ -297,7 +315,7 @@ export const webhookRoutes = new Hono<AppEnv>()
       const before = await findEndpoint(c, tx);
       if (input.scope !== undefined || input.filterQuery !== undefined) {
         const scope = input.scope === undefined ? storedWebhookScope(before) : input.scope;
-        compileMaskedQuery(input.filterQuery ?? before.filterQuery, scope?.mask, undefined, WEBHOOK_FILTER);
+        compileMaskedQuery(input.filterQuery ?? storedWebhookFilter(before), scope?.mask, undefined, WEBHOOK_FILTER);
       }
       const enabledChanged = input.enabled !== undefined && input.enabled !== before.enabled;
       const scopeCorrected = input.scope !== undefined && (before.scopeReviewRequired || storedWebhookScope(before) === undefined);
@@ -310,7 +328,7 @@ export const webhookRoutes = new Hono<AppEnv>()
         data: {
           url,
           description: input.description,
-          filterQuery: input.filterQuery,
+          ...(input.filterQuery !== undefined && filterColumns(input.filterQuery)),
           enabled: input.enabled,
           ...(input.scope !== undefined ? scopeColumns(input.scope) : {}),
           // Applies to events discovered after this save; the cursor does not move back.
@@ -410,7 +428,7 @@ export const webhookRoutes = new Hono<AppEnv>()
         listWebhookDeliveriesResponseSchema.parse({
           data: page.map((row) => ({
             ...row,
-            kind: row.receivedAt ? 'event' : 'test',
+            kind: deliveryKind(row),
             createdAt: row.createdAt.toISOString(),
             nextAttemptAt: row.nextAttemptAt?.toISOString() ?? null,
             attemptCount: row.attemptNumber,
@@ -440,7 +458,7 @@ export const webhookRoutes = new Hono<AppEnv>()
       await record(c, tx, 'webhook.resend_queued', endpoint);
       return delivery;
     });
-    return c.json(queuedWebhookDeliverySchema.parse({ ...row, status: 'pending', kind: row.receivedAt ? 'event' : 'test' }), 202);
+    return c.json(queuedWebhookDeliverySchema.parse({ ...row, status: 'pending', kind: deliveryKind(row) }), 202);
   })
   .post(
     `${base}/:id/rotate-secret`,

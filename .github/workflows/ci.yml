@@ -57,6 +57,7 @@ jobs:
             echo 'LOGBIRD_PRISMA_TEST_CLIENT=.tmp/prisma/generated/index.js' >> "$GITHUB_ENV"
           fi
       - run: node --import tsx --test packages/integrations/prisma/test/postgres.mjs
+      - run: node --import tsx --test packages/integrations/outbox/test/prisma.mjs
 
   quality:
     name: Quality

@@ -17,30 +17,52 @@ const option = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(nam
 const SDK = {
   name: '@logbird/sdk',
   dir: 'packages/sdk',
-  reports: { sdk: 'index.d.mts', 'sdk-integration': 'integration.d.mts', 'sdk-read': 'read.d.mts' },
+  reports: { sdk: 'index.d.mts', 'sdk-integration': 'integration.d.mts', 'sdk-read': 'read.d.mts', 'sdk-delivery': 'delivery.d.mts' },
 };
 const HONO = { name: '@logbird/hono', dir: 'packages/integrations/hono', reports: { hono: 'index.d.mts' } };
 const PRISMA = { name: '@logbird/prisma', dir: 'packages/integrations/prisma', reports: { prisma: 'index.d.mts' } };
+const OUTBOX = { name: '@logbird/outbox', dir: 'packages/integrations/outbox', reports: { outbox: 'index.d.mts' } };
+const INVESTIGATION = {
+  name: '@logbird/investigation',
+  dir: 'packages/investigation',
+  reports: { investigation: 'index.d.mts', 'investigation-collect': 'collect.d.mts', 'investigation-recovery': 'recovery.d.mts' },
+};
+const EMBED = {
+  name: '@logbird/embed',
+  dir: 'packages/embed',
+  reports: { embed: 'index.d.mts', 'embed-dom': 'dom.d.mts', 'embed-react': 'react.d.mts', 'embed-vue': 'vue.d.mts', 'embed-server': 'server.d.mts' },
+};
+/** A command, with no API to report. cli.mjs runs it. */
+const CLI = { name: '@logbird/cli', dir: 'packages/cli' };
+const AGENTS = {
+  name: '@logbird/agents',
+  dir: 'packages/integrations/agents',
+  reports: { agents: 'index.d.mts', 'agents-read': 'read.d.mts', 'agents-links': 'links.d.mts' },
+};
+const MCP = { name: '@logbird/mcp', dir: 'packages/integrations/mcp', reports: { mcp: 'index.d.mts' } };
 const VUE = { name: '@logbird/vue', dir: 'packages/integrations/vue', reports: { vue: 'index.d.mts' } };
 const NUXT = { name: '@logbird/nuxt', dir: 'packages/integrations/nuxt', reports: { nuxt: 'index.d.ts' } };
 const TANSTACK = { name: '@logbird/tanstack-start', dir: 'packages/integrations/tanstack-start', reports: { 'tanstack-start': 'index.d.mts' } };
 /**
- * phase1: the SDK, Hono and Prisma packages, type-checked, run, and reported.
- * adapters: the integrations not published yet, type-checked and reported only. They need the SDK (and Nuxt, Vue)
- * installed from their tarballs too; its report belongs to phase1.
+ * phase1: the SDK, Hono, Prisma, outbox, investigation, agents and MCP packages, type-checked, run, and reported. The outbox,
+ * investigation and embed packages are then installed on their own, without their optional peers (no-peers.mjs), and the
+ * `logbird` command sets up an application (cli.mjs).
+ * adapters: the packages and entry points that need Vue, Nuxt, TanStack Start, React or BullMQ, type-checked and reported
+ * only. They need the SDK (and Nuxt, Vue) installed from their tarballs too; its report belongs to phase1.
  */
 const PROJECTS = {
   phase1: {
     dir: 'npm-consumer',
-    install: [SDK, HONO, PRISMA],
-    report: [SDK, HONO, PRISMA],
+    install: [SDK, HONO, PRISMA, OUTBOX, INVESTIGATION, CLI, AGENTS, MCP],
+    packOnly: [EMBED],
+    report: [SDK, HONO, PRISMA, OUTBOX, INVESTIGATION, AGENTS, MCP],
     tsconfigs: ['tsconfig.json', 'tsconfig.bundler.json'],
     run: true,
   },
   adapters: {
     dir: 'npm-consumer-adapters',
-    install: [SDK, VUE, NUXT, TANSTACK],
-    report: [VUE, NUXT, TANSTACK],
+    install: [SDK, VUE, NUXT, TANSTACK, OUTBOX, EMBED],
+    report: [VUE, NUXT, TANSTACK, EMBED, { ...OUTBOX, reports: { 'outbox-bullmq': 'bullmq.d.mts' } }],
     tsconfigs: ['tsconfig.json'],
     run: false,
   },
@@ -91,7 +113,7 @@ const tarball = (name) => {
 if (!flag('skip-pack')) {
   rmSync(packed, { recursive: true, force: true });
   mkdirSync(packed, { recursive: true });
-  for (const { dir } of project.install) {
+  for (const { dir } of [...project.install, ...(project.packOnly ?? [])]) {
     run('pnpm', ['build'], join(repo, dir));
     run('pnpm', ['pack', '--pack-destination', packed], join(repo, dir));
   }
@@ -199,6 +221,10 @@ if (project.run) {
   run(process.execPath, [tsc7, '-p', 'tsconfig.json']);
   run(process.execPath, [join(here, 'out', 'main.js')]);
   run(process.execPath, [join(here, 'out', 'prisma.js')]);
+  run(process.execPath, [join(here, 'out', 'durable.js')]);
+  run(process.execPath, [join(here, 'out', 'agents.js')]);
+  run(process.execPath, [join(here, 'no-peers.mjs'), packed]);
+  run(process.execPath, [join(here, 'cli.mjs'), tsc7, tsc6]);
   // The app now resolves its own copy. Hono still resolves the SDK in the consumer's outer node_modules (#399).
   cpSync(join(here, 'node_modules/@logbird/sdk'), join(here, 'out/node_modules/@logbird/sdk'), { recursive: true });
   run(process.execPath, [join(here, 'out', 'main.js'), import.meta.resolve('@logbird/sdk')]);
@@ -267,14 +293,22 @@ for (const { name, reports } of project.report) {
   }
 }
 // A type a report only names ("needs to be exported by the entry point") must be defined in one of this project's
-// reports, or a change to it would never show in a diff: export it, or stop naming a private alias.
+// reports, or in a committed report of the other project (an entry point can name a type that another entry point of its
+// package exports), or a change to it would never show in a diff: export it, or stop naming a private alias.
 const reportTexts = [];
+const committedReports = [];
+for (const { dir } of Object.values(PROJECTS).filter((other) => other !== project)) {
+  const folder = join(tests, dir, 'api');
+  for (const file of readdirSync(folder)) committedReports.push(readFileSync(join(folder, file), 'utf8'));
+}
 for (const { reports } of project.report)
   for (const reportName of Object.keys(reports)) reportTexts.push(readFileSync(join(temp, `${reportName}.api.md`), 'utf8'));
 const named = new Set(reportTexts.flatMap((text) => [...text.matchAll(/The symbol "([^"]+)" needs to be exported/g)].map((match) => match[1])));
 const undefinedTypes = [...named].filter(
   (symbol) =>
-    !reportTexts.some((text) => new RegExp(String.raw`^(export )?(declare )?(interface|type|class|function|const|enum) ${symbol}\b`, 'm').test(text)),
+    ![...reportTexts, ...committedReports].some((text) =>
+      new RegExp(String.raw`^(export )?(declare )?(interface|type|class|function|const|enum) ${symbol}\b`, 'm').test(text),
+    ),
 );
 if (undefinedTypes.length) {
   console.error(`The public API names types that no report defines: ${undefinedTypes.join(', ')}. Export them from an entry point.`);

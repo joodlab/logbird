@@ -1,4 +1,4 @@
-import { formatRecordTerm, quoteQueryValue } from '@logbird/contracts';
+import { formatChangeTerm, formatRecordTerm, quoteQueryValue } from '@logbird/contracts';
 import { describe, expect, it } from 'vitest';
 import { normalizeEvent } from './normalize';
 import { compileQuery, parseQuery, QueryError, WEBHOOK_FILTER } from './query';
@@ -187,6 +187,64 @@ describe('record selector', () => {
     expect(() => compileQuery(q)).toThrow(
       expect.objectContaining({ details: { lang: 'query', reason, start, end, hint: expect.stringContaining('record:<type>:<id>') } }),
     );
+  });
+});
+
+describe('change pairs', () => {
+  const pair = (test: string, column = 'changes_after') => `(arrayExists((f, v) -> f = {q0:String} AND ${test}, changes_fields, ${column}))`;
+
+  it.each([
+    ['change.after:status:PUBLISHED', 'status', 'PUBLISHED'],
+    ['change.after:address.city:Paris', 'address.city', 'Paris'],
+    ['change.after:url:https://example.com/a', 'url', 'https://example.com/a'],
+    ['change.after:path:/home/', 'path', '/home/'],
+    ['change.after:"title:Spring guide (draft)"', 'title', 'Spring guide (draft)'],
+    [String.raw`change.after:a\:b:c`, 'a:b', 'c'],
+    [String.raw`change.after:"a\\:b:c"`, 'a:b', 'c'],
+    [String.raw`change.after:rate:50\*`, 'rate', '50*'],
+    ['change.after:status:', 'status', ''],
+    ['change.after:"status:"', 'status', ''],
+    ['change.after:sta*:x', 'sta*', 'x'],
+  ])('matches the field and the value on one change in %s', (q, field, value) => {
+    expect(compileQuery(q)).toEqual({ sql: pair('v = {q1:String}'), params: { q0: field, q1: value } });
+  });
+
+  it('reads the other side, prefixes, any value, groups and negation', () => {
+    expect(compileQuery('change.before:status:DRAFT').sql).toBe(pair('v = {q1:String}', 'changes_before'));
+    for (const q of ['change.after:status:PUB*', 'change.after:"status:PUB*"'])
+      expect(compileQuery(q)).toEqual({ sql: pair('startsWith(v, {q1:String})'), params: { q0: 'status', q1: 'PUB' } });
+    expect(compileQuery('change.after:status:*')).toEqual({ sql: pair("v != ''"), params: { q0: 'status' } });
+    const q = compileQuery('-change.after:(status:A OR "title:B C")');
+    expect(q.sql).toMatch(/^NOT \(/);
+    expect(q.params).toEqual({ q0: 'status', q1: 'A', q2: 'title', q3: 'B C' });
+  });
+
+  it('round-trips generated terms', () => {
+    for (const field of ['status', ...literalValues])
+      for (const value of [...literalValues, 'a*b*', ''])
+        expect(compileQuery(formatChangeTerm('change.before', field, value)).params, field).toEqual({ q0: field, q1: value });
+  });
+
+  it.each([
+    'change.after:PUBLISHED',
+    'change.after:*',
+    'change.after:status*',
+    '_exists_:change.after',
+    'change.after:/status:.*/',
+    'change.after:(status:A OR B)',
+    'change.after:>5',
+    'change.after:[a TO b]',
+    // Would read as an empty title AND the free text "Spring guide".
+    'change.after:title:"Spring guide"',
+    'change.after:"title:Spring"guide',
+  ])('refuses %s and says how to write the pair', (q) => {
+    expect(() => compileQuery(q)).toThrow(
+      expect.objectContaining({ details: expect.objectContaining({ hint: expect.stringContaining('change.after:<field>:<value>') }) }),
+    );
+  });
+
+  it('keeps an attribute of the same name reachable', () => {
+    expect(compileQuery('attr.change.after:x').params).toEqual({ q0: 'change.after', q1: 'x' });
   });
 });
 

@@ -2,14 +2,17 @@
   <Folder Name="/src/">
     <Project Path="src/Logbird/Logbird.csproj" />
     <Project Path="src/Logbird.AspNetCore/Logbird.AspNetCore.csproj" />
+    <Project Path="src/Logbird.EntityFrameworkCore/Logbird.EntityFrameworkCore.csproj" />
   </Folder>
   <Folder Name="/examples/">
     <Project Path="../../examples/aspnetcore/Logbird.Example.AspNetCore.csproj" />
+    <Project Path="../../examples/efcore-outbox/Logbird.Example.EntityFrameworkCore.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Logbird.Tests/Logbird.Tests.csproj" />
     <Project Path="tests/Logbird.IntegrationTests/Logbird.IntegrationTests.csproj" />
     <Project Path="tests/Logbird.AspNetCore.Tests/Logbird.AspNetCore.Tests.csproj" />
+    <Project Path="tests/Logbird.EntityFrameworkCore.Tests/Logbird.EntityFrameworkCore.Tests.csproj" />
     <Project Path="tests/Logbird.Soak/Logbird.Soak.csproj" />
   </Folder>
 </Solution>

@@ -20,7 +20,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./integration": "./src/integration.ts",
-    "./read": "./src/read.ts"
+    "./read": "./src/read.ts",
+    "./delivery": "./src/delivery.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -54,6 +55,10 @@
       "./integration": {
         "types": "./dist/integration.d.mts",
         "import": "./dist/integration.mjs"
+      },
+      "./delivery": {
+        "types": "./dist/delivery.d.mts",
+        "import": "./dist/delivery.mjs"
       }
     }
   }

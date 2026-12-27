@@ -17,6 +17,8 @@ export function RecordHistoryFilters({
   rows,
   onChange,
   focusFallback,
+  fieldFilters = true,
+  missingTenant = false,
 }: {
   projectId: string;
   baseQuery: string;
@@ -26,12 +28,17 @@ export function RecordHistoryFilters({
   onChange: (query: string) => void;
   /** Where focus goes when the last chip is removed and the bar unmounts with it, leaving nothing here to focus. */
   focusFallback?: () => HTMLElement | null | undefined;
+  /** False where the field filters of `query` do not apply (the Changes view lists every field). */
+  fieldFilters?: boolean;
+  /** The comparison needs a tenant because some events name one and others do not. */
+  missingTenant?: boolean;
 }) {
   const facets = useQuery({ ...facetQuery(projectId, 'tenant', ALL_RANGE, baseQuery, 100), refetchInterval: live ? 15_000 : false });
   const data = current(facets);
   const selectedTenant = historyFilterTerms(query, 'tenant')[0]?.value ?? undefined;
   const tenants = useMemo(() => historyTenants(data?.values ?? [], rows, selectedTenant), [data, rows, selectedTenant]);
-  const fields = [...new Set(historyFilterTerms(query, 'changes.field').map((term) => term.value ?? ''))];
+  const showTenants = tenants.length > 1 || selectedTenant || missingTenant;
+  const fields = fieldFilters ? [...new Set(historyFilterTerms(query, 'changes.field').map((term) => term.value ?? ''))] : [];
   // A chip removed with the keyboard unmounts with focus on it: move focus to the chip now in its place, the one
   // before it, or a tenant choice; when the bar unmounts with its last chip, to `focusFallback`. Never to <body> (#407).
   const container = useRef<HTMLDivElement>(null);
@@ -53,13 +60,17 @@ export function RecordHistoryFilters({
   });
   // While a tenant is chosen it is always offered, so the filter can be cleared here even when the other tenants are
   // unknown (the facet failed and the loaded rows are all this tenant's).
-  if (tenants.length < 2 && !selectedTenant && fields.length === 0 && !facets.isError) return null;
+  if (!showTenants && fields.length === 0 && !facets.isError) return null;
 
   return (
     <div className="flex min-w-0 shrink-0 flex-col gap-2 border-b px-4 py-3 text-xs" ref={container}>
-      {tenants.length > 1 || selectedTenant ? (
+      {showTenants ? (
         <>
-          <p className="text-muted-foreground">This record ID appears in more than one tenant. Choose a tenant to see its history.</p>
+          {missingTenant ? (
+            <p className="text-muted-foreground">Some events have no tenant. Choose a tenant to compare its changes.</p>
+          ) : tenants.length > 1 && !selectedTenant ? (
+            <p className="text-muted-foreground">This record ID appears in more than one tenant. Choose a tenant to see its history.</p>
+          ) : null}
           <fieldset aria-label="Filter history by tenant" className="flex max-h-28 min-w-0 flex-wrap items-center gap-1.5 overflow-auto p-0.5">
             {tenants.map(({ id, name, showId }) => (
               <Button

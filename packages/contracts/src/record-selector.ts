@@ -1,3 +1,9 @@
+/** Query fields that match one change's field name and its value on that side together. */
+export type ChangePairField = 'change.before' | 'change.after';
+export const isChangePairField = (field: string): field is ChangePairField => field === 'change.before' || field === 'change.after';
+/** Fields whose value is a `<name>:<value>` pair, split at the first unescaped colon. Their bare values are lexed alike. */
+export const isPairField = (field: string) => field === 'record' || isChangePairField(field);
+
 /** Value after outer query quotes have been removed. Use this as the saved label key. */
 export function encodeRecordPair(type: string, id: string): string {
   return `${type.replace(/[:\\]/g, '\\$&')}:${id}`;
@@ -45,4 +51,9 @@ export function quoteQueryValue(value: string): string {
 /** Quotes use standard query escaping around the already encoded pair. */
 export function formatRecordTerm(type: string, id: string): string {
   return `record:${quoteQueryValue(encodeRecordPair(type, id))}`;
+}
+
+/** `value` is the stored text of that side of the change (docs/query-language.md lists it for each JSON kind). */
+export function formatChangeTerm(field: ChangePairField, changedField: string, value: string): string {
+  return `${field}:${quoteQueryValue(encodeRecordPair(changedField, value))}`;
 }

@@ -10,13 +10,13 @@ open; it does not imply a reproduced exploit. No production deployment is claime
 | Cross-project reads, roles and key scopes | Pending | Matrix integration test prepared; runtime not yet run; existing `requireProjectAccess`, `requireApiKey`, mutation ACL and SQL row-policy suite inspected |
 | ClickHouse defense in depth | Partial | Restricted SQL account has policies on all four tables; query-language endpoints use main client and parameterized project filters; compare per-tenant users below |
 | No free-form SQL | Source pass; runtime pending | Only guarded boolean expressions in console; public routes reject SQL; AST allowlist and statement-template checks inspected |
-| Ingest/read rate limits | Source pass; runtime pending | Shared Redis project+kind buckets; public limits fail open on Redis outage and emit `rate_limit.storage_error`; console reads have no equivalent query limiter |
-| Plan quotas and workspace usage | Fail | No plan ledger or workspace event/query/byte counters at baseline; billing must remain a flag-only stub with no payment provider |
+| Ingest/read rate limits | Source pass; runtime pending | Shared Redis project+kind buckets; public limits fail open on Redis outage and emit `rate_limit.storage_error`; console reads have no per-minute limiter, only the opt-in monthly query limit |
+| Plan quotas and workspace usage | Partial | Metering, the owner API, opt-in monthly limits and operator-defined plans passed [local tests](usage-and-limits.md#evidence) on 2026-12-23. Owners can view usage in Workspace settings. Cloud limits and plans remain off pending selection and a hosted load test (#98). |
 | Per-project retention at scale | Pending | Hourly/on-demand worker, leases, exclusive purge lock, selective rollup rebuild present; 10M proof not run |
 | Sign-up abuse controls | Partial | Shared auth request limit and hashed/expiring OTP; per-email budgets, disposable-domain config and CAPTCHA hook missing |
 | Email deliverability | Pending operator setup | SPF/DKIM/DMARC and SMTP acceptance need a chosen domain/provider and a delivery receipt |
-| Workspace/account deletion and workspace export | Fail | Project deletion purges ClickHouse; organization plugin cascades Postgres without CH purge hook; account deletion disabled; project export exists, complete workspace export does not |
-| Service observability | Partial | Structured HTTP/worker logs and live/readiness probes exist; metrics endpoint and measured alerting evidence missing |
+| Workspace/account deletion and workspace export | Fail | [Account and workspace deletion](account-and-workspace-deletion.md) purge ClickHouse first. Owners can request deletion in Workspace settings. Export covers individual projects. Complete workspace export remains open. |
+| Service observability | Partial | Structured HTTP/worker logs and live/readiness probes exist. 2026-12-23, local: the [worker check](worker-progress.md#evidence) fires when the consumer stops. The API can serve [request metrics](self-hosting.md#request-metrics). A connected monitor and alert delivery evidence missing |
 | Backups and disaster recovery | Pending | Deployment docs describe backups; restore rehearsal and provider receipts not supplied |
 | Hosting manifests and status page | Pending | Operations design/manifests tracked separately; no cloud provisioned |
 | 10M fictional one-project load | Pending | Requires an isolated load-test environment, sufficient memory/disk capacity and cleanup through project deletion |

@@ -9,10 +9,10 @@ export const architecture = {
     { name: 'ClickHouse', role: 'Events, rollups, entity pages' },
     { name: 'Console and read API', role: 'Your team, and your own backend' },
   ],
-  /** Each detail continues its name, so it starts with its own separator. */
+  /** Each detail continues its name as one sentence. */
   stores: [
-    { name: 'Postgres', role: ' · workspaces, projects, members, hashed keys' },
-    { name: 'Retention worker', role: ' · deletes expired events every hour, on Redis or Dragonfly' },
+    { name: 'Postgres', role: ' stores workspaces, projects, members and hashed keys' },
+    { name: 'Retention worker', role: ' deletes expired events every hour, on Redis or Dragonfly' },
   ],
   caption:
     'Your product sends events to the Logbird API, which writes them to ClickHouse. The console and the read API read from ClickHouse. Postgres stores workspaces, projects and hashed keys. A retention worker deletes expired events every hour.',

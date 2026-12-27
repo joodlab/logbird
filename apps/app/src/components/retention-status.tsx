@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Timestamp } from '@/components/timestamp';
 import { nextPurgeState } from '@/lib/retention';
 
-/** One fact in the Retention status grid: a label, the value, and an optional line of detail. */
+/** One fact in the retention status grid: a label, the value, and a detail only when the reader has to know or act. */
 export function StatusItem({ label, children, detail }: { label: string; children: ReactNode; detail?: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -15,67 +15,44 @@ export function StatusItem({ label, children, detail }: { label: string; childre
 }
 
 /**
- * The next purge, never as a past time: past its time it is running now or overdue, and overdue means the retention
- * worker is delayed or stopped (#318).
+ * The next retention run, never as a past time: past its time it is running now or overdue, and overdue means the
+ * retention worker is delayed or stopped (#318). A retention pause stops deletion whatever the schedule says.
  */
-export function NextPurge({ at, running }: { at: string | null; running: boolean }) {
+export function NextPurge({ at, running, paused = false }: { at: string | null; running: boolean; paused?: boolean }) {
   // Time moves on even when the status does not change: look again every 15 s.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, []);
+  const label = 'Next deletion';
+  if (paused) return <StatusItem label={label}>Paused</StatusItem>;
   const state = nextPurgeState(at, now, running);
+  if (state === 'running' || (state === 'none' && running)) return <StatusItem label={label}>Running now</StatusItem>;
   if (state === 'none')
-    return running ? (
-      <StatusItem detail="The purge in progress, under Last purge. The worker schedules the next one hourly." label="Next purge">
-        Running now
-      </StatusItem>
-    ) : (
-      <StatusItem detail="The worker schedules it hourly" label="Next purge">
+    return (
+      <StatusItem label={label}>
         <span className="font-normal text-muted-foreground">Not scheduled</span>
       </StatusItem>
     );
   if (state === 'scheduled')
     return (
-      <StatusItem
-        detail={
-          running ? (
-            // The next hourly run is still ahead, but one is in progress now: say both.
-            <span data-testid="purge-running-next">
-              After the purge in progress (under Last purge). <Timestamp format="full" iso={at} />
-            </span>
-          ) : (
-            <Timestamp format="full" iso={at} />
-          )
-        }
-        label="Next purge"
-      >
+      <StatusItem label={label}>
         <Timestamp format="relative" iso={at} />
-      </StatusItem>
-    );
-  if (state === 'running')
-    // The scheduled time is past and a purge is in progress: no stale time beside "now".
-    return (
-      <StatusItem detail="The purge in progress, under Last purge." label="Next purge">
-        Running now
       </StatusItem>
     );
   return (
     <StatusItem
       detail={
         <span data-testid="purge-overdue">
-          Due since <Timestamp format="full" iso={at} />. The retention worker may be delayed or stopped. Ask whoever runs Logbird to check it.
+          Due <Timestamp format="relative" iso={at} />. Ask whoever runs Logbird to check the retention worker.
         </span>
       }
-      label="Next purge"
+      label={label}
     >
       <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
         <TriangleAlertIcon aria-hidden className="size-3.5" />
         Overdue
-      </span>
-      <span className="font-normal text-muted-foreground">
-        due <Timestamp format="relative" iso={at} />
       </span>
     </StatusItem>
   );

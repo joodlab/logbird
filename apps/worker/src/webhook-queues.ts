@@ -1,6 +1,9 @@
 import { type ClickHouseClient, fieldMaskKey } from '@logbird/clickhouse';
 import { Queue, Worker } from 'bullmq';
+import { evaluateAlerts } from './alert-evaluation';
+import { pruneAlerts, sendAlertEmails } from './alert-messages';
 import { env } from './env';
+import { recordProgress } from './progress-record';
 import { connection } from './queue';
 import { deliverWebhooks } from './webhook-delivery';
 import { scanWebhooks } from './webhook-discovery';
@@ -36,12 +39,16 @@ export async function startWebhookQueues(ch: ClickHouseClient, key: Buffer | nul
       },
     },
     { name: 'webhook-retention', interval: 60_000, run: () => pruneWebhookLogs() },
+    { name: 'alert-evaluation', interval: 60_000, run: () => evaluateAlerts(ch) },
+    { name: 'alert-email', interval: 10_000, run: () => sendAlertEmails() },
+    { name: 'alert-retention', interval: 3_600_000, run: () => pruneAlerts() },
   ];
   const close: (() => Promise<void>)[] = [];
   for (const { name, interval, run } of jobs) {
     const queue = new Queue(name, { ...options, defaultJobOptions: { removeOnComplete: 10, removeOnFail: 20 } });
     await queue.setGlobalConcurrency(1);
     const worker = new Worker(name, run, { ...options, concurrency: 1 });
+    recordProgress(worker);
     worker.on('error', () => console.error(JSON.stringify({ event: 'webhook.worker_error', queue: name })));
     worker.on('failed', () => console.error(JSON.stringify({ event: 'webhook.job_failed', queue: name })));
     await queue.upsertJobScheduler(name, { every: interval }, { name, data: {} });

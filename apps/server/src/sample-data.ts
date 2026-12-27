@@ -10,7 +10,7 @@ import {
   repairEventIndex,
 } from '@logbird/clickhouse';
 import { SAMPLE_DATA_EVENTS, SAMPLE_DATA_SOURCE, SAMPLE_DATA_SOURCES } from '@logbird/contracts';
-import { cancelStagedRetention, confirmIngestReceipts, prisma } from '@logbird/database';
+import { assertDeletionAllowed, cancelStagedRetention, confirmIngestReceipts, prisma } from '@logbird/database';
 import { rebuildProjectReadModel } from '@logbird/worker/project-repair';
 import { maintenanceClickhouse } from './clickhouse';
 import { beginDestructiveMaintenance, reconcileDestructiveMaintenance } from './destructive-maintenance';
@@ -19,6 +19,8 @@ import { insertImmutableEvents } from './immutable-ingest';
 
 /** Caller holds the same cross-process project lock as ingestion and retention. */
 export async function removeSampleData(projectId: string) {
+  // Any integration may send the sample source, so this can delete events that are not samples.
+  await assertDeletionAllowed(projectId);
   // Tagged: project deletion stops these statements if a failed call left them running in ClickHouse.
   const clickhouse = projectMaintenance(maintenanceClickhouse, projectId);
   const expired = new Date(Date.now() - INGEST_CLAIM_LEASE_MS - ASYNC_INSERT_FLUSH_BOUND_MS);

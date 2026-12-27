@@ -499,10 +499,25 @@ lb "$LOGBIRD_URL/v1/events/evt_0600_values" | jq -c '.event.changes[]'
 
 ### Which record a change belongs to
 
-`changes` belongs to the event, not to one of its targets. A record's history lists the events that named the record;
-when an event names several records (a refund that targets a payment and a booking), its `changes` carry no record of
-their own. Apply a change to a record only when your event schema says which record it describes (one record per
-event, or field names that say so).
+In the console, open a record and choose **Changes**. Select **Values at** to see the last recorded value for
+each field by event time. Use **Compare with** to choose an earlier point. Expand a field to inspect the events
+behind it. If the same ID appears in several environments or tenants, select one before comparing.
+
+The comparison uses the events loaded for the selected range. **Load older changes** extends that history.
+Missing events can leave gaps. A recorded value alone cannot establish what was saved in the source database.
+
+A change can carry `record` (`type`, `id` and optionally `version`): the record the producer said it belongs to. When it
+is there, apply the change to that record and to no other target of the event.
+
+When it is missing, nobody stated it. Logbird does not guess from `targets`, so for an event that names several records
+apply such a change only when your event schema says which record it describes (one record per event, or field names
+that say so). Events stored by 0.6.1 or older never have it.
+
+`record.version` is the version the producer reported once the change applied. Its order and meaning are the producer's.
+
+A change can also carry `commit` (`state` and optionally `id`). `committed` and `rolled_back` are what the producer
+confirmed; `unknown` means it looked and could not tell. A change without `commit` says nothing about this, whatever the
+event's `outcome`.
 
 ### The original document
 
@@ -597,7 +612,8 @@ keep the uncertainty where the producer does not say which changes took effect.
 ## 8. Searching by what changed
 
 **Rule.** `changes.field`, `changes.before` and `changes.after` search the `changes` list. Each matches any element of
-the list, and the three are matched independently of each other. Any other `changes.*` key is refused.
+the list, and the three are matched independently of each other. `change.after:<field>:<value>` and
+`change.before:<field>:<value>` match both on the same change. Any other `changes.*` key is refused.
 
 When did `status` change? Add `changes.field:status` to the record's query (with the same window as above):
 
@@ -614,7 +630,13 @@ spelling when it preserves the exact decimal value (`12.50` as `12.5`). Otherwis
 (`12345678901234567890`). See the [query language](query-language.md#change-values-and-the-impersonator-name) for
 every kind.
 
-### Field and value are matched independently
+### A field that took a value
+
+`change.after:"title:Spring guide 2027"` finds the retitling: one change is to `title` and ends at that value. See
+[a field and its value on the same change](query-language.md#a-field-and-its-value-on-the-same-change) for quoting and
+prefixes.
+
+### Separate terms are matched independently
 
 `changes.field:status changes.after:PUBLISHED` means "some change is to `status`, and some change ends at
 `PUBLISHED`", not necessarily the same change. In the fixture, the retitling changed `title` and `wordCount`, and only
@@ -630,7 +652,9 @@ lb -G "$LOGBIRD_URL/v1/events" --data-urlencode 'q=record:article:art_100 tenant
 {"total":1,"data":[{"id":"evt_0200_retitled","changes":[{"field":"title","after":"Spring guide 2027"},{"field":"wordCount","after":"1350"}]}]}
 ```
 
-Use these fields to find candidates, then read each match's `changes` to see which field took which value.
+`change.after:title:1350` finds nothing here. Two `change` terms are also matched separately, so for a transition
+(`change.before:status:DRAFT change.after:status:PUBLISHED`) read each match's `changes` when one event can change the
+same field more than once.
 
 ### Unknown keys are refused, not empty
 
@@ -889,9 +913,10 @@ See [scoped read access](scoped-read-access.md) for the full rules.
 - [ ] Values are read with `beforeKind` and `afterKind`; where a kind is missing, I checked the unmasked original or
       show "kind unknown".
 - [ ] `[redacted]` is shown as "changed, value hidden", not as a value.
-- [ ] Changes are applied to the record only where my event schema says they describe it.
+- [ ] Changes are applied to the record in `changes[].record`, or, without one, only where my event schema says they
+      describe it.
 - [ ] State is built from every change the producer identifies as committed, across all outcomes.
-- [ ] Searches by value were confirmed by reading each match's `changes` (field and value match independently).
+- [ ] Searches for a field and its value use `change.after` or `change.before`, not separate `changes.*` terms.
 - [ ] Events cut past the 64th target were looked for outside the record selector, or the history says it covers
       indexed events only.
 - [ ] Late arrivals were looked for with `receivedAt:>=` and an overlap (best effort), or the history comes from one

@@ -1,7 +1,7 @@
 import { Button } from '@logbird/ui/components/ui/button';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, notFound, redirect, useNavigate } from '@tanstack/react-router';
-import { ArrowRightIcon, KeyRoundIcon, SendIcon } from 'lucide-react';
+import { ArrowRightIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { NotFound } from '@/components/not-found';
 import { ApiKeyStep } from '@/components/setup/api-key-step';
@@ -56,23 +56,20 @@ function FirstEventStep() {
           Send your first event to {project.name}
         </h1>
         <p className="text-muted-foreground text-sm">
-          Any JSON object with an <span className="font-mono text-foreground">action</span> is a valid event. Start small — you can enrich it later
-          from the Setup page.
+          Any JSON object with an <span className="font-mono text-foreground">action</span> is a valid event.
         </p>
       </div>
 
-      <Step icon={KeyRoundIcon} n={1} title="Your ingest key">
+      <Step title="Ingest key">
         <ApiKeyStep kind="ingest" projectId={projectId} />
       </Step>
 
-      <Step icon={SendIcon} n={2} title="Send an event and watch it arrive">
+      <Step title="Send an event">
         <FirstEventPanel projectId={projectId} />
       </Step>
 
-      <div className="flex flex-col-reverse items-start gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
-        {received ? (
-          <p className="text-muted-foreground text-sm">Next: the overview fills in, and Setup lists what to add for a production-grade trail.</p>
-        ) : (
+      <div className="flex flex-col-reverse items-start gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-end">
+        {received ? null : (
           <Button
             className="text-muted-foreground"
             data-testid="skip-first-event"
@@ -98,13 +95,10 @@ function FirstEventStep() {
   );
 }
 
-function Step({ n, title, icon: Icon, children }: { n: number; title: string; icon: typeof KeyRoundIcon; children: ReactNode }) {
+function Step({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="flex items-center gap-2 font-medium text-sm">
-        <Icon className="size-4 text-muted-foreground" />
-        <span className="text-muted-foreground tabular-nums">{n} ·</span> {title}
-      </h2>
+      <h2 className="font-medium text-sm">{title}</h2>
       {children}
     </section>
   );

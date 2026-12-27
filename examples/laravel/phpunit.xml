@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="vendor/autoload.php" cacheDirectory=".phpunit.cache" colors="true" failOnWarning="true">
+    <testsuites>
+        <testsuite name="example"><directory>tests</directory></testsuite>
+    </testsuites>
+    <php>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_KEY" value="base64:ZmljdGlvbmFsLWV4YW1wbGUta2V5LWZvci10ZXN0cyE=" force="true"/>
+        <env name="BCRYPT_ROUNDS" value="4" force="true"/>
+        <env name="CACHE_STORE" value="array" force="true"/>
+        <env name="LOG_CHANNEL" value="null" force="true"/>
+        <env name="QUEUE_CONNECTION" value="database" force="true"/>
+    </php>
+</phpunit>

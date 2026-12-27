@@ -1,9 +1,10 @@
 import type { QueryLang } from '@logbird/contracts';
+import { Kbd } from '@logbird/ui/components/ui/kbd';
 import { Popover, PopoverContent, PopoverTrigger } from '@logbird/ui/components/ui/popover';
-import { cn } from '@logbird/ui/lib/utils';
+
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRightIcon, CircleHelpIcon, ShieldCheckIcon } from 'lucide-react';
-import { useState } from 'react';
+import { CircleHelpIcon } from 'lucide-react';
+import { Fragment, useState } from 'react';
 import { HighlightedText } from './highlighted';
 
 interface Example {
@@ -16,7 +17,7 @@ const QUERY_SECTIONS: { title: string; rows: Example[] }[] = [
     title: 'Match',
     rows: [
       { code: 'action:booking.*', note: 'Prefix with a trailing *' },
-      { code: 'outcome:failure -env:staging', note: 'Terms AND together; - excludes' },
+      { code: 'outcome:failure -env:staging', note: 'Both must match; - excludes' },
       { code: 'actor.name:"Lina Haddad"', note: 'Quote values with spaces' },
       { code: 'impersonator:* -tenant:*', note: 'Present / missing' },
       { code: 'metadata.channel:whatsapp', note: 'Any attribute key' },
@@ -31,7 +32,16 @@ const QUERY_SECTIONS: { title: string; rows: Example[] }[] = [
     ],
   },
   {
-    title: 'Patterns & groups',
+    title: 'Changes',
+    rows: [
+      { code: 'change.after:status:PUBLISHED', note: 'A field and its new value' },
+      { code: 'change.before:price:80 change.after:price:95', note: 'The old and the new value' },
+      { code: 'changes.field:status', note: 'Any change of a field' },
+      { code: 'record:page:12', note: 'Events about one record' },
+    ],
+  },
+  {
+    title: 'Patterns and groups',
     rows: [
       { code: 'action:/booking\\.(created|cancelled)/', note: 'RE2 regex, whole value' },
       { code: 'action:(booking.created OR booking.cancelled)', note: 'Any of these values' },
@@ -40,7 +50,7 @@ const QUERY_SECTIONS: { title: string; rows: Example[] }[] = [
     ],
   },
   {
-    title: 'Coming from Lucene / Kibana / Datadog',
+    title: 'Coming from Lucene, Kibana or Datadog',
     rows: [
       { code: 'impersonator:*', note: '_exists_:impersonator works too' },
       { code: 'tenant:biz_7', note: 'tenant = biz_7 is converted; tenant=biz_7 is offered' },
@@ -53,7 +63,7 @@ const QUERY_SECTIONS: { title: string; rows: Example[] }[] = [
 
 const SQL_SECTIONS: { title: string; rows: Example[] }[] = [
   {
-    title: 'Columns & attributes',
+    title: 'Columns and attributes',
     rows: [
       { code: 'job_attempt > 2', note: 'Any allowed column' },
       { code: "attributes['metadata.channel'] = 'whatsapp'", note: 'Attributes are Map(String, String)' },
@@ -70,6 +80,14 @@ const SQL_SECTIONS: { title: string; rows: Example[] }[] = [
       { code: 'toHour(timestamp) BETWEEN 9 AND 17', note: 'Date functions (UTC)' },
     ],
   },
+];
+
+const KEYS: { keys: string; does: string; queryOnly?: boolean }[] = [
+  { keys: 'Enter', does: 'Run the query, or use the suggestion you moved to' },
+  { keys: '↑ ↓', does: 'Move through the suggestions' },
+  { keys: '→', does: 'Use the highlighted suggestion at the end of the text' },
+  { keys: 'Ctrl Space', does: 'Show suggestions' },
+  { keys: 'Alt Enter', does: 'Use the filter offered under the bar', queryOnly: true },
 ];
 
 /** Syntax cheat-sheet for the active mode. Clicking an example puts it in the query bar. */
@@ -90,13 +108,10 @@ export function QueryHelp({ lang, projectId, onInsert }: { lang: QueryLang; proj
         <CircleHelpIcon className="size-3.5" />
       </PopoverTrigger>
       <PopoverContent align="end" className="max-h-[min(32rem,70svh)] w-[min(30rem,calc(100vw-2rem))] gap-3 overflow-y-auto p-3">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="font-medium text-sm">{lang === 'sql' ? 'SQL WHERE expression' : 'Query syntax'}</span>
-          <span className="text-[11px] text-muted-foreground">Click an example to use it</span>
-        </div>
+        <span className="font-medium text-sm">{lang === 'sql' ? 'SQL WHERE expression' : 'Query syntax'}</span>
         {sections.map((section) => (
           <div className="flex flex-col gap-0.5" key={section.title}>
-            <span className="px-1 font-medium text-[10.5px] text-muted-foreground uppercase tracking-wider">{section.title}</span>
+            <span className="px-1.5 font-medium text-muted-foreground text-xs">{section.title}</span>
             {section.rows.map((row) => (
               <button
                 className="group flex flex-col items-start gap-0.5 rounded-md px-1.5 py-1 text-start outline-none hover:bg-muted focus-visible:bg-muted sm:flex-row sm:items-baseline sm:gap-3"
@@ -116,42 +131,32 @@ export function QueryHelp({ lang, projectId, onInsert }: { lang: QueryLang; proj
           </div>
         ))}
         {lang === 'sql' ? (
-          <div className="flex gap-2 rounded-md border bg-muted/40 p-2 text-[11.5px] text-muted-foreground leading-relaxed">
-            <ShieldCheckIcon className="mt-0.5 size-3.5 shrink-0" />
-            <p>
-              Only a <span className="font-medium text-foreground">WHERE expression</span> is accepted. Logbird wraps it in its own query, scoped to
-              this project and time range, and runs it read-only. Subqueries, table functions, SETTINGS/FORMAT, comments and semicolons are rejected —
-              a free-form SQL console is intentionally not offered.
-            </p>
-          </div>
+          <p className="px-1.5 text-muted-foreground text-xs">
+            The expression runs read-only on this project and time range. Subqueries, table functions, SETTINGS, FORMAT, comments and semicolons are
+            rejected.
+          </p>
         ) : null}
-        <div className="flex flex-col gap-1 px-1 text-[11.5px] text-muted-foreground leading-relaxed" data-testid="query-keys-help">
-          <span className="font-medium text-[10.5px] uppercase tracking-wider">Keys</span>
-          <p>
-            <span className="font-medium text-foreground">Enter</span> runs the query exactly as typed. A suggestion is used only when you choose it:
-            move to it with <span className="font-medium text-foreground">↑ ↓</span> and press Enter, press{' '}
-            <span className="font-medium text-foreground">→</span> at the end of the text, or click it.
-          </p>
-          <p>
-            <span className="font-medium text-foreground">Tab</span> only moves on: leaving the bar never changes your query.
-            {lang === 'query' ? (
-              <>
-                {' '}
-                When a search looks like <code className="font-mono">field=value</code>,{' '}
-                <span className="font-medium text-foreground">Alt+Enter</span> uses the filter offered under the bar.
-              </>
-            ) : null}
-          </p>
+        <div className="flex flex-col gap-1 px-1.5 text-xs" data-testid="query-keys-help">
+          <span className="font-medium text-muted-foreground">Keys</span>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+            {KEYS.filter((key) => lang === 'query' || !key.queryOnly).map(({ keys, does }) => (
+              <Fragment key={keys}>
+                <dt>
+                  <Kbd>{keys}</Kbd>
+                </dt>
+                <dd className="text-muted-foreground">{does}</dd>
+              </Fragment>
+            ))}
+          </dl>
         </div>
         <Link
-          className={cn('inline-flex items-center gap-1 self-start px-1 text-[12px] text-muted-foreground hover:text-foreground')}
+          className="self-start px-1.5 text-muted-foreground text-xs underline underline-offset-2 hover:text-foreground"
           hash="query"
           onClick={() => setOpen(false)}
           params={{ projectId }}
           to="/p/$projectId/docs"
         >
-          Full reference
-          <ArrowUpRightIcon className="size-3" />
+          Query reference
         </Link>
       </PopoverContent>
     </Popover>

@@ -114,7 +114,7 @@ function EmailStep() {
           {(submitting) => (
             <Button size="lg" disabled={submitting} type="submit">
               {submitting ? <Loader2Icon className="animate-spin" /> : null}
-              {submitting ? 'Sending code…' : serverError ? 'Try again' : 'Continue with email'}
+              {submitting ? 'Sending code…' : 'Email me a sign-in code'}
               {submitting ? null : <ArrowRightIcon />}
             </Button>
           )}

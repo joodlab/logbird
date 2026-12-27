@@ -196,7 +196,10 @@ public partial class AspNetCoreTests
             var a = Task.Run(() => { first.Set(new AuditScope { Actor = AuditActor.User("actor") }); return first.Carrier(); });
             Assert.True(reader.Entered.Wait(TimeSpan.FromSeconds(5)));
             var b = Task.Run(() => { second.Set(new AuditScope { Tenant = new("tenant") }); return second.Carrier(); });
-            var early = await Task.WhenAny(b, Task.Delay(100));
+            // The second scope must still be waiting after 100 ms; the pause is cancelled either way.
+            using var pause = new CancellationTokenSource();
+            var early = await Task.WhenAny(b, Task.Delay(100, pause.Token));
+            pause.Cancel();
             reader.Release.Set();
             var carriers = await Task.WhenAll(a, b);
             Assert.NotSame(b, early);

@@ -20,20 +20,25 @@ apply only to the documented alternative in [cloud operations](cloud-operations.
 
 ## OPS-01 telemetry
 
-- [ ] Define actual metrics/log names, units, bounded route labels and access policy;
-  proposed names in [alerts](alerts-status.md) are not implemented collectors.
-- [ ] Test secret exclusion, normalized route labels and milliseconds-to-seconds conversion.
+- [x] Define the API request metrics: names, units, bounded route labels and
+  [access policy](self-hosting.md#request-metrics). Other proposed names in
+  [alerts](alerts-status.md) are not implemented collectors.
+- [x] Test secret exclusion, normalized route labels and milliseconds-to-seconds conversion
+  (`apps/server/src/metrics.test.ts`; local scrape of a source server, 2026-12-23).
 - [ ] Prove external collection, absent-scrape/outage alerts and primary/backup delivery.
 - [ ] Commission the independent status page and test access during a cluster/mail outage.
 
 ## OPS-02 worker progress
 
-- [ ] Heartbeat must reflect the active consumer; collect oldest job age and sweep freshness.
-- [ ] Stopping consumption with healthy stores must fire the canary and alert.
+- [x] Heartbeat must reflect the active consumer; collect oldest job age and sweep freshness.
+  2026-12-23, local: [worker progress](worker-progress.md#evidence).
+- [ ] Stopping consumption with healthy stores must fire the canary and alert. The canary fires
+  (2026-12-23, local). Open: connect a monitor to the hosted deployment and record the alert arriving.
 - [ ] Prove lease recovery and drain within the 300-second Pod grace, or change the contract.
 - [ ] Measure combined worker + exec-readiness Node process memory during retention;
   qualify headroom below the 1 GiB cgroup limit or redesign the probe.
-- [ ] Write and rehearse the **worker-stuck runbook (TBD)** before activating that alert.
+- [ ] Rehearse the [worker runbook](worker-progress.md#when-it-is-late) on the hosted deployment
+  before activating that alert. A killed worker and its restart were rehearsed locally only.
 
 ## OPS-03 recovery
 

@@ -1,10 +1,10 @@
-title: Bemi · Logbird
-description: Bemi captures every Postgres row change automatically. Logbird records the actions your app reports. Different tools, sometimes used together.
+title: PgStack (formerly Bemi) · Logbird
+description: PgStack Audit, formerly Bemi, records row changes in Postgres tables. Logbird records the actions your app sends. Compared with sources and dates.
 
 headings:
-h1 Logbird and Bemi
+h1 Logbird and PgStack Audit (formerly Bemi)
 h2 At a glance
-h2 When to choose Bemi
+h2 When to choose PgStack Audit
 h2 When to choose Logbird
 h2 Sources
 h3 What we couldn't verify
@@ -13,19 +13,18 @@ h2 Start with one event.
 
 text:
 [shell: skip link, header — see _shell.txt]
-Compare
-Logbird and Bemi
-Bemi is a different kind of tool. It connects to your Postgres write-ahead log and records every row change automatically: the table, the primary key, the operation, and the row before and after. Its ORM packages attach application context, such as the user or the endpoint, to each change. You don't instrument call sites, and nothing is missed because someone forgot an audit() call. Logbird works the other way round: your code reports actions, including ones that never touch your database. [B1, B2, B3, B4]
-A different category
-Bemi is automatic database change data capture for Postgres. Logbird is an application audit log. Many teams could use both: Bemi as the record of every row change, and Logbird as the readable history of who did what.
-Bemi
+Logbird and PgStack Audit (formerly Bemi)
+PgStack Audit records changes to rows in Postgres tables. It reads the write-ahead log, so it captures inserts, updates and deletes made by your application, by scripts and by SQL clients. You choose which tables to track. Optional ORM integrations add context such as the user or the API endpoint. Logbird records the actions your code sends, including actions that never touch your database. [B1, B4]
+Bemi is now PgStack
+PgStack announced the new name on 17 December 2026, and bemi.io redirects to pgstack.io. Bemi's core repository is archived and no longer maintained. PgStack has two products: Audit records row changes, and Access gives people temporary, recorded database access. This page covers Audit. [B2, B3, B8]
+PgStack Audit
 Your app
 [aria-hidden] →
 Postgres
 [aria-hidden] →
 Write-ahead log
 [aria-hidden] →
-Bemi
+PgStack
 [aria-hidden] →
 changes table
 table, primary_key, operation, before, after, context
@@ -37,165 +36,176 @@ Logbird
 [aria-hidden] →
 Explorer
 actor, tenant, executor, targets, changes
-Bemi reads every row change from Postgres's write-ahead log. Logbird stores the actions your code reports, including ones that never touch your database.
-Checked 7 November 2026
+PgStack Audit reads row changes in tracked tables from Postgres's write-ahead log. Logbird stores the actions your code sends, including ones that never touch your database.
 At a glance
 Each claim about another product links to its source below. Anything we couldn't verify is left out.
-[sr-only] Logbird and Bemi compared, with a source for each claim about Bemi
+Checked 23 December 2026
+[sr-only] Logbird and PgStack Audit compared, with a source for each claim about PgStack Audit
 [sr-only: Topic]
 Logbird
-Bemi
+PgStack Audit
 What it records
-Actions your code reports, in any shape
-Every insert, update and delete in tracked Postgres tables [B1, B3]
+Actions your code sends
+Inserts, updates and deletes in the Postgres tables you track [B1, B4]
 How it captures
-SDK or HTTP calls you add
-Postgres logical replication (WAL), through Debezium and NATS JetStream [B1, B5]
+SDK or HTTP calls you add. An action you do not send is not recorded
+Postgres logical replication, including changes made with SQL outside your application [B1, B5]
+Reads and refused attempts
+Recorded when your code sends an event for them
+Audit does not record SELECT queries. PgStack Access records the SQL run through its own sessions [B4]
 Databases
-Any; Logbird doesn't read your database
-PostgreSQL [B4, B5]
+Any. Logbird doesn't read your database
+PostgreSQL [B1, B5]
 Licence
 MIT
-Core: SSPL-1.0; ORM packages: LGPL-3.0 [B6, B7, B8]
+ORM integrations: LGPL-3.0. Archived Bemi core: SSPL-1.0 [B8, B9]
 Self-host
 Docker Compose or Coolify, once the source opens
-Open-source version "designed for evaluation and non-critical workloads"; a licensed Self-Hosting Enterprise edition for production [B9]
+The docs ask you to contact PgStack to discuss it [B7]
 Hosted offering
 Logbird Cloud: waitlist only
-Bemi Cloud [B9]
+Hosted by PgStack [B7]
 Data model
 Recommended envelope: actor, executor, tenant, targets, changes, operation
-changes table: database, schema, table, primary key, operation, before, after, context [B3]
+changes table: database, schema, table, primary key, operation, before, after, context [B6]
 Query
 Query language and guarded SQL WHERE mode in a console
-SQL on the changes table, or ORM helpers (Prisma, Rails and others) [B3, B10, B11]
+SQL on the changes table, or ORM integrations such as Prisma and Rails [B6, B10, B11]
 Retention
 Per project, 7 days to 10 years; hourly permanent deletion; self-host included
-Automatic retention in Bemi Cloud; not included in the open-source self-hosted version [B3, B9]
-Storage engine
+30 days, 90 days or unlimited. The free plan keeps 30 days [B12]
+Storage
 ClickHouse for events, Postgres for metadata
-PostgreSQL [B3]
+A separate PostgreSQL-compatible database that PgStack runs [B4, B7]
 Pricing
 Self-host free (MIT); Cloud pricing not set
-Starter $19/month, Business from $99/month, Enterprise custom (as listed on bemi.io on 2026-11-07) [B12]
+Free for 1,000 row changes a month. Prepaid rates listed on 23 December 2026 are $0.10 to $2.24 per 1,000 row changes, by volume and retention. An update to 100 rows counts as 100 changes [B12]
 What it records
 Logbird
-Actions your code reports, in any shape
-Bemi
-Every insert, update and delete in tracked Postgres tables [B1, B3]
+Actions your code sends
+PgStack Audit
+Inserts, updates and deletes in the Postgres tables you track [B1, B4]
 How it captures
 Logbird
-SDK or HTTP calls you add
-Bemi
-Postgres logical replication (WAL), through Debezium and NATS JetStream [B1, B5]
+SDK or HTTP calls you add. An action you do not send is not recorded
+PgStack Audit
+Postgres logical replication, including changes made with SQL outside your application [B1, B5]
+Reads and refused attempts
+Logbird
+Recorded when your code sends an event for them
+PgStack Audit
+Audit does not record SELECT queries. PgStack Access records the SQL run through its own sessions [B4]
 Databases
 Logbird
-Any; Logbird doesn't read your database
-Bemi
-PostgreSQL [B4, B5]
+Any. Logbird doesn't read your database
+PgStack Audit
+PostgreSQL [B1, B5]
 Licence
 Logbird
 MIT
-Bemi
-Core: SSPL-1.0; ORM packages: LGPL-3.0 [B6, B7, B8]
+PgStack Audit
+ORM integrations: LGPL-3.0. Archived Bemi core: SSPL-1.0 [B8, B9]
 Self-host
 Logbird
 Docker Compose or Coolify, once the source opens
-Bemi
-Open-source version "designed for evaluation and non-critical workloads"; a licensed Self-Hosting Enterprise edition for production [B9]
+PgStack Audit
+The docs ask you to contact PgStack to discuss it [B7]
 Hosted offering
 Logbird
 Logbird Cloud: waitlist only
-Bemi
-Bemi Cloud [B9]
+PgStack Audit
+Hosted by PgStack [B7]
 Data model
 Logbird
 Recommended envelope: actor, executor, tenant, targets, changes, operation
-Bemi
-changes table: database, schema, table, primary key, operation, before, after, context [B3]
+PgStack Audit
+changes table: database, schema, table, primary key, operation, before, after, context [B6]
 Query
 Logbird
 Query language and guarded SQL WHERE mode in a console
-Bemi
-SQL on the changes table, or ORM helpers (Prisma, Rails and others) [B3, B10, B11]
+PgStack Audit
+SQL on the changes table, or ORM integrations such as Prisma and Rails [B6, B10, B11]
 Retention
 Logbird
 Per project, 7 days to 10 years; hourly permanent deletion; self-host included
-Bemi
-Automatic retention in Bemi Cloud; not included in the open-source self-hosted version [B3, B9]
-Storage engine
+PgStack Audit
+30 days, 90 days or unlimited. The free plan keeps 30 days [B12]
+Storage
 Logbird
 ClickHouse for events, Postgres for metadata
-Bemi
-PostgreSQL [B3]
+PgStack Audit
+A separate PostgreSQL-compatible database that PgStack runs [B4, B7]
 Pricing
 Logbird
 Self-host free (MIT); Cloud pricing not set
-Bemi
-Starter $19/month, Business from $99/month, Enterprise custom (as listed on bemi.io on 2026-11-07) [B12]
-When to choose Bemi
-You want every row change in Postgres captured automatically, without touching hundreds of call sites.
-You need before-and-after rows for every change, including ones made by scripts or migrations outside your app's code paths.
-You want to query history from your ORM, next to your data.
+PgStack Audit
+Free for 1,000 row changes a month. Prepaid rates listed on 23 December 2026 are $0.10 to $2.24 per 1,000 row changes, by volume and retention. An update to 100 rows counts as 100 changes [B12]
+When to choose PgStack Audit
+You want row changes in Postgres captured automatically, without adding code for each one.
+You need before-and-after values for changes made by scripts, migrations or SQL clients outside your application.
+You want to query row history with SQL or your ORM.
 When to choose Logbird
-You want to record actions, not rows: a sign-in, a denied request, a failed payment, an export, or work done in a queue worker that touches no table.
-Your data lives in more than one store, or not in Postgres.
+You want to record sign-ins, refused requests, failed payments and exports, or queue work that changes no table.
+Your data is in more than one store, or outside Postgres.
 You need the actor, the executor and the impersonator on each event, with operation trees across requests and jobs.
-You want an MIT-licensed, self-hosted audit log with retention controls included.
+You want an MIT-licensed audit log you can host yourself, with retention controls included.
 Self-host when the source opens
 Join the waitlist
 Sources
-All accessed 7 November 2026. If something has changed, tell us and we'll fix it.
+All accessed 23 December 2026. If something has changed, tell us and we'll fix it.
 Report an outdated fact
 All comparisons
 B1
-README: tracks changes by connecting to the WAL using Change Data Capture; no table alterations (github.com/BemiHQ/bemi now redirects to github.com/pgstack-io/bemi-io) [sr-only: (opens in a new tab)]
-github.com/BemiHQ/bemi
+PgStack Audit overview: row changes through logical replication, optional ORM context [sr-only: (opens in a new tab)]
+pgstack.io/docs/audit
 B2
-Website: "Automatic Audit Trail for Postgres" [sr-only: (opens in a new tab)]
-bemi.io
+Announcement, 17 Dec 2026: "Bemi is now PgStack" [sr-only: (opens in a new tab)]
+pgstack.io/blog/bemi-is-now-pgstack
 B3
-Destination database: changes table columns; Cloud retention; storage in PostgreSQL [sr-only: (opens in a new tab)]
-docs.bemi.io/postgresql/destination-database
+Docs home: "PgStack (formerly Bemi) includes Access … and Audit". bemi.io and docs.bemi.io redirect to pgstack.io (checked by HTTP request) [sr-only: (opens in a new tab)]
+pgstack.io/docs
 B4
-Docs home: "plugs into PostgreSQL and ORMs to track database changes automatically" [sr-only: (opens in a new tab)]
-docs.bemi.io
+Audit FAQ: tracked tables, changes outside the application, SELECT queries, storage [sr-only: (opens in a new tab)]
+pgstack.io/docs/audit/faq
 B5
-Source database: wal_level = logical, replication slot and publication [sr-only: (opens in a new tab)]
-docs.bemi.io/postgresql/source-database
+Upstream PostgreSQL: logical replication settings [sr-only: (opens in a new tab)]
+pgstack.io/docs/audit/upstream-postgresql
 B6
-Core licence file: Server Side Public License, version 1 [sr-only: (opens in a new tab)]
-github.com/pgstack-io/bemi-io/blob/main/LICENSE
+Query change history: columns of the changes table [sr-only: (opens in a new tab)]
+pgstack.io/docs/audit/query-change-history
 B7
-bemi-prisma licence file: LGPL-3.0 [sr-only: (opens in a new tab)]
-raw.githubusercontent.com/pgstack-io/bemi-prisma/main/LICENSE
+Hosting and open source: what PgStack runs, self-hosting by contact [sr-only: (opens in a new tab)]
+pgstack.io/docs/self-hosting
 B8
-bemi-rails README: "Distributed under the terms of the LGPL-3.0 License" [sr-only: (opens in a new tab)]
-github.com/pgstack-io/bemi-rails
+Archived Bemi repository: "no longer maintained". Licence file: Server Side Public License, version 1 [sr-only: (opens in a new tab)]
+github.com/pgstack-io/bemi-io
+Also: github.com/pgstack-io/bemi-io/blob/main/LICENSE [sr-only: (opens in a new tab)]
 B9
-Self-hosting: open-source version and Self-Hosting Enterprise; Cloud-only features [sr-only: (opens in a new tab)]
-docs.bemi.io/self-hosting
+ORM integration repositories (licence field: LGPL-3.0) [sr-only: (opens in a new tab)]
+github.com/pgstack-io/pgstack-prisma
+Also: github.com/pgstack-io/pgstack-rails [sr-only: (opens in a new tab)]
+Also: github.com/pgstack-io [sr-only: (opens in a new tab)]
 B10
 Prisma integration [sr-only: (opens in a new tab)]
-docs.bemi.io/orms/prisma
+pgstack.io/docs/audit/orms/prisma
 B11
 Rails integration [sr-only: (opens in a new tab)]
-docs.bemi.io/orms/rails
+pgstack.io/docs/audit/orms/rails
 B12
-Pricing [sr-only: (opens in a new tab)]
-bemi.io/pricing
+Pricing: free plan, prepaid rates, retention choices, what counts as a row change [sr-only: (opens in a new tab)]
+pgstack.io/pricing
 What we couldn't verify
-Left out of the table: Bemi's GitHub organization now redirects to pgstack-io (PgStack, from the same company, Bemi Technologies, Inc.), and pgstack.io lists a change-tracking product called "Audit" with different pricing. We found no announcement explaining the relationship, so this page describes Bemi as published on bemi.io and docs.bemi.io. Also unverified: which retention periods currently apply (the docs and the PgStack pricing page differ); supported PostgreSQL versions; whether a customer-facing viewer exists; licence files of the other ORM packages.
+Left out of the table: The terms and price of running PgStack yourself; whether it has a ready-made viewer for your customers; which PostgreSQL versions it supports; whether tamper evidence is available.
 All product names are trademarks of their respective owners. Logbird isn't affiliated with or endorsed by any of them.
 Start with one event.
 The source opens soon. Join the waitlist to hear when you can self-host Logbird, and when Logbird Cloud opens.
 Join the waitlist
 Self-host when the source opens
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042
@@ -205,63 +215,67 @@ Self-host when the source opens
 links:
 [shell: skip link, header — see _shell.txt]
 B1 [aria-label: Source B1] → #source-B1
+B4 [aria-label: Source B4] → #source-B4
 B2 [aria-label: Source B2] → #source-B2
 B3 [aria-label: Source B3] → #source-B3
-B4 [aria-label: Source B4] → #source-B4
+B8 [aria-label: Source B8] → #source-B8
 B1 [aria-label: Source B1] → #source-B1
-B3 [aria-label: Source B3] → #source-B3
+B4 [aria-label: Source B4] → #source-B4
 B1 [aria-label: Source B1] → #source-B1
 B5 [aria-label: Source B5] → #source-B5
 B4 [aria-label: Source B4] → #source-B4
+B1 [aria-label: Source B1] → #source-B1
 B5 [aria-label: Source B5] → #source-B5
-B6 [aria-label: Source B6] → #source-B6
-B7 [aria-label: Source B7] → #source-B7
 B8 [aria-label: Source B8] → #source-B8
 B9 [aria-label: Source B9] → #source-B9
-B9 [aria-label: Source B9] → #source-B9
-B3 [aria-label: Source B3] → #source-B3
-B3 [aria-label: Source B3] → #source-B3
+B7 [aria-label: Source B7] → #source-B7
+B7 [aria-label: Source B7] → #source-B7
+B6 [aria-label: Source B6] → #source-B6
+B6 [aria-label: Source B6] → #source-B6
 B10 [aria-label: Source B10] → #source-B10
 B11 [aria-label: Source B11] → #source-B11
-B3 [aria-label: Source B3] → #source-B3
-B9 [aria-label: Source B9] → #source-B9
-B3 [aria-label: Source B3] → #source-B3
+B12 [aria-label: Source B12] → #source-B12
+B4 [aria-label: Source B4] → #source-B4
+B7 [aria-label: Source B7] → #source-B7
 B12 [aria-label: Source B12] → #source-B12
 B1 [aria-label: Source B1] → #source-B1
-B3 [aria-label: Source B3] → #source-B3
+B4 [aria-label: Source B4] → #source-B4
 B1 [aria-label: Source B1] → #source-B1
 B5 [aria-label: Source B5] → #source-B5
 B4 [aria-label: Source B4] → #source-B4
+B1 [aria-label: Source B1] → #source-B1
 B5 [aria-label: Source B5] → #source-B5
-B6 [aria-label: Source B6] → #source-B6
-B7 [aria-label: Source B7] → #source-B7
 B8 [aria-label: Source B8] → #source-B8
 B9 [aria-label: Source B9] → #source-B9
-B9 [aria-label: Source B9] → #source-B9
-B3 [aria-label: Source B3] → #source-B3
-B3 [aria-label: Source B3] → #source-B3
+B7 [aria-label: Source B7] → #source-B7
+B7 [aria-label: Source B7] → #source-B7
+B6 [aria-label: Source B6] → #source-B6
+B6 [aria-label: Source B6] → #source-B6
 B10 [aria-label: Source B10] → #source-B10
 B11 [aria-label: Source B11] → #source-B11
-B3 [aria-label: Source B3] → #source-B3
-B9 [aria-label: Source B9] → #source-B9
-B3 [aria-label: Source B3] → #source-B3
+B12 [aria-label: Source B12] → #source-B12
+B4 [aria-label: Source B4] → #source-B4
+B7 [aria-label: Source B7] → #source-B7
 B12 [aria-label: Source B12] → #source-B12
 Self-host when the source opens → /contact?interest=self-host
 Join the waitlist → /contact
 Report an outdated fact → /contact?interest=correction
 All comparisons → /compare
-README: tracks changes by connecting to the WAL using Change Data Capture; no table alterations (github.com/BemiHQ/bemi now redirects to github.com/pgstack-io/bemi-io) [sr-only: (opens in a new tab)] → https://github.com/BemiHQ/bemi
-Website: "Automatic Audit Trail for Postgres" [sr-only: (opens in a new tab)] → https://bemi.io
-Destination database: changes table columns; Cloud retention; storage in PostgreSQL [sr-only: (opens in a new tab)] → https://docs.bemi.io/postgresql/destination-database
-Docs home: "plugs into PostgreSQL and ORMs to track database changes automatically" [sr-only: (opens in a new tab)] → https://docs.bemi.io
-Source database: wal_level = logical, replication slot and publication [sr-only: (opens in a new tab)] → https://docs.bemi.io/postgresql/source-database
-Core licence file: Server Side Public License, version 1 [sr-only: (opens in a new tab)] → https://github.com/pgstack-io/bemi-io/blob/main/LICENSE
-bemi-prisma licence file: LGPL-3.0 [sr-only: (opens in a new tab)] → https://raw.githubusercontent.com/pgstack-io/bemi-prisma/main/LICENSE
-bemi-rails README: "Distributed under the terms of the LGPL-3.0 License" [sr-only: (opens in a new tab)] → https://github.com/pgstack-io/bemi-rails
-Self-hosting: open-source version and Self-Hosting Enterprise; Cloud-only features [sr-only: (opens in a new tab)] → https://docs.bemi.io/self-hosting
-Prisma integration [sr-only: (opens in a new tab)] → https://docs.bemi.io/orms/prisma
-Rails integration [sr-only: (opens in a new tab)] → https://docs.bemi.io/orms/rails
-Pricing [sr-only: (opens in a new tab)] → https://bemi.io/pricing
+PgStack Audit overview: row changes through logical replication, optional ORM context [sr-only: (opens in a new tab)] → https://pgstack.io/docs/audit
+Announcement, 17 Dec 2026: "Bemi is now PgStack" [sr-only: (opens in a new tab)] → https://pgstack.io/blog/bemi-is-now-pgstack
+Docs home: "PgStack (formerly Bemi) includes Access … and Audit". bemi.io and docs.bemi.io redirect to pgstack.io (checked by HTTP request) [sr-only: (opens in a new tab)] → https://pgstack.io/docs
+Audit FAQ: tracked tables, changes outside the application, SELECT queries, storage [sr-only: (opens in a new tab)] → https://pgstack.io/docs/audit/faq
+Upstream PostgreSQL: logical replication settings [sr-only: (opens in a new tab)] → https://pgstack.io/docs/audit/upstream-postgresql
+Query change history: columns of the changes table [sr-only: (opens in a new tab)] → https://pgstack.io/docs/audit/query-change-history
+Hosting and open source: what PgStack runs, self-hosting by contact [sr-only: (opens in a new tab)] → https://pgstack.io/docs/self-hosting
+Archived Bemi repository: "no longer maintained". Licence file: Server Side Public License, version 1 [sr-only: (opens in a new tab)] → https://github.com/pgstack-io/bemi-io
+github.com/pgstack-io/bemi-io/blob/main/LICENSE [sr-only: (opens in a new tab)] → https://github.com/pgstack-io/bemi-io/blob/main/LICENSE
+ORM integration repositories (licence field: LGPL-3.0) [sr-only: (opens in a new tab)] → https://github.com/pgstack-io/pgstack-prisma
+github.com/pgstack-io/pgstack-rails [sr-only: (opens in a new tab)] → https://github.com/pgstack-io/pgstack-rails
+github.com/pgstack-io [sr-only: (opens in a new tab)] → https://github.com/pgstack-io
+Prisma integration [sr-only: (opens in a new tab)] → https://pgstack.io/docs/audit/orms/prisma
+Rails integration [sr-only: (opens in a new tab)] → https://pgstack.io/docs/audit/orms/rails
+Pricing: free plan, prepaid rates, retention choices, what counts as a row change [sr-only: (opens in a new tab)] → https://pgstack.io/pricing
 Join the waitlist → /contact
 Self-host when the source opens → /contact?interest=self-host
 [shell: footer — see _shell.txt]

@@ -11,7 +11,7 @@ export function OutcomeTooltip({ row, interval, hint }: { row: SeriesRow | undef
       <div className="flex items-center justify-between gap-4">
         <span className="font-medium">
           {bucketLabel(row.ts, interval)}
-          <span className="font-normal text-muted-foreground"> · {shortZoneLabel(zone)}</span>
+          <span className="font-normal text-muted-foreground"> {shortZoneLabel(zone)}</span>
         </span>
         <span className="font-medium tabular-nums">{formatNumber(row.total)}</span>
       </div>
@@ -22,7 +22,7 @@ export function OutcomeTooltip({ row, interval, hint }: { row: SeriesRow | undef
           .map((k) => (
             <div className="flex items-center justify-between gap-4" key={k}>
               <span className="flex items-center gap-1.5 text-muted-foreground">
-                <span className="size-2 rounded-[2px]" style={{ background: outcomeChartConfig[k].color }} />
+                <span className="size-2" style={{ background: outcomeChartConfig[k].color }} />
                 {outcomeChartConfig[k].label}
               </span>
               <span className="tabular-nums">{formatNumber(row[k])}</span>

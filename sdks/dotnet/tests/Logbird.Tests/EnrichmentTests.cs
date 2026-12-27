@@ -202,6 +202,21 @@ public class EnrichmentTests
     }
 
     [Fact]
+    public async Task A_combined_list_keeps_the_warning_of_a_cut_comparison()
+    {
+        var changed = Enumerable.Range(0, 5).ToDictionary(i => "field" + i, i => i);
+        var cut = AuditChanges.Between(null, changed, new ChangesOptions { Limit = 2, Record = new ChangeRecord("room", "12") });
+        var whole = AuditChanges.Between(new { Rate = 90 }, new { Rate = 95 }, new ChangesOptions { Record = new ChangeRecord("room", "14") });
+        var warnings = new ConcurrentQueue<Exception>();
+        using var server = new FakeServer();
+        await using var client = NewClient(server, warnings, options => options.BeforeSend = e => e);
+        client.Track(new AuditEvent("rooms.updated") { Changes = [.. whole, .. cut.Select(c => c.AttributedTo(c.Record))] });
+        client.Track(new AuditEvent("rooms.updated") { Changes = [.. whole, .. whole] });
+        Assert.True(await client.FlushAsync());
+        Assert.Equal("changes_truncated", Assert.IsType<LogbirdEventWarning>(Assert.Single(warnings)).Reason);
+    }
+
+    [Fact]
     public async Task Catalogue_is_an_owned_copy_and_warns_without_filtering_events()
     {
         const string InvoiceUpdated = "invoice.updated";

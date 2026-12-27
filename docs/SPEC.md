@@ -16,7 +16,10 @@ what changed*.
    improve their instrumentation, but we never drop data for being off-standard.
 2. **Capture is the client's job.** We ship an SDK, docs and recommended patterns. The guarantee starts at our
    `202`: once acknowledged, an event is durably in ClickHouse and searchable within seconds.
-3. **History starts the day capture starts.** No backfill / reconstruction tooling.
+3. **History starts the day capture starts.** Logbird never invents or backfills events: nothing is written into the
+   history to stand for something that was not captured. Tools may reconstruct what a record held from captured facts,
+   such as explicit commit statements and checkpoints. Every reconstructed value cites the evidence it rests on, and
+   what the evidence does not establish is reported as such, never guessed.
 4. **Retention = permanent deletion.** Each project has `retentionDays`; older events are deleted for good.
    Lowering retention requires typing the project slug and immediately purges data beyond the new window.
 5. **Dogfood.** Logbird records its own management actions (project created, key created/revoked, retention
@@ -38,6 +41,17 @@ packages/auth        better-auth server/client config (email OTP, organization p
 packages/email       react-email templates (OTP sign-in, invitation) + SMTP sender (Mailpit locally)
 packages/ui          shadcn design system (UI SDK primitives), tokens, charts, shared components
 packages/sdk         `@logbird/sdk` TypeScript client: batching, retries, idempotent ids, flush on exit
+packages/integrations/outbox  `@logbird/outbox`: PostgreSQL transactional outbox for producers, delivery health, recovery
+packages/investigation  `@logbird/investigation`: record reconstruction, cause chains and recovery plans from captured events
+packages/embed       `@logbird/embed`: history views for other products, read with short-lived viewer tokens
+packages/cli         `logbird` command: plans an application's setup, compares the writes in its code with a baseline, and checks,
+                     backs up and rehearses upgrades of an installation (docs/operator-commands.md)
+packages/integrations/agents  `@logbird/agents`: capture for AI agent runs, their summary, links to observability tools
+packages/integrations/mcp     `@logbird/mcp`: read-only MCP server (stdio) over one read scope
+packages/editor-extension  `logbird-coverage` VS Code extension: shows what the CLI's coverage reports. Private, built as a local VSIX
+packages/pilots      `@logbird/pilots`: six fictional customer histories for tests and demos. Private
+sdks/                .NET, Python, Go, PHP and Java SDKs. What each one does and whether it is published: docs/sdk-compatibility.md
+packages/evidence    Standalone offline verifier for signed export manifests (one dependency-free file)
 packages/seed        Fictional hospitality data generator that sends through the public ingest API
 ```
 
@@ -80,6 +94,18 @@ then resends only unsettled events with byte-identical JSON. Clients without tha
 rejections for limit-unchecked rows once no other rows need a retry. See [ingest-identity.md](ingest-identity.md) for
 migration, failure classification, permissions, cleanup and proof limits.
 
+**Producer outbox and capture health.** `@logbird/outbox` moves the guarantee of principle 2 back to the producer's
+commit. An event is stored in the producer's own PostgreSQL transaction as the exact JSON text to send, with its id. A
+drain leases due rows, sends them once per attempt and settles each row only from an answer that names it: `ids` →
+delivered, `rejected` → rejected (except `unverified_after_parse_failure`), anything else stays pending and is sent again
+with the same bytes. It never drops an event for a whole-request failure, whatever the status. Rejected rows stay until
+someone corrects them under a new id, requeues or dismisses them.
+
+`captureHealthSchema` (`packages/contracts/src/capture-health.ts`, `logbird.capture-health.v1`) is the report other parts
+consume. Its status is `ok`, `warning`, `critical` or `no_data`, with reasons `events_rejected`, `delivery_refused`,
+`drain_stalled` and `backlog_delayed`. It describes committed outbox rows only: it cannot see an action that was never
+recorded or an event deleted from Logbird later. A consumer treats a missing or old report as unknown.
+
 ## 3. Recommended event envelope
 
 Supplied `occurredAt` should be ISO-8601 or epoch milliseconds between receive time minus 3650 days
@@ -119,6 +145,16 @@ only for settled events, including settled siblings in a partial response. Inter
 ```
 
 Sources beginning with `logbird-` are reserved for events Logbird itself generates: `logbird-sample` (sample data) and `logbird-test` (the console's "Send a test event"). An integration that sends one is stored and searchable like any other event, but it does not count toward the integration setup steps (events flowing, envelope, operation ids; `isLogbirdGeneratedSource` in `packages/contracts`). `logbird-sample` is also left out of the first-event step, and replacing or removing sample data deletes every row tagged `logbird-sample`, including rows a client sent with that tag.
+
+**AI agent runs.** `@logbird/agents` records a run as ordinary events with `agent.*` actions and
+`metadata.agent.schema: "logbird.agent.v1"`. The actor is the person who asked, or who decided an approval; the executor
+is the agent, with `jobId` as the tool call and `attempt` as the try. A request or a start has outcome `unknown`, because a
+missing outcome is stored as `success`. A successful attempt never implies an approval or a commit: `metadata.commit` with
+`state: "committed"` needs the system that confirmed it and the time. Prompts, reasoning and tool input or output have no field.
+Links to other tools read `context.traceId`, `metadata.error.eventId` and `metadata.deployment.{commit,release}`.
+
+`@logbird/mcp` reads through viewer tokens it mints for exactly its configured scope (§5.2), so it adds no server route or
+permission. Its answers cite event ids and list what the events do not establish.
 
 Semantics worth documenting to users:
 - **id is immutable within a project**, regardless of `occurredAt`. Exact retries
@@ -189,7 +225,10 @@ Semantics worth documenting to users:
 - **operationId** groups a request, the jobs it spawned and every record they changed; **parentEventId** forms
   the causation tree.
 - **changes**: only permitted before/after values. Never send secrets; send `{field, before:"[redacted]",
-  after:"[redacted]"}` to record that a secret changed.
+  after:"[redacted]"}` to record that a secret changed. A change can state the `record` (`{type, id, version?}`) it
+  belongs to and what its source knows of the `commit` (`{state: committed|rolled_back|unknown, id?}`). Both are
+  stored and returned as stated, and omitted when not stated: the server never derives a record from `targets` or a
+  commit from `outcome`. An unusable one is left out with a warning, never cut or repaired.
 
 Normalization rules (server):
 - Lift recognized fields into columns. Search strings replace lone surrogates with `toWellFormed()` and are trimmed/capped; non-string `before/after` are JSON-stringified.
@@ -253,6 +292,11 @@ CREATE TABLE events
   changes_after     Array(String),
   changes_before_kind Array(Enum8('absent' = 1, 'null' = 2, 'string' = 3, 'number' = 4, 'boolean' = 5, 'json' = 6)),
   changes_after_kind  Array(Enum8('absent' = 1, 'null' = 2, 'string' = 3, 'number' = 4, 'boolean' = 5, 'json' = 6)),
+  changes_record_type    Array(LowCardinality(String)),
+  changes_record_id      Array(String),
+  changes_record_version Array(String),
+  changes_commit_state   Array(Enum8('unstated' = 0, 'committed' = 1, 'rolled_back' = 2, 'unknown' = 3)),
+  changes_commit_id      Array(String),
   operation_id      String,
   parent_event_id   String,
   request_id        String,
@@ -298,6 +342,9 @@ The two change kind arrays share the order and 256-entry cap of `changes_fields`
 `changes_before` and `changes_after`. An empty kind array means unknown. Earlier writers
 leave both empty. If the stored payload and indexed values disagree on the kind, the
 affected kind array stays empty.
+The five record and commit arrays are all empty when no change of the event states either. Otherwise each has one entry
+per indexed change, empty (or `unstated`) where that change states nothing. They are read with the event and are not
+query fields or SQL mode columns.
 The additive migration leaves the text columns, original payload and existing parts in place.
 Event enrichment columns also use a metadata-only migration. Older rows have empty defaults.
 
@@ -398,6 +445,9 @@ job owns their retry; matching ingest requests do not repeat the failed rebuild 
 at the top level of `/health`.
 `/readyz` reports `maintenance.failedIngestRepairs.fencedProjects` (a count only, cached for 30 seconds) as
 non-failing details.
+With `METRICS_PORT` set, the server also serves request counts and durations at `GET /metrics` on that separate port,
+without authentication and on `127.0.0.1` unless `METRICS_HOST` says otherwise. It isn't part of the API or its OpenAPI
+document. Labels are the method, the route template and the status only (see [alerts](alerts-status.md)).
 The retention status endpoint exposes ordinary retention failures once the project read fence allows access.
 Recovery never restores expired events. Workspace setup reports `retentionBusy: true` per affected
 project instead of failing the workspace; its progress is a placeholder (0, nextStep null,
@@ -455,6 +505,8 @@ The **route table and every request/response schema live in `packages/contracts`
 oldestEventAt (null for an empty project), nextPurgeAt (next registered scheduler
 occurrence, null when unregistered), and lastRun for kind=retention only (startedAt, finishedAt, status,
 cutoff, deletedEvents, error). Status uses the worker values running/completed/failed.
+`purgePaused` is true while a `retention_pause` stops Logbird's retention runs. `storageLimitDays` (3650) and
+`storageExpiryFrom` (when the oldest arrival reaches it) state ClickHouse's TTL, which no safeguard extends.
 previewDeletedEvents counts stored rows older than the candidate cutoff, or is null
 when preview is omitted. This is an approximate logical event count because storage
 is at least once; this endpoint never deletes data. Preview accepts integer days 1-3650.
@@ -528,6 +580,19 @@ deletes in well under a second. Every non-ClickHouse cleanup step runs on both p
 PostgreSQL ingest receipts are always removed, so none can outlive the project and fail recovery. Operator tools that
 write ClickHouse directly (the seed CLI's `--sink direct`, benchmarks, migrations) are outside this guarantee, as
 documented for the ingest-identity fence.
+
+**Workspace and account deletion** ([details](account-and-workspace-deletion.md), #354, #373).
+`POST /api/workspace/deletion` `{ confirm: slug }` (owner) answers 202 and retries when sent again; `GET` returns the
+status, with `?id=` also for the requester after completion. Any active safeguard answers 409 `project_held` before
+anything changes. The request closes the workspace: keys revoked, exports invalidated, project and workspace routes answer
+409 `workspace_deleting`, and Postgres triggers (SQLSTATE `LB424`) refuse new projects, keys, safeguards, members and
+invitations. A runner in every API replica then deletes each project as above, purges `ws:<organizationId>` the same way,
+and only after proving it empty deletes the organization in the transaction that records `completed`. The
+`WorkspaceDeletion` row holds the lease and the attempts, so another replica can continue after a crash.
+`GET /api/account/deletion` lists the workspaces that block it, `POST /api/account/deletion/code` emails a code, and
+`POST /api/account/deletion` `{ confirm: email, code }` deletes the account, or answers 409 `last_workspace_owner`.
+better-auth's workspace creation runs in one transaction (`packages/auth/src/server.ts`): the owner's foreign key takes the
+user row the deletion locks, so one of the two waits for the other and no workspace is left without an owner.
 
 `GET /api/onboarding/workspace-name` (session, self) returns `{ name }`: a workspace name derived from the registrable
 domain of the signed-in user's email (`lina@eu.acme.co.uk` → "Acme"), or `null` for personal mailbox providers and for
@@ -639,6 +704,10 @@ An existing endpoint with a non-empty filter delivers nothing until an owner or 
 It returns `filterWarning: webhook_filter_review_required` and keeps the rollout cursor while held.
 The worker sends one review notice per held endpoint to workspace owners and admins.
 An explicit `filterQuery` in PATCH confirms the filter, even when its text stays the same.
+`changePairFilter` holds the `filterQuery` text last saved with `change.before` or `change.after` as pairs. Whenever the two
+texts differ, those names are attributes, as up to 0.6.1: discovery, the send-time recheck and responses all use
+`attr.change.after`, and the stored text stays as it was. This needs no review, and it also covers a filter that an older
+server saves during a rollback.
 Discovery then starts at rollout and queues each still-stored occurrence that matches the confirmed filter and current scope,
 including events received during the hold. Project event retention determines which occurrences remain available.
 The 30-day delivery log retention applies to delivery records and attempts, and the regular discovery limits govern catch-up speed.
@@ -750,6 +819,46 @@ response code, and a body preview, with no response headers. The worker
 keeps completed attempt history for 30 days from the attempt. Delivery records expire 30 days
 after terminal settlement. Pending deliveries remain available while an endpoint is disabled.
 
+### Alerts and capture health (#139)
+
+Full behaviour: [alerts](alerts.md). Contracts: `packages/contracts/src/alerts.ts` and `capture-health.ts`.
+
+`GET/POST /api/projects/:projectId/alerts`, `GET/PATCH/DELETE .../alerts/:ruleId`, `GET .../alerts/overview`,
+`GET .../alerts/preview`, `GET .../alerts/:ruleId/incidents`, and `POST .../alerts/:ruleId/acknowledge` and
+`.../test` manage rules of the kinds `match`, `threshold`, `spike`, `silence` and `capture_health`.
+`POST /v1/capture-health` (ingest key) stores the latest `logbird.capture-health.v1` report of a producer outbox.
+
+- The worker evaluates every minute, up to the settled watermark that webhook discovery uses, so an event counts once it
+  is certain to be stored. A rule whose condition is an absence opens nothing while evaluation lags, while no API server
+  has a recent heartbeat, or before it has watched one full window after an outage.
+- One evaluation commits rule state, incidents, audit events and queued messages in one transaction. It compares and
+  advances `AlertRule.version`, which every edit advances too. `AlertIncident.openKey` is unique, so a rule and group
+  have at most one open incident.
+- Webhook messages are `WebhookDelivery` rows with an `alertNotificationId`. The delivery worker sends the stored
+  notification body and skips an endpoint that has a scope. Emails are `AlertEmail` rows, claimed before SMTP.
+- A missing, unreadable, stale or `no_data` report is `unknown`, never `ok`.
+
+### Workspace usage and limits (#154)
+
+Full behaviour: [usage and monthly limits](usage-and-limits.md). Contract: `packages/contracts/src/usage.ts`.
+
+`GET /api/workspace/usage?month=YYYY-MM` (owners only) returns metered events per project and UTC day, queries, refused
+work, estimated storage and the limits in force. Each figure carries its basis: `measured`, `at_least`, `estimated` or
+`unknown` (null, never 0).
+
+- The statement trigger `IngestReceipt_meter_confirmed_events` counts an event when its receipt goes from unconfirmed to
+  confirmed and keeps its receive time. No ingest or recovery code counts, so a new way to confirm a receipt is metered
+  without changes. Setting `confirmedAt` back to null would count the event again: do not.
+- A monthly event limit is checked in the transaction that claims the receipts, under a per-workspace advisory lock
+  (seed 5): confirmed events plus unconfirmed receipts must fit. A refusal rolls the claims back and answers 429
+  `quota_exceeded`. Unlimited is the default and takes no lock.
+- A query limit is one compare-and-increment in Postgres before the query runs. Without a limit, queries are counted in
+  memory and written every 5 seconds, to the month they were made in.
+- Limits come from `WorkspaceLimit`, else the plan in `WorkspacePlan`, else the server defaults. Plans are defined only in
+  the operator's `WORKSPACE_PLANS` and ignored unless `WORKSPACE_PLANS_ENABLED` is true: none is shipped (#98).
+- `WorkerProgress` records the last outcome of each scheduled job after the worker consumed it. `/readyz?require=worker` and
+  `pnpm worker:check` report it: [worker progress](worker-progress.md).
+
 ### 5.1 Query language (`q`)
 
 Full reference: [query language and SQL expressions](query-language.md).
@@ -774,7 +883,8 @@ a OR b, (a OR b) c                OR and parentheses; implicit AND binds more ti
 Parser lives in `packages/clickhouse/src/query` → parameterized SQL (never string-concatenate user input).
 Unknown `field:` prefixes are treated as `attr.<field>`, except a `changes` key that is not `changes.field`,
 `changes.before` or `changes.after` (in any letter case), which is refused (422 `invalid_query`, `unknown_field`):
-the `changes` list is never stored as attributes. Ship unit tests for the parser.
+the `changes` list is never stored as attributes. `change.before` and `change.after` take a field and value pair.
+Ship unit tests for the parser.
 
 #### 5.1.1 Query language v2 (2026-11-05)
 Additive; every v0 query keeps its meaning. Field catalog (keys, aliases, types, columns): `QUERY_FIELDS` in
@@ -795,6 +905,7 @@ Attribute values are strings; with comparisons/ranges they are read as numbers
 (`toFloat64OrNull(attributes[k])`), or as dates when the bound is a date. Rows whose value does not convert never
 match. Array fields (`target`, `target.type`, `target.name`, `changes.field`, `changes.before`, `changes.after`) match when any element matches; any other `changes.*` key is refused (422 `invalid_query`, `unknown_field`).
 `record:<type>:<id>` checks a single target for both fields, splitting the value on its first unescaped colon. See [record selector escaping](query-language.md#query-language-langquery-default).
+`change.before:<field>:<value>` and `change.after:<field>:<value>` check a single change for both, split and escaped the same way. A trailing `*` is a prefix. A value that is not a pair is refused (reason `type`, or `syntax` when text follows the pair directly).
 
 Errors: HTTP 422 `invalid_query`, `details` = `QueryErrorDetails` (`lang`, `reason`, `start`/`end` UTF-16 offsets,
 `hint`), e.g. `attempt:>abc` → reason `type`, span of `abc`, hint `attempt is a number`.
@@ -831,6 +942,20 @@ Keep the SQL guard, including rejection of SETTINGS. Self-hosters re-run
 server. The idempotent script preserves credentials and checks the accepted `SQL_` custom prefix without changing
 server configuration. See the query-language security model for the verification and operational boundaries.
 
+### 5.3 Support cases
+
+Session routes under `/api/projects/:projectId/cases` and `/support`. [Support cases](support-cases.md) describes them;
+`packages/contracts/src/cases.ts` and `questions.ts` define them. Rules an implementation must keep:
+
+- Every event read of a case is scoped to its tenant (as a read scope, outside the query) and its environment.
+- A reference, record id or ticket id travels in a body, so those reads are POST. Case links hold opaque ids only.
+- A change locks the case and reads membership, role, grants and `revision` again before it writes.
+- Only event ids are stored. Both summaries are built from a fresh read and never cached or stored.
+- The `customer` part of a customer summary holds only admin labels, fixed text, plain numbers and times.
+- Changes are read one by one, each with its own record and commit. A match, a confirmation or a shown value needs one
+  change of the asked record to hold all of it. A change whose record is not settled counts as undecided, never as a match,
+  and a case about a record never shows the values of another.
+
 ## 6. Postgres model (Prisma)
 
 better-auth tables (user, session, account, verification) + organization plugin (organization, member,
@@ -840,9 +965,29 @@ invitation) + app tables:
   (`scope` non-null = a `scoped-read` key in the API)
   (`replacesKeyId`: set on a rolled key, pointing at the key it replaces; `lastUsedUserAgent`: sampled with `lastUsedAt`)
 - `SavedView { id, projectId, name, description?, state Json, createdById?, createdAt }` — `state` = `{ q?, lang?, range?,
-  columns?, labels? }`; `labels` (≤ 20) are display names for entity terms of `q` (`tenant:biz_5` → "Bayt Al Rimal"),
-  purely presentational
+  columns?, labels?, question? }`; `labels` (≤ 20) are display names for entity terms of `q` (`tenant:biz_5` → "Bayt Al Rimal"),
+  purely presentational; `question` is the support question `q` was compiled from (422 unless they say the same;
+  left out of the response once it compiles to another query).
+  The server also stores `changePairs: true` when `q` uses `change.before` or `change.after` as
+  pairs. Without it those names are attributes, as up to 0.6.1: the response spells them `attr.change.after` in `state.q`
+  and lists the earlier spellings in `legacyQueries`, which the console uses to open old links. The marker is never returned
+- `InvestigationCase { id, projectId, title, tenantId, environment, recordType?, recordId?, ticketRef?, question Json?,
+  status (open|resolved), visibility (restricted|project), revision, createdById?, creatorMemberId?, assigneeMemberId?,
+  createdAt, updatedAt }`. Access follows the **membership** ids, which end with the membership.
+- `CaseGrant { caseId, memberId, access (view|edit) }`, `CaseEvidence { caseId, eventId, forCustomer, addedById?, addedAt }`
+  (ids only, never event content), `CaseHistory { id, caseId, type, actorId?, at, details Json }` (append-only)
+- `SupportSettings { projectId, ticketUrlTemplate?, customerPolicy Json, updatedAt }`
+- `AlertRule`, `AlertIncident`, `AlertNotification`, `AlertEmail` and `CaptureHealthReport`: see [alerts](alerts.md)
+- `UsageMetering`, `WorkspaceEventDay`, `WorkspaceEventMonth`, `WorkspaceRequestMonth`, `WorkspaceLimit`, `WorkspacePlan`: see [usage and monthly limits](usage-and-limits.md); `WorkerProgress`: see [worker progress](worker-progress.md)
 - `RetentionRun { id, projectId, kind=retention (retention|ingest_repair), retentionDays, cutoff, startedAt, heartbeatAt?, finishedAt?, status, deletedEvents?, error? }`
+- `ExportManifest { exportId, namespace, organizationId, projectId, apiKeyId?, viewerTokenId?, kid, jws, createdAt }` — no
+  project foreign key: it outlives the project
+- `ProjectSafeguard { id, projectId, kind (retention_lock|retention_pause|export_approval), reason, created*, releaseRequested*?, released*? }`
+- `WorkspaceDeletion { id, organizationId (unique), requestedById, status (pending|running|failed|completed), requestedAt, completedAt?, projectsTotal, projectsDeleted, attempts, nextAttemptAt, leaseUntil?, lastError? }` — no
+  foreign keys: it outlives the workspace. `organization.deletionRequestedAt` marks the closed workspace
+- `AccountDeletion { userId, deletedAt }` — receipt, no foreign key
+- `EvidenceRequest { id, projectId, scheduleId?, format, from, to, q, reason, status (pending|approved|rejected|canceled), requested*, decided*?, expiresAt?, lastExportId? }`
+- `EvidenceSchedule { id, projectId, cadence (daily|weekly|monthly), format, q, reason, created*, nextRunAt?, disabledReason? }`
 
 ## 7. Auth
 
@@ -868,28 +1013,44 @@ invitation acceptance remain available; organization administration uses its rol
 | /api operation | Owner | Admin | Member |
 |---|---|---|---|
 | better-auth organization update | yes | yes | no |
-| better-auth organization delete | no: disabled until a deletion that purges ClickHouse first exists (#373) | no | no |
+| better-auth organization delete | no: disabled, it would leave the events in ClickHouse | no | no |
+| GET / POST workspace deletion | yes (GET with `id`: whoever requested it) | no | no |
+| GET / POST account deletion, POST account deletion code | self-service (refused for the last owner of a workspace) | self-service | self-service |
 | better-auth invite/cancel invitation, manage members | yes | yes (owner safeguards apply) | no |
 | better-auth profile/session, create workspace, accept/reject invitation, leave workspace | self-service | self-service | self-service (last-owner safeguards apply) |
 | POST projects | yes | yes | no |
 | PATCH project: name, description, retentionDays, setupDismissed, retentionReviewed | yes | yes | no |
 | DELETE project | yes | yes | no |
 | POST project keys / POST project key roll / DELETE project key | yes | yes | no |
+| POST / PATCH / DELETE project alert rule, POST alert test | yes | yes | no |
+| POST project alert acknowledge, GET project alerts | yes | yes | yes |
 | POST project views | yes | yes | yes |
 | DELETE project view | any | any | own only (others return 404) |
+| PATCH support settings | yes | yes | no |
+| POST support lookup / open a case | yes | yes | yes |
+| Read, change, share, resolve or reopen a case | any | any | by case access ([support cases](support-cases.md)); others return 404 |
 | POST / DELETE project sample-data | yes | yes | no |
 | POST project test-event | yes | yes | no |
+| POST project safeguards | yes | yes | no |
+| POST / DELETE safeguard release-request, POST safeguard release | yes; asking and confirming take two different owners | no | no |
+| POST evidence-requests | yes | yes | yes |
+| POST evidence-request approve / reject | yes, not own | yes, not own | no |
+| POST evidence-request cancel | any | any | own only |
+| GET evidence-request export | own only | own only | own only |
+| POST / DELETE evidence-schedules | yes | yes | no |
 | POST workspace invite-links / DELETE workspace invite-link | yes | yes | no |
 | POST invite-links/:token/accept | valid invitation | valid invitation | valid invitation |
 | GET export, workspace activity and other workspace/project reads | yes | yes | yes |
 | GET workspace invite-links | yes | yes | no (contains bearer invitations) |
+| GET workspace usage | yes | no | no |
 
-See [event exports](exports.md) for complete original payloads, CSV/JSONL schemas, fixed query clocks and file-to-record verification.
+See [event exports](exports.md) for complete original payloads, CSV/JSONL schemas, fixed query clocks and file-to-record verification, and
+[export evidence](export-evidence.md) for signed manifests, export approval, evidence schedules, retention locks and retention pauses.
 
 Link acceptance requires a session and valid token, domain, expiry and remaining
 uses, independent of an existing workspace role. Public invitation previews remain
 public. Role denials return 403 with code `forbidden` and message
-`Workspace owner or admin access required.` Tenancy misses return 404 without project data.
+`Workspace owner or admin access required.` (`Workspace owner access required.` for a safeguard release). Tenancy misses return 404 without project data.
 `GET /api/me` exposes fresh stored membership roles, including comma-separated roles.
 All project updates are administrative, even setup flags. Saved views are shared
 for reading, but members can delete only their own; admins can moderate any view.
@@ -923,10 +1084,10 @@ User journeys (each must work end-to-end against the real server):
    switcher → New project) that lands on the new project's Setup page.
    Invited people land on `/accept-invitation/$invitationId` (signed-out preview → OTP as the invited email → accept /
    decline; expired, accepted, canceled and wrong-account states).
-3. **Overview dashboard** (`/p/$projectId`): KPI cards with deltas (events, active actors, tenants, failure rate,
-   conformance), stacked area chart of events by outcome (click a band → explorer filtered), top actions / actors /
-   tenants / executors lists (click → filter or entity page), recent problems feed, ingestion health (last event,
-   events/min sparkline). Time range picker shared across pages.
+3. **Overview** (`/p/$projectId`) shows unacknowledged alerts and delivery problems, followed by event totals,
+   active actor IDs and failed or denied events for the selected range. Select an outcome to open the filtered
+   Explorer. Ranked actions, actors, tenants and executors link to filtered events or entity pages.
+   **Alerts** (`/p/$projectId/alerts`) lists rules, their history and open alerts.
 4. **Explorer** (`/p/$projectId/events`): query bar with syntax highlighting + autocomplete (fields, values from
    facets/entities), time range picker (presets 15m/1h/24h/7d/30d + custom), histogram (drag to zoom), facet
    sidebar (collapsible; counts; click to include, alt-click to exclude), virtualized table (TanStack Table +

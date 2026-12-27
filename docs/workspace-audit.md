@@ -56,7 +56,9 @@ existence check and the ingest receipt write), the row settles as moot with
 settled timestamp uses `deliveredAt` for the normal seven-day cleanup; this does
 not assert delivery into a deleted workspace. Moot rows leave pending/quarantine
 counts immediately, and other workspaces continue delivering. Existing raw
-evidence is not removed by this handling.
+evidence is not removed by this handling. After a completed
+[workspace deletion](account-and-workspace-deletion.md) the row is deleted
+instead: nothing of that workspace is kept.
 
 The same frozen JSON/id is retried after `503 ingest_pending`. No ingest core is copied into the worker. PR #62 adds
 immutable exact-retry arbitration to this local call path; until it lands, ambiguous retries retain existing at-least-once
@@ -210,15 +212,23 @@ user-agent context where available. Keys and session tokens are never recorded. 
 | `api_key.created`, `api_key.revoked` | api_key | user / key **and project** | kind, scope, safe prefix, state; `reason: project_deleted` for active keys revoked during deletion; a rolled key is `api_key.created` with `reason: rotation`, `replaces {id, prefix}` and the replaced key as an extra target (the old key stays valid until its own `api_key.revoked`) |
 | `webhook.created`, `webhook.updated`, `webhook.deleted`, `webhook.secret_rotated` | webhook | user / webhook and project | updated field names; URL origin only, never its path, query or any secret |
 | `webhook.disabled`, `webhook.enabled` | webhook | user / webhook and project | manual PATCH state changes; `reason: manual`, URL origin only |
+| `alert_rule.created`, `alert_rule.updated`, `alert_rule.deleted`, `alert_rule.muted`, `alert_rule.unmuted`, `alert_rule.test_queued` | alert_rule | user / rule and project | rule kind, updated field names |
+| `alert.fired`, `alert.resolved` | alert | system `logbird-worker` / rule and project | rule kind, number of incidents, up to 20 incident ids, resolve reason; never event contents or group values |
+| `alert.acknowledged` | alert | user / rule and project | rule kind, number of incidents, up to 20 incident ids; not the note |
 | `saved_view.created`, `saved_view.deleted` | saved_view | user / saved view | saved view display name |
 | `organization.created` | organization | user / workspace | workspace display name |
+| `organization.limits_updated` | organization | server operator / workspace | that the monthly limits or plan changed; not the figures, which only owners may see |
 | `organization.updated` | organization | user / workspace | actual name/slug before → after, plain old → new description |
 | `member.invited` | member | user / invitation | invitation id/name |
 | `member.invitation.accepted`, `.rejected`, `.canceled`, `.resent` | member | acting user / invitation | invitation id/name |
 | `member.role.changed` | member | acting user / member | role before → after |
 | `member.removed`, `member.joined_via_link` | member | acting user / member | member id/name |
+| `member.account_deleted` | member | the person / the same user | recorded in every workspace they were in; user id/name |
 | `invite_link.created`, `invite_link.revoked` | invite_link | user / invite link | link id and role, never its secret |
 | `export.requested`, `export.completed`, `export.failed`, `export.outcome_unknown` | export | user / project and export | linked export id, shared format label/version, resolved query clock/range and receive-time fence; known rows/bytes and completion SHA-256, or null counts for an unconfirmed producer outcome; safe reason; see [exports](exports.md) |
+| `export.request.created`, `.approved`, `.rejected`, `.canceled` | export | user (or system `evidence-schedule`) / evidence request and project | `metadata.evidenceRequest`: id, schedule id, format, range, filter, reason, requester, note |
+| `export.schedule.created`, `.deleted`, `.disabled` | export | user (`disabled`: system `evidence-schedule`) / evidence schedule and project | `metadata.evidenceSchedule`: id, cadence, format, filter, reason |
+| `project.safeguard.placed`, `.release_requested`, `.release_withdrawn`, `.released` | project | user / safeguard and project | `metadata.safeguard`: id, kind, reason, who asked for the release |
 | `auth.signed_in` | auth | signed-in user / user | `metadata.session {createdAt, expiresAt, ipAddress, userAgent}`; deterministic sign-in id |
 | `auth.signed_out`, `auth.session.revoked` | auth | acting user / non-secret session id | `metadata.session {createdAt, expiresAt, ipAddress, userAgent}` describes the ended device; requester context is separate; explicit device/address sentence; replay after sign-out returns 401 and expires stale cookies |
 | `auth.sign_in.failed` | auth | anonymous / targeted member user id | `hashVersion`, `emailHash`, `reason` (`invalid_otp`, `expired_otp`, `locked_out`; legacy `global_overflow` means original reason unavailable), `overflow`, `attempts`, `windowEnd`, `firstAttemptAt`, `lastAttemptAt`, `distinctIps`, `ipsTruncated`; first record snapshots its first attempt, summary describes the window |

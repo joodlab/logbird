@@ -327,5 +327,8 @@ rules when it finds the changes array. On a case-insensitive object,
   the trail, verifying webhooks, and the guarantees about the wire format.
 - [`Logbird.AspNetCore` README](../sdks/dotnet/src/Logbird.AspNetCore/README.md): request context, fill rules, jobs,
   shutdown ordering.
+- [EF Core outbox](../sdks/dotnet/src/Logbird.EntityFrameworkCore/README.md): store events in the same PostgreSQL transaction as
+  your changes, so a crash cannot lose them. Not on nuget.org: reference the project or pack it locally. There is
+  a [runnable example](../examples/efcore-outbox).
 - [Integrating an existing backend](integrating-a-backend.md): what to record and how to model events, whatever the
   language.

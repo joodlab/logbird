@@ -46,10 +46,9 @@ describe('landing visuals', () => {
     expect(section(html, 'customers')).toContain('/media/tenant-summary-');
     expect(section(html, 'operators')).toContain('Open the image full size: Event detail');
 
-    // Nothing is positioned over the explorer: the hero's only absolutely positioned element is its background grid.
-    expect(hero.match(/class="[^"]*\babsolute\b/g) ?? []).toHaveLength(0);
-    expect(html.slice(html.lastIndexOf('<section', html.indexOf('id="hero-title"')), html.indexOf('id="hero-title"'))).toContain(
-      'ledger-bg pointer-events-none absolute',
+    // Nothing is positioned over the explorer, and the hero has no background layer behind it.
+    expect(html.slice(html.lastIndexOf('<section', html.indexOf('id="hero-title"')), html.indexOf('id="customers"'))).not.toMatch(
+      /class="[^"]*\babsolute\b/,
     );
     // The visible variant is switched to eager loading right after the picture is parsed.
     expect(hero).toContain("i.loading='eager'");

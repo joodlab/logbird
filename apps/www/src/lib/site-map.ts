@@ -1,3 +1,4 @@
+import { demo } from '../content/demo';
 import { homeMeta } from '../content/home';
 import { pricing } from '../content/pricing';
 import { complianceEvidence } from '../content/use-cases/compliance-evidence';
@@ -15,6 +16,9 @@ export interface SitePage {
   priority: number;
   changefreq: 'daily' | 'weekly' | 'monthly' | 'yearly';
   ogSlug: string;
+  /** The social card's words, when the title and description don't suit it (`ogWords`). The page's metadata keeps those. */
+  ogTitle?: string;
+  ogDescription?: string;
   inNav?: boolean;
   inFooter?: boolean;
   /** Shorter label for the footer, when the title is long. */
@@ -54,6 +58,17 @@ export const siteMap: SitePage[] = [
     footerTitle: 'Product tour',
   },
   {
+    path: '/product/demo',
+    ...demo.meta,
+    section: 'product',
+    priority: 0.9,
+    changefreq: 'monthly',
+    ready: true,
+    ogSlug: 'demo',
+    inNav: true,
+    inFooter: true,
+  },
+  {
     path: '/developers',
     title: 'Developers',
     description:
@@ -63,6 +78,8 @@ export const siteMap: SitePage[] = [
     changefreq: 'weekly',
     ready: true,
     ogSlug: 'developers',
+    ogTitle: 'Developer guide',
+    ogDescription: 'Send audit events with TypeScript, .NET or HTTP, and read them back through the API.',
     inNav: true,
     inFooter: true,
     footerTitle: 'Developer guide',
@@ -123,6 +140,7 @@ export const siteMap: SitePage[] = [
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'use-case-customer-audit-logs',
+    ogDescription: 'Show each customer account its own history inside your product. Authorize every read and render it with your components.',
     inNav: false,
     inFooter: true,
   },
@@ -165,26 +183,29 @@ export const siteMap: SitePage[] = [
   {
     path: '/compare',
     title: 'Compare',
-    description:
-      'Fair, sourced comparisons of Logbird with Retraced, WorkOS Audit Logs, Pangea Secure Audit Log and Bemi, including when to choose them.',
+    description: 'Logbird compared with Retraced, WorkOS Audit Logs, Pangea Secure Audit Log and PgStack (formerly Bemi), with sources and dates.',
     section: 'compare',
     priority: 0.8,
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'compare',
-    inNav: true,
+    ogTitle: 'Compare audit log tools',
+    ogDescription: 'How Logbird compares with Retraced, WorkOS, Pangea and PgStack, with dated sources.',
+    inNav: false,
     inFooter: true,
     footerTitle: 'All comparisons',
   },
   {
     path: '/compare/retraced',
     title: 'Retraced',
-    description: 'Retraced is an Apache-2.0 audit log service with an embeddable React viewer. How it compares with Logbird, sourced and dated.',
+    description: 'Retraced is a self-hosted Apache-2.0 audit log service with a React viewer. Compared with Logbird, with sources and dates.',
     section: 'compare',
     priority: 0.7,
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'compare-retraced',
+    ogTitle: 'Logbird and Retraced',
+    ogDescription: 'Compare two self-hosted audit logs by search, retention, customer viewer and licence.',
     inNav: false,
     inFooter: true,
   },
@@ -192,12 +213,14 @@ export const siteMap: SitePage[] = [
     path: '/compare/workos-audit-logs',
     title: 'WorkOS Audit Logs',
     description:
-      'WorkOS Audit Logs is a hosted audit log API with an Admin Portal viewer and SIEM log streams. How it compares with Logbird, sourced.',
+      'WorkOS Audit Logs is a hosted audit log API with an Admin Portal viewer and SIEM log streams. Compared with Logbird, with sources and dates.',
     section: 'compare',
     priority: 0.7,
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'compare-workos-audit-logs',
+    ogTitle: 'Logbird and WorkOS Audit Logs',
+    ogDescription: 'Compare hosting, event schemas, exports, streaming and prices.',
     inNav: false,
     inFooter: true,
   },
@@ -205,25 +228,29 @@ export const siteMap: SitePage[] = [
     path: '/compare/pangea',
     title: 'Pangea',
     description:
-      'Pangea Secure Audit Log, now part of CrowdStrike, is a hosted, tamperproof audit log. How it compares with Logbird, sourced and dated.',
+      'Pangea Secure Audit Log is a hosted audit log with cryptographic proofs, owned by CrowdStrike. Compared with Logbird, with sources and dates.',
     section: 'compare',
     priority: 0.7,
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'compare-pangea',
+    ogTitle: 'Logbird and Pangea Secure Audit Log',
+    ogDescription: 'Compare tamper evidence, hosting, retention and availability.',
     inNav: false,
     inFooter: true,
   },
   {
     path: '/compare/bemi',
-    title: 'Bemi',
+    title: 'PgStack (formerly Bemi)',
     description:
-      'Bemi captures every Postgres row change automatically. Logbird records the actions your app reports. Different tools, sometimes used together.',
+      'PgStack Audit, formerly Bemi, records row changes in Postgres tables. Logbird records the actions your app sends. Compared with sources and dates.',
     section: 'compare',
     priority: 0.7,
     changefreq: 'monthly',
     ready: true,
     ogSlug: 'compare-bemi',
+    ogTitle: 'Logbird and PgStack Audit',
+    ogDescription: 'Compare application events with Postgres row changes. PgStack was formerly Bemi.',
     inNav: false,
     inFooter: true,
   },
@@ -325,6 +352,11 @@ export const siteMap: SitePage[] = [
     ogSlug: '404',
   },
 ];
+/** What a page's social card says: scripts/og-cards.ts draws it and seo.ts versions the card's URL with it. */
+export const ogWords = ({ title, description, ogTitle = title, ogDescription = description }: SitePage) => ({
+  title: ogTitle,
+  description: ogDescription,
+});
 export const staticPages = siteMap.filter((page) => !page.path.includes('$') && page.path !== '/404');
 /**
  * Pages listed in the sitemap and llms.txt. A function, not a snapshot, so it always reflects each page's current

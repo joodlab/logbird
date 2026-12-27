@@ -258,6 +258,11 @@ it('lists the same identifier fields as the .NET SDK', () => {
     'tenant.id',
     'targets[].type',
     'targets[].id',
+    'changes[].record.type',
+    'changes[].record.id',
+    'changes[].record.version',
+    'changes[].commit.state',
+    'changes[].commit.id',
   ]);
   expect(Object.isFrozen(IDENTIFIER_FIELDS)).toBe(true);
 });

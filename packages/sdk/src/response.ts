@@ -21,6 +21,17 @@ export function isRedirect(response: Response, status: number) {
   return response.type === 'opaqueredirect' || (status >= 300 && status < 400);
 }
 
+export function retryAfterSeconds(headers: Headers): number | undefined {
+  try {
+    const header = headers.get('Retry-After');
+    const text = header == null ? '' : String(header).trim();
+    const seconds = text ? Number(text) : Number.NaN;
+    if (Number.isFinite(seconds)) return seconds;
+  } catch {
+    // Use the normal retry backoff when a transport returns an unreadable header.
+  }
+}
+
 export async function readJson(
   response: Response,
   limit: number,

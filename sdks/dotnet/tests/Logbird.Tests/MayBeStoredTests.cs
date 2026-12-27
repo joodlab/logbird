@@ -37,7 +37,7 @@ public class MayBeStoredTests
 
     private static async Task WithinAsync(Task task, string what)
     {
-        if (await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(30))).ConfigureAwait(false) != task)
+        if (!await Deadline.Met(task, TimeSpan.FromSeconds(30)).ConfigureAwait(false))
         {
             throw new TimeoutException(what + " did not happen within 30 s");
         }

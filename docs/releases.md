@@ -23,7 +23,9 @@ the next release is a minor bump.
    migration, recovery and known limits. Keep an empty `## Unreleased` for later work.
 2. Set every tracked package.json version to X.Y.Z, including examples and SDK
    integrations, and `<VersionPrefix>` in `sdks/dotnet/Directory.Build.props` (the
-   .NET packages). Run `pnpm release:version`; passing a tag additionally checks it:
+   .NET packages), `__version__` in `sdks/python/src/logbird/_version.py`, `VERSION` in
+   `sdks/php/src/Http.php` and `Version` in `sdks/go/client.go`. Only the PHP and Go tests check the last two. The Java SDK keeps its own version.
+   Run `pnpm release:version`; passing a tag additionally checks it:
    `pnpm release:version v0.1.0`. Update the Compose default and .env.example version
    when selecting a new recommended self-host release.
 3. Use Node 22.22.3+ (22.x), 24.15+ (24.x) or 26+ and pnpm 12.29.0. Prepare isolated fictional service fixtures,
@@ -111,7 +113,7 @@ becomes current:
 2. **The GitHub Release.** Once all four indexes publish, the release job requires one
    well-formed receipt per role (a missing role fails instead of shrinking `images.txt`),
    checks that each exact tag still resolves to its receipt's digest, verifies the npm
-   tarballs again, and creates the release with `images.txt`, the six npm tarballs and
+   tarballs again, and creates the release with `images.txt`, the twelve npm tarballs and
    their `SHA256SUMS`. It takes the "Latest release" mark only when no newer stable release
    is published. A draft for the tag, or a published release with other files, stops it; a
    published release holding exactly these files (a retry after the runner was lost) is
@@ -284,15 +286,15 @@ The owner explicitly authorized these PR builds and tag-driven publication.
 
 ## npm tarballs on the GitHub Release
 
-The release attaches the six public TypeScript packages to its GitHub Release.
+The release attaches the twelve public TypeScript packages to its GitHub Release.
 With `NPM_PUBLISH_ENABLED` unset, those tarballs are the only publication. The
 [SDK install guide](integrating-a-backend.md#install-the-sdk) shows how to install
 an exact version from the Release.
 
 With `NPM_PUBLISH_ENABLED` set to `true`, the release also publishes them to npm.
 After the GitHub Release and image aliases succeed, the publish job downloads
-the attached files and verifies all six against `SHA256SUMS`. It publishes the
-SDK first, then the five adapters. Release preflight accepts stable `vX.Y.Z`
+the attached files and verifies all twelve against `SHA256SUMS`. It publishes the
+SDK first, then the others in the order below, and stops at the first failure. Release preflight accepts stable `vX.Y.Z`
 tags only, so a package takes npm's `latest` dist-tag. The one exception is a
 re-run of an older release after a newer one is on npm: a missing package of
 the older version is published under the `backfill` dist-tag, and `latest`
@@ -308,13 +310,19 @@ automatically adds provenance for these public packages from this public repo.
 | `logbird-nuxt-X.Y.Z.tgz` | `@logbird/nuxt` |
 | `logbird-tanstack-start-X.Y.Z.tgz` | `@logbird/tanstack-start` |
 | `logbird-prisma-X.Y.Z.tgz` | `@logbird/prisma` |
-| `SHA256SUMS` | SHA-256 of the six tarballs, in `sha256sum --check` format |
+| `logbird-outbox-X.Y.Z.tgz` | `@logbird/outbox` |
+| `logbird-investigation-X.Y.Z.tgz` | `@logbird/investigation` |
+| `logbird-embed-X.Y.Z.tgz` | `@logbird/embed` |
+| `logbird-cli-X.Y.Z.tgz` | `@logbird/cli`, the `logbird` command |
+| `logbird-agents-X.Y.Z.tgz` | `@logbird/agents` |
+| `logbird-mcp-X.Y.Z.tgz` | `@logbird/mcp`, the `logbird-mcp` command |
+| `SHA256SUMS` | SHA-256 of the twelve tarballs, in `sha256sum --check` format |
 
 One implementation produces them. `.github/workflows/npm-tarballs.yml` is a reusable
 workflow; `npm-packages.yml` calls it on pull requests and master pushes that touch the
 packages, and the release's `npm` job calls it with the release version. It:
 
-1. installs the workspace, builds and packs the six packages with
+1. installs the workspace, builds and packs the twelve packages with
    `scripts/npm-release-assets.mjs pack` (`pnpm pack`, which applies `publishConfig`
    and replaces `workspace:` versions as a publish would), checks the tarballs with
    `scripts/check-npm-packages.mjs` at the expected version, writes `SHA256SUMS` and
@@ -327,7 +335,11 @@ packages, and the release's `npm` job calls it with the release version. It:
    integrity, and fail on any difference, with two exceptions: a top-level
    `node_modules/@logbird/<name>` that resolves to one of the supplied tarballs, and, in a
    floor or latest cell, the top-level `hono` at exactly the version that cell asks for.
-   In the locked cell `hono` gets the full comparison. `tests/npm-release-install` follows the
+   In the locked cell `hono` gets the full comparison. `tests/npm-consumer/no-peers.mjs` installs the
+   outbox, investigation and embed packages offline into an empty application and loads them
+   without their optional peers. `tests/npm-consumer/cli.mjs` runs the installed `logbird`
+   command on Node 22 and checks the files it writes. `tests/npm-consumer/src/agents.ts` records an agent run
+   and reads it back through the installed `logbird-mcp` command. `tests/npm-release-install` follows the
    documented install recipes (`@logbird/sdk` alone, and with `@logbird/hono`) from a
    local stand-in for the Release URL under pnpm 10 and 12 and npm 10 and 12, reinstalls with a
    frozen lockfile, type-checks and runs under TypeScript 6, and requires an altered
@@ -344,7 +356,7 @@ tarballs, then the aliases) or stops in one of the documented intermediate state
 which moves an alias before the release exists or publishes a release without its exact
 image indexes and tarballs.
 A pull request's run of the npm workflow shows the asset set a release of that commit
-would attach. npm also validates all six tarballs with an offline publish dry run.
+would attach. npm also validates all twelve tarballs with an offline publish dry run.
 
 **What gates a release.** On a tag, the npm workflow runs with `release: true`, and only
 checks whose inputs the repository pins can fail it: exact Node versions (20.20.2,
@@ -365,6 +377,13 @@ never move the tag. For a failure after the npm job, see the recovery list under
 
 ## One-time npm setup (owner)
 
+`@logbird/sdk`, `@logbird/hono`, `@logbird/vue`, `@logbird/nuxt` and
+`@logbird/tanstack-start` are on npm. `@logbird/prisma`, `@logbird/outbox`,
+`@logbird/investigation`, `@logbird/embed`, `@logbird/cli`, `@logbird/agents` and `@logbird/mcp` had never been
+published on 2026-12-23. The
+publish job tries them on the next tag while `NPM_PUBLISH_ENABLED` is `true`, and fails after
+the GitHub Release if npm refuses a first publication. Complete steps 2 to 4 for each of them first.
+
 1. Create or confirm the npm organization that owns the `@logbird` scope. Use an
    npm account with permission to publish public packages under that scope.
 2. Check the npm UI for each package that has never been published. The
@@ -384,7 +403,8 @@ never move the tag. For a failure after the npm job, see the recovery list under
 3. In each package's Settings, open Trusted publishing and choose GitHub Actions.
    Under Allowed actions, allow `npm publish`: the job publishes directly and
    does not stage. For `@logbird/sdk`, `@logbird/hono`, `@logbird/vue`,
-   `@logbird/nuxt`, `@logbird/tanstack-start` and `@logbird/prisma`, enter owner `joodlab`,
+   `@logbird/nuxt`, `@logbird/tanstack-start`, `@logbird/prisma`, `@logbird/outbox`,
+   `@logbird/investigation`, `@logbird/embed`, `@logbird/cli`, `@logbird/agents` and `@logbird/mcp`, enter owner `joodlab`,
    repository `logbird` and workflow filename `release.yml`. Leave Environment
    blank. Time setup for a release that will publish a new version. npm requires
    a successful publish through a new connection within two days.
@@ -393,7 +413,7 @@ never move the tag. For a failure after the npm job, see the recovery list under
    publishing still works with this setting.
 5. In GitHub, open this repository's Settings. Under Secrets and variables,
    choose Actions, then Variables. Create the repository variable `NPM_PUBLISH_ENABLED` with value
-   `true`. Verify that the next release publishes all six packages and shows
+   `true`. Verify that the next release publishes all twelve packages and shows
    their [npm provenance](https://docs.npmjs.com/generating-provenance-statements/).
 
 ## NuGet packages (.NET SDK)
@@ -410,6 +430,8 @@ publishes a package:
   repository when no repository variable has that name. When the variable is unset or `false`, the job is
   skipped. When it is another spelling of true (such as `TRUE`), or the secret is
   missing, the job runs, ends with a notice and publishes nothing.
+- It never packs or pushes `Logbird.EntityFrameworkCore`. CI packs that one only to test it. Publishing it is a decision
+  of its own: add it to this job after `Logbird`, and pass `--with-outbox` to `check-packages.py`.
 - It builds, runs the unit tests, packs both packages, and checks that each packed
   manifest carries the release version.
 - It pushes `Logbird` first, then waits (up to an hour) until nuget.org serves that

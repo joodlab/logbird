@@ -1,9 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { CheckIcon, GitBranchIcon, HeartHandshakeIcon, MailIcon } from 'lucide-react';
+import { CheckIcon } from 'lucide-react';
 import { ButtonLink } from '../components/marketing/button-link';
 import { CtaBand } from '../components/marketing/cta-band';
 import { Rich } from '../components/marketing/rich';
-import { Eyebrow, PageHero, Section, SectionHeader } from '../components/marketing/section';
+import { PageHero, Section, SectionHeader } from '../components/marketing/section';
 import { SecurityContact } from '../components/marketing/security-contact';
 import { SelfHostCta } from '../components/marketing/self-host-cta';
 import { StackedTable } from '../components/marketing/stacked-table';
@@ -20,7 +20,6 @@ function SourceButton() {
   if (GITHUB_PUBLIC && GITHUB_URL) {
     return (
       <ButtonLink href={GITHUB_URL} size="lg">
-        <GitBranchIcon aria-hidden="true" className="size-4" />
         {source.public}
       </ButtonLink>
     );
@@ -28,7 +27,6 @@ function SourceButton() {
   // Disabled on purpose: no link until the repository is public.
   return (
     <span className="inline-flex h-(--control-size-large) cursor-not-allowed select-none items-center gap-1.5 rounded-md border border-dashed px-4 font-medium text-[15px] text-muted-foreground">
-      <GitBranchIcon aria-hidden="true" className="size-4" />
       {source.private}
     </span>
   );
@@ -75,13 +73,12 @@ function OpenSourcePage() {
           </>
         }
         aside={<LicenseCard />}
-        eyebrow={hero.eyebrow}
         lead={hero.lead}
         title={hero.title}
       />
 
       <Section id="repo" labelledBy="repo-title">
-        <SectionHeader eyebrow={repo.eyebrow} id="repo-title" title={repo.title} />
+        <SectionHeader id="repo-title" title={repo.title} />
         <StackedTable
           caption={repo.caption}
           cardLabels={false}
@@ -100,7 +97,7 @@ function OpenSourcePage() {
 
       <Section id="contributing" labelledBy="contributing-title" tone="sunken">
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
-          <SectionHeader eyebrow={contributing.eyebrow} id="contributing-title" lead={<Rich text={contributing.lead} />} title={contributing.title} />
+          <SectionHeader id="contributing-title" lead={<Rich text={contributing.lead} />} title={contributing.title} />
           <div className="flex flex-col gap-6">
             <ul className="panel grid gap-3 p-6 sm:grid-cols-2">
               {contributing.checklist.map((item) => (
@@ -113,7 +110,7 @@ function OpenSourcePage() {
             <ul className="body-copy flex flex-col gap-3 text-muted-foreground leading-relaxed">
               {contributing.notes.map((note) => (
                 <li className="flex gap-3" key={note}>
-                  <span aria-hidden="true" className="mt-2.5 size-1.5 shrink-0 rounded-full bg-brand" />
+                  <span aria-hidden="true" className="mt-2.5 size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
                   <span>
                     <Rich text={note} />
                   </span>
@@ -127,9 +124,7 @@ function OpenSourcePage() {
       <Section>
         <div className="grid gap-6 md:grid-cols-2">
           <section aria-labelledby="conduct-title" className="panel flex flex-col gap-4 p-6 md:p-8" id="conduct">
-            <Eyebrow>{conduct.eyebrow}</Eyebrow>
-            <h2 className="flex items-center gap-3 font-semibold text-2xl tracking-tight" id="conduct-title">
-              <HeartHandshakeIcon aria-hidden="true" className="size-5 shrink-0 text-brand" />
+            <h2 className="font-semibold text-2xl tracking-tight" id="conduct-title">
               {conduct.title}
             </h2>
             <p className="body-copy text-muted-foreground leading-relaxed">
@@ -137,9 +132,7 @@ function OpenSourcePage() {
             </p>
           </section>
           <section aria-labelledby="security-title" className="panel flex flex-col gap-4 p-6 md:p-8" id="security">
-            <Eyebrow>{security.eyebrow}</Eyebrow>
-            <h2 className="flex items-center gap-3 font-semibold text-2xl tracking-tight" id="security-title">
-              <MailIcon aria-hidden="true" className="size-5 shrink-0 text-brand" />
+            <h2 className="font-semibold text-2xl tracking-tight" id="security-title">
               {security.title}
             </h2>
             <p className="text-muted-foreground leading-relaxed">
@@ -159,7 +152,7 @@ function OpenSourcePage() {
       <Section id="versions" labelledBy="versions-title" tone="sunken">
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center">
           <div className="flex flex-col gap-6">
-            <SectionHeader eyebrow={versions.eyebrow} id="versions-title" lead={<Rich text={versions.lead} />} title={versions.title} />
+            <SectionHeader id="versions-title" lead={<Rich text={versions.lead} />} title={versions.title} />
             <div>
               <ButtonLink to="/changelog" variant="outline">
                 {versions.action}

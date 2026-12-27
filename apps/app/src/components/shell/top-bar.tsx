@@ -86,11 +86,11 @@ export function TopBar({ onOpenPalette, projectMissing = false }: { onOpenPalett
           </Link>
         ) : null}
         {sections.map((s, i) => {
-          const last = i === sections.length - 1 && !dynamicCrumb;
+          const lastSection = i === sections.length - 1;
+          const last = lastSection && !dynamicCrumb;
           return (
-            // Section crumbs ("Actors", "Settings") stay whole; only the page's own name truncates. On a phone only the
-            // page's own name shows: a section cut to "R…" helps nobody, and the sidebar is one tap away.
-            <span className={cn('flex min-w-0 items-center gap-1', !last && 'shrink-0 max-sm:hidden')} key={s.id}>
+            // Detail pages already show the name. Keep the link back to the section visible on phones.
+            <span className={cn('flex min-w-0 items-center gap-1', !lastSection && 'shrink-0 max-sm:hidden')} key={s.id}>
               {i === 0 && !projectId ? null : <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/60 max-sm:hidden" />}
               {last ? (
                 <span aria-current="page" className="truncate font-medium">
@@ -99,7 +99,7 @@ export function TopBar({ onOpenPalette, projectMissing = false }: { onOpenPalett
               ) : (
                 <Link
                   className="-my-3 truncate py-3 text-muted-foreground hover:text-foreground"
-                  to={s.to ?? (dynamicCrumb && i === sections.length - 1 ? s.path.replace(/\/[^/]+\/?$/, '') : s.path)}
+                  to={s.to ?? (dynamicCrumb && lastSection ? s.path.replace(/\/[^/]+\/?$/, '') : s.path)}
                   search={s.search ? (prev: { range?: string }) => ({ range: prev.range, ...s.search }) : undefined}
                 >
                   {s.label}
@@ -109,7 +109,7 @@ export function TopBar({ onOpenPalette, projectMissing = false }: { onOpenPalett
           );
         })}
         {dynamicCrumb ? (
-          <span className="flex min-w-0 items-center gap-1">
+          <span className={sections.length ? 'sr-only' : 'flex min-w-0 items-center gap-1'}>
             <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/60 max-sm:hidden" />
             <span aria-current="page" className="truncate font-medium">
               {dynamicCrumb}

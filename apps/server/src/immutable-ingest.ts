@@ -30,6 +30,7 @@ import { ApiError } from './errors';
 import { enrichEvent } from './event-enrichment';
 import { isolateIngestRows, STORAGE_PARSE_REJECTION } from './ingest-parse-isolation';
 import { ingestReceiptFailureResponse, isDatabaseFailure, receiptErrorDetails } from './ingest-receipt-errors';
+import { withEventQuota } from './usage-metering';
 
 export type IngestCandidate = { index: number; input: unknown; row: EventRow };
 type AcceptanceWarning = (index: number, warning?: string) => void;
@@ -208,8 +209,11 @@ async function claimPhase(
         ];
       });
       // Start the local send budget before requesting the claim. The database stamps ownership after this point.
-      const freshLeaseExpiresAt = Date.now() + INGEST_CLAIM_LEASE_MS;
-      return { inserted: await claimIngestReceipts(projectId, organizationId, values, tx), freshLeaseExpiresAt };
+      return withEventQuota(tx, organizationId, projectId, acceptedAt, async () => {
+        const freshLeaseExpiresAt = Date.now() + INGEST_CLAIM_LEASE_MS;
+        const inserted = await claimIngestReceipts(projectId, organizationId, values, tx);
+        return { result: { inserted, freshLeaseExpiresAt }, added: inserted.filter((receipt) => !receipt.confirmedAt).length };
+      });
     });
     for (const receipt of inserted) owned.set(receipt.eventId, receipt);
     let leaseExpiresAt = inserted.some((receipt) => !receipt.confirmedAt) ? freshLeaseExpiresAt : Number.POSITIVE_INFINITY;

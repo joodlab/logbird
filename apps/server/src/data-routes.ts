@@ -7,12 +7,15 @@ import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import { type DescribeRouteOptions, resolver, validator } from 'hono-openapi';
 import { z } from 'zod';
+import { storeCaptureHealth } from './capture-health';
 import { cancelExportQuery, clickhouse, queryClickhouse } from './clickhouse';
 import { ApiError } from './errors';
 import { startExportHeartbeat } from './export-lifecycle';
+import { manifestSigner } from './export-manifest';
 import {
   confirmExportOutcome,
   finishExport,
+  getExportManifest,
   getExportStatus,
   releaseExportAdmission,
   renewExport,
@@ -22,15 +25,18 @@ import {
 import { auditedExport } from './export-stream';
 import { ingest, readIngestBody, requireProjectReadable } from './ingest';
 import { requireApiKey, requireProjectAccess, requireReader, requireSession } from './middlewares';
+import { requireActiveWorkspace } from './middlewares/workspace-active';
 import { doc as responseDoc, routeDoc } from './openapi';
 import { deliverOutboxEvent, waitForAuditDelivery } from './outbox-delivery';
 import { beginRollupRead, finishRollupRead } from './project-read';
 import { clientAddress, publicRateLimits } from './rate-limit';
 import { assertNotMasked, fieldMaskSecret, forbidMaskedEvidence, maskEvent, mintViewerToken, scopeWithin } from './read-access';
 import type { AppEnv } from './types';
+import { chargeQuery, meterConsoleQuery, meterQuery } from './usage-metering';
 
 const ingestRequestSchema = (await resolver(s.ingestBodySchema).toOpenAPISchema()).schema;
 const viewerTokenRequestSchema = (await resolver(s.viewerTokenRequestSchema).toOpenAPISchema()).schema;
+const captureHealthRequestSchema = (await resolver(s.captureHealthSchema).toOpenAPISchema()).schema;
 const CSV_COLUMNS_TEXT = ch.CSV_COLUMNS.join(', ');
 const rangeHeaders = {
   [s.RANGE_FROM_HEADER]: {
@@ -47,7 +53,7 @@ const rangeHeaders = {
 const exportResponses = {
   429: { description: 'Export capacity is in use. Finish or cancel an export, then retry.' },
   200: {
-    description: `Versioned CSV/JSONL or complete original-payload JSONL (jsonl-evidence; 422 masked_export for masked scopes), limited to the caller scope. Normalized changes include beforeKind and afterKind when known, including in the JSON-encoded CSV changes cell. CSV columns: ${CSV_COLUMNS_TEXT}. There is no trailer: a complete download is one that ends normally (a non-empty file ends with a newline; an export with no matching events is an empty JSONL body or a CSV header only); a failure after the headers aborts the connection, so treat any transport error as an incomplete file and discard it. Audited in workspace activity as export.requested, then export.completed or export.failed (actor = the API key; metadata.access names the key, tenant and viewer token). See docs/exports.md.`,
+    description: `Versioned CSV/JSONL or complete original-payload JSONL (jsonl-evidence; 422 masked_export for masked scopes), limited to the caller scope. Normalized changes include beforeKind and afterKind when known, and record and commit when stated, including in the JSON-encoded CSV changes cell. CSV columns: ${CSV_COLUMNS_TEXT}. There is no trailer: a complete download is one that ends normally (a non-empty file ends with a newline; an export with no matching events is an empty JSONL body or a CSV header only); a failure after the headers aborts the connection, so treat any transport error as an incomplete file and discard it. Audited in workspace activity as export.requested, then export.completed or export.failed (actor = the API key; metadata.access names the key, tenant and viewer token). See docs/exports.md.`,
     headers: {
       [s.EXPORT_ID_HEADER]: {
         description: 'Stable export id in filename and workspace records.',
@@ -69,6 +75,9 @@ const READ_ROUTE_TEXT = {
     'Counts of the most frequent values of `field` (optionally split `by` a second field) among the events in one time window that match `q`. Same window rules as search: without `from` it is at most the 24 hours before `to` (the store limits, 1900-01-01T00:00:00.000Z to 2299-12-31T23:59:59.999Z, can shorten it), and the response states the window it applied as `range`. Values are ordered by count, most frequent first.',
   project:
     "How far back this caller's history reaches. `oldestEventAt` is the `timestamp` of the oldest event this caller can find through search: the first event that an `order=asc` search over the widest window (`from` 1900-01-01T00:00:00.000Z, `to` 2299-12-31T23:59:59.999Z, exclusive) returns to the same caller, within its scope for a scoped key or viewer token, or null when that search finds none. It describes what is stored now, not what ever existed: an empty history before it does not prove that nothing happened then. `retentionDays` is the project's configured retention policy, the same for every reader of the project, and the one value here that a scoped caller could not already find. Retention runs (hourly, and right after the policy is shortened) delete older events for good; the policy is not a bound on what search returns, since older events can still be stored and found between runs (for example one that arrived dated in the past). So `oldestEventAt` can lie before now minus `retentionDays`, and it can move back as well as forward. Raising `retentionDays` restores nothing. To read a whole history, search from `oldestEventAt` to the end of the searchable range, `to` 2299-12-31T23:59:59.999Z (exclusive): an event can be dated up to one day after the server received it, so a `to` computed from your own clock can miss events.",
+  manifest:
+    'The signed manifest of a completed export: its SHA-256, byte and row counts, applied range, scope, masks, requester, approval and stated limits, as a compact JWS (EdDSA). Only the key or viewer token that ran the export can read it. 409 export_pending just after the download ends (retry), 409 export_not_completed for a failed or unconfirmed export, 404 manifest_unavailable when no signing key was configured. Check it offline with packages/evidence/verify-export.mjs and a public key you obtained separately; docs/export-evidence.md says what it does and does not establish.',
+  keys: 'The public Ed25519 key that signs export manifests, as a JWK Set (empty when signing is off). Keep your own copy from a channel you trust: a key is not trustworthy because the server that signed with it also serves it.',
   export:
     'Every event in one time window that matches `q`, streamed oldest first (`timestamp`, then event `id`), as CSV, JSONL or original-payload JSONL. Same window rules as search: without `from` the export covers at most the 24 hours before `to` (the store limits, 1900-01-01T00:00:00.000Z to 2299-12-31T23:59:59.999Z, can shorten it). An answer that streams rows carries the X-Logbird-Range-From (inclusive) and X-Logbird-Range-To (exclusive) headers: the window applied. Membership is fixed by the export clock: an event is in the file only if its stored receipt time is at or before the moment the export started (docs/exports.md states the exact guarantee).',
 };
@@ -119,7 +128,7 @@ function queryClient(q: { lang?: string }) {
  * and the tenant (phase 2: a second, database-enforced layer under the query builders' scope predicate). Unscoped
  * reads, and installations without the query user, use the main client as before.
  */
-const readerClient = (scope: s.ReadScope | null) => (scope && queryClickhouse ? ch.withTenant(queryClickhouse, scope.tenantId) : clickhouse);
+export const readerClient = (scope: s.ReadScope | null) => (scope && queryClickhouse ? ch.withTenant(queryClickhouse, scope.tenantId) : clickhouse);
 const query = <T extends z.ZodType>(schema: T) =>
   validator('query', schema, (r, c) => {
     const text = c.req.query('q') ?? '';
@@ -146,7 +155,7 @@ function entityKind(value: string) {
   return kind.data;
 }
 const projectRead = createMiddleware<AppEnv>(async (c, next) => {
-  if (c.req.method !== 'GET' || /(?:\/projects\/[^/]+|^\/v1)\/export$/.test(c.req.path)) return next();
+  if (c.req.method !== 'GET' || /(?:\/projects\/[^/]+(?:\/evidence-requests\/[^/]+)?|^\/v1)\/export$/.test(c.req.path)) return next();
   const projectId = c.get('project').id;
   // These non-streaming responses use derived destinations (fields is guarded for compatibility).
   const rollup = /^\/api\/projects\/[^/]+\/(?:entities(?:\/.*)?|overview|fields|suggest)$/.test(c.req.path);
@@ -193,11 +202,40 @@ export const publicRoutes = new Hono<AppEnv>()
         202,
       ),
   )
+  .post(
+    '/capture-health',
+    requireApiKey('ingest'),
+    publicRateLimits.authenticated('ingest'),
+    publicQueryLanguage,
+    bodyLimit({
+      maxSize: s.REQUEST_LIMITS.captureHealthBodyBytes,
+      onError: (c) => c.json({ error: { code: 'payload_too_large', message: 'Request exceeds 64 KB.' } }, 413),
+    }),
+    routeDoc(
+      'Report capture health',
+      {
+        description:
+          'Store the latest health report of a producer outbox: the unchanged output of `outbox.health()`, sent on a schedule. Logbird treats a missing, unreadable, old or `no_data` report as unknown, never as healthy. A report that names its `source` but cannot be read answers 422 and still sets that source to unknown. A report older than the stored one is ignored (`accepted: false`).',
+        requestBody: { required: true, content: { 'application/json': { schema: captureHealthRequestSchema } } },
+        responses: {
+          202: { description: 'Report received', content: { 'application/json': { schema: resolver(s.captureHealthReceiptSchema) } } },
+        },
+      },
+      'ingestKey',
+    ),
+    async (c) => {
+      const body: unknown = await c.req.json().catch(() => {
+        throw new ApiError(400, 'invalid_json', 'A JSON body is required.');
+      });
+      return c.json(s.captureHealthReceiptSchema.parse(await storeCaptureHealth(c.get('project').id, body)), 202);
+    },
+  )
   .get(
     '/events',
     requireReader(),
     publicRateLimits.authenticated('read'),
     publicQueryLanguage,
+    meterQuery,
     projectRead,
     readDoc('Search events', READ_ROUTE_TEXT.search, s.searchResponseSchema),
     query(s.publicSearchQuerySchema),
@@ -214,6 +252,7 @@ export const publicRoutes = new Hono<AppEnv>()
     requireReader(),
     publicRateLimits.authenticated('read'),
     publicQueryLanguage,
+    meterQuery,
     projectRead,
     readDoc('Event detail', READ_ROUTE_TEXT.detail, s.eventDetailSchema, [
       { name: 'eventId', in: 'path', required: true, description: 'The event `id`.', schema: { type: 'string' } },
@@ -237,6 +276,7 @@ export const publicRoutes = new Hono<AppEnv>()
     requireReader(),
     publicRateLimits.authenticated('read'),
     publicQueryLanguage,
+    meterQuery,
     projectRead,
     readDoc('Facets', READ_ROUTE_TEXT.facets, s.facetResponseSchema),
     query(s.publicFacetQuerySchema),
@@ -256,6 +296,7 @@ export const publicRoutes = new Hono<AppEnv>()
     requireReader(),
     publicRateLimits.authenticated('read'),
     publicQueryLanguage,
+    meterQuery,
     projectRead,
     readDoc('History horizon', READ_ROUTE_TEXT.project, s.historyHorizonSchema),
     async (c) => {
@@ -275,6 +316,7 @@ export const publicRoutes = new Hono<AppEnv>()
     requireReader(),
     publicRateLimits.authenticated('read'),
     publicQueryLanguage,
+    meterQuery,
     projectRead,
     routeDoc('Stream CSV or JSONL', { description: READ_ROUTE_TEXT.export, responses: exportResponses }, 'readKeyOrViewerToken'),
     query(s.publicExportQuerySchema),
@@ -300,6 +342,40 @@ export const publicRoutes = new Hono<AppEnv>()
         },
       });
     },
+  )
+  .get(
+    '/exports/:exportId/manifest',
+    requireReader(),
+    publicRateLimits.authenticated('read'),
+    publicQueryLanguage,
+    readDoc('Export manifest', READ_ROUTE_TEXT.manifest, s.exportManifestResponseSchema, [
+      {
+        name: 'exportId',
+        in: 'path',
+        required: true,
+        description: 'The X-Logbird-Export-Id of the export.',
+        schema: { type: 'string', format: 'uuid' },
+      },
+    ]),
+    async (c) => {
+      const { id: projectId, organizationId } = c.get('project');
+      const { keyId, jti } = c.get('reader');
+      return c.json(
+        s.exportManifestResponseSchema.parse(await getExportManifest(exportIdParam(c), organizationId, { projectId, keyId, tokenId: jti ?? null })),
+      );
+    },
+  )
+  .get(
+    '/integrity/keys',
+    routeDoc(
+      'Manifest signing keys',
+      {
+        description: READ_ROUTE_TEXT.keys,
+        responses: { 200: { description: 'JWK Set', content: { 'application/json': { schema: resolver(s.integrityKeysSchema) } } } },
+      },
+      'none',
+    ),
+    (c) => c.json(s.integrityKeysSchema.parse({ keys: manifestSigner ? [manifestSigner.publicKey] : [] })),
   )
   .post(
     '/viewer-tokens',
@@ -346,6 +422,14 @@ export const publicRoutes = new Hono<AppEnv>()
       return c.json(s.viewerTokenResponseSchema.parse({ token: minted.token, expiresAt: minted.expiresAt, scope: input.scope }), 201);
     },
   );
+/** Answered as they are; anything else that stops admission is an unavailable audit record. */
+const ADMISSION_REFUSALS = new Set([
+  'export_busy',
+  'export_project_busy',
+  'export_project_unreadable',
+  'export_approval_required',
+  'evidence_request_not_approved',
+]);
 /** Who runs an export: a console user, or a read key / viewer token (#138), and the scope applied to every row. */
 type ExportCaller = {
   /** The ClickHouse client for the rows (scoped exports use the restricted query user when configured). */
@@ -364,6 +448,8 @@ type ExportCaller = {
     jti: string | null;
     scope: s.ReadScope | null;
   };
+  /** Set when an approved evidence request is being exported; recorded with the export and in its manifest. */
+  approval?: NonNullable<s.ExportManifest['approval']>;
 };
 async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: ExportCaller) {
   // Hono answers HEAD through GET handlers and drops the body: refuse it before admission, so a HEAD can neither take the
@@ -443,6 +529,7 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
         },
         metadata: {
           ...(caller.access ? { access: caller.access } : {}),
+          ...(caller.approval ? { evidenceRequest: caller.approval } : {}),
           export: {
             exportId,
             projectId: project.id,
@@ -490,6 +577,7 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
           // The restricted profile allows 1 GiB per query: SQL mode and scoped (restricted) exports take both slots.
           sql: input.lang === 'sql' || Boolean(caller.client && ch.isQueryClient(caller.client)),
           receivedBefore: new Date(clock),
+          evidenceRequestId: caller.approval?.requestId,
           signal: c.req.raw.signal,
         });
         membership = requested.membership;
@@ -507,7 +595,7 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
             new ApiError(503, 'export_project_unreadable', 'Data maintenance is incomplete for this project. Retry after maintenance finishes.')
           );
       } catch (error) {
-        if (error instanceof ApiError && ['export_busy', 'export_project_busy', 'export_project_unreadable'].includes(error.code)) throw error;
+        if (error instanceof ApiError && ADMISSION_REFUSALS.has(error.code)) throw error;
         throw new ApiError(503, 'export_audit_unavailable', 'The export request could not be recorded. Retry the export before downloading.');
       }
     },
@@ -535,10 +623,16 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
   );
   return c.body(body);
 }
+function exportIdParam(c: Context<AppEnv>) {
+  const id = z.uuid().safeParse(c.req.param('exportId'));
+  if (!id.success) throw new ApiError(404, 'not_found', 'Export record not found.');
+  return id.data;
+}
 async function activeWorkspace(c: Context<AppEnv>) {
   const id = c.get('activeOrganizationId');
   if (!id || !(await prisma.member.findFirst({ where: { organizationId: id, userId: c.get('user').id } })))
     throw new ApiError(403, 'organization_required', 'Select a workspace.');
+  await requireActiveWorkspace(id);
   return id;
 }
 export const dataRoutes = new Hono<AppEnv>()
@@ -549,11 +643,14 @@ export const dataRoutes = new Hono<AppEnv>()
   })
   .get('/workspace/exports/:exportId', doc('Export outcome', s.exportStatusSchema), async (c) => {
     const workspace = await activeWorkspace(c);
-    const id = z.uuid().safeParse(c.req.param('exportId'));
-    if (!id.success) throw new ApiError(404, 'not_found', 'Export record not found.');
-    return c.json(s.exportStatusSchema.parse(await getExportStatus(id.data, `ws:${workspace}`)));
+    return c.json(s.exportStatusSchema.parse(await getExportStatus(exportIdParam(c), `ws:${workspace}`)));
+  })
+  .get('/workspace/exports/:exportId/manifest', doc('Workspace export manifest', s.exportManifestResponseSchema), async (c) => {
+    const workspace = await activeWorkspace(c);
+    return c.json(s.exportManifestResponseSchema.parse(await getExportManifest(exportIdParam(c), workspace)));
   })
   .use('/projects/:projectId/*', requireProjectAccess)
+  .use('/projects/:projectId/*', meterConsoleQuery)
   .use('/projects/:projectId/*', projectRead)
   .get('/projects/:projectId/events', doc('Search events', s.searchResponseSchema), query(s.searchQuerySchema), async (c) =>
     c.json(s.searchResponseSchema.parse(await ch.searchEvents(queryClient(c.req.valid('query')), c.get('project').id, c.req.valid('query')))),
@@ -662,4 +759,36 @@ export const dataRoutes = new Hono<AppEnv>()
         leaseUser: c.get('user').id,
         scope: null,
       }),
+  )
+  .get(
+    '/projects/:projectId/evidence-requests/:requestId/export',
+    routeDoc('Export approved evidence', {
+      description: 'Streams exactly the range, filter and format the request pinned. Only its requester can run it, while the approval is valid.',
+      responses: exportResponses,
+    }),
+    noHeadExport,
+    async (c) => {
+      const user = c.get('user');
+      const row = found(await prisma.evidenceRequest.findFirst({ where: { id: c.req.param('requestId'), projectId: c.get('project').id } }));
+      if (row.requestedById !== user.id) throw new ApiError(403, 'forbidden', 'Only the requester can export approved evidence.');
+      // Checked again, with the approval's expiry, when the export is admitted (stageExport).
+      if (row.status !== 'approved' || !row.decidedAt || !row.decidedById)
+        throw new ApiError(409, 'evidence_request_not_approved', 'This evidence request is not approved, or its approval has expired.');
+      // At the monthly query limit the approval stays as it is, for a later try.
+      await chargeQuery(c);
+      const input = { format: s.exportFormatSchema.parse(row.format), from: row.from.toISOString(), to: row.to.toISOString(), q: row.q };
+      return runExport(c, input, {
+        actor: { type: 'user', id: user.id, name: user.name || user.email },
+        leaseUser: user.id,
+        scope: null,
+        approval: {
+          requestId: row.id,
+          reason: row.reason,
+          requestedBy: { id: row.requestedById, name: row.requestedByName },
+          approvedBy: { id: row.decidedById, name: row.decidedByName ?? '' },
+          approvedAt: row.decidedAt.toISOString(),
+          scheduleId: row.scheduleId,
+        },
+      });
+    },
   );

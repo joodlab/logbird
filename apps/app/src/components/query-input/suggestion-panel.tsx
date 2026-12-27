@@ -1,7 +1,7 @@
 import type { QueryLang } from '@logbird/contracts';
-import { Kbd } from '@logbird/ui/components/ui/kbd';
+
 import { cn } from '@logbird/ui/lib/utils';
-import { BookmarkIcon, CornerDownLeftIcon, HistoryIcon, Loader2Icon, SparklesIcon, XIcon } from 'lucide-react';
+import { BookmarkIcon, HistoryIcon, Loader2Icon, MessageCircleQuestionIcon, ReplaceIcon, XIcon } from 'lucide-react';
 import { Fragment } from 'react';
 import type { RecentQuery } from '@/lib/recent-queries';
 import { HighlightedText } from './highlighted';
@@ -51,7 +51,12 @@ function HintRow({ hint, lang, loading }: { hint: Hint | null; lang: QueryLang; 
   );
 }
 
-const ICON: Partial<Record<Suggestion['kind'], typeof HistoryIcon>> = { recent: HistoryIcon, view: BookmarkIcon, fix: SparklesIcon };
+const ICON: Partial<Record<Suggestion['kind'], typeof HistoryIcon>> = {
+  recent: HistoryIcon,
+  view: BookmarkIcon,
+  question: MessageCircleQuestionIcon,
+  fix: ReplaceIcon,
+};
 
 export function SuggestionPanel({
   suggestions,
@@ -77,7 +82,6 @@ export function SuggestionPanel({
   onHover: (index: number) => void;
   onRemoveRecent: (r: RecentQuery) => void;
 }) {
-  const current = suggestions[active];
   return (
     <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-lg border bg-popover shadow-lg" data-slot="query-suggestions">
       <HintRow hint={hint} lang={lang} loading={loading} />
@@ -94,11 +98,7 @@ export function SuggestionPanel({
             const code = s.kind === 'term' || s.kind === 'recent' || s.kind === 'fix' || s.kind === 'snippet' || s.label.startsWith("attributes['");
             return (
               <Fragment key={s.id}>
-                {header ? (
-                  <div className="px-2 pt-1.5 pb-0.5 font-medium text-[10.5px] text-muted-foreground uppercase tracking-wider first:pt-0.5">
-                    {s.group}
-                  </div>
-                ) : null}
+                {header ? <div className="px-2 pt-1.5 pb-0.5 font-medium text-muted-foreground text-xs first:pt-0.5">{s.group}</div> : null}
                 {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- listbox options follow the aria-activedescendant pattern; focus stays in the textarea */}
                 <div
                   aria-disabled={s.id === 'loading' || undefined}
@@ -127,7 +127,7 @@ export function SuggestionPanel({
                   <span
                     className={cn(
                       'min-w-0 shrink truncate',
-                      s.named || s.kind === 'view' ? 'text-[13px] text-foreground' : 'font-mono text-[12px]',
+                      s.named || s.kind === 'view' || s.kind === 'question' ? 'text-[13px] text-foreground' : 'font-mono text-[12px]',
                       s.kind === 'key' || s.kind === 'column' || s.kind === 'attr' ? 'text-syntax-key' : '',
                       s.kind === 'function' || s.kind === 'keyword' ? 'text-syntax-keyword' : '',
                       s.kind === 'recent' && 'max-w-[70%]',
@@ -138,7 +138,7 @@ export function SuggestionPanel({
                   {s.badge ? (
                     <span
                       className={cn(
-                        'shrink-0 rounded bg-muted px-1 font-mono text-[9.5px] text-muted-foreground uppercase leading-4 tracking-wide',
+                        'shrink-0 rounded bg-muted px-1 font-mono text-[10px] text-muted-foreground leading-4',
                         s.badge === 'SQL' && 'border border-syntax-keyword/30 bg-syntax-keyword/10 font-semibold text-syntax-keyword',
                       )}
                     >
@@ -161,6 +161,7 @@ export function SuggestionPanel({
                   {s.recent ? (
                     <button
                       aria-label={`Forget ${s.recent.q}`}
+                      title="Forget (Shift+Delete)"
                       className="-me-1 flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-background hover:text-foreground group-hover/opt:opacity-100 group-aria-selected/opt:opacity-100"
                       onMouseDown={(e) => {
                         e.preventDefault();
@@ -177,34 +178,6 @@ export function SuggestionPanel({
               </Fragment>
             );
           })}
-        </div>
-      ) : null}
-      {suggestions.length ? (
-        <div className="hidden items-center gap-3 border-t px-3 py-1 text-[11px] text-muted-foreground sm:flex">
-          <span className="flex items-center gap-1">
-            <Kbd>↑↓</Kbd> move
-          </span>
-          <span className="flex items-center gap-1">
-            <Kbd>→</Kbd> complete
-          </span>
-          <span className="flex items-center gap-1">
-            <Kbd>
-              <CornerDownLeftIcon className="size-3" />
-            </Kbd>{' '}
-            {current?.kind === 'recent' ? 'run this' : 'run'}
-          </span>
-          <span className="flex items-center gap-1">
-            <Kbd>Esc</Kbd> close
-          </span>
-          {current?.recent ? (
-            <span className="ms-auto flex items-center gap-1">
-              <Kbd>⇧ Del</Kbd> forget
-            </span>
-          ) : (
-            <span className="ms-auto flex items-center gap-1">
-              <Kbd>Ctrl Space</Kbd> suggest
-            </span>
-          )}
         </div>
       ) : null}
     </div>

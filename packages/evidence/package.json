@@ -1,0 +1,21 @@
+{
+  "name": "@logbird/evidence",
+  "version": "0.6.1",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "logbird-verify-export": "./verify-export.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "^22.20.8",
+    "jose": "^6.2.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

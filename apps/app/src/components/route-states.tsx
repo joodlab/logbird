@@ -2,7 +2,7 @@ import { ErrorState } from '@logbird/ui/components/states';
 import { Button } from '@logbird/ui/components/ui/button';
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { type ErrorComponentProps, useRouter } from '@tanstack/react-router';
-import { RefreshCwIcon } from 'lucide-react';
+import { Loader2Icon, RefreshCwIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ApiRequestError, isBusyError, isTimeoutError } from '@/lib/api/errors';
 import { placeholderKeys } from '@/lib/placeholders';
@@ -14,7 +14,7 @@ function describeRouteError(error: unknown): { title: string; error: unknown } {
   if (error instanceof TypeError || (error instanceof ApiRequestError && error.status >= 502))
     return {
       title: 'Cannot reach the server',
-      error: new Error('The Logbird server did not answer. Check that it is running on port 4601, then retry.'),
+      error: new Error('The Logbird server did not answer. Retry in a moment.'),
     };
   return { title: 'This page failed to load', error };
 }
@@ -91,7 +91,7 @@ export function FullPageLoader() {
     <div aria-busy="true" aria-label="Loading" className="flex min-h-svh items-center justify-center" role="status">
       <div className="flex flex-col items-center gap-1.5">
         <div className="flex items-center gap-2 text-muted-foreground text-sm">
-          <span className="size-2 animate-pulse rounded-full bg-brand" />
+          <Loader2Icon aria-hidden className="size-4 motion-safe:animate-spin" />
           Loading Logbird…
         </div>
         {stage === 'slow' ? <p className="tm-fade-in text-muted-foreground text-xs">Still waiting for the server…</p> : null}

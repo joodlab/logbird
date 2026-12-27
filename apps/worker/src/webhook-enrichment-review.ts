@@ -1,11 +1,13 @@
-import { isEnrichmentQueryKey, parseQueryExpression, QueryError, queryFieldAtoms } from '@logbird/contracts';
+import { isEnrichmentQueryKey, parseQueryExpression, QueryError, queryFieldAtoms, storedWebhookFilter } from '@logbird/contracts';
 import { prisma } from '@logbird/database';
 
 export const ENRICHMENT_FILTER_CANDIDATE = 'enrichment_query_candidate';
 
-function needsReview(filter: string): boolean {
+type StoredFilter = Parameters<typeof storedWebhookFilter>[0];
+
+function needsReview(filter: StoredFilter): boolean {
   try {
-    for (const atom of queryFieldAtoms(parseQueryExpression(filter))) {
+    for (const atom of queryFieldAtoms(parseQueryExpression(storedWebhookFilter(filter)))) {
       if (isEnrichmentQueryKey(atom.field)) return true;
     }
     return false;
@@ -19,14 +21,14 @@ export async function resolveEnrichmentFilterHolds(projectId?: string) {
   const pending = { filterReviewRequired: true, filterReviewReason: ENRICHMENT_FILTER_CANDIDATE };
   const candidates = await prisma.webhookEndpoint.findMany({
     where: { ...pending, projectId },
-    select: { id: true, filterQuery: true, updatedAt: true },
+    select: { id: true, filterQuery: true, changePairFilter: true, updatedAt: true },
     orderBy: { id: 'asc' },
     take: 32,
   });
-  for (const { id, filterQuery, updatedAt } of candidates) {
+  for (const { id, filterQuery, changePairFilter, updatedAt } of candidates) {
     await prisma.webhookEndpoint.updateMany({
-      where: { ...pending, id, filterQuery, updatedAt },
-      data: { filterReviewRequired: needsReview(filterQuery), filterReviewReason: null, updatedAt },
+      where: { ...pending, id, filterQuery, changePairFilter, updatedAt },
+      data: { filterReviewRequired: needsReview({ filterQuery, changePairFilter }), filterReviewReason: null, updatedAt },
     });
   }
 }

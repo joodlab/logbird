@@ -45,7 +45,9 @@ const MOVED = [
   'routes/about.tsx',
   'routes/contact.tsx',
   'routes/changelog.tsx',
-  'routes/product.tsx',
+  'routes/product.index.tsx',
+  'routes/product.demo.tsx',
+  'components/demo-history.tsx',
   'routes/cloud.tsx',
   'routes/security.tsx',
   'routes/self-hosting.tsx',
@@ -389,13 +391,14 @@ describe('content modules', () => {
     const openPublic = homeContent(
       state({ cloudOpen: true, signInUrl: 'https://app.example.test/login', githubUrl: 'https://github.example.test/acme/logbird/' }),
     );
-    expect(closedPrivate.hero.primaryCta.label).toBe('Join the waitlist');
+    expect(closedPrivate.hero.primaryCta).toEqual({ label: 'Open the demo', to: '/product/demo' });
+    expect(closedPrivate.hosting.cloud.primaryCta.label).toBe('Join the waitlist');
     expect(closedPrivate.hero.status).toBe('Source on GitHub — coming soon. Logbird Cloud is not open yet.');
     expect(closedPrivate.hero.lead).toContain('once the source opens, or join the waitlist for Logbird Cloud.');
     expect(closedPrivate.hero.signIn).toBeUndefined();
     expect(closedPrivate.hero.github).toBeUndefined();
     expect(closedPrivate.developers.otherStacks.link).toBeUndefined();
-    expect(openPublic.hero.primaryCta.label).toBe('Request access');
+    expect(openPublic.hosting.cloud.primaryCta.label).toBe('Request access');
     expect(openPublic.hero.lead).toMatch(/run it on your own servers, or ask for early access to Logbird Cloud\.$/);
     expect(openPublic.hero.signIn?.href).toBe('https://app.example.test/login');
     expect(openPublic.hero.github?.href).toBe('https://github.example.test/acme/logbird/');

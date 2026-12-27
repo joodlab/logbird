@@ -3,16 +3,17 @@ import { brandUrl } from './asset-url';
 import { OG_DESIGN_VERSION } from './asset-versions';
 import { type Post, postPath } from './publications';
 import { pageIndexable, siteIndexable } from './release';
-import { getPage, isReady, type SitePage, siteMap } from './site-map';
+import { getPage, isReady, ogWords, siteMap } from './site-map';
 export const canonicalHref = (path: string) => new URL(path, `${SITE_URL}/`).href;
 /**
- * An OG card's URL with a version of what scripts/og.ts draws for that slug: the words of the site-map page that owns
- * it (home's card words for home) and the card's design (OG_DESIGN_VERSION). Every page that shares a card, posts
+ * An OG card's URL with a version of what scripts/og.ts draws for that slug: the card words of the site-map page that
+ * owns it (`ogWords`) and the card's design (OG_DESIGN_VERSION). Every page that shares a card, posts
  * included, gets the same URL, and a changed card gets a new one instead of a cached old image.
  */
 export function ogImageHref(ogSlug: string) {
-  const page = siteMap.find((entry) => entry.ogSlug === ogSlug) as (SitePage & { ogTitle?: string; ogDescription?: string }) | undefined;
-  const words = page ? (ogSlug === 'home' ? `${page.ogTitle}|${page.ogDescription}` : `${page.title}|${page.description}`) : '';
+  const page = siteMap.find((entry) => entry.ogSlug === ogSlug);
+  const card = page && ogWords(page);
+  const words = card ? `${card.title}|${card.description}` : '';
   let hash = 0x81_1c_9d_c5;
   for (const char of `${OG_DESIGN_VERSION}|${ogSlug}|${words}`) {
     hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 0x01_00_01_93) >>> 0;

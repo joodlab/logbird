@@ -41,6 +41,18 @@ Stop the server's whole process tree when done. Never start the console or its s
   `/legal/privacy` or `/legal/terms` is taken back to `ready: false`: every page is `noindex`, `robots.txt`
   is `Disallow: /`, and `build:cloudflare` fails unless `LOGBIRD_WEB_ALLOW_INTERIM=1` (local previews only).
 
+### The demo (`/product/demo`)
+
+The page mounts the history kit from `packages/embed` on fictional events (`src/content/demo.ts`) through
+`createMemoryClient`: no server, token or network read. The view is in the URL (`src/lib/demo-view.ts`) and applies after
+mount, because one prerendered file serves every `?view=…`. Each view opened inside the history is its own history entry; the
+page's Back button goes back in that history, or to the sample booking when the view was opened from a link. The page lives under `/product` because the console proxy
+forwards only the listed first path segments (`apps/app/server/site-paths.ts`).
+
+The site resolves `@logbird/embed` through `paths` in `tsconfig.json`, not through a workspace dependency. The Docker
+image is built from `turbo prune @logbird/www`, which follows `package.json`: add `"@logbird/embed": "workspace:*"` (and
+the lockfile entry) before building that image, then remove the two `paths` entries.
+
 ## Configuration
 
 Only `WEB_*` variables reach the site (`src/env.ts` lists them; Turbo hashes them and every env file the loader reads, root `.env*` and `apps/www/.env*`, in `apps/www/turbo.json`, and a test keeps the list complete), so the
@@ -99,6 +111,8 @@ the result; the media build and `asset-versions.test.ts` refuse stale versions, 
 as written with an uncached fetch after a deploy.
 
 OG cards (`scripts/og.ts`, Satori + Resvg, local fonts) render one 1200×630 PNG per manifest slug into `public/og`.
+A card shows the page's title and description, or its `ogTitle` and `ogDescription` when `site-map.ts` sets them. Text is
+never cut: rendering fails when a card's words or shapes don't fit (`src/lib/og-cards.test.ts` checks every card).
 
 ## Verification tools
 

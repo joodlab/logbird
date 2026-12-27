@@ -1,14 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { queueAfterTransactionHook, runWithTransaction } from '@better-auth/core/context';
 import { SIGN_IN_CODE_TTL_SECONDS } from '@logbird/contracts';
-import { isWorkspaceNeedsOwnerError, prisma, WORKSPACE_NEEDS_OWNER } from '@logbird/database';
+import { isWorkspaceDeletingError, isWorkspaceNeedsOwnerError, Prisma, prisma, WORKSPACE_DELETING, WORKSPACE_NEEDS_OWNER } from '@logbird/database';
 import { clientIp, primaryRole } from '@logbird/email';
 import { sendMemberJoined, sendOrganizationInvitation, sendRoleChanged, sendSignInCode } from '@logbird/email/send';
 import { createEnv } from '@t3-oss/env-core';
-import { betterAuth } from 'better-auth';
+import { type BetterAuthOptions, betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { APIError, createAuthEndpoint, createAuthMiddleware, originCheckMiddleware } from 'better-auth/api';
 import { deleteSessionCookie } from 'better-auth/cookies';
-import { emailOTP, organization } from 'better-auth/plugins';
+import { organization as betterAuthOrganization, emailOTP, type OrganizationOptions } from 'better-auth/plugins';
 import { z } from 'zod';
 import { recordSessionSignIn } from './sign-in-audit';
 import { emailDomain, mayCreateAccount, mayCreateWorkspace } from './signup-policy';
@@ -74,22 +75,45 @@ async function signupAllowed(email: string, path: string) {
   return false;
 }
 const invalidCode = () => new APIError('BAD_REQUEST', { message: 'Invalid OTP', code: 'INVALID_OTP' });
-/** The client better-auth writes through: the trigger's last-owner refusal on member writes becomes a 409 sentence. */
-const ownerGuardedPrisma = prisma.$extends({
+/** The person deleted their account after this request read their session. */
+const accountIsGone = (error: unknown) => error instanceof Prisma.PrismaClientKnownRequestError && /member_userId_fkey/.test(error.message);
+async function explainRefusal<T>(write: Promise<T>) {
+  try {
+    return await write;
+  } catch (error) {
+    if (accountIsGone(error)) throw new APIError('UNAUTHORIZED', { message: 'Sign in to continue.', code: 'UNAUTHORIZED' });
+    const refusal = isWorkspaceNeedsOwnerError(error) ? WORKSPACE_NEEDS_OWNER : isWorkspaceDeletingError(error) ? WORKSPACE_DELETING : undefined;
+    if (refusal) throw new APIError('CONFLICT', { message: refusal.message, code: refusal.code.toUpperCase() });
+    throw error;
+  }
+}
+/**
+ * The client better-auth writes through: a trigger's refusal (the last owner leaving, or joining a workspace that is
+ * being deleted) becomes a 409 sentence.
+ */
+const guardedPrisma = prisma.$extends({
   query: {
-    member: {
-      async $allOperations({ args, query }) {
-        try {
-          return await query(args);
-        } catch (error) {
-          if (isWorkspaceNeedsOwnerError(error))
-            throw new APIError('CONFLICT', { message: WORKSPACE_NEEDS_OWNER.message, code: WORKSPACE_NEEDS_OWNER.code.toUpperCase() });
-          throw error;
-        }
-      },
-    },
+    member: { $allOperations: ({ args, query }) => explainRefusal(query(args)) },
+    invitation: { $allOperations: ({ args, query }) => explainRefusal(query(args)) },
   },
 });
+const adapterFor = (transaction: boolean) => prismaAdapter(guardedPrisma as unknown as typeof prisma, { provider: 'postgresql', transaction });
+let atomicAdapter: ReturnType<ReturnType<typeof adapterFor>> | undefined;
+/**
+ * better-auth writes a new workspace and then its owner as two commits. An account deleted in between, or a lost
+ * connection, left a workspace nobody could open and whose name stayed taken. In one transaction, the owner's row either
+ * makes the account deletion wait and then see the workspace, or fails and takes the workspace with it.
+ */
+const organization = ((options: OrganizationOptions) => {
+  const plugin = betterAuthOrganization(options);
+  const create = plugin.endpoints.createOrganization;
+  const atomic = (ctx: { context: { options: BetterAuthOptions } }) => {
+    atomicAdapter ??= adapterFor(true)(ctx.context.options);
+    return runWithTransaction(atomicAdapter, () => create(ctx as never));
+  };
+  plugin.endpoints.createOrganization = Object.assign(atomic, create);
+  return plugin;
+}) as typeof betterAuthOrganization;
 const displayName = (user: { name?: string | null; email: string }) => user.name?.trim() || user.email;
 /** Courtesy notifications must never fail the action that triggered them. */
 async function notify(kind: string, send: () => Promise<unknown>) {
@@ -109,7 +133,7 @@ export const auth = betterAuth({
   trustedOrigins: [env.APP_URL, ...env.TRUSTED_ORIGINS.split(',').filter(Boolean)],
   // Member writes that would leave a workspace without an owner are refused by a database trigger; better-auth would
   // answer that with a bare 500, so it becomes a 409 with a sentence here, at the one place its writes go through.
-  database: prismaAdapter(ownerGuardedPrisma as unknown as typeof prisma, { provider: 'postgresql' }),
+  database: adapterFor(false),
   advanced: {
     // Keep cookie request validation enabled in tests as well as production.
     disableOriginCheck: false,
@@ -171,14 +195,17 @@ export const auth = betterAuth({
     }),
     organization({
       // Deleting a workspace here would cascade its projects in Postgres but leave their events in ClickHouse, where
-      // nothing points at them and retention never reaches them. Closed until a deletion that purges each project first
-      // exists; an owner deletes projects one by one, which purges their events.
+      // nothing points at them and retention never reaches them. Workspaces are deleted through /api/workspace/deletion,
+      // which purges every project first. Never enable this.
       disableOrganizationDeletion: true,
       // Under AUTH_SIGNUP=restricted only approved domains may start workspaces, so admitted outsiders cannot invite strangers.
       allowUserToCreateOrganization: (user) => mayCreateWorkspace(user.email),
       organizationHooks: {
         afterCreateOrganization: async ({ organization, user }) => {
-          await record(organization.id, 'organization.created', user, { type: 'organization', id: organization.id, name: organization.name });
+          // The workspace is not committed yet, and may still not be.
+          await queueAfterTransactionHook(async () => {
+            await record(organization.id, 'organization.created', user, { type: 'organization', id: organization.id, name: organization.name });
+          });
         },
         beforeUpdateOrganization: async ({ organization: input }) => {
           if (input.name !== undefined || input.slug !== undefined)

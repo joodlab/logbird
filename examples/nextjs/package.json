@@ -1,0 +1,27 @@
+{
+  "name": "@logbird/example-nextjs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 4730 --hostname 127.0.0.1",
+    "start": "next build && next start --port 4730 --hostname 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "test": "dotenv -e ../../.env -- vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@logbird/example-booking-service": "workspace:*",
+    "@logbird/sdk": "workspace:*",
+    "next": "16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "22.20.8",
+    "@types/react": "^19.3.3",
+    "dotenv-cli": "^11.1.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "version": "0.6.1"
+}

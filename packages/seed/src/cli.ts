@@ -82,6 +82,7 @@ if (values.reset && database) {
       }
       if (await db.ingestReceipt.findFirst({ where: { projectId, confirmedAt: null, claimedAt: { not: null } }, select: { eventId: true } }))
         throw new Error('A write for this project is still unresolved. Retry the reset after ingest recovery.');
+      await database.assertDeletionAllowed(projectId, db);
       await database.cancelStagedRetention(projectId, db, 'Seed data was reset during the run; the next run retries.');
       const ch = createClickHouseClient();
       try {

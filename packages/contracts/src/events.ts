@@ -32,6 +32,12 @@ export const EVENT_LIMITS = {
   changeField: 256,
   /** Attribute keys indexed per event (fields outside the envelope, flattened). */
   attributes: 256,
+  /**
+   * UTF-16 code units of a change's record type, and of its record id, record version and commit id. A longer value is
+   * left out, never cut: a cut value could name another record.
+   */
+  changeRecordType: 64,
+  changeReference: 256,
   /** UTF-8 bytes of one attribute value that are indexed. */
   attributeBytes: 2048,
   /** Path segments of an attribute key: a deeper object is indexed as JSON text at this depth. */
@@ -71,6 +77,8 @@ export const REQUEST_LIMITS = {
   queryDepth: 16,
   /** Body of a viewer-token request (413 payload_too_large above). */
   viewerTokenBodyBytes: 16 * 1024,
+  /** Body of a capture-health report (413 payload_too_large above). */
+  captureHealthBodyBytes: 64 * 1024,
   /** Search `total` stops counting here (`totalExact: false`). */
   countCap: 10_001,
   /** Parents an event detail walks up `context.parentEventId`. */
@@ -105,10 +113,30 @@ export const targetInputSchema = z.looseObject({
   name: shortText.optional(),
 });
 
+export const CHANGE_COMMIT_STATES = ['committed', 'rolled_back', 'unknown'] as const;
+export const changeCommitStateSchema = z.enum(CHANGE_COMMIT_STATES);
+export type ChangeCommitState = z.infer<typeof changeCommitStateSchema>;
+const reference = z.union([z.string().min(1).max(EVENT_LIMITS.changeReference), z.number(), rawNumber]);
+
 export const changeInputSchema = z.object({
   field: z.string().min(1).max(EVENT_LIMITS.changeField),
   before: z.unknown().optional(),
   after: z.unknown().optional(),
+  record: z
+    .object({
+      type: z.string().min(1).max(EVENT_LIMITS.changeRecordType),
+      id: reference,
+      version: reference.optional().describe("The record's version once this change applied, as the source reports it."),
+    })
+    .optional()
+    .describe('The record this change belongs to. List it in targets too. Omit it when the source does not know.'),
+  commit: z
+    .object({
+      state: changeCommitStateSchema,
+      id: reference.optional().describe('What the source can look the commit up by, such as a transaction id.'),
+    })
+    .optional()
+    .describe('What the source knows about the write behind this change. Omit it when nothing was checked: outcome does not imply it.'),
 });
 
 const clientDeviceSchema = z.string().max(64).describe('Open device category. Known values include desktop, mobile, tablet, tv, bot and unknown.');
@@ -269,6 +297,30 @@ const changeKind = changeValueKindSchema
   )
   .optional();
 
+const eventChangeSchema = z.object({
+  field: z.string(),
+  before: changeText,
+  after: changeText,
+  beforeKind: changeKind,
+  afterKind: changeKind,
+  record: z
+    .object({
+      type: z.string(),
+      id: z.string(),
+      version: z.string().optional().describe("The record's version once this change applied, as the source reported it."),
+    })
+    .optional()
+    .describe(
+      "The record the source said this change belongs to. Omitted when it named none. Logbird never derives it from the event's targets, and it can name a record that is not one of them.",
+    ),
+  commit: z
+    .object({ state: changeCommitStateSchema, id: z.string().optional() })
+    .optional()
+    .describe(
+      'What the source stated about the write behind this change. Omitted when it stated nothing. Logbird never derives it from outcome and does not verify it.',
+    ),
+});
+
 /** Normalized event as returned by every read API. */
 export const eventSchema = z.object({
   id: z.string(),
@@ -287,7 +339,7 @@ export const eventSchema = z.object({
   tenant: z.object({ id: z.string(), name: z.string() }).nullable(),
   source: z.string().nullable(),
   targets: z.array(z.object({ type: z.string(), id: z.string(), name: z.string() })),
-  changes: z.array(z.object({ field: z.string(), before: changeText, after: changeText, beforeKind: changeKind, afterKind: changeKind })),
+  changes: z.array(eventChangeSchema),
   context: z.object({
     operationId: z.string(),
     parentEventId: z.string(),

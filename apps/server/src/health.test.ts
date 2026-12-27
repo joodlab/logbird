@@ -1,7 +1,10 @@
+import { checkWorkerProgress } from '@logbird/worker/progress-check';
 import { connection } from '@logbird/worker/queue';
 import { afterEach, expect, it, vi } from 'vitest';
 import { app } from './app';
 import { READINESS_TIMEOUT_MS } from './readiness';
+
+vi.mock('@logbird/worker/progress-check', () => ({ checkWorkerProgress: vi.fn() }));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -60,4 +63,25 @@ it('fails at once, without sending a PING, while the Redis client is disconnecte
   expect(ping).not.toHaveBeenCalled();
   status.mockRestore();
   expect((await app.request('/readyz')).status).toBe(200);
+});
+
+it('fails only for a monitor that asks about the worker, and tells it nothing but the status (#55)', async () => {
+  const progress = vi.mocked(checkWorkerProgress);
+  const report = (status: string) => ({ status, retention: { longestOverdue: [{ projectId: 'secret-project' }] } }) as never;
+  progress.mockResolvedValue(report('late'));
+  const routing = await app.request('/readyz');
+  expect(routing.status).toBe(200);
+  expect(await routing.json()).not.toHaveProperty('worker');
+  expect(progress).not.toHaveBeenCalled();
+
+  const monitor = await app.request('/readyz?require=worker');
+  expect(monitor.status).toBe(503);
+  const body = await monitor.text();
+  expect(JSON.parse(body)).toMatchObject({ status: 'degraded', worker: 'late', checks: { postgres: true } });
+  expect(body).not.toContain('secret-project');
+
+  progress.mockRejectedValue(new Error('QA outage'));
+  expect(await (await app.request('/readyz?require=worker')).json()).toMatchObject({ worker: 'unknown', status: 'degraded' });
+  progress.mockResolvedValue(report('ok'));
+  expect((await app.request('/readyz?require=worker')).status).toBe(200);
 });

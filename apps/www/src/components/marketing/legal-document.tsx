@@ -21,7 +21,6 @@ export function LegalDocument({ title, lead, sections }: { title: string; lead: 
   return (
     <>
       <PageHero
-        eyebrow={frame.eyebrow}
         lead={
           <>
             {lead}
@@ -36,7 +35,7 @@ export function LegalDocument({ title, lead, sections }: { title: string; lead: 
       />
       <div className="container-site grid gap-12 pb-24 lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] lg:gap-16">
         <nav aria-labelledby="legal-contents-title" className="lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:self-start">
-          <h2 className="eyebrow" id="legal-contents-title">
+          <h2 className="font-medium text-sm" id="legal-contents-title">
             {frame.contents}
           </h2>
           <ol className="mt-4 flex flex-col gap-2 text-sm">

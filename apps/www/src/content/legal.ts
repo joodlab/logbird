@@ -9,7 +9,6 @@ import { PRIVACY_EMAIL } from '../env';
  */
 export const legal = {
   document: {
-    eyebrow: 'Legal',
     /** "Effective <date>." under the lead. */
     effective: { before: 'Effective ', after: '.' },
     contents: 'Contents',

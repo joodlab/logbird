@@ -57,7 +57,8 @@ it.each(consoleMatrix.filter(([method, path]) => method !== 'GET' && path.starts
   (method, path, policy) => {
     const permissions = mutationPermissions.filter((permission) => permission.method === method && permission.path.test(path));
     expect(permissions).toHaveLength(1);
-    expect(permissions[0]?.roles).toEqual(policy === 'admin' ? ['owner', 'admin'] : ['owner', 'admin', 'member']);
+    const roles = policy === 'owner' ? ['owner'] : policy === 'admin' ? ['owner', 'admin'] : ['owner', 'admin', 'member'];
+    expect(permissions[0]?.roles).toEqual(roles);
   },
 );
 

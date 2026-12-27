@@ -2819,6 +2819,41 @@
           "other": ["[redacted]", "[redacted]", 3]
         }
       }
+    },
+    {
+      "name": "a change's record and commit keep their identifiers and lose only other matching fields",
+      "keys": "^(id|type|version|state|record|note)$",
+      "changeFields": "^guest$",
+      "replacement": null,
+      "values": { "patterns": [{ "pattern": "room-12" }] },
+      "input": {
+        "id": "e",
+        "action": "a",
+        "changes": [
+          {
+            "field": "guest",
+            "before": "Lina",
+            "after": "Sami",
+            "record": { "type": "room", "id": "room-12", "version": 7, "label": "Garden" },
+            "commit": { "state": "committed", "id": "room-12", "note": "n", "other": "room-12" }
+          }
+        ],
+        "metadata": { "record": { "id": "x" }, "commit": { "id": "x", "ref": "room-12" } }
+      },
+      "expected": {
+        "id": "e",
+        "action": "a",
+        "changes": [
+          {
+            "field": "guest",
+            "before": "[redacted]",
+            "after": "[redacted]",
+            "record": { "type": "room", "id": "room-12", "version": 7, "label": "[redacted]" },
+            "commit": { "state": "committed", "id": "room-12", "note": "[redacted]", "other": "[redacted]" }
+          }
+        ],
+        "metadata": { "record": "[redacted]", "commit": { "id": "[redacted]", "ref": "[redacted]" } }
+      }
     }
   ]
 }

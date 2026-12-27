@@ -105,6 +105,20 @@ internal static class EventJson
                     node["after"] = JsonTree.Clone(change.After);
                 }
 
+                if (change.Record is { } record)
+                {
+                    var recordNode = new JsonObject { ["type"] = record.Type, ["id"] = record.Id };
+                    Add(recordNode, "version", record.Version);
+                    node["record"] = recordNode;
+                }
+
+                if (change.Commit is { } commit)
+                {
+                    var commitNode = new JsonObject { ["state"] = commit.State };
+                    Add(commitNode, "id", commit.Id);
+                    node["commit"] = commitNode;
+                }
+
                 changes.Add((JsonNode)node);
             }
 

@@ -16,7 +16,6 @@ const impersonationSample = `{
 export const security = {
   samples: { impersonationSample },
   hero: {
-    eyebrow: 'Security',
     title: 'How Logbird handles your data.',
     lead: `An audit log holds sensitive history, so this page says what Logbird does with it and where each protection stops.${byRepo(SITE, {
       public: " The repository's `SECURITY.md` and `docs/SPEC.md` have the details.",
@@ -40,7 +39,6 @@ export const security = {
     ],
   },
   selfHost: {
-    eyebrow: 'Where data lives',
     title: 'Self-hosted, your events stay on your servers.',
     lead: "When you self-host, events are stored in your own ClickHouse, and workspaces, projects and keys in your own Postgres. The self-hosted software doesn't send usage data back to us. In the bundled deployment, the server connects out to the SMTP provider you choose and, when you add webhook endpoints, delivers events to them; it resolves an endpoint's hostname when you save it and before each delivery.",
     diagram: {
@@ -53,7 +51,6 @@ export const security = {
     },
   },
   retention: {
-    eyebrow: 'Retention',
     title: 'Expired events are permanently deleted.',
     bullets: [
       'Each project has a retention window, from 7 days to 10 years. New projects start at 90 days.',
@@ -64,7 +61,6 @@ export const security = {
     ],
   },
   isolation: {
-    eyebrow: 'Projects and keys',
     title: 'Every key belongs to one project and does one job.',
     features: {
       bound: { title: 'Project-bound keys', body: 'An API key works for exactly one project.' },
@@ -114,7 +110,6 @@ export const security = {
     },
   },
   sqlGuard: {
-    eyebrow: 'SQL mode',
     title: 'SQL search that can only read your project.',
     lead: "SQL mode accepts a single boolean `WHERE` expression. Four layers stand between it and other people's data.",
     steps: [
@@ -141,21 +136,18 @@ export const security = {
     },
   },
   roles: {
-    eyebrow: 'Roles',
     title: 'Permissions are checked by the server.',
     lead: "Owners and admins manage projects, keys, retention and invitations. Members search, export, save views and read workspace activity. Any action that isn't explicitly allowed is denied, for every role. The UI hides what you can't do, but the API is what enforces it.",
     codes: { title: 'One-time sign-in codes', body: 'Sign-in is by a one-time code sent by email. There are no passwords to leak.' },
     limited: { title: 'Rate-limited sign-in', body: 'Sign-in requests are rate-limited per client.' },
   },
   impersonation: {
-    eyebrow: 'Impersonation',
     title: 'When staff act for a customer, both names are recorded.',
     lead: 'Send the staff member as `impersonator` and keep the customer as `actor`. The event detail shows both. Search `impersonator:*` to list every event done on someone\'s behalf. In the console, those rows are marked "via support", the "Done by support" filter lists them, and each support agent has a page with everything they did while signed in as a customer.',
     codeTitle: 'Support changes a rate for Lina',
     note: 'Lina stays the actor. Omar, from support, is on the event as the impersonator.',
   },
   selfAudit: {
-    eyebrow: 'Workspace activity',
     title: 'Logbird records its own management actions.',
     lead: 'Logbird records management actions (projects, keys, retention, invitations) in workspace activity. Every member can read it.',
     actions: ['project.created', 'api_key.created', 'api_key.revoked', 'project.retention.changed'],
@@ -163,7 +155,6 @@ export const security = {
     caption: 'Examples of management actions in the activity stream.',
   },
   limits: {
-    eyebrow: 'Rate limits and delivery',
     title: 'Bounded by design.',
     bullets: [
       'Each project has its own ingest and read rate limits, shared across replicas through Redis.',
@@ -174,7 +165,6 @@ export const security = {
     ],
   },
   reporting: {
-    eyebrow: 'Responsible disclosure',
     title: 'Report a vulnerability privately.',
     /** The security contact (components/marketing/security-contact.tsx) sits between these two. */
     before: "Please don't post details in a public issue. ",
@@ -183,7 +173,6 @@ export const security = {
     email: SECURITY_EMAIL ? { href: `mailto:${SECURITY_EMAIL}`, label: `Email ${SECURITY_EMAIL}` } : undefined,
   },
   dontClaim: {
-    eyebrow: "What we don't claim",
     title: 'No certifications yet.',
     body: "Logbird doesn't hold SOC 2, ISO 27001 or any other certification today, and we don't claim that using it makes you compliant with any law or standard. Logbird can help you answer an auditor's questions: who did what, when, in which account, and what changed. The rest of the work is yours, and we'll say so plainly.",
   },

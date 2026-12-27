@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -122,6 +123,35 @@ public class LogbirdClientTests
         Assert.Equal("""[{"field":"status","before":"draft","after":"sent"},{"field":"limit","before":24,"after":48},{"field":"note","after":"new"},{"field":"old","before":null}]""", e.GetProperty("changes").GetRawText());
         Assert.Equal("op_1", e.GetProperty("context").GetProperty("operationId").GetString());
         Assert.Equal(3, e.GetProperty("metadata").GetProperty("seats").GetInt32());
+    }
+
+    [Fact]
+    public async Task Sends_the_record_and_commit_stated_on_each_change()
+    {
+        await using var h = new Harness();
+        var room = new ChangeRecord("room", "12") { Version = "7" };
+        var committed = new ChangeCommit(ChangeCommitState.Committed) { Id = "tx_1" };
+        var e = new AuditEvent("rooms.updated")
+        {
+            Changes =
+            {
+                new AuditChange("rate", 1, 2).AttributedTo(room, committed),
+                AuditChange.Set("rate", 3).AttributedTo(new ChangeRecord("room", "13")),
+                new AuditChange("rate", 4, 5).AttributedTo(null, new ChangeCommit(ChangeCommitState.Unknown)),
+                new AuditChange("rate", 6, 7),
+            },
+        };
+        h.Client.Track(e.Clone());
+        h.Client.Track(new AuditEvent("room.updated")
+        {
+            Changes = AuditChanges.Between(new JsonObject { ["rate"] = 1 }, new JsonObject { ["rate"] = 2 }, new ChangesOptions { Record = room, Commit = committed }),
+        });
+        Assert.True(await h.Client.FlushAsync());
+        var sent = h.Requests.SelectMany(request => request.Events).Select(item => item.GetProperty("changes").GetRawText()).ToList();
+        Assert.Equal(
+            """[{"field":"rate","before":1,"after":2,"record":{"type":"room","id":"12","version":"7"},"commit":{"state":"committed","id":"tx_1"}},{"field":"rate","after":3,"record":{"type":"room","id":"13"}},{"field":"rate","before":4,"after":5,"commit":{"state":"unknown"}},{"field":"rate","before":6,"after":7}]""",
+            sent[0]);
+        Assert.Equal("""[{"field":"rate","before":1,"after":2,"record":{"type":"room","id":"12","version":"7"},"commit":{"state":"committed","id":"tx_1"}}]""", sent[1]);
     }
 
     [Fact]

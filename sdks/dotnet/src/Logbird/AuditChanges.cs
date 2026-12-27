@@ -27,6 +27,12 @@ public sealed class ChangesOptions
 
     /// <summary>Maximum number of changes returned, capped at 256.</summary>
     public int Limit { get; init; } = AuditChanges.MaxChanges;
+
+    /// <summary>The record both versions belong to, stated on every change returned. For events that change several records.</summary>
+    public ChangeRecord? Record { get; init; }
+
+    /// <summary>What is known about the write that saved the new version, stated on every change returned.</summary>
+    public ChangeCommit? Commit { get; init; }
 }
 
 /// <summary>Produces owned before/after values for the fields of a record that changed.</summary>
@@ -74,4 +80,6 @@ internal sealed class ComparedChanges : List<AuditChange>
     public int Omitted { get; set; }
 
     public bool TraversalTruncated { get; set; }
+
+    public bool IsCut => Omitted > 0 || TraversalTruncated;
 }

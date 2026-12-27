@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isEnrichmentQueryKey, MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES } from './query-syntax';
+import { isEnrichmentQueryKey, MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES } from './query-syntax';
 
 // Zod-free, so the query parser (query-syntax.ts) can be bundled into the SDK without zod.
 export { QUERY_DIALECT_PREFIX } from './query-dialect';
@@ -48,7 +48,7 @@ export type QueryErrorDetails = z.infer<typeof queryErrorDetailsSchema>;
 /* Field catalog (autocomplete + docs; query lang and SQL mode)        */
 /* ------------------------------------------------------------------ */
 
-export const QUERY_FIELD_TYPES = ['string', 'number', 'date', 'array', 'text', 'record'] as const;
+export const QUERY_FIELD_TYPES = ['string', 'number', 'date', 'array', 'text', 'record', 'change'] as const;
 export type QueryFieldType = (typeof QUERY_FIELD_TYPES)[number];
 
 export interface QueryFieldInfo {
@@ -114,6 +114,18 @@ export const QUERY_FIELDS: readonly QueryFieldInfo[] = [
     description: 'A changed value after the change, as stored text (any change of the event)',
     suggest: 'none',
   },
+  {
+    key: 'change.before',
+    type: 'change',
+    description: 'A field and its value before, on the same change (field:value)',
+    suggest: 'none',
+  },
+  {
+    key: 'change.after',
+    type: 'change',
+    description: 'A field and its value after, on the same change (field:value)',
+    suggest: 'none',
+  },
   { key: 'operation', type: 'string', column: 'operation_id', description: 'Operation that grouped the work', suggest: 'none' },
   { key: 'parent', type: 'string', column: 'parent_event_id', description: 'Causing event id', suggest: 'none' },
   { key: 'request', type: 'string', column: 'request_id', description: 'Request id', suggest: 'none' },
@@ -160,7 +172,7 @@ export const isUnknownChangesKey = (field: string) => {
   return (lower === 'changes' || lower.startsWith('changes.')) && !QUERY_FIELDS.some((f) => f.key === field || f.aliases?.includes(field));
 };
 export const CHANGES_FIELD_HINT =
-  'Use changes.field, changes.before or changes.after (lower case). Changes are not attributes, so another changes.* key never matches; use attr.<key> for a literal attribute.';
+  'Use changes.field, changes.before or changes.after (lower case), or change.after:<field>:<value> for a field and its value together. Changes are not attributes, so another changes.* key never matches; use attr.<key> for a literal attribute.';
 
 export function unknownQueryFieldHint(field: string): string | undefined {
   if (isUnknownChangesKey(field)) return CHANGES_FIELD_HINT;
@@ -389,7 +401,7 @@ export const SQL_ALLOWED_FUNCTIONS = [
 export const suggestQuerySchema = z.object({
   /** A QUERY_FIELDS key/alias, or an attribute key (`attr.metadata.plan` / `metadata.plan`). */
   field: z.string().min(1).max(256),
-  q: z.string().max(MAX_QUERY_BYTES_WITH_ENRICHMENT_PREFIXES).optional(),
+  q: z.string().max(MAX_QUERY_BYTES_WITH_ATTRIBUTE_PREFIXES).optional(),
   lang: queryLangSchema.optional(),
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),

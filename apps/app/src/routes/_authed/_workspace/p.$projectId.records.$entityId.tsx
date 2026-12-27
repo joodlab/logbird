@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useCallback } from 'react';
 import { z } from 'zod';
 import { EntityProfile } from '@/components/entities/entity-profile';
+import type { RecordChangesState } from '@/components/entities/record-change-history';
 import { DEFAULT_COLUMNS } from '@/components/explorer/columns';
 import type { ExplorerState } from '@/components/explorer/explorer';
 import { entityProfileQuery } from '@/lib/api/queries';
@@ -9,7 +10,18 @@ import { DEFAULT_RANGE, isValidRange } from '@/lib/range';
 import { useRange } from '@/lib/use-range';
 
 export const Route = createFileRoute('/_authed/_workspace/p/$projectId/records/$entityId')({
-  validateSearch: z.object({ q: z.string().optional(), ev: z.string().optional(), live: z.boolean().optional(), targetType: z.string().optional() }),
+  validateSearch: z.object({
+    q: z.string().optional(),
+    ev: z.string().optional(),
+    live: z.boolean().optional(),
+    targetType: z.string().optional(),
+    // The history's Changes view: the moment shown, the earlier one it is compared with, the open field and the environment.
+    view: z.literal('changes').optional().catch(undefined),
+    at: z.iso.datetime().optional().catch(undefined),
+    since: z.iso.datetime().optional().catch(undefined),
+    field: z.string().optional(),
+    env: z.string().optional(),
+  }),
   staticData: { crumb: 'Records', range: true, keepChosenRange: true },
   loaderDeps: ({ search }) => ({ range: search.range, targetType: search.targetType }),
   loader: ({ context, params, deps }) => {
@@ -40,8 +52,22 @@ function ProfilePage() {
       }),
     [navigate],
   );
+  const onChangesChange = useCallback(
+    ({ open, ...patch }: RecordChangesState & { open?: boolean }) =>
+      navigate({
+        // Opening a field or an event is a look, not a step back in history.
+        replace: Object.keys(patch).every((k) => k === 'ev' || k === 'field') && open === undefined,
+        search: (prev) => ({ ...prev, ...patch, ...(open === undefined ? {} : { view: open ? ('changes' as const) : undefined }) }),
+      }),
+    [navigate],
+  );
   return (
     <EntityProfile
+      changes={{
+        open: search.view === 'changes',
+        state: { at: search.at, since: search.since, field: search.field, env: search.env, ev: search.ev },
+        onChange: onChangesChange,
+      }}
       entityId={entityId}
       onTimelineChange={onChange}
       projectId={projectId}

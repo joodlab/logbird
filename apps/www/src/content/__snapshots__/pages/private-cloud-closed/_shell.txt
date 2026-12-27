@@ -11,21 +11,21 @@ text:
 Skip to content
 [region: header]
 Product
+Demo
 Developers
 Self-host
 Cloud
 Pricing
 Open source
-Compare
 [sr-only] Color theme
 Join the waitlist
 Product
+Demo
 Developers
 Self-host
 Cloud
 Pricing
 Open source
-Compare
 Join the waitlist
 Theme
 [sr-only] Color theme
@@ -35,6 +35,7 @@ Retrace every step.
 The audit log for your product. The source opens soon.
 Product
 Product tour
+Demo
 Cloud
 Pricing
 Compliance evidence
@@ -49,7 +50,7 @@ All comparisons
 Retraced
 WorkOS Audit Logs
 Pangea
-Bemi
+PgStack (formerly Bemi)
 Resources
 Changelog
 Company
@@ -67,23 +68,24 @@ Skip to content → #main
 [region: header]
 (no text) [aria-label: Logbird home] → /
 Product → /product
+Demo → /product/demo
 Developers → /developers
 Self-host → /self-hosting
 Cloud → /cloud
 Pricing → /pricing
 Open source → /open-source
-Compare → /compare
 Join the waitlist → /contact
 Product → /product
+Demo → /product/demo
 Developers → /developers
 Self-host → /self-hosting
 Cloud → /cloud
 Pricing → /pricing
 Open source → /open-source
-Compare → /compare
 Join the waitlist → /contact
 [region: footer]
 Product tour → /product
+Demo → /product/demo
 Cloud → /cloud
 Pricing → /pricing
 Compliance evidence → /use-cases/compliance-evidence
@@ -96,7 +98,7 @@ All comparisons → /compare
 Retraced → /compare/retraced
 WorkOS Audit Logs → /compare/workos-audit-logs
 Pangea → /compare/pangea
-Bemi → /compare/bemi
+PgStack (formerly Bemi) → /compare/bemi
 Changelog → /changelog
 Security → /security
 About → /about

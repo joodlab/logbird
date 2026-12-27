@@ -6,7 +6,10 @@ import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { formatAxis } from '@/lib/format';
 import { useConsoleZone } from '@/lib/time-zone';
 import { OutcomeTooltip } from './chart-tooltip';
-import { outcomeChartConfig, SERIES, type SeriesKey, timeTicks, toSeries } from './outcome-series';
+import { isIsolated, outcomeChartConfig, SERIES, type SeriesKey, timeTicks, toSeries } from './outcome-series';
+
+/** Side of the square that marks an isolated point. */
+const DOT = 6;
 
 interface OutcomeAreaChartProps {
   data: HistogramResponse | undefined;
@@ -34,14 +37,6 @@ export function OutcomeAreaChart({ data, height = 240, onSelectOutcome, classNam
           data={rows}
           margin={{ top: 8, right: 16, bottom: 0, left: 0 }}
         >
-          <defs>
-            {SERIES.map((k) => (
-              <linearGradient id={`fill-${k}`} key={k} x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor={`var(--color-${k})`} stopOpacity={k === 'success' ? 0.26 : 0.8} />
-                <stop offset="100%" stopColor={`var(--color-${k})`} stopOpacity={k === 'success' ? 0.03 : 0.55} />
-              </linearGradient>
-            ))}
-          </defs>
           <CartesianGrid stroke="var(--border)" strokeDasharray="0" vertical={false} />
           <XAxis
             axisLine={false}
@@ -73,8 +68,15 @@ export function OutcomeAreaChart({ data, height = 240, onSelectOutcome, classNam
               activeDot={false}
               className={onSelectOutcome ? 'cursor-pointer' : undefined}
               dataKey={k}
-              fill={`url(#fill-${k})`}
-              fillOpacity={hover && hover !== k ? 0.35 : 1}
+              dot={({ cx = 0, cy = 0, index }) =>
+                isIsolated(rows, index, k) ? (
+                  <rect data-outcome={k} fill={`var(--color-${k})`} height={DOT} key={index} width={DOT} x={cx - DOT / 2} y={cy - DOT / 2} />
+                ) : (
+                  <g key={index} />
+                )
+              }
+              fill={`var(--color-${k})`}
+              fillOpacity={(k === 'success' ? 0.2 : 0.7) * (hover && hover !== k ? 0.35 : 1)}
               isAnimationActive={false}
               key={k}
               onClick={() => onSelectOutcome?.(k)}
@@ -86,7 +88,7 @@ export function OutcomeAreaChart({ data, height = 240, onSelectOutcome, classNam
               stroke={k === 'success' ? `var(--color-${k})` : 'none'}
               strokeOpacity={hover && hover !== k ? 0.4 : 1}
               strokeWidth={1.5}
-              type="monotone"
+              type="linear"
             />
           ))}
         </AreaChart>
@@ -102,7 +104,7 @@ export function OutcomeAreaChart({ data, height = 240, onSelectOutcome, classNam
             onMouseLeave={() => setHover(null)}
             type="button"
           >
-            <span className="size-2 rounded-[2px]" style={{ background: outcomeChartConfig[k].color }} />
+            <span className="size-2" style={{ background: outcomeChartConfig[k].color }} />
             {outcomeChartConfig[k].label}
           </button>
         ))}

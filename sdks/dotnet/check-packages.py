@@ -1,13 +1,19 @@
 """Checks the packed .NET packages before they are uploaded or published (issue #208).
 
-Usage: python3 check-packages.py <folder with the .nupkg files> [expected version]
+Usage: python3 check-packages.py [--with-outbox] <folder with the .nupkg files> [expected version]
+
+Logbird and Logbird.AspNetCore are the released packages. Logbird.EntityFrameworkCore is packed by CI but not released, so
+the folder may hold it only with --with-outbox, which then requires it. The release job does not pass that option.
 
 It requires, reading each package's manifest as XML:
-- exactly one Logbird and one Logbird.AspNetCore package in the folder, each with a non-empty version that matches its
-  file name, both with the same version (and the expected version, when given);
-- dependency groups for exactly the target frameworks Logbird.AspNetCore ships (its lib/<tfm>/ folders, matched by exact
-  name), each with exactly one Logbird dependency, at exactly that version ([x.y.z]) and with exclude="Build,Analyzers";
-- in both packages, exactly one <icon> element anywhere in the nuspec, a direct child of <metadata> in the nuspec
+- exactly one of each of those packages in the folder and no other, each with a non-empty version that matches its file
+  name, all with the same version (and the expected version, when given);
+- dependency groups for exactly the target frameworks a package that needs Logbird ships (its lib/<tfm>/ folders, matched
+  by exact name), each with exactly one Logbird dependency with exclude="Build,Analyzers": at exactly that version
+  ([x.y.z]) for Logbird.AspNetCore, and at that version or later (x.y.z) for Logbird.EntityFrameworkCore;
+- for Logbird.EntityFrameworkCore, no dependency other than Logbird, EF Core Relational and the hosting abstractions: the
+  application chooses the version of the PostgreSQL provider;
+- in every package, exactly one <icon> element anywhere in the nuspec, a direct child of <metadata> in the nuspec
   namespace, naming by its exact relative path (case included; no drive, root, empty, "." or ".." segment) a file the
   package carries, whose bytes are those of the repository's logbird-icon.png; that file itself must be a complete,
   valid 128x128 PNG (every chunk's CRC, IHDR first, IEND last, image data that inflates to exactly 128 rows, each row
@@ -27,6 +33,7 @@ It requires, reading each package's manifest as XML:
 NuGet package ids are case-insensitive, so ids are compared case-insensitively everywhere.
 
 Logbird.AspNetCore calls Logbird's internal members, so a version range could bind to a Logbird build without them.
+Logbird.EntityFrameworkCore calls only public ones, whose compatibility package validation checks.
 """
 
 import json
@@ -39,6 +46,8 @@ import zipfile
 from pathlib import Path
 
 EXCLUDE = {"Build", "Analyzers"}
+OUTBOX = "Logbird.EntityFrameworkCore"
+OUTBOX_DEPENDENCIES = {"logbird", "microsoft.entityframeworkcore.relational", "microsoft.extensions.hosting.abstractions"}
 
 
 def local(tag):
@@ -392,9 +401,49 @@ def text(metadata, name, package):
     return value
 
 
+def check_dependencies(package, metadata, frameworks, wanted, allowed=None):
+    """Exactly one dependency group for each shipped framework, each with one Logbird dependency of the wanted version."""
+    if not frameworks:
+        raise SystemExit(f"{package.name}: ships no lib/<framework>/ folder")
+    groups = {}
+    for dependencies in children(metadata, "dependencies"):
+        if [child for child in dependencies if local(child.tag) == "dependency"]:
+            raise SystemExit(f"{package.name}: dependencies outside a target framework group")
+        for group in children(dependencies, "group"):
+            groups.setdefault((group.get("targetFramework") or "").lower(), []).append(group)
+
+    # The declared groups must be exactly the shipped frameworks, by exact name: no group a consumer could select that
+    # this check does not see, and no shipped framework without its group.
+    shipped = {framework.lower() for framework in frameworks}
+    if set(groups) != shipped:
+        raise SystemExit(f"{package.name}: dependency groups {sorted(groups)} do not match the shipped frameworks {sorted(shipped)}")
+
+    for framework in frameworks:
+        matching = groups[framework.lower()]
+        if len(matching) != 1:
+            raise SystemExit(f"{package.name}: expected one dependency group for {framework}, found {len(matching)}")
+        ids = [(d.get("id") or "").lower() for d in children(matching[0], "dependency")]
+        logbird = [d for d in children(matching[0], "dependency") if (d.get("id") or "").lower() == "logbird"]
+        if len(logbird) != 1:
+            raise SystemExit(f"{package.name}: the {framework} group has {len(logbird)} Logbird dependencies, expected one")
+        version = logbird[0].get("version")
+        exclude = {part.strip() for part in (logbird[0].get("exclude") or "").split(",") if part.strip()}
+        if version != wanted:
+            raise SystemExit(f"{package.name}: the {framework} group depends on Logbird {version}, not {wanted}")
+        if exclude != EXCLUDE:
+            raise SystemExit(f"{package.name}: the {framework} Logbird dependency excludes {sorted(exclude)}, expected {sorted(EXCLUDE)}")
+        if allowed is not None and sorted(ids) != sorted(allowed):
+            raise SystemExit(f"{package.name}: the {framework} group depends on {sorted(ids)}, expected {sorted(allowed)}")
+
+
 def main():
-    folder = Path(sys.argv[1])
-    expected = sys.argv[2] if len(sys.argv) > 2 else None
+    arguments = sys.argv[1:]
+    with_outbox = "--with-outbox" in arguments
+    if with_outbox:
+        arguments.remove("--with-outbox")
+    folder = Path(arguments[0])
+    expected = arguments[1] if len(arguments) > 1 else None
+    required = ["Logbird", "Logbird.AspNetCore", *([OUTBOX] if with_outbox else [])]
     packages = {}
     for package in sorted(folder.glob("*.nupkg")):
         root, metadata, frameworks = manifest(package)
@@ -404,54 +453,38 @@ def main():
             raise SystemExit(f"{package.name}: the file name does not match its manifest ({package_id} {version})")
         packages.setdefault(package_id.lower(), []).append((package, metadata, frameworks, version, root))
 
-    for package_id in ("Logbird", "Logbird.AspNetCore"):
+    for package_id in required:
         found = packages.get(package_id.lower(), [])
         if len(found) != 1:
             raise SystemExit(f"expected exactly one {package_id} package (any casing) in {folder}, found {len(found)}: {[p.name for p, *_ in found]}")
+    others = sorted(set(packages) - {package_id.lower() for package_id in required})
+    if others:
+        raise SystemExit(f"{folder} also holds {others}, which this check was not asked to accept")
+    checked = {package_id: packages[package_id.lower()][0] for package_id in required}
 
     check_png(ICON.read_bytes(), f"the repository icon {ICON.name}")
-    icons = [check_icon(package, root, metadata) for package, metadata, _, _, root in (packages["logbird"][0], packages["logbird.aspnetcore"][0])]
+    for package, metadata, _, _, root in checked.values():
+        check_icon(package, root, metadata)
 
-    _, _, _, logbird_version, _ = packages["logbird"][0]
-    aspnet, metadata, frameworks, aspnet_version, _ = packages["logbird.aspnetcore"][0]
-    if aspnet_version != logbird_version:
-        raise SystemExit(f"Logbird is {logbird_version} but Logbird.AspNetCore is {aspnet_version}")
+    logbird_version = checked["Logbird"][3]
+    for package_id, (_, _, _, version, _) in checked.items():
+        if version != logbird_version:
+            raise SystemExit(f"Logbird is {logbird_version} but {package_id} is {version}")
     if expected is not None and logbird_version != expected:
         raise SystemExit(f"the packages are {logbird_version}, not the expected {expected}")
-    if not frameworks:
-        raise SystemExit(f"{aspnet.name}: ships no lib/<framework>/ folder")
-
-    groups = {}
-    for dependencies in children(metadata, "dependencies"):
-        if [child for child in dependencies if local(child.tag) == "dependency"]:
-            raise SystemExit(f"{aspnet.name}: dependencies outside a target framework group")
-        for group in children(dependencies, "group"):
-            groups.setdefault((group.get("targetFramework") or "").lower(), []).append(group)
-
-    # The declared groups must be exactly the shipped frameworks, by exact name: no group a consumer could select that
-    # this check does not see, and no shipped framework without its group.
-    shipped = {framework.lower() for framework in frameworks}
-    if set(groups) != shipped:
-        raise SystemExit(f"{aspnet.name}: dependency groups {sorted(groups)} do not match the shipped frameworks {sorted(shipped)}")
 
     pinned = f"[{logbird_version}]"
-    for framework in frameworks:
-        matching = groups[framework.lower()]
-        if len(matching) != 1:
-            raise SystemExit(f"{aspnet.name}: expected one dependency group for {framework}, found {len(matching)}")
-        logbird = [d for d in children(matching[0], "dependency") if (d.get("id") or "").lower() == "logbird"]
-        if len(logbird) != 1:
-            raise SystemExit(f"{aspnet.name}: the {framework} group has {len(logbird)} Logbird dependencies, expected one")
-        version = logbird[0].get("version")
-        exclude = {part.strip() for part in (logbird[0].get("exclude") or "").split(",") if part.strip()}
-        if version != pinned:
-            raise SystemExit(f"{aspnet.name}: the {framework} group depends on Logbird {version}, not exactly {pinned}")
-        if exclude != EXCLUDE:
-            raise SystemExit(f"{aspnet.name}: the {framework} Logbird dependency excludes {sorted(exclude)}, expected {sorted(EXCLUDE)}")
+    aspnet, metadata, frameworks, _, _ = checked["Logbird.AspNetCore"]
+    check_dependencies(aspnet, metadata, frameworks, pinned)
+    depends = f"Logbird.AspNetCore depends on exactly Logbird {pinned} for {', '.join(frameworks)}"
+    if with_outbox:
+        outbox, metadata, frameworks, _, _ = checked[OUTBOX]
+        check_dependencies(outbox, metadata, frameworks, logbird_version, OUTBOX_DEPENDENCIES)
+        depends += f"; {OUTBOX} depends on Logbird {logbird_version} or later for {', '.join(frameworks)}, and on no database provider"
 
-    dlls = sum(check_paths(package) for package, *_ in (packages["logbird"][0], packages["logbird.aspnetcore"][0]))
+    dlls = sum(check_paths(package) for package, *_ in checked.values())
 
-    print(f"Logbird {logbird_version} and Logbird.AspNetCore {aspnet_version}: Logbird.AspNetCore depends on exactly Logbird {pinned} for {', '.join(frameworks)}; both carry their 128x128 PNG icon ({', '.join(icons)}); all {dlls} DLLs and their PDBs carry CI-mapped /_/ paths")
+    print(f"{', '.join(required)} {logbird_version}: {depends}; each carries the 128x128 PNG icon; all {dlls} DLLs and their PDBs carry CI-mapped /_/ paths")
 
 
 if __name__ == "__main__":

@@ -326,7 +326,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
 
             if (added is not null)
             {
-                if (source.ChangeComparison is { } comparison && (comparison.Omitted > 0 || comparison.TraversalTruncated))
+                if (source.HasCutComparison)
                 {
                     Warn(eventId, eventAction, "changes_truncated", "Logbird's change comparison exceeded its traversal or output limit.");
                 }
@@ -590,7 +590,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
         {
             _closing = true;
             Signal();
-            var finished = await Task.WhenAny(_loop, Task.Delay(_shutdownTimeout)).ConfigureAwait(false) == _loop;
+            var finished = await TimedWait.WithinAsync(_loop, _shutdownTimeout).ConfigureAwait(false);
             if (!finished)
             {
                 // Cancellation runs the handlers' callbacks synchronously; one that throws or blocks must not stop
@@ -606,7 +606,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
                         Report(new LogbirdDeliveryException("Logbird shutdown step failed: " + e.GetType().Name));
                     }
                 });
-                await Task.WhenAny(_loop, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
+                await TimedWait.WithinAsync(_loop, TimeSpan.FromSeconds(2)).ConfigureAwait(false);
             }
         }
         catch (Exception e)
@@ -621,7 +621,7 @@ public sealed partial class LogbirdClient : ILogbirdClient, IAsyncDisposable, ID
         // Let OnDrop/OnError see what shutdown reported, without letting a blocked callback hold shutdown.
         try
         {
-            await Task.WhenAny(_notifier.WaitAsync(CancellationToken.None), Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
+            await TimedWait.WithinAsync(_notifier.WaitAsync(CancellationToken.None), TimeSpan.FromSeconds(5)).ConfigureAwait(false);
         }
         catch (Exception)
         {

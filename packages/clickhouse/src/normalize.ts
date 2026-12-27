@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
+  CHANGE_COMMIT_STATES,
+  type ChangeCommitState,
   type ChangeValueKind,
   canonicalDecimal,
   EVENT_LIMITS,
@@ -127,6 +129,63 @@ function verifiedChangeKinds(
   return kinds;
 }
 const isNumber = (v: unknown) => typeof v === 'number' || isRawJson(v);
+/** An id kept whole or not at all ('' then): cutting or repairing it could turn it into another record's id. */
+function wholeText(v: unknown, cap: number): string {
+  const text = textOf(v, cap, true);
+  return typeof v === 'string' && text !== v.trim() ? '' : text;
+}
+/**
+ * The record and commit evidence stated on each indexed change, one entry per change in every array, or empty arrays when
+ * no change states any. Only what the producer wrote on that change counts: nothing here reads targets or outcome.
+ * `unusable` is how many changes stated something that could not be kept.
+ */
+function changeAttribution(wireChanges: unknown[], indexedFields: unknown[]) {
+  const columns = {
+    changes_record_type: [] as string[],
+    changes_record_id: [] as string[],
+    changes_record_version: [] as string[],
+    changes_commit_state: [] as ('unstated' | ChangeCommitState)[],
+    changes_commit_id: [] as string[],
+  };
+  let stated = false;
+  let unusable = 0;
+  // An in-process toJSON hook can make the stored payload disagree with the indexed changes: claim nothing for them then.
+  const aligned = Math.min(wireChanges.length, EVENT_LIMITS.changes) === indexedFields.length;
+  for (const [index, field] of indexedFields.entries()) {
+    const change = object(wireChanges[index]);
+    const own = aligned && change.field === field ? change : {};
+    let dropped = false;
+    const keep = (v: unknown) => {
+      const text = wholeText(v, EVENT_LIMITS.changeReference);
+      if (!text && v !== undefined && v !== null) dropped = true;
+      return text;
+    };
+    const record = object(own.record);
+    let type = typeof record.type === 'string' ? wholeText(record.type, EVENT_LIMITS.changeRecordType) : '';
+    let id = wholeText(record.id, EVENT_LIMITS.changeReference);
+    let version = '';
+    if (type && id) version = keep(record.version);
+    else {
+      // Half a record names none.
+      type = '';
+      id = '';
+      if (own.record !== undefined && own.record !== null) dropped = true;
+    }
+    const commit = object(own.commit);
+    const state = CHANGE_COMMIT_STATES.find((known) => known === commit.state);
+    const commitId = state ? keep(commit.id) : '';
+    if (!state && own.commit !== undefined && own.commit !== null) dropped = true;
+    columns.changes_record_type.push(type);
+    columns.changes_record_id.push(id);
+    columns.changes_record_version.push(version);
+    columns.changes_commit_state.push(state ?? 'unstated');
+    columns.changes_commit_id.push(commitId);
+    if (id || state) stated = true;
+    if (dropped) unusable++;
+  }
+  if (!stated) for (const column of Object.values(columns)) column.length = 0;
+  return { columns, unusable };
+}
 // executor.attempt truncated toward zero from the exact decimal (1.99999999999999999 is 1, not 2), clamped to UInt16
 // as JSON.parse gave (1e400 is 65535, negatives 0). Legacy (pre-v1) columns keep the double conversion.
 function attemptOf(v: unknown, legacy: boolean): number {
@@ -330,16 +389,9 @@ export function normalizeEvent(input: unknown, ctx: { projectId: string; receive
   // Cuts of targets, changes and change field names: the event is kept whole in payload; the indexed columns hold
   // the first ones. Each cut is recorded on the event (reserved attributes, counts only) and returned as a warning.
   // Legacy columns are frozen as the pre-v1 normalizer wrote them, which recorded no cuts.
-  const warning =
-    [
-      occurredAtProblem ? `${occurredAtProblem}; stored at receive time` : null,
-      isNumber(e.id) ? 'Numeric id is not a stable event id; send a string id for safe retries.' : null,
-    ]
-      .filter(Boolean)
-      .join('; ') || null;
   // A numeric id is not a stable id (spec): it gets a fresh one and a warning, unlike numeric entity ids.
   const id = (typeof e.id === 'string' ? text(e.id, 256) : '') || uuidv7();
-  const row = {
+  const envelope = {
     project_id: ctx.projectId,
     event_id: id,
     timestamp: date.toISOString(),
@@ -403,6 +455,18 @@ export function normalizeEvent(input: unknown, ctx: { projectId: string; receive
     schema_version: idText(e.schemaVersion, 32),
     sdk: text(ctx.sdk, 128),
   };
+  const attribution = changeAttribution(ctx.legacyColumns ? [] : wireChanges, ctx.legacyColumns ? [] : indexedFields);
+  const row = { ...envelope, ...attribution.columns };
+  const warning =
+    [
+      occurredAtProblem ? `${occurredAtProblem}; stored at receive time` : null,
+      isNumber(e.id) ? 'Numeric id is not a stable event id; send a string id for safe retries.' : null,
+      attribution.unusable
+        ? `${plural(attribution.unusable, 'change states', 'changes state')} a record or commit that cannot be used, which was left out. A record needs a type of at most ${EVENT_LIMITS.changeRecordType} characters and an id, a commit needs the state ${CHANGE_COMMIT_STATES.join(', ')}, and ids and versions hold at most ${EVENT_LIMITS.changeReference} characters. The stored payload keeps what was sent.`
+        : null,
+    ]
+      .filter(Boolean)
+      .join('; ') || null;
   // Computed after the row, from the field names it read: each change's field is read once, in the old order.
   // How many were sent is read from the stored payload (the document kept), never from the live input again: an
   // in-process hook (toJSON, a getter) could change the input after the payload was serialized.
@@ -419,6 +483,10 @@ export function normalizeEvent(input: unknown, ctx: { projectId: string; receive
   return { ok: true as const, row, id, warning, payloadInput, cuts: cuts.map(({ attribute: _attribute, ...cut }) => cut) };
 }
 export type EventRow = Extract<ReturnType<typeof normalizeEvent>, { ok: true }>['row'];
-type AddedColumns = 'changes_before_kind' | 'changes_after_kind' | keyof NonNullable<ReturnType<typeof senderEnrichment>>;
+type AddedColumns =
+  | 'changes_before_kind'
+  | 'changes_after_kind'
+  | keyof ReturnType<typeof changeAttribution>['columns']
+  | keyof NonNullable<ReturnType<typeof senderEnrichment>>;
 /** Legacy JSONEachRow writers and stored fixtures can omit columns added after the initial schema. */
 export type StoredEventRow = Omit<EventRow, AddedColumns> & Partial<Pick<EventRow, AddedColumns>>;

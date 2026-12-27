@@ -1,12 +1,11 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { ArrowRightIcon, BoxesIcon, CloudIcon, GitBranchIcon, SearchIcon, ServerIcon, ShieldCheckIcon } from 'lucide-react';
 import { ButtonLink } from '../components/marketing/button-link';
 import { SiteCode, SiteCodeTabs } from '../components/marketing/code';
 import { CtaBand } from '../components/marketing/cta-band';
 import { ScreenshotFrame } from '../components/marketing/frame';
 import { Guarantees } from '../components/marketing/guarantees';
 import { Rich } from '../components/marketing/rich';
-import { Eyebrow, Feature, Section, SectionHeader } from '../components/marketing/section';
+import { Feature, Section, SectionHeader } from '../components/marketing/section';
 import { SelfHostCta } from '../components/marketing/self-host-cta';
 import { home } from '../content/home';
 import { shared } from '../content/shared';
@@ -33,7 +32,7 @@ function Points({ items }: { items: Item[] }) {
     <ul className="flex flex-col gap-4">
       {items.map((item) => (
         <li className="flex gap-3 text-sm leading-relaxed" key={item.title}>
-          <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-brand" />
+          <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
           <span>
             <strong className="font-medium">
               <Rich text={item.title} />
@@ -60,7 +59,7 @@ function HomePage() {
       <Section id="customers" labelledBy="customers-title">
         <div className="grid grid-cols-1 gap-8 md:gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-center">
           <div className="flex min-w-0 flex-col gap-6 md:gap-8">
-            <SectionHeader eyebrow={customers.eyebrow} id="customers-title" lead={<Rich text={customers.lead} />} title={customers.title} />
+            <SectionHeader id="customers-title" lead={<Rich text={customers.lead} />} title={customers.title} />
             <Points items={access.points} />
             <p className="panel p-4 text-sm leading-relaxed">
               <strong className="font-medium">{customers.limitLabel}</strong>
@@ -98,7 +97,7 @@ function HomePage() {
       <Section id="evidence" labelledBy="evidence-title" tone="sunken">
         <div className="grid grid-cols-1 gap-8 md:gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-center">
           <div className="flex flex-col gap-8">
-            <SectionHeader eyebrow={evidence.eyebrow} id="evidence-title" lead={evidence.lead} title={evidence.title} />
+            <SectionHeader id="evidence-title" lead={evidence.lead} title={evidence.title} />
             <p className="panel p-4 text-sm leading-relaxed">
               <strong className="font-medium">{evidence.screenshotLimit.label}</strong>
               <span className="text-muted-foreground">
@@ -125,7 +124,7 @@ function HomePage() {
       </Section>
 
       <Section id="operators" labelledBy="operators-title">
-        <SectionHeader eyebrow={operators.eyebrow} id="operators-title" lead={operators.lead} title={operators.title} />
+        <SectionHeader id="operators-title" lead={operators.lead} title={operators.title} />
         <div className="mt-8 grid grid-cols-1 gap-8 md:mt-12 md:gap-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
           <ScreenshotFrame
             caption={operators.screenshot.caption}
@@ -135,14 +134,8 @@ function HomePage() {
             zoomLabel={zoom(operators.screenshot.label)}
           />
           <div className="grid gap-6 sm:grid-cols-3 lg:grid-cols-1">
-            {(
-              [
-                [operators.features.search, <SearchIcon className="size-4" key="icon" />],
-                [operators.features.entities, <BoxesIcon className="size-4" key="icon" />],
-                [operators.features.operations, <GitBranchIcon className="size-4" key="icon" />],
-              ] as const
-            ).map(([feature, icon]) => (
-              <Feature compact icon={icon} key={feature.title} title={feature.title}>
+            {[operators.features.search, operators.features.entities, operators.features.operations].map((feature) => (
+              <Feature compact key={feature.title} title={feature.title}>
                 <Rich text={feature.body} />
               </Feature>
             ))}
@@ -156,7 +149,7 @@ function HomePage() {
       <Section id="developers" labelledBy="developers-title" tone="sunken">
         <div className="grid grid-cols-1 gap-8 md:gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
           <div className="flex flex-col gap-8">
-            <SectionHeader eyebrow={developers.eyebrow} id="developers-title" lead={developers.lead} title={developers.title} />
+            <SectionHeader id="developers-title" lead={developers.lead} title={developers.title} />
             <ul className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
               {developers.items.map((item) => (
                 <li className="text-sm leading-relaxed" key={item.title}>
@@ -194,13 +187,10 @@ function HomePage() {
       </Section>
 
       <Section id="hosting" labelledBy="hosting-title">
-        <SectionHeader eyebrow={hosting.eyebrow} id="hosting-title" title={hosting.title} />
+        <SectionHeader id="hosting-title" title={hosting.title} />
         <div className="mt-8 grid grid-cols-1 gap-5 md:mt-12 md:grid-cols-2">
           <div className="panel flex flex-col gap-4 p-6 md:p-8">
-            <h3 className="h3 flex items-center gap-3">
-              <ServerIcon aria-hidden="true" className="size-5 text-brand" />
-              {hosting.selfHost.title}
-            </h3>
+            <h3 className="h3">{hosting.selfHost.title}</h3>
             <p className="text-muted-foreground leading-relaxed">{hosting.selfHost.body}</p>
             <div className="site-actions flex flex-wrap gap-3 mt-auto pt-2">
               <SelfHostCta size="default" />
@@ -208,10 +198,7 @@ function HomePage() {
             </div>
           </div>
           <div className="panel flex flex-col gap-4 p-6 md:p-8">
-            <h3 className="h3 flex items-center gap-3">
-              <CloudIcon aria-hidden="true" className="size-5 text-brand" />
-              {hosting.cloud.title}
-            </h3>
+            <h3 className="h3">{hosting.cloud.title}</h3>
             <p className="text-muted-foreground leading-relaxed">{hosting.cloud.body}</p>
             <div className="site-actions flex flex-wrap gap-3 mt-auto pt-2">
               <ButtonLink to={hosting.cloud.primaryCta.to}>{hosting.cloud.primaryCta.label}</ButtonLink>
@@ -222,13 +209,12 @@ function HomePage() {
       </Section>
 
       <Section id="guarantees" labelledBy="guarantees-title" tone="sunken">
-        <SectionHeader eyebrow={guarantees.eyebrow} id="guarantees-title" title={guarantees.title} />
+        <SectionHeader id="guarantees-title" title={guarantees.title} />
         <div className="mt-12">
           <Guarantees headers={guarantees.headers} items={guarantees.items} />
         </div>
         {isReady(guarantees.cta.to) ? (
-          <div className="mt-10 flex items-center gap-3">
-            <ShieldCheckIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+          <div className="mt-10">
             <ButtonLink to={guarantees.cta.to} variant="link">
               {guarantees.cta.label}
             </ButtonLink>
@@ -236,7 +222,7 @@ function HomePage() {
         ) : null}
       </Section>
 
-      <CtaBand eyebrow={closing.eyebrow} note={closing.note} />
+      <CtaBand note={closing.note} />
     </>
   );
 }
@@ -244,11 +230,9 @@ function HomePage() {
 function Hero() {
   const { hero, explorer } = home;
   return (
-    <section aria-labelledby="hero-title" className="home-hero relative overflow-hidden border-b">
-      <div aria-hidden="true" className="ledger-bg pointer-events-none absolute inset-0" />
-      <div className="container-site relative grid min-w-0 grid-cols-1 gap-9 py-10 sm:gap-12 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-center lg:py-20">
+    <section aria-labelledby="hero-title" className="home-hero overflow-hidden border-b">
+      <div className="container-site grid min-w-0 grid-cols-1 gap-9 py-10 sm:gap-12 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-center lg:py-20">
         <div className="flex min-w-0 max-w-2xl flex-col gap-5 sm:gap-6">
-          <Eyebrow className="text-brand">{hero.eyebrow}</Eyebrow>
           <h1 className="h1" id="hero-title">
             <Rich strongClassName="font-semibold text-brand" text={hero.title} />
           </h1>
@@ -256,7 +240,6 @@ function Hero() {
           <div className="site-actions flex flex-wrap gap-3">
             <ButtonLink size="lg" to={hero.primaryCta.to}>
               {hero.primaryCta.label}
-              <ArrowRightIcon aria-hidden="true" className="size-4" />
             </ButtonLink>
             <SelfHostCta />
           </div>

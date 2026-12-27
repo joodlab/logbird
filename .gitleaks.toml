@@ -8,3 +8,38 @@ condition = "AND"
 paths = ['''^marketing/captures/2026-11-08-exports-round5-waiting/(README\.md|(before|after)-proof\.json)$''']
 regexTarget = "secret"
 regexes = ['''^eadd29b72ba9b280962e7441839dafbc773343dc$''']
+
+[[allowlists]]
+description = "Local booking examples use the demo actor as a bearer token"
+targetRules = ["curl-auth-header"]
+condition = "AND"
+paths = ['''^examples/(go-booking|nestjs|nextjs)/README\.md$''']
+regexes = ['''^demo-lina$''']
+
+[[allowlists]]
+description = "Local FastAPI example actor"
+targetRules = ["curl-auth-header"]
+condition = "AND"
+paths = ['''^examples/fastapi/README\.md$''']
+regexes = ['''^fictional-ana$''']
+
+[[allowlists]]
+description = "Local Laravel example seed user"
+targetRules = ["curl-auth-user"]
+condition = "AND"
+paths = ['''^examples/laravel/README\.md$''']
+regexes = ['''^ana@example\.com:correct-horse$''']
+
+[[allowlists]]
+description = "Fictional viewer token returned by test fixtures"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^(sdks/php/tests/Laravel/HistoryTest\.php|sdks/python/tests/test_read\.py|tests/npm-consumer/src/agents\.ts)$''']
+regexes = ['''^lbv1\.fictional$''']
+
+[[allowlists]]
+description = "Truncated token in the Go redaction test"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^sdks/go/redact_test\.go$''']
+regexes = ['''^eyJhbGciOi\.eyJzdWIi\.c2ln$''']

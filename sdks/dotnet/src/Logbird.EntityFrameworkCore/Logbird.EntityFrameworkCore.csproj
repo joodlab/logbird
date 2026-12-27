@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Logbird.EntityFrameworkCore</RootNamespace>
+    <PackageId>Logbird.EntityFrameworkCore</PackageId>
+    <Description>Transactional outbox for Logbird with EF Core and PostgreSQL: store an audit event in the same transaction as the change it describes, then deliver it with stable ids and bytes.</Description>
+    <PackageTags>$(PackageTags);efcore;entity-framework-core;postgresql;outbox</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>logbird-icon.png</PackageIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Only public members of Logbird are used, so the package takes this version or a later one, not an exact pin. -->
+    <ProjectReference Include="..\Logbird\Logbird.csproj" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\logbird-icon.png" Pack="true" PackagePath="\" Visible="false" />
+    <InternalsVisibleTo Include="Logbird.EntityFrameworkCore.Tests" />
+    <!-- The application brings Npgsql.EntityFrameworkCore.PostgreSQL in the version that matches its EF Core. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+  </ItemGroup>
+
+  <!-- The public API record, as in Logbird.csproj. -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);RS0026;RS0027</NoWarn>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <!-- Not published, so there is no version to compare with. Remove this line in the release after its first publication. -->
+    <PackageValidationBaselineVersion />
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+</Project>

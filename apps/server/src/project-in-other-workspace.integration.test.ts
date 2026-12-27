@@ -50,7 +50,7 @@ it('answers 409 project_in_other_workspace only to a current member of the ownin
   const pathFor = (pattern: string, projectId: string) =>
     pattern
       .replace(':projectId', projectId)
-      .replace(/:(?:eventId|id|operationId|entityId|keyId|viewId|deliveryId)/g, 'unknown')
+      .replace(/:(?:eventId|id|operationId|entityId|keyId|viewId|deliveryId|ruleId)/g, 'unknown')
       .replace(':kind', 'actor');
   const comparable = async (response: Response) => ({
     status: response.status,

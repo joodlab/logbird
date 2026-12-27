@@ -4,8 +4,12 @@ Send audit events from your Node backend after an authorized business operation
 commits. Keep credentials on the server. Start with a few meaningful actions and
 verify their stored contents before expanding coverage.
 
-Using C# and .NET? Start with [Logbird for .NET](sdk-dotnet.md); the advice below on
-what to record and how to model events applies to it too.
+For a TypeScript backend with Hono, Prisma or BullMQ, the [Logbird CLI](../packages/cli/README.md) can generate this
+setup for review and check in CI that new writes record an event.
+
+Using C# and .NET? Start with [Logbird for .NET](sdk-dotnet.md). Using Python? Start with
+[Logbird for Python](sdk-python.md). [Go](../sdks/go/README.md),
+[PHP and Laravel](../sdks/php/README.md) and [Java](../sdks/java/README.md) have SDKs to use from a checkout. The advice below on what to record and how to model events applies to all of them.
 
 ## Configure delivery
 
@@ -35,6 +39,10 @@ Get `@logbird/prisma@0.6.0` from the [v0.6.0 release](https://github.com/joodlab
 using the [tarball instructions](#install-from-tarballs). This version is unavailable on npm.
 For later releases, check
 `pnpm view @logbird/prisma versions` before installing from npm.
+
+`@logbird/outbox`, `@logbird/investigation`, `@logbird/embed`, `@logbird/cli`, `@logbird/agents`, `@logbird/mcp`, the SDK's `@logbird/sdk/delivery`
+entry point, `changeTerm`, and `record` and `commit` on a change, also from `@logbird/prisma`, are not in 0.6.0, on npm or on its GitHub Release. Until a release carries them,
+[build the tarballs from a checkout](#install-from-tarballs).
 
 #### Requirements for 0.6.0
 
@@ -143,7 +151,9 @@ With **npm**, add it to `package.json`:
 With the SDK alone you need no override: `pnpm add ./vendor/logbird/logbird-sdk-X.Y.Z.tgz`
 (or `npm install …`) writes the `file:` dependency for you.
 
-For Vue, Nuxt or TanStack Start, use the matching adapter tarball and the same SDK override.
+For Vue, Nuxt, TanStack Start, the outbox, investigation or embed, use the matching tarball and the same SDK override.
+`bullmq` (for `@logbird/outbox/bullmq`) and `react` or `vue` (for `@logbird/embed/react` and `/vue`) are optional
+peers: npm and pnpm do not install them for you. BullMQ 6 also needs `ioredis`.
 Nuxt also depends on `@logbird/vue`. Verify `logbird-vue-X.Y.Z.tgz` and override
 `@logbird/vue` to its local file alongside the SDK override.
 
@@ -491,9 +501,10 @@ derived on the server.
 `track()` queues synchronously and never throws; it does not wait for storage.
 Keep delivery failure separate from a committed business change's success.
 Monitor errors, drops and queue size without logging payloads. The bounded queue
-is in memory: overflow and process crashes can lose events. For durable capture,
-write an outbox row in the business transaction and deliver the saved event from
-your own dispatcher.
+is in memory: overflow and process crashes can lose events. When an event must
+survive those, store it in the business transaction with
+[`@logbird/outbox`](../packages/integrations/outbox/README.md) (PostgreSQL, with
+node-postgres or Prisma), which also reports what has not been delivered.
 
 The SDK retries network failures, 429 and 5xx with backoff and jitter. It retains
 the identical serialized event, including ID, timestamp and job attempt. After

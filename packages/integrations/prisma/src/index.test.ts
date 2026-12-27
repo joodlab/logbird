@@ -7,6 +7,8 @@ import { type LogbirdPrismaOptions, logbirdPrisma, withPrismaAudit } from './ind
 
 const txId = Symbol.for('prisma.client.transaction.id');
 const failure = new Error('Boom');
+/** What every change of a write to one known record states. */
+const stated = (id: string, state: 'committed' | 'unknown' = 'committed') => ({ record: { type: 'Booking', id }, commit: { state } });
 
 function fixture(overrides: Partial<LogbirdPrismaOptions> = {}) {
   const events: EventInput[] = [];
@@ -250,7 +252,8 @@ it('compares names-only values without serializing them', async () => {
   await write('update', { id: 'b1', note });
   await write('update', { id: 'b1', note });
   expect(toJSON).not.toHaveBeenCalled();
-  expect(events.map((event) => event.changes)).toEqual([[{ field: 'note' }], undefined, [{ field: 'note' }]]);
+  const note1 = [{ field: 'note', ...stated('b1') }];
+  expect(events.map((event) => event.changes)).toEqual([note1, undefined, note1]);
 });
 
 it('summarizes returning bulk operations and omits empty results and values', async () => {
@@ -354,7 +357,7 @@ it('uses the same transaction for before reads and emits only after it commits',
     where: { id: 'b1' },
     select: { id: true, room: true, note: true },
   });
-  expect(events[0]?.changes).toEqual([{ field: 'room', before: 'r1', after: 'r2' }]);
+  expect(events[0]?.changes).toEqual([{ field: 'room', before: 'r1', after: 'r2', ...stated('b1') }]);
 });
 
 it('discards failed transactions while emitting independent writes immediately', async () => {
@@ -466,7 +469,7 @@ it('offers strict or best-effort transaction before reads', async () => {
       expect(events).toHaveLength(0);
     } else {
       await expect(request).resolves.toEqual({ id: 'b1', room: 'r2' });
-      expect(events[0]?.changes).toEqual([{ field: 'room', after: 'r2' }]);
+      expect(events[0]?.changes).toEqual([{ field: 'room', after: 'r2', ...stated('b1', 'unknown') }]);
     }
     expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
   }
@@ -478,8 +481,73 @@ it('emits names-only delete and update changes with explicit compound keys', asy
   });
   await write('update', { id: 'b1', room: 'r1', note: 'private' }, { args: { data: { note: 'private' } } });
   await write('delete', { id: 'b1', room: 'r1', note: 'private' });
-  const expected = [[{ field: 'note' }], [{ type: 'Booking', id: '["b1","r1"]' }]];
+  const expected = [[{ field: 'note', ...stated('["b1","r1"]') }], [{ type: 'Booking', id: '["b1","r1"]' }]];
   expect(events.map(({ changes: captured, targets }) => [captured, targets])).toEqual([expected, expected]);
+});
+
+it('states no record when the key is unknown, and still says what is known of the commit', async () => {
+  const { events, write } = fixture();
+  await write('update', { room: 'r2' }, { args: { where: { email: 'guest@example.test' }, data: { room: 'r2' } } });
+  // A key the write itself may have changed names no record either.
+  await write('update', { room: 'r2' }, { args: { where: { id: 'old' }, data: { id: { set: 'new' }, room: 'r2' } } });
+  for (const event of events) {
+    expect(event.targets).toBeUndefined();
+    expect(event.changes).toEqual([{ field: 'room', after: 'r2', commit: { state: 'committed' } }]);
+  }
+  expect(events).toHaveLength(2);
+});
+
+it('states a version only from the configured column of the row the write returned', async () => {
+  const { events, write } = fixture({
+    readBefore: true,
+    models: { Booking: { capture: 'full', version: 'note', fields: { include: ['room'] } } },
+  });
+  await write('update', { id: 'b1', room: 'r2', note: 7n });
+  // The before read holds a version ("private"), but it is not the version of this change.
+  await write('update', { id: 'b1', room: 'r3' });
+  await write('update', { id: 'b1', room: 'r4', note: new Date(0) });
+  await write('delete', { id: 'b1', room: 'r4', note: 8 });
+  expect(events.map((event) => event.changes?.map(({ record }) => record))).toEqual([
+    [{ type: 'Booking', id: 'b1', version: '7' }],
+    [{ type: 'Booking', id: 'b1' }],
+    [{ type: 'Booking', id: 'b1' }],
+    [{ type: 'Booking', id: 'b1' }],
+  ]);
+});
+
+it('refuses a version column that does not exist, or that the field policy hides', () => {
+  expect(() => fixture({ models: { Booking: { capture: 'full', version: 'revision' } } })).toThrow(/Booking.*revision/);
+  expect(() => fixture({ models: { Booking: { capture: 'full', version: 'note', fields: { exclude: ['note'] } } } })).toThrow(
+    /version column "note"/,
+  );
+});
+
+it('states a commit as unknown when its transaction never settled as committed', async () => {
+  const { client, events, write, rollback } = fixture();
+  rollback();
+  // The callback returned, then COMMIT failed or lost its answer.
+  await expect(client.$transaction(async () => write('update', { id: 'b1', room: 'r2' }, { tx: { kind: 'itx', id: 'interactive' } }))).rejects.toBe(
+    failure,
+  );
+  await write('update', { id: 'b2', room: 'r2' }, { missing: true });
+  expect(events.map((event) => event.changes)).toEqual([
+    [{ field: 'room', after: 'r2', ...stated('b1', 'unknown') }],
+    [{ field: 'room', after: 'r2', ...stated('b2', 'unknown') }],
+  ]);
+});
+
+it('stops calling root writes committed once raw SQL opened a transaction on the client', async () => {
+  const { events, write } = fixture();
+  const raw = (text: string) => write('$executeRaw', 0, { model: '', args: { text } });
+  await raw("SELECT CASE WHEN true THEN 'begin' END");
+  await raw('DO $$ BEGIN PERFORM 1; END $$');
+  await write('create', { id: 'before' });
+  await raw('/* fictional */ BEGIN');
+  await write('create', { id: 'after' });
+  expect(events.map((event) => [event.outcome, event.changes?.[0]?.commit])).toEqual([
+    ['success', { state: 'committed' }],
+    ['unknown', { state: 'unknown' }],
+  ]);
 });
 
 it('summarizes bulk writes and keeps unknown models out of the event stream', async () => {

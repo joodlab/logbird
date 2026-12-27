@@ -1,6 +1,7 @@
 import type { SearchQuery as ContractQuery, SearchResponse as ContractResponse } from '@logbird/contracts';
 import { expect, expectTypeOf, it } from 'vitest';
 import {
+  changeTerm,
   SERVER_DEFAULT_RANGE,
   type SearchQuery,
   type SearchResponse,
@@ -29,6 +30,16 @@ it('keeps structural read types aligned with public contracts and quotes selecto
   );
   expect(trailQuery({ target: { type: 'order', id: 'A:1' } }).q).toBe('record:"order:A:1"');
   expect(trailQuery({ target: { type: String.raw`order\:archived`, id: 'A:"1"' } }).q).toBe(String.raw`record:"order\\\\\\:archived:A:\"1\""`);
+});
+
+it('builds a term for one field and its value on the same change', () => {
+  expect(changeTerm('after', 'status', 'PUBLISHED')).toBe('change.after:"status:PUBLISHED"');
+  expect(changeTerm('before', 'price:net', 12.5)).toBe(String.raw`change.before:"price\\:net:12.5"`);
+  expect(changeTerm('after', 'note', null)).toBe('change.after:"note:null"');
+  const q = `${changeTerm('after', 'title', 'a" OR actor:other *')} OR ${changeTerm('after', 'active', true)}`;
+  expect(trailQuery({ target: { type: 'page', id: '7' }, q }).q).toBe(
+    String.raw`(change.after:"title:a\" OR actor:other \*" OR change.after:"active:true") AND record:"page:7"`,
+  );
 });
 
 it('escapes carriage returns in SDK trail selectors', () => {

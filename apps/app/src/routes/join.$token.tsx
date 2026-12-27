@@ -57,7 +57,7 @@ function JoinPage() {
       preview.error instanceof ApiRequestError && preview.error.status === 404 ? (
         <StateCard
           action={<OpenOrSignIn me={signedIn} />}
-          description="Check that the whole link was copied — invite links are long. Otherwise ask the person who shared it for a new one."
+          description="Check that the whole link was copied, or ask the person who shared it for a new one."
           icon={CircleSlashIcon}
           testId="join-unknown"
           title="Invite link not found"
@@ -137,7 +137,7 @@ function JoinLink({ link, me }: { link: InviteLinkPreview; me: MeResponse | null
             {openWorkspace.isPending ? null : <ArrowRightIcon />}
           </Button>
         }
-        description={`${me?.user.email} is already a member of ${ws} — there is nothing to accept.`}
+        description={`${me?.user.email} is already a member of ${ws}.`}
         icon={CircleCheckIcon}
         testId="join-already-member"
         title={`You're already in ${ws}`}
@@ -236,15 +236,15 @@ function JoinLink({ link, me }: { link: InviteLinkPreview; me: MeResponse | null
             slow={`Joining ${ws} and opening its projects…`}
             slower="This can take a few seconds the first time. Keep this tab open."
           />
-          <p className="text-center text-muted-foreground text-xs">
-            Signed in as {me.user.email} ·{' '}
+          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
+            <span className="wrap-anywhere">Signed in as {me.user.email}</span>
             <button
-              className="underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+              className="rounded-sm underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               disabled={switchAccount.isPending}
               onClick={() => switchAccount.mutate()}
               type="button"
             >
-              use a different email
+              Use a different email
             </button>
           </p>
         </div>
@@ -336,7 +336,7 @@ function JoinSignIn({ link }: { link: InviteLinkPreview }) {
         {(submitting) => (
           <Button disabled={submitting} size="lg" type="submit">
             {submitting ? <Loader2Icon className="animate-spin" /> : null}
-            {submitting ? 'Sending code…' : 'Continue with email'}
+            {submitting ? 'Sending code…' : 'Email me a sign-in code'}
             {submitting ? null : <ArrowRightIcon />}
           </Button>
         )}
@@ -357,7 +357,7 @@ function ClosedLink({ link, me }: { link: InviteLinkPreview; me: MeResponse | nu
       return (
         <StateCard
           action={action}
-          description={`This link to ${ws} expired on ${formatFull(link.expiresAt)}. Ask ${who} for a new one — it takes them one click.`}
+          description={`This link to ${ws} expired on ${formatFull(link.expiresAt)}. Ask ${who} for a new one.`}
           icon={ClockIcon}
           testId="join-expired"
           title="This invite link has expired"

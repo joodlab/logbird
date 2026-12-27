@@ -11,6 +11,9 @@ self-hosters configure one secret. Each use has its own `info` string, so one de
 
 Rotating `BETTER_AUTH_SECRET` also signs every user out.
 
+The export manifest key, `LOGBIRD_INTEGRITY_SIGNING_KEY`, is separate and never derived: manifests must stay verifiable
+after that secret changes. See [export evidence](export-evidence.md).
+
 ## Viewer tokens
 
 Format: `lbv1.<base64url(payload)>.<base64url(HMAC-SHA256(key, "lbv1." + base64url(payload)))>`.

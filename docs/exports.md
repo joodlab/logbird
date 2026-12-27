@@ -73,7 +73,8 @@ JSONL and the CSV `context` cell include the normalized client and location when
 `context.client` can include browser and OS name/version pairs and a device category.
 `context.geo` can include country, region and city. The user-agent and IP masks also remove
 their respective derived objects. The original document in an evidence export retains the sender's values.
-In JSONL and the CSV `changes` cell, each change includes `beforeKind` and `afterKind` when known.
+In JSONL and the CSV `changes` cell, each change includes `beforeKind` and `afterKind` when known,
+and `record` and `commit` when the producer stated them.
 The existing change text, CSV headers and export schema version stay the same.
 
 ### Spreadsheet handling
@@ -96,6 +97,10 @@ chunks handed to the response stream, including the CSV header; the row count ex
 record to `Get-FileHash -Algorithm SHA256 <file>` and `(Get-Item <file>).Length` on Windows, or `sha256sum <file>`
 and `wc -c <file>` elsewhere. Matching those values establishes that the file matches the producer's output;
 it does not establish who saved it or when it reached a client's disk.
+
+With a signing key configured, a completed export also has a [signed manifest](export-evidence.md) that can be checked
+offline. Projects can require [an approved request](export-evidence.md#export-approval-and-evidence-requests) for every
+export; one without it is refused at admission (`403 export_approval_required`) and leaves no activity record.
 
 ## Audit lifecycle and failures
 

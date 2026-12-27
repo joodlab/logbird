@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    An application outside the repository's build that uses the packed Logbird, Logbird.AspNetCore and
+    Logbird.EntityFrameworkCore packages, never their source. nuget.config takes Logbird packages only from ./packages.
+
+      LOGBIRD_IT_POSTGRES="<Npgsql connection string of a disposable database>" \
+        dotnet run -c Release -p:LogbirdVersion=<packed version>
+
+    with the .nupkg files in ./packages. It needs no Logbird server. See .github/workflows/dotnet.yml.
+  -->
+  <PropertyGroup>
+    <!-- net8.0 with the oldest supported EF Core; -p:ConsumerFramework=net10.0 for the newest. -->
+    <ConsumerFramework Condition="'$(ConsumerFramework)' == ''">net8.0</ConsumerFramework>
+    <TargetFramework>$(ConsumerFramework)</TargetFramework>
+    <NpgsqlVersion Condition="'$(TargetFramework)' == 'net8.0'">8.0.11</NpgsqlVersion>
+    <NpgsqlVersion Condition="'$(TargetFramework)' == 'net10.0'">10.0.4</NpgsqlVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- An advisory about a package of the application must not hide whether the Logbird packages work. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <IsPackable>false</IsPackable>
+    <!-- A private package folder, as in ../aot-consumer: delete obj/ before a rerun with the same version packed again. -->
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)obj/nuget-packages</RestorePackagesPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Logbird.AspNetCore" Version="[$(LogbirdVersion)]" />
+    <PackageReference Include="Logbird.EntityFrameworkCore" Version="[$(LogbirdVersion)]" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="$(NpgsqlVersion)" />
+  </ItemGroup>
+
+  <Target Name="RequireLogbirdVersion" BeforeTargets="CollectPackageReferences" Condition="'$(LogbirdVersion)' == ''">
+    <Error Text="Set LogbirdVersion to the version of the packages in ./packages (for example -p:LogbirdVersion=0.6.1)." />
+  </Target>
+</Project>

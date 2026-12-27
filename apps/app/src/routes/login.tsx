@@ -23,9 +23,7 @@ function LoginLayout() {
           <Outlet />
         </div>
       </main>
-      <footer className="relative flex h-14 items-center justify-center gap-3 text-muted-foreground text-xs">
-        <span>Open-source audit trail · MIT</span>
-        <span aria-hidden>·</span>
+      <footer className="relative flex h-14 items-center justify-center text-muted-foreground text-xs">
         <a
           className="-my-2 py-2 hover:text-foreground pointer-coarse:-my-3.5 pointer-coarse:py-3.5"
           href="https://github.com/joodlab/logbird"

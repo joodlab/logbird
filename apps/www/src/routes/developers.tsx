@@ -21,7 +21,7 @@ function Bullets({ items }: { items: readonly string[] }) {
     <ul className="flex flex-col gap-3 text-sm leading-relaxed">
       {items.map((item) => (
         <li className="flex gap-3" key={item}>
-          <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-brand" />
+          <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
           <span className="text-muted-foreground">
             <Rich strongClassName={strongClass} text={item} />
           </span>
@@ -37,7 +37,7 @@ function OperationTree() {
   return (
     <figure className="flex flex-col gap-3">
       <div className="rounded-2xl border border-dashed p-4 sm:p-5">
-        <p className="mb-3 font-mono text-muted-foreground text-xs">{operation.title}</p>
+        <p className="mb-3 text-muted-foreground text-xs">{operation.title}</p>
         <div className={nodeClass}>
           <span className="font-mono text-sm">{operation.parent.action}</span>
           <span className="text-muted-foreground text-xs">{operation.parent.detail}</span>
@@ -77,7 +77,6 @@ function DevelopersPage() {
           </>
         }
         aside={<SiteCode code={samples.smallest} language="bash" title={hero.smallestTitle} />}
-        eyebrow={hero.eyebrow}
         lead={<Rich text={hero.lead} />}
         title={hero.title}
       />
@@ -98,7 +97,6 @@ function DevelopersPage() {
         bullets={quickstart.bullets.map((bullet) => (
           <Rich key={bullet} text={bullet} />
         ))}
-        eyebrow={quickstart.eyebrow}
         id="quickstart"
         limit={<Rich strongClassName={strongClass} text={quickstart.limit} />}
         title={quickstart.title}
@@ -124,18 +122,12 @@ function DevelopersPage() {
         {quickstart.body}
       </FeatureRow>
 
-      <FeatureRow
-        eyebrow={http.eyebrow}
-        id="http"
-        reverse
-        title={http.title}
-        visual={<SiteCode code={samples.http} language="bash" title={http.codeTitle} />}
-      >
+      <FeatureRow id="http" reverse title={http.title} visual={<SiteCode code={samples.http} language="bash" title={http.codeTitle} />}>
         <Rich text={http.body} />
       </FeatureRow>
 
       <Section compact id="envelope" labelledBy="envelope-title" tone="sunken">
-        <SectionHeader eyebrow={envelope.eyebrow} id="envelope-title" lead={envelope.lead} title={envelope.title} />
+        <SectionHeader id="envelope-title" lead={envelope.lead} title={envelope.title} />
         <div className="panel mt-10 overflow-hidden">
           <table className="table-site">
             <caption className="sr-only">{envelope.tableCaption}</caption>
@@ -179,7 +171,6 @@ function DevelopersPage() {
       </Section>
 
       <FeatureRow
-        eyebrow={integrations.eyebrow}
         id="integrations"
         limit={integrations.limit}
         title={integrations.title}
@@ -212,7 +203,6 @@ function DevelopersPage() {
       </FeatureRow>
 
       <FeatureRow
-        eyebrow={workers.eyebrow}
         id="workers"
         limit={workers.limit}
         reverse
@@ -226,7 +216,6 @@ function DevelopersPage() {
         <div className="grid gap-12 lg:grid-cols-2">
           <div className="flex flex-col gap-8">
             <SectionHeader
-              eyebrow={delivery.eyebrow}
               id="delivery-title"
               title={
                 <>
@@ -241,7 +230,7 @@ function DevelopersPage() {
             <Bullets items={delivery.bullets} />
           </div>
           <div className="flex flex-col gap-8" id="limits">
-            <SectionHeader eyebrow={limits.eyebrow} id="limits-title" title={limits.title} />
+            <SectionHeader id="limits-title" title={limits.title} />
             <div className="panel overflow-hidden">
               <table className="table-site">
                 <caption className="sr-only">{limits.tableCaption}</caption>
@@ -262,13 +251,7 @@ function DevelopersPage() {
         </div>
       </Section>
 
-      <FeatureRow
-        eyebrow={read.eyebrow}
-        id="read-api"
-        limit={read.limit}
-        title={read.title}
-        visual={<SiteCode code={samples.read} language="ts" title={read.codeTitle} />}
-      >
+      <FeatureRow id="read-api" limit={read.limit} title={read.title} visual={<SiteCode code={samples.read} language="ts" title={read.codeTitle} />}>
         <Rich text={read.body} />
       </FeatureRow>
 
@@ -276,7 +259,6 @@ function DevelopersPage() {
         bullets={webhooks.bullets.map((bullet) => (
           <Rich key={bullet} text={bullet} />
         ))}
-        eyebrow={webhooks.eyebrow}
         id="webhooks"
         limit={<Rich text={webhooks.limit} />}
         reverse
@@ -288,7 +270,6 @@ function DevelopersPage() {
 
       <Section compact id="reference" labelledBy="reference-title">
         <div className="panel flex flex-col gap-4 p-8 md:p-10">
-          <p className="eyebrow">{reference.eyebrow}</p>
           <h2 className="h2" id="reference-title">
             {reference.title}
           </h2>

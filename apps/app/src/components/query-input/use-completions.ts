@@ -1,9 +1,9 @@
-import { type QueryLang, type SavedView, type SuggestResponse, unknownQueryFieldHint } from '@logbird/contracts';
+import { encodeRecordPair, type QueryLang, quoteQueryValue, type SavedView, type SuggestResponse, unknownQueryFieldHint } from '@logbird/contracts';
 import { useDebouncedValue } from '@tanstack/react-pacer';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { awaiting, current, shownDimmed } from '@/lib/api/current';
-import { fieldsQuery, SUGGEST_LIMIT, suggestQuery } from '@/lib/api/queries';
+import { facetQuery, fieldsQuery, SUGGEST_LIMIT, suggestQuery } from '@/lib/api/queries';
 import { formatCompact } from '@/lib/format';
 import {
   attributeKey,
@@ -20,11 +20,12 @@ import {
 } from '@/lib/query-catalog';
 import { formatField, formatTerm, type QueryCompletion, queryCompletionAt, quoteIfNeeded } from '@/lib/query-language';
 import { lintQuery, type QueryFix } from '@/lib/query-lint';
+import { EXPLORER_QUESTIONS, type ExplorerQuestionId } from '@/lib/query-questions';
 import type { RecentQuery } from '@/lib/recent-queries';
 import { type SqlCompletion, sqlCallAt, sqlCompletionAt, sqlLiteralBody } from '@/lib/sql-language';
 import { type Hint, queryHint, sqlHint } from './hints';
 
-type SuggestionKind = 'key' | 'term' | 'value' | 'snippet' | 'column' | 'function' | 'keyword' | 'attr' | 'recent' | 'view' | 'fix';
+type SuggestionKind = 'key' | 'term' | 'value' | 'snippet' | 'column' | 'function' | 'keyword' | 'attr' | 'recent' | 'view' | 'question' | 'fix';
 
 export interface Suggestion {
   id: string;
@@ -52,6 +53,8 @@ export interface Suggestion {
   recent?: RecentQuery;
   /** Open this saved view instead of inserting text. */
   view?: SavedView;
+  /** Ask this question instead of inserting text. */
+  question?: ExplorerQuestionId;
 }
 
 export interface Completions {
@@ -182,6 +185,7 @@ export function useCompletions({
   open,
   recent = [],
   views = [],
+  questions = false,
 }: {
   projectId: string;
   range: string;
@@ -191,6 +195,7 @@ export function useCompletions({
   open: boolean;
   recent?: RecentQuery[];
   views?: SavedView[];
+  questions?: boolean;
 }): Completions {
   const context = useMemo<QueryCompletion | SqlCompletion>(
     () => (lang === 'sql' ? sqlCompletionAt(draft, caret, (column) => sqlColumn(column)?.suggestField) : queryCompletionAt(draft, caret)),
@@ -246,6 +251,11 @@ export function useCompletions({
   // list standing in while the request is pending): dimmed and busy. A settled failure for this prefix shows the fallback
   // as it is; while a new prefix debounces, an earlier prefix's failure does not count.
   const valuesStale = narrowing && (debouncing || (!narrowed.isError && current(narrowed) === undefined));
+
+  /* ---------------- names of changed fields (`change.after:|` → `change.after:status:`) ---------------- */
+  const wantsChangedFields = open && context.kind === 'value' && coreField(context.field)?.type === 'change';
+  const changedFieldsQuery = useQuery({ ...facetQuery(projectId, 'changes.field', range, '', 50), enabled: wantsChangedFields });
+  const changedFields = wantsChangedFields ? current(changedFieldsQuery)?.values : undefined;
 
   /* ---------------- free text that names an entity (`rawd` → tenant:biz_2 Rawda Suites) ---------------- */
   const word =
@@ -306,6 +316,8 @@ export function useCompletions({
       valuesLoading,
       recent: recent.filter((r) => r.lang === lang),
       views,
+      questions,
+      changedFields,
       call,
       entities,
     };
@@ -337,6 +349,8 @@ export function useCompletions({
     entitiesStale,
     recent,
     views,
+    questions,
+    changedFields,
     entities,
     fieldsLoading,
   ]);
@@ -355,6 +369,10 @@ export interface CompletionInput {
   valuesLoading: boolean;
   recent: RecentQuery[];
   views: SavedView[];
+  /** Offer the support questions in an empty bar. */
+  questions?: boolean;
+  /** Fields that changed in this range, for `change.before:` and `change.after:`. */
+  changedFields?: { value: string; count: number }[];
   /** SQL: the function call around the caret (no trailing space after an argument). */
   call: { name: string; arg: number } | null;
   /** Entity values whose id or name contains the free-text word being typed. */
@@ -401,6 +419,21 @@ function viewItems({ draft, views }: CompletionInput, limit: number): Suggestion
   }));
 }
 
+function questionItems({ draft, questions }: CompletionInput): Suggestion[] {
+  if (!questions) return [];
+  return EXPLORER_QUESTIONS.map((question) => ({
+    id: `question:${question.id}`,
+    kind: 'question' as const,
+    group: 'Questions',
+    label: question.label,
+    from: 0,
+    to: draft.length,
+    insert: '',
+    caret: 0,
+    question: question.id,
+  }));
+}
+
 function fixItems({ fixes, caret, draft }: CompletionInput): Suggestion[] {
   // The fix under (or right before) the caret first; one is enough to make the point.
   const near = fixes.find((f) => caret >= f.start && caret <= f.end) ?? (draft.trim() ? undefined : fixes[0]);
@@ -427,8 +460,8 @@ function fixItems({ fixes, caret, draft }: CompletionInput): Suggestion[] {
 /* ------------------------------------------------------------------ */
 
 const OPERATOR_ROWS: { op: string; detail: string; insert?: string; back?: number }[] = [
-  { op: 'OR', detail: 'Either side matches · AND binds tighter' },
-  { op: 'AND', detail: 'Both match · same as a space' },
+  { op: 'OR', detail: 'Either side matches' },
+  { op: 'AND', detail: 'Both match, same as a space' },
   { op: 'NOT', detail: 'Exclude the next term' },
   { op: '-', detail: 'Exclude: -field:value', insert: '-' },
   { op: '( )', detail: 'Group terms: (a OR b) c', insert: '()', back: 1 },
@@ -470,7 +503,7 @@ function fieldItems(input: CompletionInput, p: string, c: { from: number; to: nu
         kind: 'attr',
         group: 'Attributes',
         badge: TYPE_BADGE.attr,
-        detail: a.samples.length ? a.samples.slice(0, 3).join(' · ') : undefined,
+        detail: a.samples.length ? a.samples.slice(0, 3).join(', ') : undefined,
         meta: coverageLabel(a.coverage),
       },
       c,
@@ -493,7 +526,7 @@ function querySuggestions(input: CompletionInput): Suggestion[] {
 
     if (blank) {
       // Focus on an empty bar: pick up where you left off, open a view, or start from a field.
-      return [...recentItems(input, 6), ...viewItems(input, 4), ...fieldItems(input, '', context)];
+      return [...recentItems(input, 6), ...viewItems(input, 4), ...questionItems(input), ...fieldItems(input, '', context)];
     }
 
     const fields = fieldItems(input, p, context, typedAttr);
@@ -576,7 +609,8 @@ function querySuggestions(input: CompletionInput): Suggestion[] {
 
   if (context.kind === 'exists') {
     const p = context.prefix;
-    const keys = ranked(QUERY_KEYS, (f) => matchScore(p, f.key, f.description)).map((f) => f.key);
+    const present = QUERY_KEYS.filter((f) => f.type !== 'change');
+    const keys = ranked(present, (f) => matchScore(p, f.key, f.description)).map((f) => f.key);
     const attrs = ranked(input.attributes, (a) => matchScore(p, a.key), 20).map((a) => attributeQueryKey(a.key));
     const space = /^\s/.test(after(context.to)) ? '' : ' ';
     return [...keys, ...attrs].map((key) => {
@@ -685,10 +719,33 @@ function queryValueItems(input: CompletionInput, context: Extract<QueryCompletio
         snippet('gte', '>=', 'Greater than or equal', '>=', 0, true),
         snippet('lt', '<', 'Less than', '<', 0, true),
         snippet('lte', '<=', 'Less than or equal', '<=', 0, true),
-        snippet('range', '[a TO b]', 'Range, inclusive — { } excludes, * is open', '[ TO ]', 5),
+        snippet('range', '[a TO b]', 'Range with both ends. { } leaves them out, * is open', '[ TO ]', 5),
       );
     }
     return items;
+  }
+
+  /* The field half of a `field:value` pair; the reader types the value after it. */
+  if (type === 'change' && !context.op && !context.quoted) {
+    for (const { value, count } of input.changedFields ?? []) {
+      const pair = encodeRecordPair(value, '');
+      if (!value || pair === p || !pair.toLowerCase().startsWith(pl)) continue;
+      const bare = /^[\w.-]+:$/.test(pair);
+      const insert = bare ? pair : quoteQueryValue(pair);
+      items.push({
+        id: `cf:${value}`,
+        kind: 'value',
+        group: 'Changed fields',
+        label: value,
+        meta: formatCompact(count),
+        from: context.from,
+        to: context.to,
+        insert,
+        // The value goes inside the quotes a name needs.
+        caret: context.from + insert.length - (bare ? 0 : 1),
+        keepOpen: true,
+      });
+    }
   }
 
   /* Values (strings, arrays, attributes), ranked by count by /suggest. */
@@ -730,16 +787,16 @@ function queryValueItems(input: CompletionInput, context: Extract<QueryCompletio
 
   /* Operators for string-like fields, after the values. */
   if (bare) {
-    if (type !== 'text') items.push(snippet('presence', '*', core?.presence ?? `Has ${context.field} (non-empty)`, '*'));
+    if (type !== 'text' && type !== 'change') items.push(snippet('presence', '*', core?.presence ?? `Has ${context.field} (non-empty)`, '*'));
     items.push(snippet('phrase', '"…"', 'Exact value with spaces or symbols', '""', 1));
     if (type !== 'text') {
       items.push(snippet('group', '(a OR b)', 'Any of these values', '()', 1));
-      if (type !== 'record') items.push(snippet('regex', '/regex/', 'RE2 regex on the whole value', '//', 1));
+      if (type !== 'record' && type !== 'change') items.push(snippet('regex', '/regex/', 'RE2 regex on the whole value', '//', 1));
     }
     if (type === 'attr') {
       items.push(snippet('gt', '>', 'Compare as a number or date', '>', 0, true), snippet('range', '[a TO b]', 'Numeric or date range', '[ TO ]', 5));
     }
-  } else if (p && !context.quoted && !p.endsWith('*') && type !== 'text' && type !== 'record' && !context.op) {
+  } else if (p && !context.quoted && !p.endsWith('*') && type !== 'text' && type !== 'record' && type !== 'change' && !context.op) {
     const term = `${quoteIfNeeded(p) === p ? p : ''}*`;
     if (term !== '*') items.push(snippet('prefix', term, `Starts with “${p}”`, term));
   }
@@ -819,7 +876,7 @@ export function sqlSuggestions(input: CompletionInput): Suggestion[] {
         group: 'Attribute keys',
         label: a.key,
         badge: TYPE_BADGE.attr,
-        detail: a.samples.slice(0, 3).join(' · ') || undefined,
+        detail: a.samples.slice(0, 3).join(', ') || undefined,
         meta: coverageLabel(a.coverage),
         from: context.from,
         to: context.to,
@@ -930,7 +987,7 @@ function sqlIdentItems(input: CompletionInput, context: Extract<SqlCompletion, {
       group: 'Attributes',
       label: ref,
       badge: TYPE_BADGE.attr,
-      detail: a.samples.slice(0, 3).join(' · ') || undefined,
+      detail: a.samples.slice(0, 3).join(', ') || undefined,
       meta: coverageLabel(a.coverage),
       from: context.from,
       to: context.to,

@@ -14,6 +14,10 @@ import * as isolation from './ingest-parse-isolation';
 
 // Every service boundary is mocked before the ingest module loads; no clients or sockets are created.
 vi.mock('./clickhouse', () => ({ clickhouse: {} }));
+// No limit is set, so the quota only runs the claim.
+vi.mock('./usage-metering', () => ({
+  withEventQuota: async (_tx: object, _org: string, _project: string, _at: Date, claim: () => Promise<{ result: unknown }>) => (await claim()).result,
+}));
 vi.mock('@logbird/clickhouse', async (original) => ({
   ...(await original<typeof import('@logbird/clickhouse')>()),
   existingEventIdentities: vi.fn(async () => new Map()),

@@ -26,6 +26,7 @@ import type {
 import {
   CHILD_PREVIEW_LIMIT,
   DEFAULT_RANGE_MS,
+  EVENT_STORAGE_LIMIT_DAYS,
   EXPORT_SCHEMA_VERSION,
   parseJsonExact,
   pickHistogramInterval,
@@ -198,6 +199,18 @@ export async function where(ch: ClickHouseClient, projectId: string, q: RangeQue
   };
 }
 const iso = (s: string) => new Date(s.endsWith('Z') ? s : `${s.replace(' ', 'T')}Z`).toISOString();
+/** What the producer stated on change `i`. Events that state nothing, and older rows, have empty arrays. */
+function changeEvidence(r: StoredEventRow, i: number): Pick<AuditEvent['changes'][number], 'record' | 'commit'> {
+  const type = r.changes_record_type?.[i];
+  const id = r.changes_record_id?.[i];
+  const version = r.changes_record_version?.[i];
+  const state = r.changes_commit_state?.[i];
+  const commitId = r.changes_commit_id?.[i];
+  return {
+    ...(type && id && { record: { type, id, ...(version && { version }) } }),
+    ...(state && state !== 'unstated' && { commit: { state, ...(commitId && { id: commitId }) } }),
+  };
+}
 export function toEvent(r: StoredEventRow & { category?: string }): AuditEvent {
   const browser = r.client_browser || r.client_browser_version;
   const os = r.client_os || r.client_os_version;
@@ -240,6 +253,7 @@ export function toEvent(r: StoredEventRow & { category?: string }): AuditEvent {
         after: r.changes_after[i] ?? '',
         ...(beforeKind === undefined ? {} : { beforeKind }),
         ...(afterKind === undefined ? {} : { afterKind }),
+        ...changeEvidence(r, i),
       };
     }),
     context: {
@@ -1471,10 +1485,15 @@ export async function oldestVisibleEvent(ch: ClickHouseClient, projectId: string
 
 /** Read-only retention preview, scoped to the authorized project. */
 export async function retentionStats(ch: ClickHouseClient, p: string, days?: number) {
-  const rows = await read<{ oldest: string | null; n: string }>(
+  const rows = await read<{ oldest: string | null; received: string | null; n: string }>(
     ch,
-    "SELECT minOrNull(timestamp) oldest,countIf(timestamp < {cutoff:DateTime64(3,'UTC')}) n FROM events WHERE project_id={p:String}",
+    "SELECT minOrNull(timestamp) oldest,minOrNull(received_at) received,countIf(timestamp < {cutoff:DateTime64(3,'UTC')}) n FROM events WHERE project_id={p:String}",
     { p, cutoff: new Date(Date.now() - (days ?? 3650) * 86_400_000).toISOString() },
   );
-  return { oldestEventAt: rows[0]?.oldest ? iso(rows[0].oldest) : null, previewDeletedEvents: days === undefined ? null : Number(rows[0]?.n ?? 0) };
+  const received = rows[0]?.received;
+  return {
+    oldestEventAt: rows[0]?.oldest ? iso(rows[0].oldest) : null,
+    storageExpiryFrom: received ? new Date(Date.parse(iso(received)) + EVENT_STORAGE_LIMIT_DAYS * 86_400_000).toISOString() : null,
+    previewDeletedEvents: days === undefined ? null : Number(rows[0]?.n ?? 0),
+  };
 }

@@ -42,6 +42,9 @@ Maintainers with existing services can use those instead of Compose. Use an isol
 | --- | --- |
 | `pnpm dev:server`, `pnpm dev:app`, `pnpm dev:www` | Run the API, console or marketing site and its dependencies |
 | `pnpm demo --until now` | Load the fictional Acme / StayDesk and Ledger demo; replaces events in those demo projects |
+| `pnpm pilots` | Run the [synthetic pilots](docs/pilots.md) in their own scratch databases, then delete them |
+| `pnpm logbird dev --check --execute` | Prove one round trip from source in isolated databases on services you already run. See [Operator commands](docs/operator-commands.md) |
+| `pnpm orphans` | List stored events that no [project or workspace](docs/account-and-workspace-deletion.md#find-orphaned-events) owns; changes nothing |
 | `pnpm typecheck` | Check TypeScript across the monorepo |
 | `pnpm check` / `pnpm fix` | Run Ultracite with Oxlint and Oxfmt, or apply available fixes |
 | `pnpm knip --dependencies` / `pnpm knip` | Check dependency declarations or review all unused files and exports |

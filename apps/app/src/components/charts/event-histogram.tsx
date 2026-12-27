@@ -6,7 +6,7 @@ import { Bar, BarChart, CartesianGrid, ReferenceArea, XAxis, YAxis } from 'recha
 import { formatAxis } from '@/lib/format';
 import { useConsoleZone } from '@/lib/time-zone';
 import { OutcomeTooltip } from './chart-tooltip';
-import { bucketTicks, outcomeChartConfig, SERIES, toSeries } from './outcome-series';
+import { outcomeChartConfig, SERIES, timeTicks, toSeries } from './outcome-series';
 
 interface EventHistogramProps {
   data: HistogramResponse | undefined;
@@ -34,7 +34,7 @@ export function EventHistogram({ data, height = 120, onZoom: onZoomProp, classNa
   const interval = data?.interval ?? 60;
   const zone = useConsoleZone();
   // the formatters read the console zone; recompute when it changes.
-  const axis = useMemo(() => bucketTicks(rows, interval), [rows, interval, zone]);
+  const axis = useMemo(() => timeTicks(rows, interval), [rows, interval, zone]);
   const [drag, setDrag] = useState<{ start: number; end: number } | null>(null);
   // The bar the keyboard (arrow keys) last moved to, read from the tooltip: Enter or Space zooms to it.
   const active = useRef<number | null>(null);
@@ -102,7 +102,7 @@ export function EventHistogram({ data, height = 120, onZoom: onZoomProp, classNa
               active.current = isActive ? ((payload?.[0]?.payload as { ts?: number } | undefined)?.ts ?? null) : null;
               return isActive && !drag ? (
                 <OutcomeTooltip
-                  hint={onZoom ? 'Drag to zoom · click or Enter to focus this bar' : undefined}
+                  hint={onZoom ? 'Drag to zoom. Click or press Enter to zoom to this bar.' : undefined}
                   interval={interval}
                   row={payload?.[0]?.payload}
                 />
@@ -111,14 +111,15 @@ export function EventHistogram({ data, height = 120, onZoom: onZoomProp, classNa
             cursor={{ fill: 'var(--foreground)', fillOpacity: 0.05 }}
             isAnimationActive={false}
           />
-          {SERIES.map((k, i) => (
+          {SERIES.map((k) => (
             <Bar
               dataKey={k}
               fill={`var(--color-${k})`}
               fillOpacity={k === 'success' ? 0.75 : 0.95}
               isAnimationActive={false}
               key={k}
-              radius={i === SERIES.length - 1 ? [2, 2, 0, 0] : 0}
+              // One event beside a very tall bar still shows. By index: the value given here is the top of the stack.
+              minPointSize={(_, index) => (rows[index]?.[k] ? 2 : 0)}
               stackId="o"
             />
           ))}

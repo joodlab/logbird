@@ -6,13 +6,14 @@ import { FilterChip } from '@logbird/ui/components/filter-chip';
 import { EmptyState, ErrorState } from '@logbird/ui/components/states';
 import { Button, buttonVariants } from '@logbird/ui/components/ui/button';
 import { Input } from '@logbird/ui/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@logbird/ui/components/ui/popover';
 import { SegmentedControl, SegmentedControlItem } from '@logbird/ui/components/ui/segmented-control';
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { cn } from '@logbird/ui/lib/utils';
 import { useDebouncedValue } from '@tanstack/react-pacer';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { BookOpenIcon, Loader2Icon, SearchIcon, SearchXIcon } from 'lucide-react';
+import { BookOpenIcon, InfoIcon, Loader2Icon, SearchIcon, SearchXIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Timestamp } from '@/components/timestamp';
 import { current, shownDimmed } from '@/lib/api/current';
@@ -110,13 +111,24 @@ export function EntityDirectory({ projectId, section, q, type, sort = 'events', 
 
   return (
     <div className="flex flex-col gap-5 p-4 sm:p-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="flex items-center gap-2 font-semibold text-xl tracking-tight">
-          <meta.icon className="size-5 text-muted-foreground" />
-          {meta.label}
-        </h1>
-        <p className="text-muted-foreground text-sm">{meta.blurb}</p>
-      </div>
+      <h1 className="flex items-center gap-1.5 font-semibold text-xl tracking-tight">
+        {meta.label}
+        {/* A popover, not a tooltip: it opens by click, tap or keyboard, so every reader can get the explanation. */}
+        <Popover>
+          <PopoverTrigger
+            render={
+              <button
+                aria-label={`About ${meta.label.toLowerCase()}`}
+                className="rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                type="button"
+              />
+            }
+          >
+            <InfoIcon className="size-4" />
+          </PopoverTrigger>
+          <PopoverContent className="w-72 p-3 font-normal text-sm tracking-normal">{meta.blurb}</PopoverContent>
+        </Popover>
+      </h1>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative w-full sm:max-w-sm">
@@ -125,7 +137,7 @@ export function EntityDirectory({ projectId, section, q, type, sort = 'events', 
             aria-label={`Search ${meta.label.toLowerCase()}`}
             className="ps-9"
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Search by name or id…"
+            placeholder="Search by name or ID"
             size="sm"
             value={draft}
           />
@@ -166,12 +178,12 @@ export function EntityDirectory({ projectId, section, q, type, sort = 'events', 
         {current(list) && rows.length === 0 ? null : (
           <div
             className={cn(
-              'hidden items-center gap-3 border-b bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground uppercase tracking-wider md:grid',
+              'hidden items-center gap-3 border-b bg-muted/30 px-4 py-2 text-muted-foreground text-xs md:grid',
               TYPE_FACET[meta.kind] ? COLUMNS_WITH_TYPE : COLUMNS_WITHOUT_TYPE,
             )}
           >
             <span>Name</span>
-            <span>Id</span>
+            <span>ID</span>
             {TYPE_FACET[meta.kind] ? <span>Type</span> : null}
             <span className="text-end">Events</span>
             <span>First seen</span>

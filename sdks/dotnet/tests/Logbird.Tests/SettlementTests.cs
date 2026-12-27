@@ -145,7 +145,7 @@ public class SettlementTests
         await using var client = new LogbirdClient(Options(o => o.MaxRetries = 0), new HttpClient(server), new ThrowingLogger());
         client.Track(new AuditEvent("logged"));
         var flush = client.FlushAsync();
-        Assert.Same(flush, await Task.WhenAny(flush, Task.Delay(TimeSpan.FromSeconds(10))));
+        Assert.True(await Deadline.Met(flush, TimeSpan.FromSeconds(10)), "the flush was held");
         Assert.False(await flush);
         Assert.Equal(1, client.Stats.QueueLength);
     }

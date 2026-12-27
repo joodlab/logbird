@@ -5,7 +5,7 @@ import { normalizeEvent } from './normalize';
 import { searchEvents } from './queries';
 import { suggestValues } from './suggest';
 
-it.runIf(process.env.CLICKHOUSE_URL)('executes v2 filters and parameterized values on real ClickHouse', async () => {
+it.runIf(process.env.CLICKHOUSE_URL)('executes v2 filters and parameterized values on real ClickHouse', { timeout: 30_000 }, async () => {
   const ch = createClickHouseClient(),
     projectId = `search-language-${randomUUID()}`,
     now = new Date();

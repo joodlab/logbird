@@ -84,9 +84,12 @@ it('shows the safe server reason when preparation fails', async () => {
       ),
   );
   const button = await start();
+  await vi.waitFor(async () => {
+    await settle();
+    expect(document.body.textContent).toContain('Export failed');
+    expect(document.body.textContent).toContain('processing writes');
+  });
   expect(button.disabled).toBe(false);
-  expect(document.body.textContent).toContain('Export failed');
-  expect(document.body.textContent).toContain('processing writes');
 });
 it('clears the 30-second description after delayed headers, then shows Downloading during a slow body', async () => {
   const id = '9cfb85bf-1c6a-46d8-a8fe-3790d5f72d5d';

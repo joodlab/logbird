@@ -15,7 +15,6 @@ interface UseCaseStep {
 
 export interface UseCaseSection {
   id: string;
-  eyebrow: string;
   title: string;
   lead?: Marked;
   /** Titled points, each a title and the sentence that proves it. */
@@ -35,6 +34,6 @@ export interface UseCaseSection {
 
 export interface UseCase {
   meta: { title: string; description: string };
-  hero: { eyebrow: string; title: string; lead: Marked };
+  hero: { title: string; lead: Marked };
   sections: UseCaseSection[];
 }

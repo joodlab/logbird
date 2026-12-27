@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { WebhookEndpoint } from '@logbird/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act } from 'react';
+import { act, type ComponentProps, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -30,7 +30,13 @@ vi.mock('@/lib/api/client', () => ({
   api: { webhooks: { deliveries, resend, get } },
 }));
 
-import { DeliveryLog } from './delivery-log';
+import { DeliveryLog, type DeliveryStatus } from './delivery-log';
+
+/** The log with its filter held here, as the page holds it in the URL. */
+function Log(props: Pick<ComponentProps<typeof DeliveryLog>, 'open' | 'sendBlocked'>) {
+  const [status, setStatus] = useState<DeliveryStatus | undefined>();
+  return <DeliveryLog endpoint={endpoint} onOpenChange={vi.fn()} onStatusChange={setStatus} projectId="qa-project" status={status} {...props} />;
+}
 
 // The pending list answers in pages of 20, like the API: a cursor is the index of the next page's first row.
 deliveries.mockImplementation(async (_p: string, _e: string, query: { status?: string; cursor?: string }) => {
@@ -85,7 +91,7 @@ async function open(sendBlocked: string | null) {
   act(() =>
     root?.render(
       <QueryClientProvider client={client}>
-        <DeliveryLog endpoint={endpoint} onOpenChange={vi.fn()} open projectId="qa-project" sendBlocked={sendBlocked} />
+        <Log open sendBlocked={sendBlocked} />
       </QueryClientProvider>,
     ),
   );
@@ -266,7 +272,7 @@ it('reopened while the first read is still pending, the log makes its own read a
     act(() =>
       root?.render(
         <QueryClientProvider client={client}>
-          <DeliveryLog endpoint={endpoint} onOpenChange={vi.fn()} open={isOpen} projectId="qa-project" sendBlocked={null} />
+          <Log open={isOpen} sendBlocked={null} />
         </QueryClientProvider>,
       ),
     );

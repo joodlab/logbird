@@ -88,11 +88,9 @@ export function homeContent(site: SiteState) {
   });
   return {
     hero: {
-      /** The brand line, kept near the wordmark and in the closing band. */
-      eyebrow: 'Retrace every step.',
       title: 'The **audit log** your customers ask for, and the **evidence** your auditors ask for.',
       lead: `Send one event per action over HTTP or the TypeScript SDK. Show each customer account its own history in your product, search your events in the console, and export them complete when an auditor asks. MIT-licensed: ${hosting}`,
-      primaryCta: shared.accessCta,
+      primaryCta: shared.demoCta,
       status: byRepo(site, {
         public: shared.cloudStatusLine,
         private: `Source on GitHub — coming soon. ${shared.cloudStatusLine}`,
@@ -112,7 +110,6 @@ export function homeContent(site: SiteState) {
         'The explorer, filtered with -actor.type:system to leave out the scheduler: what people did over seven days, with a histogram and every event.',
     },
     customers: {
-      eyebrow: 'Customer-facing audit logs',
       title: 'Show each customer their own history.',
       lead: "Your customers' admins want to see who did what in their account. Send each event with the customer account it belongs to (`tenant`), and your product can show every account its own trail.",
       /** Today: reads go through your backend, which authorizes each customer account. */
@@ -168,7 +165,6 @@ export function homeContent(site: SiteState) {
       cta: { label: 'How to show customers their history', to: '/use-cases/customer-audit-logs' } satisfies Cta,
     },
     evidence: {
-      eyebrow: 'Compliance evidence',
       title: 'Answer the auditor with evidence.',
       lead: "When an auditor or a customer's security team asks what happened, show them the events: who acted, for whom, on which records, and what changed.",
       headers: { promise: 'What you can show', limit: 'The limit' },
@@ -203,7 +199,6 @@ export function homeContent(site: SiteState) {
       cta: { label: 'How to answer an auditor', to: '/use-cases/compliance-evidence' } satisfies Cta,
     },
     operators: {
-      eyebrow: 'Support investigations',
       title: 'Answer "what happened in this account?" in one search.',
       lead: 'Support and operations open a customer account or a single record and see its events in order, with the before and after values you send.',
       screenshot: {
@@ -223,7 +218,6 @@ export function homeContent(site: SiteState) {
       cta: { label: 'How support investigates an account', to: '/use-cases/support-investigations' } satisfies Cta,
     },
     developers: {
-      eyebrow: 'For developers',
       title: 'One call per action. No schema to migrate.',
       lead: 'Only an action string is required, and each event must fit the ingest limits. Add the fields you have: who did it, in which customer account, to which records, what changed. Logbird lifts the fields it knows into their own columns. Custom top-level fields and anything under metadata are searchable as attributes within the indexing limits, and the full parsed event is available as JSON. Recommended fields are optional: an event is never rejected for missing them.',
       /** Each body continues its title's sentence, so it starts with its own space or colon. */
@@ -250,7 +244,6 @@ export function homeContent(site: SiteState) {
       codeCaption: 'The actor is Lina on both events. The worker only carried it out.',
     },
     hosting: {
-      eyebrow: 'Self-host or Cloud',
       /** "…or ours" only as far as Logbird Cloud is open (README.md § Owner-gated copy, cloud-clause). */
       title: byRepo(site, {
         public: byCloud(site, {
@@ -287,7 +280,6 @@ export function homeContent(site: SiteState) {
       },
     },
     guarantees: {
-      eyebrow: 'Guarantees and limits',
       title: 'What Logbird promises, and where the promise ends.',
       headers: { promise: 'We guarantee', limit: 'The limit' },
       items: [
@@ -316,8 +308,6 @@ export function homeContent(site: SiteState) {
       cta: { label: 'Read how Logbird handles data', to: '/security' } satisfies Cta,
     },
     closing: {
-      /** The brand line above the shared closing band's heading. */
-      eyebrow: 'Retrace every step.',
       note: DESIGN_PARTNER_LINE,
     },
     /**

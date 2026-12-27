@@ -6,7 +6,10 @@
  * the `description` text field) returns null so the caller can ask instead of guessing.
  */
 import {
+  type ChangePairField,
   decodeRecordPair,
+  isChangePairField,
+  isPairField,
   parseQueryExpression,
   QUERY_DIALECT_PREFIX,
   QUERY_TERMS,
@@ -31,7 +34,8 @@ function targetFor(field: string): Target | null {
   // The mode switch keeps a query with a reserved key so the author can correct it.
   if (unknownQueryFieldHint(field)) return null;
   const core = /^(attr|attributes)\./.test(field) ? undefined : coreField(field);
-  if (core) return core.type === 'text' || core.type === 'record' || !core.column ? null : { ref: core.column, type: core.type };
+  if (core)
+    return core.type === 'text' || core.type === 'record' || core.type === 'change' || !core.column ? null : { ref: core.column, type: core.type };
   const key = sqlString(attributeKey(field));
   return { ref: `attributes[${key}]`, type: 'attr', key };
 }
@@ -170,6 +174,24 @@ function recordTermToSql(token: QueryToken, raw: string): string | null {
 
 type FieldAtom = Extract<QueryAtom, { kind: 'field' }>;
 
+function changeValueToSql(field: ChangePairField, token: QuerySyntaxToken): string | null {
+  const pair = token.kind === 'value' ? decodeRecordPair(token.value) : null;
+  if (!pair) return null;
+  let test: string;
+  if (!token.wildcard) test = `v = ${sqlString(pair.id)}`;
+  else if (pair.id === '*') test = "v != ''";
+  else test = `startsWith(v, ${sqlString(pair.id.slice(0, -1))})`;
+  const values = field === 'change.before' ? 'changes_before' : 'changes_after';
+  return `arrayExists((f, v) -> f = ${sqlString(pair.type)} AND ${test}, changes_fields, ${values})`;
+}
+
+function changeTermToSql(field: ChangePairField, value: FieldAtom['value']): string | null {
+  if (value.kind === 'value') return changeValueToSql(field, value.token);
+  if (value.kind !== 'group') return null;
+  const parts = value.members.map((member) => changeValueToSql(field, member));
+  return parts.every(Boolean) ? `(${parts.join(' OR ')})` : null;
+}
+
 /** One value as the server compiles it with `=`: a regex token matches, anything else is `equals`. */
 function memberSql(t: Target, token: QuerySyntaxToken): string | null {
   return token.kind === 'regex' ? regexMatch(t, token.value) : equals(t, token.value, token.wildcard);
@@ -188,6 +210,7 @@ function termToSql(token: QueryToken, atom: FieldAtom): string | null {
     return target ? attributePredicate(target, presence(target)) : null;
   }
   if (atom.field === 'record') return recordTermToSql(token, token.raw.slice((token.valueStart ?? token.start) - token.start));
+  if (isChangePairField(atom.field)) return changeTermToSql(atom.field, atom.value);
   const t = targetFor(atom.field);
   if (!t) return null;
   const { value } = atom;
@@ -233,7 +256,7 @@ const fieldDepth = ({ field, value }: FieldAtom): number => {
   const extra = Number(value.kind === 'group' || value.kind === 'range');
   const isPresence = value.kind === 'presence' || (value.kind === 'value' && value.token.wildcard && value.token.value === '*');
   // AND → arrayExists → lambda → AND → equals. Count the lambda as a full function to err on the safe side.
-  if (field === 'record') {
+  if (isPairField(field)) {
     return isPresence ? 1 : 5 + extra;
   }
   const type = coreField(field)?.type;

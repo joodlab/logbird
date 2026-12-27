@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPage } from '../lib/site-map';
-import { ACCESSED, comparisons, longDate } from './comparisons';
+import { ACCESSED, type Comparison, comparisons, getComparison, longDate } from './comparisons';
 
 describe('comparisons', () => {
   it.each(comparisons)('$slug cites a listed source for every claim, and lists no unused source', (comparison) => {
@@ -33,6 +33,20 @@ describe('comparisons', () => {
     expect(text.toLowerCase()).not.toContain(['jo', 'od', 'cms'].join(''));
   });
 
+  it('keeps the facts corrected on 23 December 2026', () => {
+    const cell = (slug: Comparison['slug'], label: string) => getComparison(slug).rows.find((row) => row.label === label)?.them;
+    // WorkOS: any dates within the retention period, at most 31 days per export; occurred_at is optional.
+    expect(cell('workos-audit-logs', 'Export')).toMatch(/at most 31 days, within the organization's retention period/);
+    expect(cell('workos-audit-logs', 'Required event fields')).toMatch(/`occurred_at` defaults/);
+    // Bemi is PgStack: same address, new name and sources.
+    const pgstack = getComparison('bemi');
+    expect(pgstack.path).toBe('/compare/bemi');
+    expect(pgstack.name).toBe('PgStack Audit');
+    for (const { url } of pgstack.sources) expect(new URL(url).hostname).not.toMatch(/(^|\.)bemi\.io$/);
+    // Pangea: where the service page and signup lead.
+    expect(getComparison('pangea').sources.find((source) => source.id === 'P7')?.url).toMatch(/\/falcon-guardian-aidr\/$/);
+  });
+
   it('formats the access date without locale data', () => {
     expect(longDate('2026-11-07')).toBe('7 November 2026');
   });
@@ -63,6 +77,8 @@ describe('source availability (WEB_GITHUB_PUBLIC)', () => {
     expect(cells).toContain('MIT; source opens publicly soon');
     expect(cells).toContain('Self-hosted when the source opens (MIT); Logbird Cloud waitlist');
     expect(cells).not.toMatch(/Self-hosted, MIT;|source on GitHub/);
+    expect(cells).toMatch(/history views for web pages, React and Vue are not in a published release yet/);
+    expect(cells).not.toContain('source checkout');
     expect(page('/open-source').description).toMatch(/opens publicly soon\.$/);
   });
   it('drops every "opens soon" string once the repository is public', async () => {
@@ -78,6 +94,7 @@ describe('source availability (WEB_GITHUB_PUBLIC)', () => {
     expect(findSourcePhrases(cells, SOURCE_STATE_PHRASES)).toEqual([]);
     expect(findSourcePhrases(descriptions, SOURCE_STATE_PHRASES)).toEqual([]);
     expect(cells).toContain('MIT; source on GitHub');
+    expect(cells).toMatch(/source checkout has embeddable history views .* not in a published release yet/);
     expect(cells).toContain('Self-hosted, MIT; Logbird Cloud waitlist');
     expect(page('/open-source').description).toBe(
       'The Logbird product is MIT-licensed: API, console, worker, SDK and integrations, in one repository on GitHub.',

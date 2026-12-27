@@ -7,7 +7,6 @@ h1 No event at this address.
 
 text:
 [shell: skip link, header — see _shell.txt]
-404
 No event at this address.
 We searched and found nothing. The page may have moved, or the link may be wrong.
 [aria-hidden] path:"/this-page" → 0 events
@@ -15,10 +14,10 @@ Go to the home page
 Product tour
 Developers
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042

@@ -38,20 +38,31 @@ it('a page left open turns a passed purge time into "Overdue" by itself, with no
   act(() => {
     vi.advanceTimersByTime(7 * 60_000);
   });
-  expect(host.querySelector('[data-testid="purge-overdue"]')?.textContent).toContain('The retention worker may be delayed or stopped.');
+  expect(host.querySelector('[data-testid="purge-overdue"]')?.textContent).toContain('Ask whoever runs Logbird to check the retention worker.');
   expect(host.textContent).toContain('Overdue');
+});
+
+it('a retention pause says Paused, whatever the schedule says', () => {
+  act(() =>
+    root?.render(
+      <dl>
+        <NextPurge at="2026-11-23T01:25:00.000Z" paused running={false} />
+      </dl>,
+    ),
+  );
+  expect(host.textContent).toBe('Next deletionPaused');
 });
 
 it('a purge in progress is "Running now", never overdue, with no stale time beside it', () => {
   show('2026-11-23T01:25:00.000Z', true);
   expect(host.textContent).toContain('Running now');
   expect(host.textContent).not.toContain('Overdue');
-  expect(host.textContent).toContain('The purge in progress, under Last purge.');
 });
 
-it('while a purge runs, the next one ahead says the run is in progress, and no schedule still says "Running now"', () => {
+it('while a deletion runs, a later one keeps its own time, and no schedule still says "Running now"', () => {
   show('2026-11-23T12:30:00.000Z', true);
-  expect(host.querySelector('[data-testid="purge-running-next"]')?.textContent).toContain('After the purge in progress');
+  expect(host.querySelector('time')?.getAttribute('datetime')).toBe('2026-11-23T12:30:00.000Z');
+  expect(host.textContent).not.toContain('Running now');
   show(null, true);
   expect(host.textContent).toContain('Running now');
   expect(host.textContent).not.toContain('Not scheduled');

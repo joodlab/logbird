@@ -1,6 +1,6 @@
 import { isExactNumber, isRawJson, parseJsonExact, supportsExactJson } from '@logbird/contracts/json';
 import { parseQueryExpression } from '@logbird/contracts/query-syntax';
-import { formatRecordTerm, quoteQueryValue } from '@logbird/contracts/record-selector';
+import { formatChangeTerm, formatRecordTerm, quoteQueryValue } from '@logbird/contracts/record-selector';
 
 import { LogbirdError } from './errors';
 import { cancelBody, isRedirect, READ_RESPONSE_BYTES, readJson } from './response';
@@ -45,6 +45,10 @@ export interface AuditEvent {
     beforeKind?: ChangeValueKind;
     /** Omitted when the original kind is unknown. */
     afterKind?: ChangeValueKind;
+    /** The record the source said this change belongs to. Omitted when it named none; never derived from `targets`. */
+    record?: { type: string; id: string; version?: string };
+    /** What the source stated about the write behind this change. Omitted when it stated nothing; never derived from `outcome`. */
+    commit?: { state: 'committed' | 'rolled_back' | 'unknown'; id?: string };
   }[];
   context: {
     operationId: string;
@@ -385,6 +389,14 @@ function assertSelfContained(q: string) {
   }
 }
 /**
+ * A search term for one field and its value together, on the same change:
+ * `changeTerm('after', 'status', 'PUBLISHED')` matches events where `status` became `PUBLISHED`. Pass it as `q`,
+ * alone or in `trailQuery({ target, q })`. A value that is not a string is matched by its JSON text, as it is stored.
+ */
+export function changeTerm(side: 'before' | 'after', field: string, value: string | number | boolean | null): string {
+  return formatChangeTerm(`change.${side}`, field, typeof value === 'string' ? value : JSON.stringify(value));
+}
+/**
  * The search query for one record's, actor's or tenant's trail. Throws a TrailQueryError (a TypeError) instead of
  * ever returning a query wider than the caller asked for (#263): a trail needs a target, actor, tenant or non-blank
  * query, and a selector key that is present (own or inherited) must have a value (`tenant: session.tenantId` with no
@@ -491,7 +503,10 @@ const valueKinds = new Set<unknown>(['absent', 'null', 'string', 'number', 'bool
 function isStoredChange(change: unknown): boolean {
   if (!textFields(change, ['field', 'before', 'after'])) return false;
   return (
-    (change.beforeKind === undefined || valueKinds.has(change.beforeKind)) && (change.afterKind === undefined || valueKinds.has(change.afterKind))
+    (change.beforeKind === undefined || valueKinds.has(change.beforeKind)) &&
+    (change.afterKind === undefined || valueKinds.has(change.afterKind)) &&
+    (change.record === undefined || textFields(change.record, ['type', 'id'])) &&
+    (change.commit === undefined || textFields(change.commit, ['state']))
   );
 }
 

@@ -5,7 +5,8 @@ import { LogbirdError, type LogbirdErrorDetails, safeDiagnostic } from './errors
 import { checkEventBounds, inputBoundReason, stringifyEvent } from './event-bounds';
 import { type LogbirdWarning, partyWarnings } from './party-warnings';
 import { createRedactor, type RedactionOptions } from './redaction';
-import { ACKNOWLEDGEMENT_BYTES, cancelBody, isRedirect, readJson } from './response';
+import { ACKNOWLEDGEMENT_BYTES, cancelBody, isRedirect, readJson, retryAfterSeconds } from './response';
+import { SDK_VERSION } from './version';
 
 export { type ActionCatalogue, type ActionDefinition, type ActionSummary, defineActions } from './actions';
 export { type ChangesOptions, changesBetween, type EventChange } from './changes';
@@ -25,8 +26,6 @@ export {
   type WebhookVerificationReason,
 } from './webhooks';
 
-// Keep in sync with packages/sdk/package.json (verified by index.test.ts).
-const SDK_VERSION = '0.6.1';
 const MAX_SEND_MS = 5 * 60_000;
 const MAX_PENDING_NOTIFICATIONS = 1024;
 const MAX_OUTSTANDING_REQUESTS = 4;
@@ -44,17 +43,6 @@ function pendingDetails(body: unknown, retained: number): LogbirdErrorDetails {
     count: retained,
     serverCode: code === 'ingest_pending' || code === 'ingest_unavailable' ? code : undefined,
   };
-}
-
-function retryAfterSeconds(headers: Headers): number | undefined {
-  try {
-    const header = headers.get('Retry-After');
-    const text = header == null ? '' : String(header).trim();
-    const seconds = text ? Number(text) : Number.NaN;
-    if (Number.isFinite(seconds)) return seconds;
-  } catch {
-    // Use the normal retry backoff when a transport returns an unreadable header.
-  }
 }
 
 /**
@@ -78,6 +66,17 @@ export interface EventGeo {
   city?: string;
   [key: string]: unknown;
 }
+/** The record one change belongs to. `version` is the record's version once the change applied, as your source reports it. */
+export interface ChangeRecord {
+  type: string;
+  id: EntityId;
+  version?: EntityId;
+}
+/** `id` is what your source can look the commit up by, such as a transaction id. Logbird stores it and does not verify it. */
+export interface ChangeCommit {
+  state: 'committed' | 'rolled_back' | 'unknown';
+  id?: EntityId;
+}
 /** Copied structural envelope: no runtime or workspace dependency in the published SDK. */
 export interface EventInput {
   action: string;
@@ -93,7 +92,15 @@ export interface EventInput {
   tenant?: { id: EntityId; name?: string; [key: string]: unknown };
   source?: string;
   targets?: { type: string; id: EntityId; name?: string; [key: string]: unknown }[];
-  changes?: { field: string; before?: unknown; after?: unknown }[];
+  changes?: {
+    field: string;
+    before?: unknown;
+    after?: unknown;
+    /** The record this change belongs to, when one event changes several. List it in `targets` too. */
+    record?: ChangeRecord;
+    /** What you know about the write behind this change. Leave it out when nothing was checked: `outcome` does not imply it. */
+    commit?: ChangeCommit;
+  }[];
   context?: {
     operationId?: string;
     parentEventId?: string;
@@ -483,8 +490,7 @@ export class Logbird {
     this.queue.push({ ...entry, sequence: ++this.lastSequence });
     if (this.options.onWarning) {
       for (const warning of partyWarnings(entry.event)) this.notify(this.options.onWarning, warning);
-      const cut = truncatedChanges(event);
-      if (cut) this.notify(this.options.onWarning, cut);
+      for (const warning of truncatedChanges(event)) this.notify(this.options.onWarning, warning);
     }
     if (this.queue.length >= this.batchSize) this.backgroundFlush();
     else this.schedule();

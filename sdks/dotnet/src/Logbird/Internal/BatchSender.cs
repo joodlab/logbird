@@ -321,13 +321,7 @@ internal sealed class BatchSender
                 {
                     using (errorDocument)
                     {
-                        var root = errorDocument.RootElement;
-                        if (root.ValueKind == JsonValueKind.Object
-                            && root.TryGetProperty("error", out var errorElement)
-                            && errorElement.ValueKind == JsonValueKind.Object
-                            && errorElement.TryGetProperty("code", out var code)
-                            && code.ValueKind == JsonValueKind.String
-                            && Text(code) is "ingest_pending" or "ingest_unavailable")
+                        if (PendingError(errorDocument.RootElement) is { } errorElement)
                         {
                             var hasDetails = errorElement.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Object;
                             if (hasDetails && details.TryGetProperty("rejected", out var detailRejected))
@@ -515,7 +509,7 @@ internal sealed class BatchSender
                 }
             }, CancellationToken.None);
             var grace = limit < MaxCancelGrace ? limit : MaxCancelGrace;
-            if (await Task.WhenAny(send, Task.Delay(grace, CancellationToken.None)).ConfigureAwait(false) != send)
+            if (!await TimedWait.WithinAsync(send, grace).ConfigureAwait(false))
             {
                 Interlocked.Increment(ref _abandonedAttempts);
                 _ = send.ContinueWith(
@@ -555,7 +549,7 @@ internal sealed class BatchSender
 
     private async Task<(HttpResponseMessage Response, byte[] Body)> SendOnceAsync(byte[] body, StrongBox<int> headersStatus, Action<int> onHeaders, CancellationToken cancellationToken)
     {
-        using var request = CreateRequest(body);
+        using var request = CreateRequest(_eventsUri, _authorization, body);
         var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         Volatile.Write(ref headersStatus.Value, (int)response.StatusCode);
         onHeaders((int)response.StatusCode);
@@ -649,19 +643,30 @@ internal sealed class BatchSender
         }
     }
 
-    private HttpRequestMessage CreateRequest(byte[] body)
+    internal static HttpRequestMessage CreateRequest(Uri eventsUri, AuthenticationHeaderValue authorization, byte[] body)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, _eventsUri)
+        var request = new HttpRequestMessage(HttpMethod.Post, eventsUri)
         {
             Content = new ByteArrayContent(body),
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        request.Headers.Authorization = _authorization;
+        request.Headers.Authorization = authorization;
         request.Headers.TryAddWithoutValidation("X-Logbird-SDK", "dotnet/" + LogbirdClient.Version);
         request.Headers.TryAddWithoutValidation(RetryHeader, RetrySubset);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Logbird.NET", LogbirdClient.Version));
         return request;
     }
+
+    /// <summary>The error of a 503 that says which events remain, or null for any other body.</summary>
+    internal static JsonElement? PendingError(JsonElement root)
+        => root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty("error", out var error)
+            && error.ValueKind == JsonValueKind.Object
+            && error.TryGetProperty("code", out var code)
+            && code.ValueKind == JsonValueKind.String
+            && Text(code) is "ingest_pending" or "ingest_unavailable"
+            ? error
+            : null;
 
     private void Reject(State state, int[] attempt, JsonElement rejections)
     {
@@ -705,7 +710,7 @@ internal sealed class BatchSender
 
             // Read everything that can throw before settling, so a malformed reason never settles an unreported event.
             var reason = Text(reasonElement);
-            var code = rejection.TryGetProperty("code", out var codeElement) && codeElement.ValueKind == JsonValueKind.String ? SafeCode(Text(codeElement)) : "other";
+            var code = rejection.TryGetProperty("code", out var codeElement) && codeElement.ValueKind == JsonValueKind.String ? SafeCode(Text(codeElement)) : OtherCode;
             var index = attempt[(int)wire];
             if (!state.TryReject(index, DropReason.Rejected, _drop(state.Batch[index], DropReason.Rejected, reason, code)))
             {
@@ -900,7 +905,7 @@ internal sealed class BatchSender
         return true;
     }
 
-    private static double? RetryAfter(HttpResponseMessage? response)
+    internal static double? RetryAfter(HttpResponseMessage? response)
     {
         if (response is null)
         {
@@ -937,7 +942,7 @@ internal sealed class BatchSender
     /// Decodes diagnostic text without letting its content change an outcome: a JSON string with an escaped lone
     /// surrogate (valid JSON, which JavaScript accepts) falls back to its raw JSON text.
     /// </summary>
-    private static string Text(JsonElement element)
+    internal static string Text(JsonElement element)
     {
         try
         {
@@ -961,9 +966,12 @@ internal sealed class BatchSender
     };
 
     /// <summary>A rejection code from the response, kept only if it is a known protocol code (it reaches messages and logs).</summary>
-    internal static string SafeCode(string code) => KnownCodes.Contains(code) ? code : "other";
+    internal static string SafeCode(string code) => KnownCodes.Contains(code) ? code : OtherCode;
 
-    private static bool TryParse(byte[]? body, out JsonDocument document)
+    /// <summary>Stands for a missing or unknown rejection code.</summary>
+    internal const string OtherCode = "other";
+
+    internal static bool TryParse(byte[]? body, out JsonDocument document)
     {
         document = null!;
         if (body is null || body.Length == 0)
@@ -988,7 +996,7 @@ internal sealed class BatchSender
         return element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out value);
     }
 
-    private static bool TryGetInteger(JsonElement element, out long value)
+    internal static bool TryGetInteger(JsonElement element, out long value)
     {
         value = 0;
         if (!TryGetNumber(element, out var number) || double.IsInfinity(number) || Math.Floor(number) != number

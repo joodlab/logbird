@@ -5,6 +5,8 @@ on:
     paths:
       - 'sdks/dotnet/**'
       - 'examples/aspnetcore/**'
+      - 'examples/efcore-outbox/**'
+      - 'packages/integrations/outbox/**'
       - 'packages/sdk/src/**'
       - 'packages/contracts/**'
       - '.github/workflows/dotnet.yml'
@@ -13,6 +15,8 @@ on:
     paths:
       - 'sdks/dotnet/**'
       - 'examples/aspnetcore/**'
+      - 'examples/efcore-outbox/**'
+      - 'packages/integrations/outbox/**'
       - 'packages/sdk/src/**'
       - 'packages/contracts/**'
       - '.github/workflows/dotnet.yml'
@@ -27,12 +31,24 @@ concurrency:
 env:
   DOTNET_NOLOGO: '1'
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  # The throwaway database of the jobs that start one.
+  LOGBIRD_IT_POSTGRES: Host=127.0.0.1;Port=5432;Username=ci;Password=ci;Database=logbird
 
 jobs:
   dotnet:
     name: .NET build, test, pack
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: logbird
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U ci -d logbird" --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: sdks/dotnet
@@ -44,13 +60,31 @@ jobs:
             8.0.x
             10.0.x
       - run: dotnet build Logbird.slnx -c Release
-      # Unit tests on .NET 8 and .NET 10; the live-server tests skip without LOGBIRD_IT_* variables.
+      # Unit tests on .NET 8 and .NET 10, and the EF Core outbox on PostgreSQL: LOGBIRD_IT_REQUIRED makes those tests fail
+      # instead of skip without a database. The tests that need a Logbird server skip, and outbox-interop runs the ones
+      # that need the TypeScript outbox.
       - run: dotnet test Logbird.slnx -c Release --no-build
+        env:
+          LOGBIRD_IT_REQUIRED: postgres
+      # Applies the example's migrations. Without a Logbird server its event must stay pending and it must exit with 1.
+      - name: Run the EF Core outbox example
+        env:
+          ConnectionStrings__Shop: ${{ env.LOGBIRD_IT_POSTGRES }}
+          Logbird__Endpoint: http://127.0.0.1:9
+          Logbird__IngestKey: lb_ingest_fictional
+        run: |
+          set -o pipefail
+          status=0
+          dotnet run --project ../../examples/efcore-outbox -c Release --no-build | tee "$RUNNER_TEMP/example.txt" || status=$?
+          test "$status" = 1
+          grep -F 'After the worker ran: ok, 1 pending (0 never sent), 0 rejected' "$RUNNER_TEMP/example.txt"
       - run: dotnet pack src/Logbird/Logbird.csproj -c Release --no-build -o ${{ runner.temp }}/nupkg
       - run: dotnet pack src/Logbird.AspNetCore/Logbird.AspNetCore.csproj -c Release --no-build -o ${{ runner.temp }}/nupkg
+      # Packed to test the package. The release workflow does not publish this one.
+      - run: dotnet pack src/Logbird.EntityFrameworkCore/Logbird.EntityFrameworkCore.csproj -c Release --no-build -o ${{ runner.temp }}/nupkg
       # Logbird.AspNetCore calls Logbird's internals, so it must depend on exactly the Logbird packed with it (#208).
       - name: Check the packed packages
-        run: python3 check-packages.py "${{ runner.temp }}/nupkg"
+        run: python3 check-packages.py --with-outbox "${{ runner.temp }}/nupkg"
       - uses: actions/upload-artifact@v7
         with:
           name: nuget-packages
@@ -89,6 +123,80 @@ jobs:
         run: |
           file "$RUNNER_TEMP/aot/AotConsumer"
           "$RUNNER_TEMP/aot/AotConsumer"
+
+  # An application that uses only the packages the first job packed, with the oldest and the newest supported EF Core.
+  outbox-consumer:
+    name: EF Core outbox consumer of the packed packages (${{ matrix.framework }})
+    needs: dotnet
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [net8.0, net10.0]
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: logbird
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U ci -d logbird" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: sdks/dotnet/tests/outbox-consumer
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - uses: actions/download-artifact@v8
+        with:
+          name: nuget-packages
+          path: sdks/dotnet/tests/outbox-consumer/packages
+      - run: |
+          version="$(basename packages/Logbird.[0-9]*.nupkg .nupkg)"
+          dotnet run -c Release -p:LogbirdVersion="${version#Logbird.}" -p:ConsumerFramework=${{ matrix.framework }}
+
+  # The EF Core outbox and @logbird/outbox at work on one PostgreSQL table, each in a process of its own.
+  outbox-interop:
+    name: EF Core and TypeScript outboxes on one table
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:665dc7b37ac52a17e298511414c21d23ffa4e6a6ef6225b3e5d59c7afb35e994
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: logbird
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U ci -d logbird" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.23.5'
+          cache: pnpm
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - run: pnpm install --frozen-lockfile --filter . --filter '@logbird/outbox...'
+      # A missing outbox, a missing database and a filter that matches nothing all fail this step.
+      - run: >-
+          dotnet test sdks/dotnet/tests/Logbird.EntityFrameworkCore.Tests -c Release
+          --filter FullyQualifiedName~TypeScriptOutboxTests -- RunConfiguration.TreatNoTestsAsError=true
+        env:
+          LOGBIRD_IT_TS_OUTBOX: ${{ github.workspace }}
+          LOGBIRD_IT_REQUIRED: postgres,typescript
 
   dotnet-framework:
     name: .NET Framework 4.8 tests

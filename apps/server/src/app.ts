@@ -9,7 +9,18 @@ import {
   StoreOverloadedError,
 } from '@logbird/clickhouse';
 import { queryErrorDetailsSchema } from '@logbird/contracts';
-import { isWorkspaceNeedsOwnerError, Prisma, ProjectBusyError, prisma, WORKSPACE_NEEDS_OWNER } from '@logbird/database';
+import {
+  isProjectHeldError,
+  isWorkspaceDeletingError,
+  isWorkspaceNeedsOwnerError,
+  Prisma,
+  ProjectBusyError,
+  ProjectHeldError,
+  prisma,
+  WORKSPACE_DELETING,
+  WORKSPACE_NEEDS_OWNER,
+} from '@logbird/database';
+import { checkWorkerProgress } from '@logbird/worker/progress-check';
 import { failedRepairStatus } from '@logbird/worker/project-repair';
 import { connection } from '@logbird/worker/queue';
 import { type Context, Hono } from 'hono';
@@ -20,17 +31,22 @@ import { requestId } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
 import { generateSpecs } from 'hono-openapi';
 import { z } from 'zod';
+import { alertRoutes } from './alert-routes';
 import { apiReferencePage } from './api-reference';
 import { queueAuditEvent } from './audit-outbox';
 import { recordFailedSignIn } from './auth-activity';
+import { caseRoutes } from './case-routes';
 import { clickhouse } from './clickhouse';
 import { dataRoutes, publicRoutes } from './data-routes';
 import { deleteFailureResponse } from './delete-errors';
 import { env } from './env';
 import { ApiError } from './errors';
+import { evidenceRoutes } from './evidence-routes';
 import { ingestReceiptFailureResponse } from './ingest-receipt-errors';
 import { invitationRoutes } from './invitation-routes';
 import { inviteLinkRoutes } from './invite-link-routes';
+import { lifecycleRoutes } from './lifecycle-routes';
+import { createHttpMetrics } from './metrics';
 import { authorizeMutation } from './middlewares/require-role';
 import { doc, documentProjectAccess, routeDoc } from './openapi';
 import { auditDrainStatus } from './outbox-delivery';
@@ -41,9 +57,13 @@ import { sessionMutationOrigin, sessionRoutes } from './session-routes';
 import { setupRoutes } from './setup-routes';
 import { signupModeRoutes } from './signup-mode-routes';
 import type { AppEnv } from './types';
+import { usageRoutes } from './usage-routes';
 import { webhookRoutes } from './webhook-routes';
 
 export const app = new Hono<AppEnv>();
+// Before every other middleware, because some of them answer, such as the sign-in rate limit.
+export const httpMetrics = env.METRICS_PORT === undefined ? undefined : createHttpMetrics();
+if (httpMetrics) app.use('*', httpMetrics.measure);
 app.use('*', requestId());
 app.use('*', secureHeaders({ strictTransportSecurity: env.APP_URL.startsWith('https:') ? 'max-age=31536000' : false }));
 // Ingest has its own decoded streaming limit, including gzip.
@@ -54,6 +74,7 @@ app.use(
 app.use('/api/auth/*', rateLimit);
 app.use('/api/session/*', rateLimit);
 app.use('/api/sessions/*', rateLimit);
+app.use('/api/account/*', rateLimit);
 const EXPOSED_HEADERS = [
   'X-Logbird-Export-Id',
   'X-Logbird-Export-Schema',
@@ -66,14 +87,14 @@ const EXPOSED_HEADERS = [
   'Retry-After',
 ];
 /**
- * Browser access with viewer tokens (#138) to GET /v1/events[/:id], /v1/facets, /v1/export and /v1/project. No cookies
+ * Browser access with viewer tokens (#138) to GET /v1/events[/:id], /v1/facets, /v1/export, its manifest and /v1/project. No cookies
  * are ever used (no Allow-Credentials). The preflight carries no Authorization header, so it is answered for any origin;
  * the actual response is readable only by an origin on the minting key's `embedOrigins` (other origins get 403
  * origin_not_allowed from requireReader). A 401 is readable by any origin so an embed can tell it must refresh its
  * token. Read keys never get CORS: they belong on servers.
  */
 const viewerReadPath = (c: Context) =>
-  /^\/v1\/(?:events(?:\/[^/]+)?|facets|export|project)$/.test(c.req.path) &&
+  /^\/v1\/(?:events(?:\/[^/]+)?|facets|export|exports\/[^/]+\/manifest|project)$/.test(c.req.path) &&
   (c.req.method === 'GET' || (c.req.method === 'OPTIONS' && c.req.header('access-control-request-method') === 'GET'));
 app.use('/v1/*', async (c, next) => {
   const origin = c.req.header('origin');
@@ -172,8 +193,15 @@ app.onError(async (error, c) => {
       { error: { code: 'key_restricted', message: 'A replacement key must keep the scope and the expiry of the key it replaces.' } },
       409,
     );
+  // A retention lock or pause, refused by the API or by the database backstop behind it.
+  if (isProjectHeldError(error)) {
+    const { code, message } = error instanceof ProjectHeldError ? error : new ProjectHeldError();
+    return c.json({ error: { code, message } }, 409);
+  }
   // The member trigger refusing to leave a workspace without an owner, reached outside better-auth.
   if (isWorkspaceNeedsOwnerError(error)) return c.json({ error: { ...WORKSPACE_NEEDS_OWNER } }, 409);
+  // A write that raced a workspace deletion request past the checks above it.
+  if (isWorkspaceDeletingError(error)) return c.json({ error: { ...WORKSPACE_DELETING } }, 409);
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
     return c.json({ error: { code: 'conflict', message: 'This record already exists.' } }, 409);
   if (error instanceof HTTPException) return c.json({ error: { code: 'invalid_request', message: error.message } }, error.status);
@@ -281,6 +309,7 @@ const probes = {
   redis: boundedProbe(() => redisPing(connection)),
   audit: boundedProbe(() => auditDrainStatus()),
   repairs: boundedProbe(() => failedRepairStatus()),
+  worker: boundedProbe(() => checkWorkerProgress({ redis: connection, prefix: env.BULLMQ_PREFIX, timeoutMs: 1500 })),
 };
 app.get('/readyz', async (c) => {
   const [postgres, ch, redis, audit, repairs] = await Promise.all([
@@ -290,12 +319,26 @@ app.get('/readyz', async (c) => {
     probes.audit().catch(() => ({ unavailable: true })),
     probes.repairs().catch(() => ({ unavailable: true })),
   ]);
-  const ready = postgres && ch && redis;
+  // Opt-in, for an uptime monitor (#55): a stopped worker must alert somebody, not take this server out of routing.
+  const worker =
+    c.req.query('require') === 'worker'
+      ? await probes.worker().then(
+          (report) => report.status,
+          () => 'unknown' as const,
+        )
+      : undefined;
+  const ready = postgres && ch && redis && (worker === undefined || worker === 'ok');
   // Non-failing details: a fenced project needs operator attention, not removal of this replica from routing.
   // Unauthenticated: the details carry only a cross-tenant count (no timestamps, never a project id), and `checks`
   // names the dependency that is down, nothing about it.
   return c.json(
-    { status: ready ? 'ok' : 'degraded', checks: { postgres, clickhouse: ch, redis }, audit, maintenance: { failedIngestRepairs: repairs } },
+    {
+      status: ready ? 'ok' : 'degraded',
+      checks: { postgres, clickhouse: ch, redis },
+      ...(worker ? { worker } : {}),
+      audit,
+      maintenance: { failedIngestRepairs: repairs },
+    },
     ready ? 200 : 503,
   );
 });
@@ -316,6 +359,8 @@ app.get(
 );
 app.use('/api/session/*', sessionMutationOrigin);
 app.use('/api/sessions/*', sessionMutationOrigin);
+app.use('/api/account/*', sessionMutationOrigin);
+app.use('/api/workspace/deletion', sessionMutationOrigin);
 app.use('/api/session/sign-out', async (c, next) => {
   await next();
   if (c.res.status === 401) for (const cookie of await clearSessionCookies(c.req.raw.headers)) c.header('Set-Cookie', cookie, { append: true });
@@ -326,10 +371,15 @@ export const routes = app
   .route('/api', inviteLinkRoutes)
   .route('/api', invitationRoutes)
   .route('/api', signupModeRoutes)
+  .route('/api', lifecycleRoutes)
+  .route('/api', usageRoutes)
   .route('/api', setupRoutes)
   .route('/api', dataRoutes)
   .route('/api', managementRoutes)
   .route('/api', webhookRoutes)
+  .route('/api', caseRoutes)
+  .route('/api', alertRoutes)
+  .route('/api', evidenceRoutes)
   .route('/v1', publicRoutes);
 let openApiDocument: ReturnType<typeof generateSpecs> | undefined;
 app.get(

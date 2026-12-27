@@ -134,6 +134,8 @@ A scope matches the ids Logbird **stored**, the same ids the console shows on a 
 - Case-insensitive matching follows the Unicode case tables of the server's Node.js runtime and of ClickHouse. A test
   pins their agreement for the examples it lists (ASCII, Latin-1, Greek, Cyrillic, Turkish and German). Case pairs
   added in Unicode 17 can differ between them (#365).
+- **A change's `record` and `commit` are returned with the event**, like its targets, whatever the scope or mask. A
+  record scope selects events by their targets, so a matching event can also show changes stated for other records.
 - **Any mask also drops the original payload:** detail returns `payload: null`, and `jsonl-evidence` exports answer
   422 `masked_export`.
 - A masked scope can't filter or facet on a masked field or its matching attribute paths. These include

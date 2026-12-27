@@ -1,0 +1,26 @@
+{
+  "name": "@logbird/example-agents",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@logbird/agents": "workspace:*",
+    "@logbird/clickhouse": "workspace:*",
+    "@logbird/contracts": "workspace:*",
+    "@logbird/mcp": "workspace:*",
+    "@logbird/sdk": "workspace:*",
+    "@modelcontextprotocol/client": "2.4.0"
+  },
+  "devDependencies": {
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "22.20.8",
+    "tsx": "4.23.16",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "version": "0.6.1"
+}

@@ -120,16 +120,14 @@ export const EVENT_COLUMNS: EventColumn[] = [
   },
   {
     id: 'job',
-    label: 'Job · try',
+    label: 'Job',
     width: 150,
     defaultVisible: false,
     render: (e) =>
-      e.executor?.jobId || (e.executor?.attempt ?? 0) > 0 ? (
+      e.executor?.jobId || (e.executor?.attempt ?? 0) > 1 ? (
         <span className="flex min-w-0 items-center gap-1.5" title={e.executor?.jobId || undefined}>
           <span className="truncate font-mono text-[12px]">{e.executor?.jobId || '—'}</span>
-          {(e.executor?.attempt ?? 0) > 0 ? (
-            <TypePill tone={(e.executor?.attempt ?? 0) > 1 ? 'warning' : 'neutral'}>try {e.executor?.attempt}</TypePill>
-          ) : null}
+          {(e.executor?.attempt ?? 0) > 1 ? <TypePill tone="warning">attempt {e.executor?.attempt}</TypePill> : null}
         </span>
       ) : (
         <span className="text-muted-foreground text-xs">—</span>
@@ -143,7 +141,7 @@ export const EVENT_COLUMNS: EventColumn[] = [
     render: (e) =>
       e.targets.length ? (
         <span className="flex min-w-0 items-center gap-1.5">
-          <TypePill>{e.targets[0]?.type}</TypePill>
+          <span className="max-w-1/2 shrink-0 truncate text-muted-foreground text-xs">{e.targets[0]?.type}</span>
           <span className="truncate">{e.targets[0]?.name || e.targets[0]?.id}</span>
           {e.targets.length > 1 ? <span className="shrink-0 text-muted-foreground text-xs">+{e.targets.length - 1}</span> : null}
         </span>
@@ -151,7 +149,7 @@ export const EVENT_COLUMNS: EventColumn[] = [
         <span className="text-muted-foreground text-xs">—</span>
       ),
   },
-  { id: 'severity', label: 'Severity', width: 96, defaultVisible: false, render: (e) => <SeverityBadge severity={e.severity} /> },
+  { id: 'severity', label: 'Severity', width: 96, defaultVisible: false, render: (e) => <Severity severity={e.severity} /> },
   {
     id: 'environment',
     label: 'Environment',
@@ -178,14 +176,7 @@ export const EVENT_COLUMNS: EventColumn[] = [
     label: 'Conformance',
     width: 104,
     defaultVisible: false,
-    render: (e) => (
-      <span className="flex items-center gap-1.5">
-        <span className="h-1 w-10 overflow-hidden rounded-full bg-muted">
-          <span className="block h-full rounded-full bg-brand" style={{ width: `${e.conformance}%` }} />
-        </span>
-        <span className="text-muted-foreground text-xs tabular-nums">{e.conformance}%</span>
-      </span>
-    ),
+    render: (e) => <span className="text-muted-foreground text-xs tabular-nums">{e.conformance}%</span>,
   },
 ];
 
@@ -201,6 +192,11 @@ export function parseColumns(cols: string | undefined): string[] {
 export function serializeColumns(ids: string[]): string | undefined {
   const same = ids.length === DEFAULT_COLUMNS.length && ids.every((id) => DEFAULT_COLUMNS.includes(id));
   return same ? undefined : ids.join(',');
+}
+
+function Severity({ severity }: { severity: string }) {
+  if (!severity || severity === 'info') return <span className="text-[12px] text-muted-foreground">info</span>;
+  return <SeverityBadge severity={severity} />;
 }
 
 /** No actor sent: "—", or the attribute that names someone (muted and italic — it is a hint, not the actor). */

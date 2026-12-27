@@ -213,6 +213,25 @@ public sealed record EventSearch
     }
 
     /// <summary>
+    /// A search term that matches events where <paramref name="field"/> had <paramref name="value"/> before a change, both
+    /// on the same change. Pass the JSON text of a value that is not a string.
+    /// </summary>
+    /// <param name="field">The changed field, as recorded.</param>
+    /// <param name="value">The stored text of the value.</param>
+    public static string ChangeBefore(string field, string value) => ChangeTerm("change.before", field, value);
+
+    /// <summary>
+    /// A search term that matches events where <paramref name="field"/> became <paramref name="value"/>, both on the same
+    /// change: <c>EventSearch.ChangeAfter("status", "PUBLISHED")</c>. Pass the JSON text of a value that is not a string.
+    /// </summary>
+    /// <param name="field">The changed field, as recorded.</param>
+    /// <param name="value">The stored text of the value.</param>
+    public static string ChangeAfter(string field, string value) => ChangeTerm("change.after", field, value);
+
+    private static string ChangeTerm(string side, string field, string value)
+        => side + ":" + Quote(EncodeRecordPair(Guard.NotNull(field, nameof(field)), Guard.NotNull(value, nameof(value))));
+
+    /// <summary>
     /// A record selector's value before quoting: the type with <c>:</c> and <c>\</c> escaped, a colon, then the id as it
     /// is (the shared <c>encodeRecordPair</c>).
     /// </summary>

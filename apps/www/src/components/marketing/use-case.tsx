@@ -13,7 +13,7 @@ import { PageHero, Section, SectionHeader } from './section';
 export function UseCasePage({ page }: { page: UseCase }) {
   return (
     <>
-      <PageHero eyebrow={page.hero.eyebrow} lead={<Rich text={page.hero.lead} />} title={page.hero.title} />
+      <PageHero lead={<Rich text={page.hero.lead} />} title={page.hero.title} />
       {page.sections.map((section, index) => (
         <UseCaseBlock key={section.id} section={section} sunken={index % 2 === 1} />
       ))}
@@ -27,12 +27,12 @@ function UseCaseBlock({ section, sunken }: { section: UseCaseSection; sunken: bo
   const titleId = [section.id, 'title'].join('-');
   const body = (
     <div className="flex min-w-0 flex-col gap-8">
-      <SectionHeader eyebrow={section.eyebrow} id={titleId} lead={section.lead ? <Rich text={section.lead} /> : undefined} title={section.title} />
+      <SectionHeader id={titleId} lead={section.lead ? <Rich text={section.lead} /> : undefined} title={section.title} />
       {section.points ? (
         <ul className="flex flex-col gap-4">
           {section.points.map((point) => (
             <li className="flex gap-3 text-sm leading-relaxed" key={point.title}>
-              <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-brand" />
+              <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
               <span>
                 <strong className="font-medium">
                   <Rich text={point.title} />
@@ -52,7 +52,7 @@ function UseCaseBlock({ section, sunken }: { section: UseCaseSection; sunken: bo
             <li className="flex min-w-0 gap-4" key={step.title}>
               <span
                 aria-hidden="true"
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border bg-background font-mono text-sm"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border bg-background text-sm tabular-nums"
               >
                 {index + 1}
               </span>

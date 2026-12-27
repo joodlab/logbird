@@ -41,6 +41,7 @@ export interface PrismaCapture {
         values?: 'all' | 'names-only';
     };
     primaryKey?: string | readonly string[];
+    version?: string;
 }
 
 // @public (undocumented)

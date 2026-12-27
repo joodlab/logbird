@@ -5,12 +5,16 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./alert-messages": "./src/alert-messages.ts",
+    "./alert-rules": "./src/alert-rules.ts",
     "./destructive-maintenance": "./src/destructive-maintenance.ts",
     "./ingest-recovery": "./src/ingest-recovery.ts",
+    "./progress-check": "./src/progress-check.ts",
     "./project-repair": "./src/project-repair.ts",
     "./queue": "./src/queue.ts",
     "./retention": "./src/retention.ts",
-    "./retention-verification": "./src/retention-verification.ts"
+    "./retention-verification": "./src/retention-verification.ts",
+    "./webhook-policy": "./src/webhook-policy.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

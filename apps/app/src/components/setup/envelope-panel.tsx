@@ -10,7 +10,7 @@ import { ENVELOPE_CORE, ENVELOPE_EXAMPLE } from '@/lib/snippets';
 /** What to send for each recommended envelope part — the "what to fix" hint next to its coverage. */
 const ENVELOPE_HINTS: Record<EnvelopeField, { shape: string; hint: string }> = {
   actor: { shape: 'actor: { type, id, name }', hint: 'Who caused the change. Scheduled runs use type "system".' },
-  tenant: { shape: 'tenant: { id, name }', hint: 'The customer account the change belongs to — powers the Tenants pages.' },
+  tenant: { shape: 'tenant: { id, name }', hint: 'The customer account the change belongs to. It fills the Tenants pages.' },
   executor: { shape: 'executor: { type, id }', hint: 'Who performed it: the API, a worker, a job (add jobId and attempt).' },
   targets: { shape: 'targets: [{ type, id, name }]', hint: 'Every record the event touched; each gets its own history page.' },
   outcome: {
@@ -31,7 +31,7 @@ export function EnvelopePanel({ projectId, setup }: { projectId: string; setup: 
     return (
       <div className="flex flex-col gap-3">
         <p className="rounded-lg border border-dashed px-4 py-3 text-muted-foreground text-sm">
-          Coverage is measured on your most recent real events (sample data is ignored). Send a few events and this fills in.
+          Measured on recent events from your backend. Sample data does not count.
         </p>
         <EnvelopeSnippet />
       </div>
@@ -45,7 +45,7 @@ export function EnvelopePanel({ projectId, setup }: { projectId: string; setup: 
         <div className="flex items-baseline justify-between gap-3">
           <p className="text-sm">
             <span className={cn('font-semibold text-2xl tabular-nums tracking-tight', met ? 'text-outcome-success' : 'text-foreground')}>{avg}%</span>{' '}
-            <span className="text-muted-foreground">average conformance · target {envelope.target}%</span>
+            <span className="text-muted-foreground">average conformance, target {envelope.target}%</span>
           </p>
           <span className="text-muted-foreground text-xs tabular-nums">{pluralize(envelope.sampledEvents, 'recent event')}</span>
         </div>

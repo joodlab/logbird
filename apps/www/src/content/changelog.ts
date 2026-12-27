@@ -7,7 +7,6 @@ import { SITE } from './site';
  */
 export const changelog = {
   hero: {
-    eyebrow: 'Changelog',
     title: 'What changed, and when.',
     lead: `Two lists live here. **Releases** are the versions published on GitHub, with the highlights from the repository's \`CHANGELOG.md\`${SITE.githubUrl ? '; each links to its full notes and upgrade steps' : ''}. The **build log** holds short updates on what we shipped, with a capture from the product when there is one.`,
   },

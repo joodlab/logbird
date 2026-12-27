@@ -5,14 +5,14 @@ import type { EmailDefinition } from '../render';
 import { plainText } from '../text';
 import { CodeBlock, type Detail, DetailRows, EmailLayout, Note, Paragraph, Spacer, Strong, Title } from './components';
 
-export type OtpPurpose = 'sign-in' | 'email-verification' | 'forget-password' | 'change-email';
+export type OtpPurpose = 'sign-in' | 'email-verification' | 'forget-password' | 'change-email' | 'account-deletion';
 
 export interface SignInCodeEmailProps {
   appUrl: string;
   /** Address the code was sent to. */
   email: string;
   code: string;
-  /** better-auth's OTP type; Logbird only signs in with codes, the rest share the "verification" wording. */
+  /** better-auth's OTP types share the "verification" wording, except sign-in. Account deletion is Logbird's own. */
   purpose?: OtpPurpose;
   expiresInMinutes: number;
   requestedAt: Date;
@@ -21,10 +21,23 @@ export interface SignInCodeEmailProps {
   ip?: string;
 }
 
+const COPY = {
+  signIn: { noun: 'sign-in code', title: 'Your sign-in code', action: 'sign in', lead: 'Enter this code on the Logbird sign-in page to continue as' },
+  accountDeletion: {
+    noun: 'account deletion code',
+    title: 'Delete your account',
+    action: 'delete your account',
+    lead: 'Enter this code in Logbird to permanently delete the account for',
+  },
+  verification: {
+    noun: 'verification code',
+    title: 'Your verification code',
+    action: 'verify this address',
+    lead: 'Enter this code in Logbird to verify',
+  },
+};
 const copy = (purpose: OtpPurpose = 'sign-in') =>
-  purpose === 'sign-in'
-    ? { noun: 'sign-in code', title: 'Your sign-in code', action: 'sign in', lead: 'Enter this code on the Logbird sign-in page to continue as' }
-    : { noun: 'verification code', title: 'Your verification code', action: 'verify this address', lead: 'Enter this code in Logbird to verify' };
+  purpose === 'sign-in' ? COPY.signIn : purpose === 'account-deletion' ? COPY.accountDeletion : COPY.verification;
 
 const expiresAt = (p: SignInCodeEmailProps) => new Date(p.requestedAt.getTime() + p.expiresInMinutes * 60_000);
 const caption = (p: SignInCodeEmailProps) => `Expires in ${p.expiresInMinutes} minutes, at ${formatTime(expiresAt(p))}`;

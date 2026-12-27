@@ -1,6 +1,6 @@
 ---
 title: Logbird and WorkOS Audit Logs compared
-description: WorkOS Audit Logs is a hosted audit log API with an Admin Portal viewer and SIEM log streams. How it compares with Logbird, sourced.
+description: WorkOS Audit Logs is a hosted audit log API with an Admin Portal viewer and SIEM log streams. Compared with Logbird, with sources and dates.
 path: /compare/workos-audit-logs
 ---
 
@@ -13,11 +13,10 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
 - **id:** `summary`
 - **eyebrow:** Compare
 - **heading (H1):** Logbird and WorkOS Audit Logs
-- **body:** WorkOS Audit Logs is a hosted service for recording what users do in your product and handing that record
-  to your enterprise customers. You define a schema for each action, send events to the WorkOS API, and your
-  customers' IT admins can view and export them through the WorkOS Admin Portal. Events can also stream to Datadog,
-  Splunk, S3, Google Cloud Storage, Microsoft Sentinel, Snowflake or any HTTPS endpoint. If your customers' IT
-  teams expect to browse and export audit logs themselves, it covers that out of the box. [W1–W5]
+- **body:** WorkOS Audit Logs is a hosted service that records what users do in your product. You define a schema
+  for each action and send events to the WorkOS API. Your customers' IT admins can view and export their events in
+  the WorkOS Admin Portal. WorkOS can also add its own session and membership events. Events can stream to Datadog,
+  Splunk, S3, Google Cloud Storage, Microsoft Sentinel, Snowflake or an HTTPS endpoint. [W1, W2, W3, W4, W5]
 - **visual:** none
 
 ## table
@@ -38,11 +37,10 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
 - **id:** `choose-workos`
 - **heading:** When to choose WorkOS Audit Logs
 - **bullets:**
-  - Your enterprise customers' **IT admins need to view and export their own audit logs** today, through a ready-made
-    portal.
-  - You need **log streams to a SIEM** (Datadog, Splunk, Sentinel, S3 and others) now.
+  - Your customers' **IT admins need to view and export their own audit logs** in a ready-made portal.
+  - You need **built-in streams** to Datadog, Splunk, Sentinel, S3 or the other listed destinations.
   - You want **strongly typed events**, validated against a schema for each action.
-  - You'd rather **not run any infrastructure**, and you already use WorkOS for other features.
+  - You want a **hosted service**, and you already use WorkOS for other features.
 - **visual:** none
 
 ## choose-us
@@ -54,7 +52,7 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
   - You want to **start sending without defining schemas first**, and add fields over time.
   - Your team needs an **operator console**: search with a query language or SQL, entity pages, operation trees,
     workers and retries.
-  - You need to **lower retention**, not only raise it, and see what will be deleted before it happens.
+  - You need to **lower retention** as well as raise it, and see what will be deleted first.
 - **cta:** Self-host it → `/self-hosting` · Join the waitlist → `/contact`
 - **visual:** none
 

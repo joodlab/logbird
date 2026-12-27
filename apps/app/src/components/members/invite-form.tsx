@@ -3,7 +3,6 @@ import { Input } from '@logbird/ui/components/ui/input';
 import { Label } from '@logbird/ui/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@logbird/ui/components/ui/native-select';
 import { useForm } from '@tanstack/react-form';
-import { Loader2Icon, MailIcon, UserPlusIcon } from 'lucide-react';
 import { useId } from 'react';
 import { z } from 'zod';
 import { fieldErrorMessage } from '@/lib/forms';
@@ -64,27 +63,26 @@ export function InviteForm({ compact = false }: { compact?: boolean }) {
                 <Label className="sr-only" htmlFor={`${id}-email`}>
                   Email
                 </Label>
-                <div className="relative">
-                  <MailIcon className="-translate-y-1/2 pointer-events-none absolute start-3 top-1/2 size-4 text-muted-foreground" />
-                  <Input
-                    aria-invalid={Boolean(message) || undefined}
-                    autoComplete="off"
-                    className="ps-9"
-                    disabled={!canManage}
-                    id={`${id}-email`}
-                    onChange={(e) => {
-                      field.handleChange(e.target.value);
-                      invite.reset();
-                    }}
-                    placeholder="teammate@company.com"
-                    type="email"
-                    value={field.state.value}
-                  />
-                </div>
+                <Input
+                  aria-describedby={message ? `${id}-email-error` : undefined}
+                  aria-invalid={Boolean(message) || undefined}
+                  autoComplete="off"
+                  disabled={!canManage}
+                  id={`${id}-email`}
+                  onChange={(e) => {
+                    field.handleChange(e.target.value);
+                    invite.reset();
+                  }}
+                  placeholder="teammate@company.com"
+                  type="email"
+                  value={field.state.value}
+                />
                 {message ? (
-                  <p className="text-destructive text-xs">{message}</p>
+                  <p className="text-destructive text-xs" id={`${id}-email-error`} role="alert">
+                    {message}
+                  </p>
                 ) : alreadyInvited ? (
-                  <p className="text-muted-foreground text-xs">Already invited — sending again re-sends the email and extends the link.</p>
+                  <p className="text-muted-foreground text-xs">Already invited. Sending again extends the invitation by 48 hours.</p>
                 ) : null}
               </div>
             );
@@ -111,8 +109,7 @@ export function InviteForm({ compact = false }: { compact?: boolean }) {
           </form.Field>
           <form.Subscribe selector={(s) => s.isSubmitting}>
             {(submitting) => (
-              <Button disabled={submitting || !canManage} type="submit">
-                {submitting ? <Loader2Icon className="animate-spin" /> : <UserPlusIcon />}
+              <Button disabled={!canManage} loading={submitting} type="submit">
                 Send invite
               </Button>
             )}

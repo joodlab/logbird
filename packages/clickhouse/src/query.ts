@@ -1,6 +1,9 @@
 import {
+  changePairHint,
   decodeRecordPair,
   failQuery as fail,
+  isChangePairField,
+  isPairField,
   type ParsedQueryToken,
   parseQueryExpression,
   QUERY_FIELDS,
@@ -71,6 +74,17 @@ function compile(q: string, now: number, tokens?: ParsedQueryToken[], options: C
       const record = recordTargetPredicate(pair.type, pair.id, recordIndex++);
       Object.assign(params, record.params);
       return record.sql;
+    }
+    if (isChangePairField(field)) {
+      // Field and value on ONE change: `changes.field:a changes.after:b` also matches when they are on different changes.
+      const pair = token.kind === 'value' ? decodeRecordPair(token.value) : null;
+      if (!pair) fail('type', token.start, token.end, changePairHint(field));
+      const changed = bind(pair.type);
+      let test: string;
+      if (!token.wildcard) test = `v = ${bind(pair.id)}`;
+      else if (pair.id === '*') test = "v != ''";
+      else test = `startsWith(v, ${bind(pair.id.slice(0, -1))})`;
+      return `arrayExists((f, v) -> f = ${changed} AND ${test}, changes_fields, ${field === 'change.before' ? 'changes_before' : 'changes_after'})`;
     }
     const info = QUERY_FIELDS.find((f) => f.key === field || f.aliases?.includes(field));
     const col = info?.column;
@@ -166,7 +180,7 @@ function compile(q: string, now: number, tokens?: ParsedQueryToken[], options: C
       case 'value':
         return predicate(field, value.token);
       case 'presence':
-        return predicate(field, { ...value.token, kind: field === 'record' ? 'presence' : value.token.kind, value: '*', wildcard: true });
+        return predicate(field, { ...value.token, kind: isPairField(field) ? 'presence' : value.token.kind, value: '*', wildcard: true });
       case 'compare':
         return predicate(field, value.token, value.op);
       case 'range': {

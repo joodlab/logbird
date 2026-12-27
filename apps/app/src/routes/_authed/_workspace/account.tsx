@@ -8,12 +8,13 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { NameForm } from '@/components/account/name-form';
 import { UserAvatar } from '@/components/account/user-avatar';
+import { DeleteAccountSection } from '@/components/lifecycle/delete-account';
 import { SettingsSection } from '@/components/settings-section';
 import { AppShell } from '@/components/shell/app-shell';
 import { TimeZoneSetting } from '@/components/time-zone-control';
 import { meQuery } from '@/lib/api/queries';
 import { lastProject } from '@/lib/session';
-import { displayName, hasName } from '@/lib/user';
+import { displayName } from '@/lib/user';
 
 export const Route = createFileRoute('/_authed/_workspace/account')({
   staticData: { crumb: 'Account' },
@@ -33,23 +34,13 @@ function AccountPage() {
   return (
     <AppShell projectId={inWorkspace ? projectId : undefined}>
       <div className="flex w-full max-w-4xl flex-col gap-5 p-4 sm:p-6">
-        <PageHeader description="How you appear to your teammates across every workspace." title="Account" />
-        <SettingsSection
-          description={
-            hasName(user)
-              ? 'Change the name your teammates see. Your initials avatar follows it everywhere.'
-              : 'You signed in with a code, so Logbird only knows your email. Add the name your team knows you by.'
-          }
-          title="Profile"
-        >
+        <PageHeader title="Account" />
+        <SettingsSection title="Profile">
           <div className="flex items-center gap-3">
             <UserAvatar size="lg" user={shown} />
-            <div className="flex min-w-0 flex-col">
-              <span className="truncate font-medium" dir="auto">
-                {displayName(shown)}
-              </span>
-              <span className="truncate text-muted-foreground text-sm">{user.email}</span>
-            </div>
+            <span className="min-w-0 truncate font-medium" dir="auto">
+              {displayName(shown)}
+            </span>
           </div>
           <NameForm
             actions={({ dirty, submitting, canSubmit, reset }) => (
@@ -82,14 +73,15 @@ function AccountPage() {
             }}
           />
         </SettingsSection>
-        <SettingsSection description="Which zone every time in the console is shown in." title="Time zone">
+        <SettingsSection title="Time zone">
           <TimeZoneSetting />
         </SettingsSection>
-        <SettingsSection description="You sign in with a one-time code sent to this address. There is no password to manage." title="Sign-in email">
+        <SettingsSection description="You sign in with a one-time code sent to this address." title="Sign-in email">
           <div className="flex max-w-md flex-col gap-1.5">
             <CopyValue value={user.email} />
           </div>
         </SettingsSection>
+        <DeleteAccountSection userId={user.id} />
       </div>
     </AppShell>
   );

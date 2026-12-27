@@ -4,6 +4,7 @@ import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { ApiError } from '../errors';
 import type { AppEnv } from '../types';
+import { workspaceDeleting } from './workspace-active';
 
 /** The one answer for "no such project" and "a project in a workspace you are not a member of": nothing tells them apart. */
 const notFound = () => new ApiError(404, 'not_found', 'Project not found.');
@@ -15,13 +16,14 @@ const notFound = () => new ApiError(404, 'not_found', 'Project not found.');
  * naming it, so the console can offer to switch; anyone else gets the same 404 as for a project that does not exist.
  */
 export async function projectAccess(c: Context<AppEnv>, projectId: string) {
-  const project = await prisma.project.findUnique({ where: { id: projectId } });
+  const found = await prisma.project.findUnique({ where: { id: projectId }, include: { organization: { select: { deletionRequestedAt: true } } } });
   // The member lookup runs either way, so a missing project and one in a workspace the person is not in cost the same.
   const member = await prisma.member.findFirst({
-    where: { organizationId: project?.organizationId ?? '', userId: c.get('user').id },
+    where: { organizationId: found?.organizationId ?? '', userId: c.get('user').id },
     select: { role: true },
   });
-  if (!project || !member) throw notFound();
+  if (!found || !member) throw notFound();
+  const { organization, ...project } = found;
   if (project.organizationId !== c.get('activeOrganizationId')) {
     const workspace = await prisma.organization.findUnique({ where: { id: project.organizationId }, select: { id: true, name: true } });
     if (!workspace) throw notFound();
@@ -30,6 +32,7 @@ export async function projectAccess(c: Context<AppEnv>, projectId: string) {
       workspaceName: workspace.name,
     });
   }
+  if (organization.deletionRequestedAt) throw workspaceDeleting();
   return { project, member };
 }
 

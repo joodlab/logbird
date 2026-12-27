@@ -3,7 +3,7 @@ import { quietHrefWarnings, renderPages } from '../test/render-pages';
 
 /**
  * Hosting serves one prerendered file for many URLs: contact/index.html for `/contact?status=…` and
- * `/contact?interest=…`, and 404.html for every unknown path. The browser hydrates that file at the requested URL, so
+ * `/contact?interest=…`, product/demo/index.html for every `?view=…`, and 404.html for every unknown path. The browser hydrates that file at the requested URL, so
  * the document rendered for the URL must equal the document in the file, or React reports a hydration mismatch (#418).
  * Script contents (hydration data, JSON-LD) are data, not markup React compares, so they are blanked.
  */
@@ -26,6 +26,20 @@ describe('prerendered files hydrate at every URL that serves them', () => {
       '/contact?interest=self-host',
       '/contact?interest=correction&status=error',
     ]);
+    for (const variant of variants) {
+      expect(markup(variant.html), variant.path).toBe(markup(plain?.html ?? ''));
+    }
+  }, 15_000);
+
+  it('renders /product/demo identically for every view in the URL (the view applies after mount)', async () => {
+    const [plain, ...variants] = await renderPages([
+      '/product/demo',
+      '/product/demo?view=activity',
+      '/product/demo?view=event&id=evt_fee_charged',
+      '/product/demo?view=record&type=payment&id=pay_1',
+      '/product/demo?view=nothing',
+    ]);
+    expect(plain?.html).toContain('aria-pressed="true"');
     for (const variant of variants) {
       expect(markup(variant.html), variant.path).toBe(markup(plain?.html ?? ''));
     }

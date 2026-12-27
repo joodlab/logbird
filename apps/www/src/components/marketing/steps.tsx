@@ -16,7 +16,7 @@ export function Steps({ items, vertical = false }: { items: Step[]; vertical?: b
           <li className="relative flex gap-4" key={step.title}>
             <span
               aria-hidden="true"
-              className="relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-full border bg-background font-mono text-sm"
+              className="relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-full border bg-background text-sm tabular-nums"
             >
               {index + 1}
             </span>
@@ -39,7 +39,7 @@ export function Steps({ items, vertical = false }: { items: Step[]; vertical?: b
         <li className="relative flex gap-4 md:flex-col md:gap-5" key={step.title}>
           <span
             aria-hidden="true"
-            className="relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-full border bg-background font-mono text-sm data-[last=true]:border-brand data-[last=true]:text-brand"
+            className="relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-full border bg-background text-sm tabular-nums data-[last=true]:border-brand data-[last=true]:text-brand"
             data-last={index === items.length - 1}
           >
             {index + 1}

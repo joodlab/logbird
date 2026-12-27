@@ -28,10 +28,9 @@ h2 Start with one event.
 
 text:
 [shell: skip link, header — see _shell.txt]
-Product
 Everything your team needs to answer "who did what".
 The Logbird console is for the people who operate your product: engineers on call, support, and whoever answers the auditor. It is not a portal for your end customers. To show history inside your own product, use the read API.
-Join the waitlist
+Open the demo
 Self-host when the source opens
 [aria-hidden] OverviewFull size
 [img: The overview: event, actor and tenant counts, failure rate, average conformance, events by outcome, and the top actions, actors, tenants and executors.]
@@ -47,7 +46,6 @@ Setup
 Retention
 Read API
 Webhooks
-Explorer
 Every event, in one table.
 Pick a time range, type a query, and narrow it down with facets. Drag across the chart to zoom. Click a row to open the full event. The query, time range and columns live in the URL, so a link opens the same search for a teammate. A relative range such as the last hour resolves when they open it. Share an absolute range to preserve the time window, or a downloaded export to preserve the results.
 Facets with counts: click to include, Alt-click to exclude.
@@ -56,7 +54,6 @@ Keyboard first: / focuses search, j and k move through events, Esc closes the pa
 Export the current results as CSV or JSONL.
 [aria-hidden] Explorer
 Type a query, open an event, follow its operation.
-Search
 A query language you already half know.
 Type field:value and Logbird suggests fields and values as you go. It covers what you'd expect from Lucene-style search: wildcards, negation, ranges, regex and groups. If you type KQL-style syntax like f = v, it offers to convert it.
 Fields are suggested from what your project actually sends, with how often each one appears.
@@ -71,7 +68,6 @@ pre| impersonator:*  metadata.channel:whatsapp
 [img: The search bar suggesting values for the outcome field, with how many events have each value.]
 [img: The search bar suggesting values for the outcome field, with how many events have each value.]
 Value suggestions with counts, and the operators that fit the field.
-SQL mode
 Or write a SQL WHERE expression, safely.
 Switch the bar to SQL and write a ClickHouse boolean expression, such as job_attempt > 2 AND attributes['metadata.channel'] = 'whatsapp'. You write only the condition. Logbird writes the rest of the statement.
 [aria-hidden] SQL modeFull size
@@ -91,7 +87,6 @@ Guard 4
 Scoped to your project
 Database row policies limit that user to the project you're looking at, even if the expression is 1 OR 1.
 SQL mode is for the console only. The public read API accepts the query language, not SQL. A free-form SQL console isn't part of Logbird.
-Follow anything
 A page for each actor, tenant, worker and record.
 Actors, tenants, executors and records in your events get their own pages (records from the first 64 targets of each event). Each one shows an activity chart, its top actions, its outcome split, related entities and a full timeline. Directory pages list them all, most active first, with fuzzy search.
 Actors: who caused it. Users, API keys, integrations, the system.
@@ -102,14 +97,12 @@ Records: what changed. booking:bk_1042 has a history of its own.
 [img: A tenant's page: event counts, how many events support did while signed in as the customer and by which agent, and the account's history with a chart and its events.]
 [img: A tenant's page: event counts, how many events support did while signed in as the customer and by which agent, and the account's history with a chart and its events.]
 A tenant's page: event counts, what support did while signed in as the customer, and its history with a chart and every event.
-Operation trees
 One request, every job it started, as a single tree.
 Send the same operationId on a request and the jobs it starts. Add parentEventId to say which event caused which. Logbird draws the tree: each step with its outcome, executor and timing. A failed first attempt and the retry that worked sit side by side.
 [aria-hidden] OperationFull size
 [img: An operation tree: a scheduler request, the worker jobs it started, two failed attempts and the retries that succeeded, each with its executor and attempt number.]
 [img: An operation tree: a scheduler request, the worker jobs it started, two failed attempts and the retries that succeeded, each with its executor and attempt number.]
 An operation tree: a scheduler request, the jobs it started, failed attempts and the retries that worked.
-Event detail
 The full story of one event.
 Open any event to read it as a sentence: who did what, in which account, to which records, and how it ended. The actor and the executor are on separate cards. When a support agent acted for a customer, the agent appears beside the customer.
 The before and after values you send, for the first 256 changes.
@@ -122,21 +115,16 @@ Support work stands out: rows show "via support", the Done by support filter lis
 [img: An event in detail: the actor and executor cards, the tenant, two target records, before/after field changes, and the causation chain.]
 An event in detail: actor and executor, tenant, targets, the status change and the causation chain.
 And the parts you use every day.
-Live
 Watch events arrive during a deploy.
 Turn on Live and new events appear at the top of the table as they arrive, with your current query still applied.
 Live tail polls over HTTP. It doesn't use WebSockets, so it works behind any proxy.
-Saved views
 Save the searches your team runs every week.
 Save a query, its time range and its columns as a view, in query or SQL mode. Views appear in the sidebar and in the search bar's suggestions. Anyone in the workspace can open them; members can delete their own.
-Workspace activity
 Logbird records its own management actions.
 Logbird records management actions (projects, keys, retention, invitations) in workspace activity. You read it with the same explorer.
-Workspaces and roles
 Owners and admins manage it. Members use it.
 Sign-in is by emailed one-time code. There are no passwords. Owners and admins manage projects, keys, retention and invitations. Members search, export, save views and read workspace activity. The server checks every role on every request.
 SSO isn't available yet. It's on the roadmap.
-Setup that checks itself
 The setup page tells you what's still missing.
 Send your first event and the setup page notices on its own. It then checks your integration against your real events: for actors, tenants, executors and targets it shows the coverage and links to the events missing each one; for operation ids it shows the coverage and links to the events that have one. Reviewing retention and inviting your team are separate checklist items.
 Onboarding picks up where you left off.
@@ -146,7 +134,6 @@ A conformance score on every event, and a Fields page that shows coverage for th
 [img: The setup page checking each part of the integration against the events received.]
 [img: The setup page checking each part of the integration against the events received.]
 The setup page checks each part of the integration against the events it has received.
-Retention
 Keep events as long as you decide, then delete them.
 Each project keeps events for a window you choose, from 7 days to 10 years. New projects start at 90 days. A worker deletes expired events every hour. Before you lower the window, Logbird shows how many events will be deleted. To confirm, you type the project's slug, and the purge starts right away.
 Retention deletes are permanent. There's no archive and no undo. The count can change between preview and deletion.
@@ -154,7 +141,6 @@ Retention deletes are permanent. There's no archive and no undo. The count can c
 [img: Retention settings showing the current retention window and available policies.]
 [img: Retention settings showing the current retention window and available policies.]
 A project's retention settings: the current window, the policies you can choose, and when the purge last ran.
-Read API
 Show history inside your own product.
 Give your customers a "History" tab. Your backend calls GET /v1/events with a read key and a query for that record and tenant, and checks that each returned event names that record, then returns the page to your UI. Results are paginated with a cursor. The Vue, Nuxt and TanStack Start packages include helpers for this.
 Read API on the developer page
@@ -174,7 +160,6 @@ pre| );
 pre| // Keep only events where one target is this booking (type and id on the same target).
 pre| const events = page.data.filter((event) => event.targets.some((t) => t.type === 'booking' && t.id === 'bk_1042'));
 pre| // page.nextCursor: pass back as `cursor` for the next page
-Webhooks
 Send matching events to your own endpoint.
 Logbird sends each matching event to an HTTPS endpoint you choose. Choose which events with the same query language as the explorer, and narrow an endpoint to one tenant or one record, with field masks. The TypeScript SDK can verify each delivery using the Standard Webhooks headers.
 Events that arrive later than the endpoint's delivery window are skipped by that webhook and stay stored and searchable.
@@ -191,11 +176,9 @@ pre| webhook-timestamp: 1795430400
 pre| webhook-signature: v1,…
 pre|
 pre| { "id": "evt_cancel_bk_1042", "action": "booking.cancelled", … }
-On the roadmap
 What's on our roadmap.
 These are candidates from our public roadmap, not features or commitments. Order and timing can change.
 Project-level redaction controls, behind the redaction your client already does.
-Alerts on chosen actions.
 Archive exports.
 Single sign-on for the console.
 Start with one event.
@@ -203,10 +186,10 @@ The source opens soon. Join the waitlist to hear when you can self-host Logbird,
 Join the waitlist
 Self-host when the source opens
 [aria-hidden] payment.refunded
-[aria-hidden] Refunds worker · attempt 2 → Booking #1042
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
 [aria-hidden] now
 [aria-hidden] payment.refund_failed
-[aria-hidden] Refunds worker · attempt 1 → Booking #1042
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
 [aria-hidden] 14:32:12
 [aria-hidden] booking.cancelled
 [aria-hidden] Lina Haddad → Booking #1042
@@ -215,7 +198,7 @@ Self-host when the source opens
 
 links:
 [shell: skip link, header — see _shell.txt]
-Join the waitlist → /contact
+Open the demo → /product/demo
 Self-host when the source opens → /contact?interest=self-host
 [img: The overview: event, actor and tenant counts, failure rate, average conformance, events by outcome, and the top actions, actors, tenants and executors.] [aria-label: Open the image full size: Overview] → /media/overview-light-1440.webp?v=*
 [img: The overview: event, actor and tenant counts, failure rate, average conformance, events by outcome, and the top actions, actors, tenants and executors.] [aria-label: Open the image full size: Overview] → /media/overview-dark-1440.webp?v=*

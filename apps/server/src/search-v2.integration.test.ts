@@ -79,14 +79,21 @@ describe.runIf(enabled)('Search v2 HTTP on real local services', () => {
     const projects = await (await api('/api/projects')).json();
     const demo = projects.data.find((p: { name: string }) => p.name === 'StayDesk');
     expect(demo).toBeTruthy();
-    const q = "match(description, concat('(?:', replaceRegexpAll(description,'[^a-zA-Z0-9]',''), '){10}'))";
+    // One constant pattern that no event matches: slow on every character (over a minute for the demo's 300,000 events), but
+    // small in memory. A pattern built from each row fills the 1 GiB memory limit, which is reported as the same `limit`.
+    const q = `match(concat(${Array(5).fill('description').join(', ')}), '[a-q][^~]{200}[~^]')`;
+    const started = performance.now();
     const r = await fetch(
       `${endpoint}/api/projects/${demo.id}/events?${new URLSearchParams({ lang: 'sql', q, from: new Date(Date.now() - 90 * 86_400_000).toISOString(), limit: '1' })}`,
       { headers: { cookie } },
     );
     expect(r.status).toBe(422);
-    expect((await r.json()).error.details).toMatchObject({ lang: 'sql', reason: 'limit' });
-  }, 25_000);
+    const { error } = await r.json();
+    expect(error.code).toBe('invalid_query');
+    expect(queryErrorDetailsSchema.parse(error.details)).toMatchObject({ lang: 'sql', reason: 'limit' });
+    // Not refused early: the query ran until the restricted user's 10-second limit.
+    expect(performance.now() - started).toBeGreaterThanOrEqual(10_000);
+  }, 60_000);
   it('returns typed query errors and suggestions', async () => {
     const r = await fetch(`${endpoint}/api/projects/${p}/events?q=attempt:>abc`, { headers: { cookie } });
     expect(r.status).toBe(422);

@@ -63,3 +63,55 @@ it('keeps the ApiKey roll fence: created once, never dropped, replaced or disabl
     expect(dropsFence(statement), statement).toBe(true);
   expect(dropsFence('CREATE INDEX "ApiKey_projectId_idx" ON "ApiKey" ("projectId");')).toBe(false);
 });
+
+// #141: safeguards hold against older servers through raw SQL too. The last migration listed has the current bodies.
+it('keeps the safeguard fences: never dropped, replaced or disabled by a later migration', () => {
+  const own = ['20261223120000_export_evidence', '20261223130000_safeguard_fences'];
+  const fences = [
+    ['Project_safeguard_fence', 'logbird_project_safeguard_fence'],
+    ['Project_deletion_fence', 'logbird_project_deletion_fence'],
+    ['ExportLease_approval_fence', 'logbird_export_approval_fence'],
+  ] as const;
+  const names = fences.flat().join('|');
+  const touches = (text: string) =>
+    new RegExp(`(?:DROP|ALTER|REPLACE)[^;]*(?:${names})`, 'i').test(text) ||
+    /ALTER\s+TABLE[^;]*"(?:Project|ExportLease)"[^;]*DISABLE\s+TRIGGER/i.test(text);
+  const created = own.map(sql).join('\n');
+  for (const [trigger, fn] of fences) {
+    expect(created).toMatch(new RegExp(`CREATE (?:CONSTRAINT )?TRIGGER "${trigger}"`));
+    expect(created).toContain(`FUNCTION ${fn}()`);
+  }
+  for (const migration of migrations.filter((m) => !own.includes(m))) expect(touches(sql(migration)), migration).toBe(false);
+  expect(touches('DROP TRIGGER "Project_deletion_fence" ON "Project";')).toBe(true);
+  expect(touches('ALTER TABLE "ExportLease" DISABLE TRIGGER ALL;')).toBe(true);
+});
+
+// Usage metering is a trigger Prisma doesn't model: without it every later month silently reads as no usage.
+it('keeps the usage metering trigger: no later migration drops, disables or replaces it', () => {
+  const createdIn = '20261223190000_workspace_usage';
+  const metering =
+    /(?:DROP|ALTER|REPLACE)\b[^;]*(?:IngestReceipt_meter_confirmed_events|logbird_meter_confirmed_events)|"IngestReceipt"[^;]*DISABLE\s+TRIGGER/i;
+  expect(sql(createdIn)).toMatch(/CREATE TRIGGER "IngestReceipt_meter_confirmed_events" AFTER UPDATE ON "IngestReceipt"/);
+  for (const migration of migrations) expect(metering.test(sql(migration)), migration).toBe(false);
+  for (const statement of [
+    'DROP TRIGGER "IngestReceipt_meter_confirmed_events" ON "IngestReceipt";',
+    'CREATE OR REPLACE FUNCTION "logbird_meter_confirmed_events"() RETURNS trigger AS $$ BEGIN RETURN NULL; END $$ LANGUAGE plpgsql;',
+    'ALTER TABLE "IngestReceipt" DISABLE TRIGGER ALL;',
+  ])
+    expect(metering.test(statement), statement).toBe(true);
+});
+
+// #373: what keeps a new project, key, safeguard, member or invitation out of a workspace that is being deleted.
+it('keeps the workspace deletion fence: created once and never dropped, replaced or disabled by a later migration', () => {
+  const createdIn = '20261223180000_account_and_workspace_deletion';
+  const tables = ['Project', 'member', 'invitation', 'InviteLink', 'ApiKey', 'ProjectSafeguard'];
+  const touches = (text: string) =>
+    /(?:DROP|ALTER|REPLACE)[^;]*workspace_deletion_fence/i.test(text) ||
+    new RegExp(`ALTER\\s+TABLE[^;]*"?\\b(?:${tables.join('|')})\\b"?[^;]*DISABLE\\s+TRIGGER`, 'i').test(text);
+  for (const table of tables) expect(sql(createdIn)).toContain(`CREATE TRIGGER "${table}_workspace_deletion_fence" BEFORE INSERT`);
+  for (const migration of migrations.filter((m) => m !== createdIn)) expect(touches(sql(migration)), migration).toBe(false);
+  expect(touches('DROP TRIGGER "member_workspace_deletion_fence" ON member;')).toBe(true);
+  expect(touches('CREATE OR REPLACE FUNCTION logbird_workspace_deletion_fence() RETURNS trigger AS $$ $$;')).toBe(true);
+  expect(touches('ALTER TABLE member DISABLE TRIGGER USER;')).toBe(true);
+  expect(touches('ALTER TABLE "Project" ADD COLUMN "x" TEXT;')).toBe(false);
+});

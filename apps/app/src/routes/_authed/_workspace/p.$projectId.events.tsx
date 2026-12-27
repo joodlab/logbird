@@ -1,5 +1,6 @@
-import { queryLangSchema } from '@logbird/contracts';
+import { queryLangSchema, supportQuestionSchema } from '@logbird/contracts';
 import { Button } from '@logbird/ui/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@logbird/ui/components/ui/tooltip';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { BookmarkIcon, InfoIcon, LinkIcon, XIcon } from 'lucide-react';
@@ -9,6 +10,7 @@ import { parseColumns, serializeColumns } from '@/components/explorer/columns';
 import { Explorer, type ExplorerState } from '@/components/explorer/explorer';
 import { SampleDataBanner } from '@/components/setup/sample-data-banner';
 import { eventsInfiniteQuery, histogramQuery, viewsQuery } from '@/lib/api/queries';
+import { askedQuestion } from '@/lib/query-questions';
 import { DEFAULT_RANGE, isValidRange } from '@/lib/range';
 import { useRange } from '@/lib/use-range';
 import { loosePairNotice, useCopyViewLink } from '@/lib/views';
@@ -17,6 +19,8 @@ const searchSchema = z.object({
   q: z.string().optional(),
   /** `sql` = q is a SQL WHERE expression; absent = query language. */
   lang: queryLangSchema.optional().catch(undefined),
+  /** The support question `q` was built from. It counts only while `q` is still that question's query. */
+  ask: supportQuestionSchema.optional().catch(undefined),
   cols: z.string().optional(),
   ev: z.string().optional(),
   live: z.boolean().optional(),
@@ -32,7 +36,7 @@ export const Route = createFileRoute('/_authed/_workspace/p/$projectId/events')(
     if (deps.view && deps.lang === 'query') {
       const views = await context.queryClient.ensureQueryData(viewsQuery(params.projectId));
       const view = views.find((entry) => entry.id === deps.view);
-      if (view?.legacyQuery?.trim() === deps.q.trim()) {
+      if (view?.legacyQueries?.some((q) => q.trim() === deps.q.trim())) {
         throw redirect({ to: '/p/$projectId/events', params, search: (prev) => ({ ...prev, q: view.state.q }), replace: true });
       }
     }
@@ -68,6 +72,7 @@ function ExplorerPage() {
   const state: ExplorerState = {
     q: search.q ?? '',
     lang: search.lang ?? 'query',
+    question: askedQuestion(search.q ?? '', search.lang ?? 'query', search.ask ?? view?.state.question),
     range,
     columns: parseColumns(search.cols),
     ev: search.ev,
@@ -84,6 +89,7 @@ function ExplorerPage() {
           const next = { ...prev };
           if ('q' in patch) next.q = patch.q || undefined;
           if ('lang' in patch) next.lang = patch.lang === 'sql' ? 'sql' : undefined;
+          if ('q' in patch || 'lang' in patch) next.ask = patch.question;
           if ('range' in patch) next.range = patch.range === DEFAULT_RANGE ? undefined : patch.range;
           if ('columns' in patch) next.cols = patch.columns ? serializeColumns(patch.columns) : undefined;
           if ('ev' in patch) next.ev = patch.ev;
@@ -102,11 +108,21 @@ function ExplorerPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-fills-viewport>
       {view ? (
-        <div className="flex items-center justify-between gap-3 border-b bg-brand/[0.04] px-4 py-2 text-sm">
+        <div className="flex items-center justify-between gap-3 border-b px-4 py-2 text-sm">
           <span className="flex min-w-0 items-center gap-2">
-            <BookmarkIcon className="size-4 shrink-0 text-brand" />
+            <BookmarkIcon className="size-4 shrink-0 text-muted-foreground" />
             <span className="truncate font-medium">{view.name}</span>
-            {view.description ? <span className="hidden truncate text-muted-foreground md:inline">— {view.description}</span> : null}
+            {view.legacyQuery ? (
+              <Tooltip>
+                <TooltipTrigger render={<Button aria-label="About this query" size="icon-xs" variant="ghost" />}>
+                  <InfoIcon />
+                </TooltipTrigger>
+                <TooltipContent className="max-w-80">
+                  Some attributes now start with attr. so the view finds the same events as when it was saved.
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
+            {view.description ? <span className="hidden truncate text-muted-foreground md:inline">{view.description}</span> : null}
           </span>
           <span className="flex shrink-0 items-center gap-1">
             <Button data-testid="banner-copy-view-link" onClick={() => copyLink(projectId, view)} size="xs" variant="ghost">
@@ -120,23 +136,14 @@ function ExplorerPage() {
           </span>
         </div>
       ) : null}
-      {view?.legacyQuery ? (
-        <p className="border-b bg-muted/40 px-4 py-2 text-muted-foreground text-xs" role="note">
-          This saved view uses explicit attribute filters for client and location, preserving the results from before enrichment.
-        </p>
-      ) : null}
+
       {view && loose ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b bg-muted/40 px-4 py-2 text-muted-foreground text-xs"
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-4 py-2 text-muted-foreground text-xs"
           data-testid="loose-record-pair"
           role="note"
         >
-          <span className="flex min-w-0 items-start gap-2">
-            <InfoIcon aria-hidden className="mt-px size-3.5 shrink-0" />
-            <span>
-              This view matches the target id and the target type separately, so it can include events where another record shares the id or the type.
-            </span>
-          </span>
+          <span>This view matches the record ID and the record type separately, so it can include events about other records.</span>
           {loose.exact ? (
             <Button
               onClick={() => navigate({ search: (prev) => ({ ...prev, q: loose.exact || undefined, view: undefined }) })}

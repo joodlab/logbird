@@ -1,6 +1,24 @@
 import {
   type ApiKey,
   acceptInviteLinkResponseSchema,
+  caseDetailSchema,
+  type CaseSearch,
+  caseSearchResponseSchema,
+  type CreateCase,
+  customerSummarySchema,
+  internalSummarySchema,
+  type ListCases,
+  listCasesResponseSchema,
+  relatedEvidenceResponseSchema,
+  type ReopenCase,
+  type ResolveCase,
+  type ShareCase,
+  type SupportLookup,
+  supportLookupResponseSchema,
+  supportSettingsSchema,
+  type UpdateCase,
+  type UpdateCaseEvidence,
+  type UpdateSupportSettings,
   type createApiKeySchema,
   createProjectResponseSchema,
   createWebhookResponseSchema,
@@ -63,7 +81,7 @@ interface RequestOptions {
 }
 
 /** Fill `:params` in a contract route path. */
-function pathFor(template: string, params: Record<string, string> = {}): string {
+export function pathFor(template: string, params: Record<string, string> = {}): string {
   return template.replace(/:(\w+)/g, (_, key: string) => {
     const value = params[key];
     if (value === undefined) throw new Error(`Missing route param "${key}" for ${template}`);
@@ -88,7 +106,7 @@ function withQuery(path: string, query?: Query): string {
  */
 const REQUEST_DEADLINE_MS = 30_000;
 
-async function request<S extends z.ZodType>(schema: S, method: string, path: string, options: RequestOptions = {}): Promise<z.output<S>> {
+export async function request<S extends z.ZodType>(schema: S, method: string, path: string, options: RequestOptions = {}): Promise<z.output<S>> {
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -297,6 +315,39 @@ export const api = {
     create: (projectId: string, body: { name: string; description: string | null; state: SavedView['state'] }) =>
       request(savedViewSchema, 'POST', pathFor(routes.views.create.path, { projectId }), { body }) as Promise<SavedView>,
     remove: (projectId: string, viewId: string) => request(ok, 'DELETE', pathFor(routes.views.remove.path, { projectId, viewId })),
+  },
+
+  /** Support cases. Customer references travel in request bodies, never in a URL. */
+  cases: {
+    lookup: (projectId: string, body: SupportLookup, signal?: AbortSignal) =>
+      request(supportLookupResponseSchema, 'POST', pathFor(routes.cases.lookup.path, { projectId }), { body, signal }),
+    settings: (projectId: string, signal?: AbortSignal) =>
+      request(supportSettingsSchema, 'GET', pathFor(routes.cases.settings.path, { projectId }), { signal }),
+    updateSettings: (projectId: string, body: UpdateSupportSettings) =>
+      request(supportSettingsSchema, 'PATCH', pathFor(routes.cases.updateSettings.path, { projectId }), { body }),
+    list: (projectId: string, body: ListCases, signal?: AbortSignal) =>
+      request(listCasesResponseSchema, 'POST', pathFor(routes.cases.list.path, { projectId }), { body, signal }),
+    create: (projectId: string, body: CreateCase) => request(caseDetailSchema, 'POST', pathFor(routes.cases.create.path, { projectId }), { body }),
+    get: (projectId: string, caseId: string, signal?: AbortSignal) =>
+      request(caseDetailSchema, 'GET', pathFor(routes.cases.get.path, { projectId, caseId }), { signal }),
+    update: (projectId: string, caseId: string, body: UpdateCase) =>
+      request(caseDetailSchema, 'PATCH', pathFor(routes.cases.update.path, { projectId, caseId }), { body }),
+    share: (projectId: string, caseId: string, body: ShareCase) =>
+      request(caseDetailSchema, 'PUT', pathFor(routes.cases.share.path, { projectId, caseId }), { body }),
+    evidence: (projectId: string, caseId: string, body: UpdateCaseEvidence) =>
+      request(caseDetailSchema, 'POST', pathFor(routes.cases.evidence.path, { projectId, caseId }), { body }),
+    search: (projectId: string, caseId: string, body: CaseSearch, signal?: AbortSignal) =>
+      request(caseSearchResponseSchema, 'POST', pathFor(routes.cases.search.path, { projectId, caseId }), { body, signal }),
+    related: (projectId: string, caseId: string, eventId: string, signal?: AbortSignal) =>
+      request(relatedEvidenceResponseSchema, 'POST', pathFor(routes.cases.related.path, { projectId, caseId }), { body: { eventId }, signal }),
+    internalSummary: (projectId: string, caseId: string, signal?: AbortSignal) =>
+      request(internalSummarySchema, 'GET', pathFor(routes.cases.internalSummary.path, { projectId, caseId }), { signal }),
+    customerSummary: (projectId: string, caseId: string, signal?: AbortSignal) =>
+      request(customerSummarySchema, 'GET', pathFor(routes.cases.customerSummary.path, { projectId, caseId }), { signal }),
+    resolve: (projectId: string, caseId: string, body: ResolveCase) =>
+      request(caseDetailSchema, 'POST', pathFor(routes.cases.resolve.path, { projectId, caseId }), { body }),
+    reopen: (projectId: string, caseId: string, body: ReopenCase) =>
+      request(caseDetailSchema, 'POST', pathFor(routes.cases.reopen.path, { projectId, caseId }), { body }),
   },
 
   workspaceActivity: (query: RangeParams & { cursor?: string; limit?: number }, signal?: AbortSignal) =>

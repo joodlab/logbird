@@ -70,14 +70,12 @@ export function customerAuditLogsContent(site: SiteState): UseCase {
         'Show each customer account its own history, inside your product and through your own backend: send the account with each event, authorize every read, render it with your components.',
     },
     hero: {
-      eyebrow: 'Use case · Customer-facing audit logs',
       title: 'Show each customer their own history.',
       lead: "Your customers' admins want to see who did what in their account. With Logbird, they see it inside your product, through your own backend, which decides what each user may read.",
     },
     sections: [
       {
         id: 'send',
-        eyebrow: 'Step one',
         title: 'Send the customer account with every event.',
         lead: 'Each event names the account it belongs to in `tenant`. That is what lets your product show every account its own trail later.',
         steps: [
@@ -94,7 +92,6 @@ export function customerAuditLogsContent(site: SiteState): UseCase {
       },
       {
         id: 'before',
-        eyebrow: 'Before you build the view',
         title: 'A project read key reads the whole project.',
         lead: 'A query filter is not authorization. Your backend must check which customer account, and which records, the signed-in user may see, on every request, including each next page.',
         points: [
@@ -108,7 +105,6 @@ export function customerAuditLogsContent(site: SiteState): UseCase {
       },
       {
         id: 'read',
-        eyebrow: 'Step two',
         title: 'Authorize every read in one place.',
         steps: [
           {
@@ -129,7 +125,6 @@ export function customerAuditLogsContent(site: SiteState): UseCase {
       },
       {
         id: 'render',
-        eyebrow: 'Step three',
         title: 'Render it with your own components.',
         steps: [
           {
@@ -150,7 +145,6 @@ export function customerAuditLogsContent(site: SiteState): UseCase {
         ? [
             {
               id: 'scoped',
-              eyebrow: 'Or let Logbird enforce it',
               title: 'Scoped keys and viewer tokens.',
               lead: 'Instead of building the query in your backend, give a scoped key or a viewer token one customer account. Logbird applies that scope to every read.',
               points: scoped.points,

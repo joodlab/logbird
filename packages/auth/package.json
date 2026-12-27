@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/server.ts",
+    "./account-deletion": "./src/account-deletion.ts",
     "./signup-policy": "./src/signup-policy.ts"
   },
   "scripts": {
@@ -18,6 +19,7 @@
     "@logbird/contracts": "workspace:*",
     "@logbird/database": "workspace:*",
     "@logbird/email": "workspace:*",
+    "@better-auth/core": "^1.7.30",
     "better-auth": "^1.7.30"
   },
   "devDependencies": {

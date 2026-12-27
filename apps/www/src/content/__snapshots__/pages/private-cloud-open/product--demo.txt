@@ -1,0 +1,61 @@
+title: Demo · Logbird
+description: Try the Logbird history component on sample data: open events, follow related events and filter activity. Nothing is sent or stored.
+
+headings:
+h1 A guest was charged after cancelling
+h2 Add this history to your product
+h2 Start with one event.
+[shell: footer — see _shell.txt]
+
+text:
+[shell: skip link, header — see _shell.txt]
+A guest was charged after cancelling
+Sample data
+[sr-only] View
+Booking 1042
+All activity
+[noscript] The demo needs JavaScript.
+Add this history to your product
+This page reads nine sample events from memory. In your product, the same component reads Logbird in the browser with a viewer token that your server creates for the signed-in customer account.
+@logbird/embed is not in a published release yet.
+Read history from your backend
+React
+pre| import { createViewerClient, tokenFromUrl } from '@logbird/embed';
+pre| import { LogbirdHistory } from '@logbird/embed/react';
+pre|
+pre| // Your server creates a short-lived viewer token for the signed-in customer account.
+pre| const client = createViewerClient({
+pre|   endpoint: 'https://audit.example.com',
+pre|   getToken: tokenFromUrl('/history-token'),
+pre| });
+pre|
+pre| export const BookingHistory = ({ id }: { id: string }) => (
+pre|   <LogbirdHistory client={client} view={{ kind: 'record', record: { type: 'booking', id } }} />
+pre| );
+Start with one event.
+The source opens soon. Request access to Logbird Cloud, where sign-ups are limited to invited teams for now, and we'll tell you when you can self-host.
+Request access
+Self-host when the source opens
+[aria-hidden] payment.refunded
+[aria-hidden] Refunds worker, attempt 2 → Booking #1042
+[aria-hidden] now
+[aria-hidden] payment.refund_failed
+[aria-hidden] Refunds worker, attempt 1 → Booking #1042
+[aria-hidden] 14:32:12
+[aria-hidden] booking.cancelled
+[aria-hidden] Lina Haddad → Booking #1042
+[aria-hidden] 14:32:10
+[shell: footer — see _shell.txt]
+
+links:
+[shell: skip link, header — see _shell.txt]
+Read history from your backend → /developers#read-api
+Request access → /contact
+Self-host when the source opens → /contact?interest=self-host
+[shell: footer — see _shell.txt]
+
+controls:
+[shell: header — see _shell.txt]
+button type="button" text="Booking 1042"
+button type="button" text="All activity"
+button type="button" aria-label="Copy code"

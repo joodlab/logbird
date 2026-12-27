@@ -5,7 +5,7 @@ import { CompassIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 /** A page that does not exist. `action` replaces the default way out ("Back to Logbird"). */
-export function NotFound({ title = 'Nothing here', description, action }: { title?: string; description?: string; action?: ReactNode }) {
+export function NotFound({ title = 'Page not found', description, action }: { title?: string; description?: string; action?: ReactNode }) {
   return (
     <div className="flex min-h-[60vh] items-center justify-center p-6">
       <EmptyState

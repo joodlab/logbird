@@ -1,0 +1,61 @@
+{
+  "name": "@logbird/agents",
+  "version": "0.6.1",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joodlab/logbird.git",
+    "directory": "packages/integrations/agents"
+  },
+  "homepage": "https://github.com/joodlab/logbird/tree/master/packages/integrations/agents#readme",
+  "bugs": {
+    "url": "https://github.com/joodlab/logbird/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./read": "./src/read.ts",
+    "./links": "./src/links.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      },
+      "./read": {
+        "types": "./dist/read.d.mts",
+        "import": "./dist/read.mjs"
+      },
+      "./links": {
+        "types": "./dist/links.d.mts",
+        "import": "./dist/links.mjs"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@logbird/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@logbird/clickhouse": "workspace:*",
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "22.20.8",
+    "tsdown": "0.23.10",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

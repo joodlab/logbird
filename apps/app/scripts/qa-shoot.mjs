@@ -35,7 +35,7 @@ export async function signIn(page, email) {
   await page.goto(`${BASE}/login`);
   await page.getByLabel('Work email').fill(email);
   const sentAt = Date.now() - 2000;
-  await page.getByRole('button', { name: /continue with email/i }).click();
+  await page.getByRole('button', { name: /email me a sign-in code/i }).click();
   const otp = page.getByRole('textbox', { name: 'One-time code' });
   await otp.waitFor();
   const code = await latestOtp(email, sentAt);

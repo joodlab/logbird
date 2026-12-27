@@ -87,9 +87,23 @@ internal static class Program
         return new JsonObject { ["name"] = name, ["passed"] = passed, ["detail"] = detail };
     }
 
+    /// <summary>Whether the task finished within the limit, whatever its outcome. The watchdog timer ends with the wait.</summary>
+    internal static async Task<bool> FinishedWithinAsync(Task task, TimeSpan limit)
+    {
+        using var release = new CancellationTokenSource();
+        try
+        {
+            return await Task.WhenAny(task, Task.Delay(limit, release.Token)).ConfigureAwait(false) == task;
+        }
+        finally
+        {
+            release.Cancel();
+        }
+    }
+
     internal static async Task<T?> WithinAsync<T>(Task<T> task, TimeSpan limit)
         where T : struct
-        => await Task.WhenAny(task, Task.Delay(limit)).ConfigureAwait(false) == task ? await task.ConfigureAwait(false) : null;
+        => await FinishedWithinAsync(task, limit).ConfigureAwait(false) ? await task.ConfigureAwait(false) : null;
 }
 
 internal sealed class SoakRun(SoakOptions options) : IDisposable
@@ -176,7 +190,7 @@ internal sealed class SoakRun(SoakOptions options) : IDisposable
         var drained = await Program.WithinAsync(final.FlushAsync(), TimeSpan.FromMinutes(2)).ConfigureAwait(false) == true;
         var drainSeconds = drain.Elapsed.TotalSeconds;
         var disposing = final.DisposeAsync().AsTask();
-        var disposed = await Task.WhenAny(disposing, Task.Delay(TimeSpan.FromMinutes(1))).ConfigureAwait(false) == disposing && !disposing.IsFaulted;
+        var disposed = await Program.FinishedWithinAsync(disposing, TimeSpan.FromMinutes(1)).ConfigureAwait(false) && !disposing.IsFaulted;
         if (disposed)
         {
             Retire(final);
@@ -449,7 +463,7 @@ internal sealed class SoakRun(SoakOptions options) : IDisposable
 
             _retiring.GetValue(old, _ => new object());
             var disposing = old.DisposeAsync().AsTask();
-            if (await Task.WhenAny(disposing, Task.Delay(TimeSpan.FromMinutes(1))).ConfigureAwait(false) != disposing || disposing.IsFaulted)
+            if (!await Program.FinishedWithinAsync(disposing, TimeSpan.FromMinutes(1)).ConfigureAwait(false) || disposing.IsFaulted)
             {
                 Interlocked.Increment(ref _shutdownsHung);
             }

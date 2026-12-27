@@ -1,6 +1,6 @@
 ---
 title: Logbird and Retraced compared
-description: Retraced is an Apache-2.0 audit log service with an embeddable React viewer. How it compares with Logbird, sourced and dated.
+description: Retraced is a self-hosted Apache-2.0 audit log service with a React viewer. Compared with Logbird, with sources and dates.
 path: /compare/retraced
 ---
 
@@ -13,11 +13,11 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
 - **id:** `summary`
 - **eyebrow:** Compare
 - **heading (H1):** Logbird and Retraced
-- **body:** Retraced is an open-source audit log service. Replicated created it, and BoxyHQ later co-maintained it. It
-  has an API to send events, an embeddable viewer so your customers can browse their own events, and an Enterprise
-  API so their IT teams can pull events out programmatically. It runs on Postgres with optional Elasticsearch, and you
-  deploy it yourself. Its embeddable, customer-facing viewer is a real strength: Logbird doesn't have one today.
-  [S1–S4]
+- **body:** Retraced is an open-source audit log service from Replicated and BoxyHQ. It has an API to send events,
+  a React viewer where your customers can search and export their own events, and an Enterprise API their IT teams
+  can read events from. It runs on Postgres with optional Elasticsearch, and you deploy it yourself. Retraced's
+  viewer is published on npm. Logbird's embeddable history views are not in a published release yet. [S1, S2, S3,
+  S4, S14]
 - **visual:** none
 
 ## table
@@ -33,10 +33,12 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
 - **id:** `choose-retraced`
 - **heading:** When to choose Retraced
 - **bullets:**
-  - You want to **embed an audit log viewer in your own React app**, so customers can browse their own events.
+  - You want a **published viewer to embed in your React app**, so customers can search and export their own
+    events.
   - Your customers' IT teams need a **programmatic API of their own** to pull their events.
   - You prefer **Apache-2.0**, or you already run Postgres and Elasticsearch and want the audit log there too.
-  - You want a project with **a long release history** behind it. Logbird's first release was v`<first release>`, on `<first release date>`.
+  - You want a project with **a longer release history**. Logbird's first release was v`<first release>`, on
+    `<first release date>`.
 - **visual:** none
 
 ## choose-us
@@ -44,12 +46,11 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
 - **id:** `choose-logbird`
 - **heading:** When to choose Logbird
 - **bullets:**
-  - You want to **send any event shape** and get a recommended envelope without a fixed schema.
-  - Your team needs an **operator console** that can follow actors, tenants, workers and records, and show operation
-    trees with retries.
-  - You need **retention you can explain**: a window per project, a preview of what will be deleted, and permanent
-    deletion.
-  - You want events stored in **ClickHouse**, with a SQL `WHERE` mode for hard questions.
+  - You want to **start with only an action name** and add recommended fields later.
+  - Your team needs an **operator console** that can follow actors, tenants, workers and records, and show
+    operation trees with retries.
+  - You need a **retention period for each project**, a preview of what will be deleted, and permanent deletion.
+  - You want events stored in **ClickHouse**, with a SQL `WHERE` mode in the console.
 - **cta:** Self-host it → `/self-hosting` · Join the waitlist → `/contact`
 - **visual:** none
 

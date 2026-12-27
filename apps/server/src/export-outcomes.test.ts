@@ -16,11 +16,14 @@ vi.mock('@logbird/database', () => ({
   prisma,
   Prisma: { DbNull: null },
   ProjectBusyError: class extends Error {},
+  exportApprovalRequired: async () => false,
   auditNamespace: () => '{qa-export-unit}',
   withProjectLock: async (_id: string, work: () => Promise<unknown>) => work(),
   freezeAuditEvent: (event: object) => ({ id: 'outcome', payload: event }),
   storeAuditEvent: async (stream: string, event: object, db: typeof tx) => db.auditOutbox.create({ data: { stream, payload: event } }),
 }));
+// Loads the server environment, which this file runs without.
+vi.mock('./export-manifest', () => ({ recordCompletedExport: vi.fn() }));
 
 import { getExportStatus, stageExport, validateExportMembership } from './export-outcomes';
 

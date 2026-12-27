@@ -231,7 +231,8 @@ public class RedactionParityTests
     [Fact]
     public void Lists_the_same_identifier_fields_as_the_typescript_sdk()
         => Assert.Equal(
-            ["actor.type", "actor.id", "impersonator.id", "executor.type", "executor.id", "executor.jobId", "executor.attempt", "tenant.id", "targets[].type", "targets[].id"],
+            ["actor.type", "actor.id", "impersonator.id", "executor.type", "executor.id", "executor.jobId", "executor.attempt", "tenant.id", "targets[].type", "targets[].id",
+             "changes[].record.type", "changes[].record.id", "changes[].record.version", "changes[].commit.state", "changes[].commit.id"],
             Redactor.IdentifierFields);
 
     private static bool Redacts(RedactionOptions options, string key) => options.CreateRedactor()!.IsKey(key);

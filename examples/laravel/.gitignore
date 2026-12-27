@@ -1,0 +1,10 @@
+/vendor/
+/composer.lock
+/.env
+/.phpunit.cache/
+/bootstrap/cache/*.php
+/database/*.sqlite*
+/database/migrations/*_create_logbird_outbox_table.php
+/storage/framework/**/*
+/storage/logs/*
+!.gitkeep

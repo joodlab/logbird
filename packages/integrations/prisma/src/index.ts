@@ -31,6 +31,11 @@ export interface PrismaCapture {
   capture: 'full' | 'summary' | 'skip';
   /** Defaults to id. Set explicitly for another primary key or a compound primary key. */
   primaryKey?: string | readonly string[];
+  /**
+   * The column that holds the row's version, such as an integer the application increments. Each recorded change then
+   * states the version its write returned. A `select` that leaves the column out states none.
+   */
+  version?: string;
   fields?: {
     include?: readonly string[];
     exclude?: readonly string[];
@@ -102,11 +107,13 @@ function validateFields(model: string, policy: PrismaCapture): void {
   if (keys.length === 0 || new Set(keys).size !== keys.length) {
     throw new Error(`Logbird Prisma ${model} requires a nonempty primary key with distinct components`);
   }
+  const fields = policy.fields;
+  const hidden = (key: string) => fields?.exclude?.includes(key) || (fields?.values === 'names-only' && (fields.include?.includes(key) ?? true));
   for (const key of keys) {
-    const fields = policy.fields;
-    if (fields?.exclude?.includes(key) || (fields?.values === 'names-only' && (fields.include?.includes(key) ?? true))) {
-      throw new Error(`Logbird Prisma field policy for ${model} cannot exclude or mask primary key component "${key}"`);
-    }
+    if (hidden(key)) throw new Error(`Logbird Prisma field policy for ${model} cannot exclude or mask primary key component "${key}"`);
+  }
+  if (policy.version !== undefined && hidden(policy.version)) {
+    throw new Error(`Logbird Prisma field policy for ${model} cannot exclude or mask version column "${policy.version}"`);
   }
 }
 
@@ -114,7 +121,8 @@ function validateModel(client: object, model: string, policy: PrismaCapture): vo
   const { fields } = delegate(client, model);
   if (policy.capture === 'skip') return;
   const names = Object.keys(fields);
-  for (const field of [...keysFor(policy), ...(policy.fields?.include ?? []), ...(policy.fields?.exclude ?? [])]) {
+  const version = policy.version === undefined ? [] : [policy.version];
+  for (const field of [...keysFor(policy), ...version, ...(policy.fields?.include ?? []), ...(policy.fields?.exclude ?? [])]) {
     if (!names.includes(field)) throw new Error(`Logbird Prisma ${model} has no scalar field "${field}"`);
   }
 }
@@ -234,7 +242,10 @@ function buildEvent(
       (key) => row && Object.hasOwn(row, key) && (deleted || verb === 'created' || oldRow || (data && Object.hasOwn(data, key))),
     );
     const entries = changes(selected, policy.fields?.values === 'names-only', oldRow, deleted ? undefined : row);
-    if (entries.length) event.changes = entries;
+    // Only what this write returned: a deleted row has no version after the change, and a missing column is not guessed.
+    const version = deleted || policy.version === undefined ? undefined : entityId(row?.[policy.version]);
+    const record = id === undefined ? undefined : { type: model, id, ...(version === undefined ? {} : { version }) };
+    if (entries.length) event.changes = record ? entries.map((entry) => ({ ...entry, record })) : entries;
   }
   return event;
 }
@@ -248,13 +259,13 @@ export function logbirdPrisma(options: LogbirdPrismaOptions): <Client extends { 
     if (Reflect.get(client, installedKey)) throw new Error('Logbird Prisma is already installed on this client');
     for (const [model, policy] of Object.entries(options.models)) validateModel(client, model, policy);
     const extend = client.$extends;
-    const owner: TransactionContext = new Map();
+    const owner: TransactionContext = { frames: new Map(), sessionTransaction: false };
     const transaction = (client as typeof client & { $transaction: Transaction }).$transaction;
 
     async function capture(query: Query): Promise<unknown> {
       const { model, operation, args } = query;
       const location = locateTransaction(owner, query);
-      observeRawControl(location, operation, args);
+      observeRawControl(owner, location, operation, args);
       const execute = async () => {
         try {
           return await query.query(args);
@@ -290,7 +301,13 @@ export function logbirdPrisma(options: LogbirdPrismaOptions): <Client extends { 
             enqueue(location, (uncertain) =>
               runInWrite(() => {
                 try {
-                  if (uncertain || hookRejected) {
+                  const unsettled = uncertain || hookRejected;
+                  // This runs once the write's transaction has settled. Rolled-back writes never get here.
+                  if (event.changes) {
+                    const commit = { state: unsettled ? ('unknown' as const) : ('committed' as const) };
+                    event.changes = event.changes.map((change) => ({ ...change, commit }));
+                  }
+                  if (unsettled) {
                     event.outcome = 'unknown';
                     event.metadata = { ...event.metadata, transaction: 'uncommitted-unknown' };
                   }

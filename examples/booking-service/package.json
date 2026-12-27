@@ -1,0 +1,30 @@
+{
+  "name": "@logbird/example-booking-service",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./test/fixture.ts"
+  },
+  "scripts": {
+    "worker": "tsx src/worker.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "dotenv -e ../../.env -- vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@logbird/outbox": "workspace:*",
+    "@logbird/sdk": "workspace:*",
+    "bullmq": "^6.7.14",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "22.20.8",
+    "@types/pg": "^8.23.1",
+    "dotenv-cli": "^11.1.0",
+    "tsx": "4.23.16",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "version": "0.6.1"
+}

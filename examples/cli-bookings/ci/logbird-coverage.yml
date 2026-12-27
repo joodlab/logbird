@@ -1,0 +1,55 @@
+# Fails a pull request that adds a write which records no event, or a field nobody classified.
+# Copy it to .github/workflows/logbird-coverage.yml. It runs on pull requests, and another workflow can call it:
+#
+#   jobs:
+#     coverage:
+#       uses: ./.github/workflows/logbird-coverage.yml
+#       with:
+#         directory: apps/api
+#
+# It reads code only: no Logbird key, secrets, services or Docker. Commit logbird.config.json and logbird.baseline.json first.
+name: Logbird coverage
+
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      directory:
+        description: Folder of the application, or of the workspace for all of them
+        type: string
+        default: .
+      strict:
+        description: Also fail on new code that could not be followed
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      # No package script is needed to read the code.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Compare with the baseline
+        working-directory: ${{ inputs.directory || '.' }}
+        env:
+          STRICT: ${{ inputs.strict && '--strict' || '' }}
+        run: pnpm exec logbird coverage --ci $STRICT
+      - name: Save the full report
+        if: always()
+        working-directory: ${{ inputs.directory || '.' }}
+        run: pnpm exec logbird coverage --json > "$RUNNER_TEMP/logbird-coverage.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logbird-coverage
+          path: ${{ runner.temp }}/logbird-coverage.json

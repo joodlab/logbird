@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createClickHouseClient, purgeProject } from '@logbird/clickhouse';
 import { prisma, withProjectLock } from '@logbird/database';
-import { readAuditTrail } from '@logbird/sdk/read';
+import { type AuditEvent, readAuditTrail } from '@logbird/sdk/read';
 import { generateApiKey } from '../apps/server/src/keys';
 
 const root = process.cwd();
@@ -36,11 +36,12 @@ async function ready(url: string, child: ChildProcess) {
   for (let attempt = 0; attempt < 120; attempt++) {
     if (child.exitCode !== null) throw new Error('Example exited before ready; inspect private .tmp log');
     try {
-      await fetch(url, { signal: AbortSignal.timeout(2000) });
-      return;
+      // Nuxt's dev server listens at once and answers 503 until its first build is done.
+      if ((await fetch(url, { signal: AbortSignal.timeout(2000) })).status !== 503) return;
     } catch {
-      await new Promise((done) => setTimeout(done, 500));
+      /* not listening yet */
     }
+    await new Promise((done) => setTimeout(done, 500));
   }
   throw new Error('Example startup deadline exceeded; inspect private .tmp log');
 }
@@ -85,6 +86,17 @@ try {
     LOGBIRD_READ_KEY: read.secret,
   };
   const results: object[] = [];
+  const trail = async (q: string) => (await readAuditTrail({ endpoint, readKey: read.secret }, { q })).data;
+  /** Adapters ignore a caller's operation header unless the application trusts it, so the event has an operation of its own. */
+  async function assertOwnOperation(event: AuditEvent, inbound: string) {
+    const { operationId } = event.context;
+    assert.ok(operationId);
+    assert.deepEqual(
+      (await trail(`operation:"${operationId}"`)).map(({ id }) => id),
+      [event.id],
+    );
+    assert.deepEqual(await trail(`operation:"${inbound}"`), []);
+  }
   const specification = await (await fetch(`${endpoint}/openapi.json`)).json();
   assert.equal(specification.servers[0].url, endpoint);
   const ingestExample = specification.paths['/v1/events'].post.requestBody.content['application/json'].example;
@@ -114,20 +126,16 @@ try {
         headers: { 'x-logbird-operation': operation },
       });
       assert.equal(response.status, 200, `${name} mutation status`);
-      let found = false;
-      for (let attempt = 0; attempt < 30; attempt++) {
-        const page = await readAuditTrail({ endpoint, readKey: read.secret }, { q: `operation:"${operation}"` });
-        const event = page.data.find((event) => event.action === `${name}.record.updated`);
-        if (event) {
-          assert.equal(event.actor?.id, 'demo-user');
-          assert.equal(event.tenant?.id, 'demo-tenant');
-          assert.equal(event.targets[0]?.id, 'demo-record');
-          found = true;
-          break;
-        }
-        await new Promise((done) => setTimeout(done, 500));
+      let event: AuditEvent | undefined;
+      for (let attempt = 0; attempt < 30 && !event; attempt++) {
+        if (attempt) await new Promise((done) => setTimeout(done, 500));
+        [event] = await trail(`action:${name}.record.updated`);
       }
-      assert.ok(found, `${name} event must be visible through real read API`);
+      assert.ok(event, `${name} event must be visible through real read API`);
+      assert.equal(event.actor?.id, 'demo-user');
+      assert.equal(event.tenant?.id, 'demo-tenant');
+      assert.equal(event.targets[0]?.id, 'demo-record');
+      await assertOwnOperation(event, operation);
       const history = await fetch(`http://127.0.0.1:4872/${name === 'nuxt' ? 'api/_logbird/events' : 'history'}`);
       assert.equal(history.status, 200, `${name} history status`);
       const historyBody = await history.text();
@@ -136,7 +144,7 @@ try {
       results.push({
         framework: name,
         ingest: 'real framework route -> SDK -> HTTP 202 -> ClickHouse',
-        read: 'event visible with actor, tenant, target, operation',
+        read: 'event visible with actor, tenant, target and its own operation; inbound operation header ignored',
         history: 200,
       });
       console.log(`${name}: real ingest and history read passed`);
@@ -179,6 +187,7 @@ try {
   } finally {
     await stop(host);
   }
+  const delivered = new Set((await trail('action:vue.record.updated')).map(({ id }) => id));
   const broken = launch('example-vue-read-failure', 'examples/vue', ['--import', 'tsx', 'index.ts'], {
     ...env,
     LOGBIRD_READ_KEY: 'fictional-invalid-key',
@@ -190,11 +199,9 @@ try {
     const failure = await fetch('http://127.0.0.1:4872/history');
     assert.equal(failure.status, 502);
     assert.ok((await failure.text()).includes('Audit history unavailable'));
-    const page = await readAuditTrail({ endpoint, readKey: read.secret }, { q: `operation:"${operation}"` });
-    assert.ok(
-      page.data.some((event) => event.action === 'vue.record.updated'),
-      'failure path flush delivered the buffered event',
-    );
+    const flushed = (await trail('action:vue.record.updated')).filter(({ id }) => !delivered.has(id));
+    assert.equal(flushed.length, 1, 'failure path flush delivered the buffered event');
+    await assertOwnOperation(flushed[0] as AuditEvent, operation);
     assert.equal(broken.exitCode, null);
     assert.equal((await fetch('http://127.0.0.1:4872/demo', { method: 'POST' })).status, 200);
     results.push({

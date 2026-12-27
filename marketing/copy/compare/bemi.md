@@ -1,27 +1,27 @@
 ---
-title: Logbird and Bemi compared
-description: Bemi captures every Postgres row change automatically. Logbird records the actions your app reports. Different tools, sometimes used together.
+title: Logbird and PgStack Audit (formerly Bemi) compared
+description: PgStack Audit, formerly Bemi, records row changes in Postgres tables. Logbird records the actions your app sends. Compared with sources and dates.
 path: /compare/bemi
 ---
 
 Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sources) and `apps/www/src/content/compare.ts` (the page furniture); edit it there. This file is the brief: jobs, sources and owner notes.
 
-# Logbird and Bemi
+# Logbird and PgStack Audit (formerly Bemi)
 
 ## summary
 
 - **id:** `summary`
 - **eyebrow:** Compare
-- **heading (H1):** Logbird and Bemi
-- **body:** Bemi is a different kind of tool. It connects to your Postgres write-ahead log and records every row
-  change automatically: the table, the primary key, the operation, and the row before and after. Its ORM packages
-  attach application context, such as the user or the endpoint, to each change. You don't instrument call sites,
-  and nothing is missed because someone forgot an `audit()` call. Logbird works the other way round: your code
-  reports actions, including ones that never touch your database. [B1–B4]
-- **category note (shown as a callout titled "A different category"):** Bemi is automatic database change data capture for Postgres. Logbird is an
-  application audit log. Many teams could use both: Bemi as the record of every row change, and Logbird as the
-  readable history of who did what.
-- **visual:** diagram: two lanes. Top lane, "Bemi": app → Postgres → WAL → Bemi → `changes` table (rows: table,
+- **heading (H1):** Logbird and PgStack Audit (formerly Bemi)
+- **body:** PgStack Audit records changes to rows in Postgres tables. It reads the write-ahead log, so it captures
+  inserts, updates and deletes made by your application, by scripts and by SQL clients. You choose which tables to
+  track. Optional ORM integrations add context such as the user or the API endpoint. Logbird records the actions
+  your code sends, including actions that never touch your database. [B1, B4]
+- **category note (shown as a callout titled "Bemi is now PgStack"):** PgStack announced the new name on 17
+  December 2026, and bemi.io redirects to pgstack.io. Bemi's core repository is archived and no longer maintained.
+  PgStack has two products: Audit records row changes, and Access gives people temporary, recorded database access.
+  This page covers Audit. [B2, B3, B8]
+- **visual:** diagram: two lanes. Top lane, "PgStack Audit": app → Postgres → WAL → PgStack → `changes` table (rows: table,
   primary_key, operation, before, after, context). Bottom lane, "Logbird": app code → `audit('booking.cancelled')` →
   Logbird → explorer (actor, tenant, executor, targets, changes). No logos.
 
@@ -35,13 +35,13 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
 
 ## choose-them
 
-- **id:** `choose-bemi`
-- **heading:** When to choose Bemi
+- **id:** `choose-pgstack`
+- **heading:** When to choose PgStack Audit
 - **bullets:**
-  - You want **every row change in Postgres captured automatically**, without touching hundreds of call sites.
-  - You need **before-and-after rows** for every change, including ones made by scripts or migrations outside your
-    app's code paths.
-  - You want to **query history from your ORM**, next to your data.
+  - You want **row changes in Postgres captured automatically**, without adding code for each one.
+  - You need **before-and-after values** for changes made by scripts, migrations or SQL clients outside your
+    application.
+  - You want to **query row history with SQL or your ORM**.
 - **visual:** none
 
 ## choose-us
@@ -49,12 +49,12 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
 - **id:** `choose-logbird`
 - **heading:** When to choose Logbird
 - **bullets:**
-  - You want to record **actions, not rows**: a sign-in, a denied request, a failed payment, an export, or work
-    done in a queue worker that touches no table.
-  - Your data lives in **more than one store**, or not in Postgres.
-  - You need the **actor, the executor and the impersonator** on each event, with operation trees across
-    requests and jobs.
-  - You want **an MIT-licensed, self-hosted** audit log with retention controls included.
+  - You want to record **sign-ins, refused requests, failed payments and exports**, or queue work that changes no
+    table.
+  - Your data is in **more than one store**, or outside Postgres.
+  - You need the **actor, the executor and the impersonator** on each event, with operation trees across requests
+    and jobs.
+  - You want an **MIT-licensed audit log you can host yourself**, with retention controls included.
 - **cta:** Self-host it → `/self-hosting` · Join the waitlist → `/contact`
 - **visual:** none
 

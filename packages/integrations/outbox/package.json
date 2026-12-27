@@ -1,0 +1,71 @@
+{
+  "name": "@logbird/outbox",
+  "version": "0.6.1",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joodlab/logbird.git",
+    "directory": "packages/integrations/outbox"
+  },
+  "homepage": "https://github.com/joodlab/logbird/tree/master/packages/integrations/outbox#readme",
+  "bugs": {
+    "url": "https://github.com/joodlab/logbird/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bullmq": "./src/bullmq.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "import": "./dist/index.mjs"
+      },
+      "./bullmq": {
+        "types": "./dist/bullmq.d.mts",
+        "import": "./dist/bullmq.mjs"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm with-env vitest run",
+    "with-env": "dotenv -e ../../../.env --"
+  },
+  "dependencies": {
+    "@logbird/sdk": "workspace:*"
+  },
+  "peerDependencies": {
+    "bullmq": "^6.7.14"
+  },
+  "peerDependenciesMeta": {
+    "bullmq": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@logbird/contracts": "workspace:*",
+    "@logbird/prisma": "workspace:*",
+    "@logbird/tsconfig": "workspace:*",
+    "@prisma/adapter-pg": "7.10.1",
+    "@types/node": "22.20.8",
+    "@types/pg": "^8.23.1",
+    "bullmq": "^6.7.14",
+    "dotenv-cli": "^11.1.0",
+    "pg": "^8.23.1",
+    "tsdown": "0.23.10",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

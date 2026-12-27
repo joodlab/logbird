@@ -35,7 +35,7 @@ export function CodeBlock({ code, language = 'text', title, className, maxHeight
     <div className={cn('group/code relative overflow-hidden rounded-lg border bg-muted/40', className)}>
       {title ? (
         <div className="flex h-9 items-center justify-between border-b px-3 pointer-coarse:h-11">
-          <span className="font-mono text-[11px] text-muted-foreground uppercase tracking-wider">{title}</span>
+          <span className="text-muted-foreground text-xs">{title}</span>
           <CopyButton className="pointer-coarse:size-11" label={copyLabel} onCopied={onCopied} value={code} />
         </div>
       ) : (

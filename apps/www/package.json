@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
+    "@logbird/embed": "workspace:*",
     "@logbird/ui": "workspace:*",
     "@t3-oss/env-core": "^0.13.11",
     "@tailwindcss/vite": "^4.3.5",

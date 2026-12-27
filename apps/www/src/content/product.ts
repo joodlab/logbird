@@ -34,7 +34,6 @@ webhook-signature: v1,…
 export const product = {
   samples: { searchSample, readSample, webhookSample },
   hero: {
-    eyebrow: 'Product',
     title: 'Everything your team needs to answer "who did what".',
     lead: 'The Logbird console is for the people who operate your product: engineers on call, support, and whoever answers the auditor. It is not a portal for your end customers. To show history inside your own product, use the read API.',
   },
@@ -59,7 +58,6 @@ export const product = {
     ],
   },
   explorer: {
-    eyebrow: 'Explorer',
     title: 'Every event, in one table.',
     body: 'Pick a time range, type a query, and narrow it down with facets. Drag across the chart to zoom. Click a row to open the full event. The query, time range and columns live in the URL, so a link opens the same search for a teammate. A relative range such as the last hour resolves when they open it. Share an absolute range to preserve the time window, or a downloaded export to preserve the results.',
     bullets: ['Facets with counts: click to include, Alt-click to exclude.', 'Configurable columns and infinite scroll.'],
@@ -79,7 +77,6 @@ export const product = {
     clipCaption: 'Type a query, open an event, follow its operation.',
   },
   search: {
-    eyebrow: 'Search',
     title: 'A query language you already half know.',
     body: "Type `field:value` and Logbird suggests fields and values as you go. It covers what you'd expect from Lucene-style search: wildcards, negation, ranges, regex and groups. If you type KQL-style syntax like `f = v`, it offers to convert it.",
     bullets: [
@@ -92,7 +89,6 @@ export const product = {
     caption: 'Value suggestions with counts, and the operators that fit the field.',
   },
   sql: {
-    eyebrow: 'SQL mode',
     /** "Or write a SQL `WHERE` expression, safely.", in parts: the heading styles its code span itself. */
     title: { before: 'Or write a SQL ', code: 'WHERE', after: ' expression, safely.' },
     body: "Switch the bar to SQL and write a ClickHouse boolean expression, such as `job_attempt > 2 AND attributes['metadata.channel'] = 'whatsapp'`. You write only the condition. Logbird writes the rest of the statement.",
@@ -111,7 +107,6 @@ export const product = {
     note: "SQL mode is for the console only. The public read API accepts the query language, not SQL. A free-form SQL console isn't part of Logbird.",
   },
   entities: {
-    eyebrow: 'Follow anything',
     title: 'A page for each actor, tenant, worker and record.',
     body: 'Actors, tenants, executors and records in your events get their own pages (records from the first 64 targets of each event). Each one shows an activity chart, its top actions, its outcome split, related entities and a full timeline. Directory pages list them all, most active first, with fuzzy search.',
     bullets: [
@@ -124,14 +119,12 @@ export const product = {
     caption: "A tenant's page: event counts, what support did while signed in as the customer, and its history with a chart and every event.",
   },
   operations: {
-    eyebrow: 'Operation trees',
     title: 'One request, every job it started, as a single tree.',
     body: 'Send the same `operationId` on a request and the jobs it starts. Add `parentEventId` to say which event caused which. Logbird draws the tree: each step with its outcome, executor and timing. A failed first attempt and the retry that worked sit side by side.',
     frameLabel: 'Operation',
     caption: 'An operation tree: a scheduler request, the jobs it started, failed attempts and the retries that worked.',
   },
   eventDetail: {
-    eyebrow: 'Event detail',
     title: 'The full story of one event.',
     body: 'Open any event to read it as a sentence: who did what, in which account, to which records, and how it ended. The actor and the executor are on separate cards. When a support agent acted for a customer, the agent appears beside the customer.',
     bullets: [
@@ -149,26 +142,22 @@ export const product = {
     items: [
       {
         id: 'live-tail',
-        eyebrow: 'Live',
         title: 'Watch events arrive during a deploy.',
         body: 'Turn on Live and new events appear at the top of the table as they arrive, with your current query still applied.',
         limit: "Live tail polls over HTTP. It doesn't use WebSockets, so it works behind any proxy.",
       },
       {
         id: 'saved-views',
-        eyebrow: 'Saved views',
         title: 'Save the searches your team runs every week.',
         body: "Save a query, its time range and its columns as a view, in query or SQL mode. Views appear in the sidebar and in the search bar's suggestions. Anyone in the workspace can open them; members can delete their own.",
       },
       {
         id: 'workspace-activity',
-        eyebrow: 'Workspace activity',
         title: 'Logbird records its own management actions.',
         body: 'Logbird records management actions (projects, keys, retention, invitations) in workspace activity. You read it with the same explorer.',
       },
       {
         id: 'team',
-        eyebrow: 'Workspaces and roles',
         title: 'Owners and admins manage it. Members use it.',
         body: 'Sign-in is by emailed one-time code. There are no passwords. Owners and admins manage projects, keys, retention and invitations. Members search, export, save views and read workspace activity. The server checks every role on every request.',
         limit: "SSO isn't available yet. It's on the roadmap.",
@@ -176,7 +165,6 @@ export const product = {
     ],
   },
   setup: {
-    eyebrow: 'Setup that checks itself',
     title: "The setup page tells you what's still missing.",
     body: 'Send your first event and the setup page notices on its own. It then checks your integration against your real events: for actors, tenants, executors and targets it shows the coverage and links to the events missing each one; for operation ids it shows the coverage and links to the events that have one. Reviewing retention and inviting your team are separate checklist items.',
     bullets: [
@@ -188,7 +176,6 @@ export const product = {
     caption: 'The setup page checks each part of the integration against the events it has received.',
   },
   retention: {
-    eyebrow: 'Retention',
     title: 'Keep events as long as you decide, then delete them.',
     body: "Each project keeps events for a window you choose, from 7 days to 10 years. New projects start at 90 days. A worker deletes expired events every hour. Before you lower the window, Logbird shows how many events will be deleted. To confirm, you type the project's slug, and the purge starts right away.",
     limit: "Retention deletes are permanent. There's no archive and no undo. The count can change between preview and deletion.",
@@ -196,7 +183,6 @@ export const product = {
     caption: "A project's retention settings: the current window, the policies you can choose, and when the purge last ran.",
   },
   readApi: {
-    eyebrow: 'Read API',
     title: 'Show history inside your own product.',
     body: 'Give your customers a "History" tab. Your backend calls `GET /v1/events` with a read key and a query for that record and tenant, and checks that each returned event names that record, then returns the page to your UI. Results are paginated with a cursor. The Vue, Nuxt and TanStack Start packages include helpers for this.',
     limit:
@@ -205,7 +191,6 @@ export const product = {
     developersLink: 'Read API on the developer page',
   },
   webhooks: {
-    eyebrow: 'Webhooks',
     title: 'Send matching events to your own endpoint.',
     body: 'Logbird sends each matching event to an HTTPS endpoint you choose. Choose which events with the same query language as the explorer, and narrow an endpoint to one tenant or one record, with field masks. The TypeScript SDK can verify each delivery using the Standard Webhooks headers.',
     bullets: [

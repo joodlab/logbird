@@ -16,7 +16,7 @@ import { Label } from '@logbird/ui/components/ui/label';
 import { Textarea } from '@logbird/ui/components/ui/textarea';
 import { useForm } from '@tanstack/react-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouter } from '@tanstack/react-router';
 import { BookmarkPlusIcon, CircleAlertIcon, Columns3Icon, DownloadIcon, Loader2Icon, MoreHorizontalIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -25,9 +25,10 @@ import { DisabledReason } from '@/components/admin-gate';
 import { HighlightedText } from '@/components/query-input/highlighted';
 import { ViewLabelChips } from '@/components/views/view-label-chips';
 import { api, langParam } from '@/lib/api/client';
-import { errorMessage, toApiError } from '@/lib/api/errors';
+import { ApiRequestError, errorMessage, toApiError } from '@/lib/api/errors';
 import { keys } from '@/lib/api/queries';
 import { fieldErrorMessage } from '@/lib/forms';
+import { type ExplorerQuestion, questionText } from '@/lib/query-questions';
 import { rangeLabel, resolveRange } from '@/lib/range';
 import { useConsoleZone } from '@/lib/time-zone';
 import { useCopyViewLink, useResolvedViewLabels } from '@/lib/views';
@@ -43,7 +44,6 @@ export function ColumnPicker({ columns, onChange }: { columns: string[]; onChang
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="text-[11px] uppercase tracking-wider">Visible columns</DropdownMenuLabel>
           {EVENT_COLUMNS.map((c) => (
             <DropdownMenuCheckboxItem
               checked={columns.includes(c.id)}
@@ -71,14 +71,31 @@ export function ColumnPicker({ columns, onChange }: { columns: string[]; onChang
 
 type ExportFormat = import('@logbird/contracts').ExportFormat;
 const EXPORT_FORMATS: { format: ExportFormat; label: string; hint: string }[] = [
-  { format: 'jsonl-evidence', label: EXPORT_FORMAT_LABELS['jsonl-evidence'], hint: 'Original stored events with provenance. Use as evidence.' },
-  { format: 'csv', label: EXPORT_FORMAT_LABELS.csv, hint: 'Every normalized field; long values shortened.' },
-  { format: 'jsonl', label: EXPORT_FORMAT_LABELS.jsonl, hint: 'Every normalized field; long values shortened.' },
+  { format: 'jsonl-evidence', label: EXPORT_FORMAT_LABELS['jsonl-evidence'], hint: 'The original stored events and where they came from' },
+  { format: 'csv', label: EXPORT_FORMAT_LABELS.csv, hint: 'Every field, with long values shortened' },
+  { format: 'jsonl', label: EXPORT_FORMAT_LABELS.jsonl, hint: 'Every field, with long values shortened' },
 ];
+const FORMATS_URL = 'https://github.com/joodlab/logbird/blob/master/docs/exports.md';
+
+/** The formats as menu items, and where to compare them. */
+function ExportItems({ disabled, onExport }: { disabled?: boolean; onExport: (format: ExportFormat) => void }) {
+  return (
+    <>
+      {EXPORT_FORMATS.map((f) => (
+        <DropdownMenuItem disabled={disabled} key={f.format} onClick={() => onExport(f.format)} title={f.hint}>
+          {f.label}
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem render={<a href={FORMATS_URL} rel="noreferrer" target="_blank" />}>Compare formats</DropdownMenuItem>
+    </>
+  );
+}
 
 /** Downloads every match of the range and query as CSV or JSON Lines (the toolbar menu and the mobile menu share it). */
 function useExport({ projectId, range, q, lang = 'query' }: { projectId: string; range: string; q: string; lang?: QueryLang }) {
   const [busy, setBusy] = useState(false);
+  const router = useRouter({ warn: false });
   const download = async (format: ExportFormat) => {
     setBusy(true);
     const controller = new AbortController();
@@ -88,7 +105,7 @@ function useExport({ projectId, range, q, lang = 'query' }: { projectId: string;
     });
     const waiting = setTimeout(
       () =>
-        toast.loading('Preparing export \u2014 waiting for server', {
+        toast.loading('Preparing export, waiting for server', {
           id: notice,
           description: 'Active writes can delay preparation by up to 30 seconds.',
           cancel,
@@ -119,7 +136,6 @@ function useExport({ projectId, range, q, lang = 'query' }: { projectId: string;
       toast.success(`${EXPORT_FORMATS.find((f) => f.format === format)?.label ?? format} ready`, {
         id: notice,
         cancel: null,
-        description: `${rangeLabel(range)}${q ? ` · ${q}` : ''}`,
       });
     } catch (error) {
       if (controller.signal.aborted) {
@@ -132,7 +148,20 @@ function useExport({ projectId, range, q, lang = 'query' }: { projectId: string;
       const failedId = exportId;
       const description =
         reading && failedId ? await exportFailureDescription(failedId, (signal) => api.exportStatus(failedId, signal)) : errorMessage(error);
-      toast.error('Export failed', { id: notice, cancel: null, description });
+      // A project can require a second person's approval: the next step is a request, not another try.
+      const needsApproval = error instanceof ApiRequestError && error.code === 'export_approval_required';
+      toast.error('Export failed', {
+        id: notice,
+        cancel: null,
+        description,
+        ...(needsApproval &&
+          router && {
+            action: {
+              label: 'Request approval',
+              onClick: () => router.navigate({ to: '/p/$projectId/cases', params: { projectId }, search: { tab: 'requests' } }),
+            },
+          }),
+      });
     } finally {
       clearTimeout(waiting);
       setBusy(false);
@@ -166,6 +195,7 @@ export function ExportMenu({
               data-testid="export-menu"
               disabled={busy || Boolean(disabledReason)}
               size="sm"
+              title={disabledReason ? undefined : 'Export every matching event'}
               variant="outline"
             />
           }
@@ -173,25 +203,8 @@ export function ExportMenu({
           {busy ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
           <span className="hidden xl:inline">Export</span>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel className="font-normal text-muted-foreground text-xs">
-              Exports every match in the current range and query.
-            </DropdownMenuLabel>
-            {EXPORT_FORMATS.map((f) => (
-              <DropdownMenuItem key={f.format} onClick={() => download(f.format)}>
-                <DownloadIcon />
-                <span className="flex flex-col gap-0.5">
-                  <span>{f.label}</span>
-                  <span className="text-muted-foreground text-xs">{f.hint}</span>
-                </span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem render={<a href="https://github.com/joodlab/logbird/blob/master/docs/exports.md" rel="noreferrer" target="_blank" />}>
-            Which format? (GitHub ↗)
-          </DropdownMenuItem>
+        <DropdownMenuContent align="end" className="w-52">
+          <ExportItems onExport={download} />
         </DropdownMenuContent>
       </DropdownMenu>
     </DisabledReason>
@@ -209,6 +222,7 @@ export function ExplorerOverflowMenu({
   lang = 'query',
   range,
   columns,
+  question,
   disabledReason,
   className,
 }: {
@@ -220,6 +234,7 @@ export function ExplorerOverflowMenu({
   lang?: QueryLang;
   range: string;
   columns: string[];
+  question?: ExplorerQuestion;
   disabledReason?: string | null;
   className?: string;
 }) {
@@ -233,7 +248,7 @@ export function ExplorerOverflowMenu({
         >
           {busy ? <Loader2Icon className="animate-spin" /> : <MoreHorizontalIcon />}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuContent align="end" className="w-56">
           {disabledReason ? (
             <DropdownMenuGroup>
               <DropdownMenuLabel className="flex items-start gap-1.5 font-normal text-muted-foreground text-xs" data-testid="explorer-more-reason">
@@ -245,26 +260,14 @@ export function ExplorerOverflowMenu({
           <DropdownMenuGroup>
             <DropdownMenuItem disabled={Boolean(disabledReason)} onClick={() => setSaveOpen(true)}>
               <BookmarkPlusIcon />
-              Save view…
+              Save view
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuLabel className="font-normal text-muted-foreground text-xs">Export every match</DropdownMenuLabel>
-            {EXPORT_FORMATS.map((f) => (
-              <DropdownMenuItem disabled={busy || Boolean(disabledReason)} key={f.format} onClick={() => download(f.format)}>
-                <DownloadIcon />
-                <span className="flex flex-col gap-0.5">
-                  <span>{f.label}</span>
-                  <span className="text-muted-foreground text-xs">{f.hint}</span>
-                </span>
-              </DropdownMenuItem>
-            ))}
+            <DropdownMenuLabel className="font-normal text-muted-foreground text-xs">Export every matching event</DropdownMenuLabel>
+            <ExportItems disabled={busy || Boolean(disabledReason)} onExport={download} />
           </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem render={<a href="https://github.com/joodlab/logbird/blob/master/docs/exports.md" rel="noreferrer" target="_blank" />}>
-            Which format? (GitHub ↗)
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <SaveViewDialog
@@ -274,6 +277,7 @@ export function ExplorerOverflowMenu({
         open={saveOpen && !disabledReason}
         projectId={projectId}
         q={q}
+        question={question}
         range={range}
       />
     </>
@@ -288,6 +292,7 @@ export function SaveViewButton({
   lang = 'query',
   range,
   columns,
+  question,
   disabledReason,
 }: {
   projectId: string;
@@ -295,6 +300,7 @@ export function SaveViewButton({
   lang?: QueryLang;
   range: string;
   columns: string[];
+  question?: ExplorerQuestion;
   /** Why the current state cannot be saved (e.g. the query is rejected). Disables the button and explains on hover. */
   disabledReason?: string | null;
 }) {
@@ -314,18 +320,28 @@ export function SaveViewButton({
           <span className="hidden xl:inline">Save view</span>
         </Button>
       </DisabledReason>
-      <SaveViewDialog columns={columns} lang={lang} onOpenChange={setOpen} open={open && !disabledReason} projectId={projectId} q={q} range={range} />
+      <SaveViewDialog
+        columns={columns}
+        lang={lang}
+        onOpenChange={setOpen}
+        open={open && !disabledReason}
+        projectId={projectId}
+        q={q}
+        question={question}
+        range={range}
+      />
     </>
   );
 }
 
-/** Names and saves the current explorer state (query, mode, range, columns) as a workspace-wide view. */
+/** Names and saves the current explorer state (query, question, mode, range, columns) as a workspace-wide view. */
 function SaveViewDialog({
   projectId,
   q,
   lang = 'query',
   range,
   columns,
+  question,
   open,
   onOpenChange,
 }: {
@@ -334,6 +350,7 @@ function SaveViewDialog({
   lang?: QueryLang;
   range: string;
   columns: string[];
+  question?: ExplorerQuestion;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -348,21 +365,20 @@ function SaveViewDialog({
       api.views.create(projectId, {
         name: value.name.trim(),
         description: value.description.trim() || null,
-        state: { q, lang, range, columns, ...(labels.length ? { labels } : {}) },
+        state: { q, lang, range, columns, ...(labels.length ? { labels } : {}), ...(question ? { question } : {}) },
       }),
     onSuccess: async (view) => {
       await queryClient.invalidateQueries({ queryKey: [...keys.project(projectId), 'views'] });
       onOpenChange(false);
       form.reset();
       toast.success(`Saved “${view.name}”`, {
-        description: 'It is in the sidebar for everyone in the workspace.',
         action: { label: 'Copy link', onClick: () => copyLink(projectId, view) },
       });
       navigate({ to: '.', search: ((prev: Record<string, unknown>) => ({ ...prev, view: view.id })) as never, replace: true });
     },
   });
   const form = useForm({
-    defaultValues: { name: '', description: '' },
+    defaultValues: { name: question ? questionText(question).slice(0, 80) : '', description: '' },
     onSubmit: ({ value }) => create.mutateAsync(value).catch(() => undefined),
   });
   return (
@@ -386,11 +402,9 @@ function SaveViewDialog({
         >
           <DialogHeader>
             <DialogTitle>Save view</DialogTitle>
-            <DialogDescription>
-              Saves the query, its mode, the time range and visible columns. Everyone in the workspace can open it.
-            </DialogDescription>
+            <DialogDescription>Everyone in the workspace can open it.</DialogDescription>
           </DialogHeader>
-          <div className="rounded-lg border bg-muted/40 px-3 py-2 font-mono text-[12px]">
+          <div className="rounded-lg bg-muted/50 px-3 py-2 font-mono text-[12px]">
             <ViewLabelChips className="mb-1.5" labels={labels} lang={lang} q={q} />
             <div className="flex min-w-0 items-center gap-2">
               {lang === 'sql' ? <SqlBadge /> : null}
@@ -398,9 +412,7 @@ function SaveViewDialog({
                 {q ? <HighlightedText lang={lang} value={q} /> : <span className="text-muted-foreground">All events</span>}
               </span>
             </div>
-            <div className="mt-0.5 font-sans text-muted-foreground text-xs">
-              {rangeLabel(range)} · {columns.length} columns
-            </div>
+            <div className="mt-0.5 font-sans text-muted-foreground text-xs">{rangeLabel(range)}</div>
           </div>
           <form.Field name="name" validators={{ onSubmit: nameSchema }}>
             {(field) => {

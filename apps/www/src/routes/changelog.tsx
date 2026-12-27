@@ -21,7 +21,7 @@ function ChangelogPage() {
   const { hero, releases: releaseWords, buildLog: logWords } = changelog;
   return (
     <>
-      <PageHero eyebrow={hero.eyebrow} lead={<Rich text={hero.lead} />} title={hero.title} />
+      <PageHero lead={<Rich text={hero.lead} />} title={hero.title} />
 
       <Section labelledBy="releases-title">
         <SectionHeader id="releases-title" title={releaseWords.title} />
@@ -40,7 +40,7 @@ function ChangelogPage() {
                       {longDate(release.date)}
                     </time>
                     {index === 0 ? (
-                      <span className="rounded-full border px-2 py-0.5 font-mono text-muted-foreground text-xs">{releaseWords.latest}</span>
+                      <span className="rounded-full border px-2 py-0.5 text-muted-foreground text-xs">{releaseWords.latest}</span>
                     ) : null}
                   </div>
                   {release.highlights.length ? (
@@ -76,7 +76,7 @@ function ChangelogPage() {
               // entries are sorted once at build time; two may share a date and title
               <li className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-start" key={index}>
                 <article className="flex flex-col gap-2">
-                  <time className="font-mono text-muted-foreground text-sm" dateTime={entry.date}>
+                  <time className="text-muted-foreground text-sm" dateTime={entry.date}>
                     {longDate(entry.date)}
                   </time>
                   <h3 className="h3">{entry.title}</h3>

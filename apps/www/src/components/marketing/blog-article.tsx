@@ -10,16 +10,16 @@ export function BlogArticle({ post }: { post: Post }) {
   return (
     <article className="container-site flex max-w-3xl flex-col gap-6 py-16 md:py-24">
       <header className="flex flex-col gap-4 border-b pb-8">
-        <p className="eyebrow">{blogPost.eyebrow}</p>
         <h1 className="h1">{post.title}</h1>
         <p className="lead">{post.description}</p>
         <p className="text-muted-foreground text-sm">
-          {post.author} · <time dateTime={post.published}>{publicationDate(post.published)}</time>
+          {post.author}, <time dateTime={post.published}>{publicationDate(post.published)}</time>
           {post.modified ? (
             <>
               {' '}
-              {blogPost.updated}
+              {blogPost.updated.before}
               <time dateTime={post.modified}>{publicationDate(post.modified)}</time>
+              {blogPost.updated.after}
             </>
           ) : null}
         </p>

@@ -18,7 +18,6 @@ h2 Build log
 
 text:
 [shell: skip link, header — see _shell.txt]
-Changelog
 What changed, and when.
 Two lists live here. Releases are the versions published on GitHub, with the highlights from the repository's CHANGELOG.md. The build log holds short updates on what we shipped, with a capture from the product when there is one.
 Releases

@@ -20,13 +20,21 @@ export function msbuildVersion(text) {
 
 export const DOTNET_VERSION_FILE = 'sdks/dotnet/Directory.Build.props';
 
+/** Reads the Python SDK version from its one-line module (`__version__ = "X.Y.Z"`). */
+export function pythonVersion(text) {
+  return /^__version__ = "([^"]*)"\s*$/.exec(text)?.[1];
+}
+
+export const PYTHON_VERSION_FILE = 'sdks/python/src/logbird/_version.py';
+
 export function repositoryVersion(tag) {
   const files = execFileSync('git', ['ls-files', '-z', '--', 'package.json', '**/package.json'], { encoding: 'utf8' }).split('\0').filter(Boolean);
-  const dotnet = execFileSync('git', ['ls-files', '--', DOTNET_VERSION_FILE], { encoding: 'utf8' }).trim();
+  const tracked = (file) => execFileSync('git', ['ls-files', '--', file], { encoding: 'utf8' }).trim() !== '';
   return checkVersions(
     [
       ...files.map((file) => [file, JSON.parse(readFileSync(file, 'utf8'))]),
-      ...(dotnet ? [[DOTNET_VERSION_FILE, { version: msbuildVersion(readFileSync(DOTNET_VERSION_FILE, 'utf8')) }]] : []),
+      ...(tracked(DOTNET_VERSION_FILE) ? [[DOTNET_VERSION_FILE, { version: msbuildVersion(readFileSync(DOTNET_VERSION_FILE, 'utf8')) }]] : []),
+      ...(tracked(PYTHON_VERSION_FILE) ? [[PYTHON_VERSION_FILE, { version: pythonVersion(readFileSync(PYTHON_VERSION_FILE, 'utf8')) }]] : []),
     ],
     tag,
   );

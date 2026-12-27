@@ -86,7 +86,7 @@ export function clientLine(ctx: Pick<EventContext, 'client' | 'userAgent'>): Enr
         ? `via ${join(native.name, native.version)}`
         : `${join(native.name, native.version)} (app)`
       : '';
-  const value = [lead, join(os.trim(), osVersion.trim()), device.trim()].filter(Boolean).join(' · ');
+  const value = [lead, join(os.trim(), osVersion.trim()), device.trim()].filter(Boolean).join(', ');
   if (!value) return NONE;
   const terms = [
     browser ? formatTerm('client.browser', browser) : '',
@@ -109,7 +109,7 @@ export function countryName(code: string): string | null {
 }
 
 /**
- * The drawer's Location row, from the widest place to the narrowest: "Germany (DE) · Bavaria · Munich". The code stays
+ * The drawer's Location row, from the widest place to the narrowest: "Germany (DE), Bavaria, Munich". The code stays
  * beside the country name, since it is what a filter and an export carry. The filter finds events from the same place.
  */
 export function locationLine(ctx: Pick<EventContext, 'geo'>): EnrichmentLine {
@@ -118,7 +118,7 @@ export function locationLine(ctx: Pick<EventContext, 'geo'>): EnrichmentLine {
   const city = nonBlank(ctx.geo?.city);
   const code = country.trim();
   const name = countryName(code);
-  const value = [name ? `${name} (${code})` : code, region.trim(), city.trim()].filter(Boolean).join(' · ');
+  const value = [name ? `${name} (${code})` : code, region.trim(), city.trim()].filter(Boolean).join(', ');
   if (!value) return NONE;
   const terms = [
     country ? formatTerm('geo.country', country) : '',
@@ -152,17 +152,9 @@ function shownEnrichment(ctx: Pick<EventContext, 'client' | 'geo'>): Map<string,
  * out so the drawer does not say it twice. Anything else stays: a producer extension (`context.client.channel`), a value
  * the server could not accept (a lower-case country code), or the same path in another letter case.
  */
-export function listedAttributes(
-  attributes: Record<string, string>,
-  ctx: Pick<EventContext, 'client' | 'geo'>,
-): { entries: [string, string][]; hidden: number } {
+export function listedAttributes(attributes: Record<string, string>, ctx: Pick<EventContext, 'client' | 'geo'>): [string, string][] {
   const shown = shownEnrichment(ctx);
-  const entries: [string, string][] = [];
-  let hidden = 0;
-  for (const [key, value] of Object.entries(attributes)) {
-    if (value && shown.get(key) === value) hidden++;
-    else entries.push([key, value]);
-  }
-  entries.sort(([a], [b]) => a.localeCompare(b));
-  return { entries, hidden };
+  return Object.entries(attributes)
+    .filter(([key, value]) => !value || shown.get(key) !== value)
+    .sort(([a], [b]) => a.localeCompare(b));
 }

@@ -8,6 +8,7 @@ datasource db {
 }
 
 model Record {
-  id    String @id @default(uuid())
-  label String
+  id       String @id @default(uuid())
+  label    String
+  revision Int @default(1)
 }

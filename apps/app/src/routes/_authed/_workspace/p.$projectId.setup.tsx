@@ -6,20 +6,17 @@ import { Skeleton } from '@logbird/ui/components/ui/skeleton';
 import { cn } from '@logbird/ui/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link, useLocation } from '@tanstack/react-router';
-import { ArrowRightIcon, ArrowUpRightIcon, CheckIcon, EyeIcon, EyeOffIcon, Loader2Icon, PartyPopperIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowRightIcon, ArrowUpRightIcon, CheckIcon, EyeIcon, EyeOffIcon, Loader2Icon } from 'lucide-react';
 import { EnvelopeSemantics, EventIdsAndRetries, QueryCheatsheet, ShortcutList } from '@/components/docs/reference';
 import { InviteForm } from '@/components/members/invite-form';
 import { ApiKeyStep, useSessionKey } from '@/components/setup/api-key-step';
 import { EnvelopePanel } from '@/components/setup/envelope-panel';
 import { FirstEventPanel } from '@/components/setup/first-event-panel';
 import { StepSection } from '@/components/setup/step-section';
-import { onlyConsoleTest, ProgressBar, StepStatusIcon, stepAnchor, stepCopy } from '@/components/setup/steps';
+import { ProgressBar, StepStatusIcon, stepAnchor, stepCopy } from '@/components/setup/steps';
 import { useDismissSetup, useReviewRetention } from '@/components/setup/use-setup';
-import { Timestamp } from '@/components/timestamp';
 import { projectSetupQuery } from '@/lib/api/queries';
-import { formatNumber, formatRetention } from '@/lib/format';
-import { useOrganization } from '@/lib/organization';
+import { formatRetention } from '@/lib/format';
 import { useCan } from '@/lib/permissions';
 import { OPERATION_EXAMPLE, readCurlSnippet, readFetchSnippet } from '@/lib/snippets';
 
@@ -86,35 +83,17 @@ const ChecklistVisibility = ({ projectId, hidden }: { projectId: string; hidden:
 };
 
 function SetupHeader({ projectId, setup }: { projectId: string; setup?: ProjectSetup }) {
+  // After the first completion a step can regress (events stop, a key is revoked): then they read as checks.
   const progressLabel = setup?.completedAt ? 'checks passing' : 'steps done';
-  const requiredDone = setup?.steps.filter((s) => s.required && s.status === 'done').length ?? 0;
-  const requiredTotal = setup?.steps.filter((s) => s.required).length ?? 0;
   return (
     <header className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <h1 className="font-semibold text-2xl tracking-tight">Setup</h1>
-        <p className="max-w-2xl text-muted-foreground text-sm">
-          Send a JSON object with an <span className="font-mono text-foreground">action</span> to get started. These checks update as your project
-          receives events.
-        </p>
-      </div>
+      <h1 className="font-semibold text-2xl tracking-tight">Setup</h1>
       {setup ? (
         <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs" data-testid="setup-progress">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {setup.complete ? <PartyPopperIcon className="size-4 text-brand" /> : null}
-              <span aria-live="polite" className="font-medium text-sm tabular-nums">
-                {setup.complete ? 'All set — every step is done' : `${setup.progress.done} of ${setup.progress.total} ${progressLabel}`}
-              </span>
-              <span className="text-muted-foreground text-xs tabular-nums">
-                · required {requiredDone}/{requiredTotal}
-              </span>
-              {setup.completedAt ? (
-                <span className="text-muted-foreground text-xs" data-testid="setup-completed-at">
-                  · first completed <Timestamp format="date" iso={setup.completedAt} />
-                </span>
-              ) : null}
-            </div>
+            <span aria-live="polite" className="font-medium text-sm tabular-nums">
+              {setup.complete ? 'Setup complete' : `${setup.progress.done} of ${setup.progress.total} ${progressLabel}`}
+            </span>
             {setup.complete || setup.completedAt ? null : <ChecklistVisibility hidden={Boolean(setup.dismissedAt)} projectId={projectId} />}
           </div>
           <ProgressBar done={setup.progress.done} total={setup.progress.total} />
@@ -145,15 +124,9 @@ function StepGroup({
   projectId: string;
   hash: string;
 }) {
-  const done = steps.filter((s) => s.status === 'done').length;
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-baseline justify-between">
-        <h2 className="font-medium text-[11px] text-muted-foreground uppercase tracking-wider">{label}</h2>
-        <span className="text-muted-foreground text-xs tabular-nums">
-          {done}/{steps.length}
-        </span>
-      </div>
+      <h2 className="font-medium text-muted-foreground text-sm">{label}</h2>
       {steps.map((step) => {
         const linked = hash === stepAnchor(step.id);
         return (
@@ -173,7 +146,7 @@ function StepBody({ id, setup, projectId }: { id: SetupStepId; setup: ProjectSet
     case 'first_event':
       return <FirstEventPanel projectId={projectId} />;
     case 'recent_events':
-      return <RecentEvents projectId={projectId} setup={setup} />;
+      return <RecentEvents projectId={projectId} />;
     case 'envelope':
       return <EnvelopePanel projectId={projectId} setup={setup} />;
     case 'operation_id':
@@ -189,21 +162,13 @@ function StepBody({ id, setup, projectId }: { id: SetupStepId; setup: ProjectSet
   }
 }
 
-function RecentEvents({ projectId, setup }: { projectId: string; setup: ProjectSetup }) {
-  const { ingest } = setup;
+/** The step's own line gives the counts; this says where events should come from and what to check when they stop. */
+function RecentEvents({ projectId }: { projectId: string }) {
   return (
     <div className="flex flex-col gap-3">
-      {/* Events from the backend only: sample data and the console test never count here. */}
-      <p className="font-medium text-sm">From your backend</p>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Fact label="Last 24 hours" value={formatNumber(ingest.eventsLast24h)} />
-        <Fact label="Last event" value={<Timestamp fallback="none yet" format="relative" iso={ingest.lastEventAt} />} />
-        <Fact label="Active ingest keys" value={formatNumber(ingest.activeIngestKeys)} />
-      </dl>
       <p className="text-muted-foreground text-sm">
-        {onlyConsoleTest(setup) ? 'The console test doesn’t count here: these show events your backend sends. ' : null}
-        Track events where data changes — API handlers, workers, schedulers, webhooks — not only from the UI. If events stopped, check that the ingest
-        key was not revoked and, if a client library queues your events, that your process flushes them on shutdown.
+        Send events from every place that changes data: API handlers, workers, schedulers and webhooks. If events stopped, check that the ingest key
+        is still active and that your process sends its queued events before it exits.
       </p>
       <Button
         className="self-start"
@@ -224,17 +189,9 @@ function OperationStep({ projectId, setup }: { projectId: string; setup: Project
     <div className="flex flex-col gap-3">
       <p className="text-muted-foreground text-sm">
         <span className="font-mono text-foreground">context.operationId</span> ties together everything one user action caused: the API request, the
-        jobs it queued and every record they changed. The operation view then shows the whole causation tree with timing. Add{' '}
-        <span className="font-mono text-foreground">parentEventId</span> to draw the edges.
+        jobs it queued and every record they changed. Add <span className="font-mono text-foreground">parentEventId</span> to say which event caused
+        which.
       </p>
-      {setup.envelope.sampledEvents > 0 ? (
-        <p className="text-sm">
-          <span className="font-medium tabular-nums">{Math.round(setup.operations.coverage * 100)}%</span>{' '}
-          <span className="text-muted-foreground">
-            of recent events carry an operationId ({formatNumber(setup.operations.eventsWithOperationId)}).
-          </span>
-        </p>
-      ) : null}
       <CodeBlock code={OPERATION_EXAMPLE} language="ts" />
       <div className="flex flex-wrap gap-2">
         {example ? (
@@ -260,46 +217,26 @@ function OperationStep({ projectId, setup }: { projectId: string; setup: Project
   );
 }
 
+/** The step's own line says how long events are kept; this confirms it or opens the setting. */
 function RetentionStep({ projectId, setup }: { projectId: string; setup: ProjectSetup }) {
   const review = useReviewRetention(projectId);
   const manage = useCan()('retention.manage');
   const reviewed = Boolean(setup.retention.reviewedAt);
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex flex-col gap-0.5">
-        <p className="text-sm">
-          Events are kept for <span className="font-semibold">{formatRetention(setup.retention.retentionDays)}</span>, then permanently deleted by the
-          nightly purge.
-        </p>
-        <p className="text-muted-foreground text-xs">
-          {reviewed ? (
-            <>
-              Reviewed <Timestamp format="relative" iso={setup.retention.reviewedAt} />. Changing the window counts as a review too.
-            </>
-          ) : (
-            'Match it to your compliance policy (SOC 2 and ISO 27001 audits usually ask for at least a year).'
-          )}
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          render={<Link params={{ projectId }} to="/p/$projectId/settings/retention" />}
-          size="sm"
-          variant={reviewed || !manage ? 'outline' : 'ghost'}
-        >
-          {manage ? 'Change retention' : 'View retention'}
+    <div className="flex flex-wrap items-center gap-2">
+      {reviewed ? null : manage ? (
+        <Button disabled={review.isPending} onClick={() => review.mutate()} size="sm">
+          {review.isPending ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}
+          Keep {formatRetention(setup.retention.retentionDays)}
         </Button>
-        {reviewed ? null : manage ? (
-          <Button disabled={review.isPending} onClick={() => review.mutate()} size="sm">
-            {review.isPending ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}
-            Looks good
-          </Button>
-        ) : (
-          <span className="self-center text-muted-foreground text-xs" data-testid="ask-an-admin">
-            Ask an admin to review it
-          </span>
-        )}
-      </div>
+      ) : (
+        <span className="text-muted-foreground text-sm" data-testid="ask-an-admin">
+          Ask an admin to review it
+        </span>
+      )}
+      <Button render={<Link params={{ projectId }} to="/p/$projectId/settings/retention" />} size="sm" variant="outline">
+        {manage ? 'Change retention' : 'View retention'}
+      </Button>
     </div>
   );
 }
@@ -309,8 +246,8 @@ function ReadKeyStep({ projectId }: { projectId: string }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-muted-foreground text-sm">
-        Read keys can only read. Use one in your product's backend to show customers their own history (filter by{' '}
-        <span className="font-mono text-foreground">tenant:</span>) — never ship it to a browser.
+        Use a read key in your product's backend to show customers their own history (filter by{' '}
+        <span className="font-mono text-foreground">tenant:</span>). Never ship it to a browser.
       </p>
       <ApiKeyStep kind="read" projectId={projectId} />
       <CodeTabs
@@ -324,26 +261,12 @@ function ReadKeyStep({ projectId }: { projectId: string }) {
 }
 
 function TeammateStep() {
-  const { org, pending } = useOrganization();
   return (
     <div className="flex flex-col gap-3">
       <InviteForm compact />
-      <p className="text-muted-foreground text-xs">
-        {org.data ? `${org.data.members.length} ${org.data.members.length === 1 ? 'member' : 'members'}` : '—'}
-        {pending.length ? ` · ${pending.length} pending` : ''} ·{' '}
-        <Link className="text-foreground underline underline-offset-2" to="/workspace/members">
-          Manage members
-        </Link>
-      </p>
-    </div>
-  );
-}
-
-function Fact({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5 rounded-lg border px-3 py-2">
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="font-medium text-sm tabular-nums">{value}</dd>
+      <Link className="self-start text-sm underline underline-offset-2" to="/workspace/members">
+        Manage members
+      </Link>
     </div>
   );
 }
@@ -357,12 +280,12 @@ function Reference({ projectId }: { projectId: string }) {
           The full API is in the{' '}
           <a className="text-brand hover:underline" href="/docs" rel="noreferrer" target="_blank">
             API reference
-          </a>{' '}
-          (OpenAPI document at{' '}
+          </a>
+          . Its OpenAPI document is at{' '}
           <a className="font-mono text-brand hover:underline" href="/openapi.json" rel="noreferrer" target="_blank">
             /openapi.json
           </a>
-          ); the product spec lives in the repository.
+          .
         </p>
       </div>
       <div className="flex flex-col gap-3" id="semantics">
@@ -390,7 +313,7 @@ function Toc({ setup }: { setup?: ProjectSetup }) {
   return (
     <nav aria-label="Setup steps" className="hidden lg:block">
       <div className="sticky top-6 flex flex-col gap-1 text-sm">
-        <span className="pb-1 font-medium text-[11px] text-muted-foreground uppercase tracking-wider">Steps</span>
+        <span className="px-2 pb-1 font-medium text-muted-foreground text-xs">Steps</span>
         {setup?.steps.map((s) => (
           <a
             className="flex items-center gap-2 rounded px-2 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -403,7 +326,7 @@ function Toc({ setup }: { setup?: ProjectSetup }) {
             </span>
           </a>
         ))}
-        <span className="pt-3 pb-1 font-medium text-[11px] text-muted-foreground uppercase tracking-wider">Reference</span>
+        <span className="px-2 pt-3 pb-1 font-medium text-muted-foreground text-xs">Reference</span>
         {[
           ['semantics', 'Actor, executor, operation'],
           ['event-ids-and-retries', 'Event ids and retries'],

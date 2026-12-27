@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "app": "@logbird/example-cli-bookings",
+  "evidence": "static-code-inventory",
+  "items": {
+    "model Booking": "instrumented",
+    "model Guest": "instrumented",
+    "model RoomNight": "excluded",
+    "model Session": "excluded",
+    "route POST /api/bookings": "instrumented",
+    "route POST /api/bookings/:id/cancel": "instrumented",
+    "route POST /healthz": "excluded",
+    "route PUT /api/bookings/:id/notes": "missing",
+    "worker guest-sync": "instrumented"
+  },
+  "unclassified": []
+}

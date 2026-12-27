@@ -7,10 +7,10 @@ import { ErrorState } from '@logbird/ui/components/states';
 import { Button } from '@logbird/ui/components/ui/button';
 import { useConfirm } from '@logbird/ui/components/ui/confirm';
 import { Skeleton } from '@logbird/ui/components/ui/skeleton';
-import { cn } from '@logbird/ui/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@logbird/ui/components/ui/tooltip';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ArrowRightIcon, CheckIcon, DatabaseIcon, Loader2Icon, PanelRightOpenIcon, Rows3Icon, SendIcon, Trash2Icon } from 'lucide-react';
+import { CheckIcon, ChevronRightIcon, DatabaseIcon, Loader2Icon, Rows3Icon, SendIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { ActionName } from '@/components/action-name';
 import { AdminOnly } from '@/components/admin-gate';
@@ -44,14 +44,10 @@ function SendEventSnippets({ projectId }: { projectId: string }) {
           { id: 'fetch', label: 'fetch', code: fetchSnippet(key), language: 'ts' },
         ]}
       />
-      {/* Not every backend is TypeScript. No package name until the .NET package is published. */}
-      <p className="text-muted-foreground text-xs">
-        Any language that can POST JSON works: curl, C# and fetch show the plain HTTP call. A Logbird package for .NET is coming.
-      </p>
       {key ? null : (
         <p className="text-muted-foreground text-xs">
-          No key in this tab, so the snippets read <span className="font-mono text-foreground">LOGBIRD_INGEST_KEY</span> from the environment. Create
-          or paste a key above to fill them in.
+          The snippets read <span className="font-mono text-foreground">LOGBIRD_INGEST_KEY</span> from the environment. Create or paste a key above to
+          fill it in.
         </p>
       )}
     </div>
@@ -60,17 +56,15 @@ function SendEventSnippets({ projectId }: { projectId: string }) {
 
 /**
  * The first-event moment, shared by onboarding and the Setup page: snippets, a live listener that polls setup every
- * few seconds while `firstEventAt` is null, a short celebration and the received event when it lands, plus the test
- * event and sample data shortcuts.
+ * few seconds while `firstEventAt` is null, the received event when it lands, plus the test event and sample data
+ * shortcuts.
  */
 export function FirstEventPanel({ projectId, showSnippets = true }: { projectId: string; showSnippets?: boolean }) {
   const setup = useQuery(projectSetupQuery(projectId, { pollUntilFirstEvent: FIRST_EVENT_POLL_MS }));
   const data = setup.data;
   const first = data?.ingest.firstEvent ?? null;
   const invalidate = useInvalidateSetup(projectId);
-
-  // Celebrate only when the event arrives while this panel is watching.
-  const celebrate = useFirstArrival(data, invalidate);
+  useFirstArrival(data, invalidate);
 
   if (setup.isPending) return <Skeleton className="h-40 w-full" />;
   if (setup.isError && !data) return <ErrorState error={setup.error} onRetry={() => setup.refetch()} size="sm" />;
@@ -80,9 +74,9 @@ export function FirstEventPanel({ projectId, showSnippets = true }: { projectId:
     <div className="flex flex-col gap-4">
       {showSnippets ? <SendEventSnippets projectId={projectId} /> : null}
       {first ? (
-        <ReceivedEvent backendSeen={Boolean(data.ingest.lastEventAt)} celebrate={celebrate} event={first} projectId={projectId} />
+        <ReceivedEvent backendSeen={Boolean(data.ingest.lastEventAt)} event={first} projectId={projectId} />
       ) : (
-        <Listening projectId={projectId} setup={data} />
+        <Listening projectId={projectId} sampleLoaded={data.ingest.sampleEvents > 0} />
       )}
       {/* Sample data is for looking around before real events: once the backend has sent one (a console test event
           does not count) it is not promoted here, though sample data already loaded can still be removed (#16). */}
@@ -91,39 +85,38 @@ export function FirstEventPanel({ projectId, showSnippets = true }: { projectId:
   );
 }
 
-function Listening({ projectId, setup }: { projectId: string; setup: ProjectSetup }) {
+function Listening({ projectId, sampleLoaded }: { projectId: string; sampleLoaded: boolean }) {
   const test = useTestEvent(projectId);
   const canSend = useCan()('testEvent.send');
   return (
     <div
       aria-live="polite"
-      className="flex flex-col gap-4 rounded-xl border border-dashed bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-3 rounded-xl border border-dashed bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
       data-testid="first-event-listening"
     >
       <div className="flex items-start gap-3">
-        <span className="relative mt-1 flex size-3 shrink-0">
-          <span className="absolute inline-flex size-full motion-safe:animate-ping rounded-full bg-brand/50" />
-          <span className="relative inline-flex size-3 rounded-full bg-brand" />
-        </span>
+        <Loader2Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground motion-safe:animate-spin" />
         <div className="flex flex-col gap-0.5">
-          <p className="font-medium text-sm">Listening for your first event…</p>
-          <p className="text-muted-foreground text-xs">
-            Run a snippet — this updates on its own within a few seconds.
-            {setup.ingest.sampleEvents > 0 ? ' Sample data is loaded, but only real events count.' : ''}
-          </p>
+          <p className="font-medium text-sm">Waiting for your first event</p>
+          {sampleLoaded ? <p className="text-muted-foreground text-xs">Sample events do not count.</p> : null}
         </div>
       </div>
-      <div className="flex flex-col items-start gap-1 sm:max-w-64 sm:items-end sm:text-end">
-        <AdminOnly allowed={canSend}>
-          <Button disabled={test.isPending || !canSend} onClick={() => test.mutate()} size="sm" variant="outline">
+      {canSend ? (
+        <Tooltip>
+          <TooltipTrigger render={<Button disabled={test.isPending} onClick={() => test.mutate()} size="sm" variant="outline" />}>
             {test.isPending ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
+            Send a test event
+          </TooltipTrigger>
+          <TooltipContent>Sent from the console in your name. It completes this step only.</TooltipContent>
+        </Tooltip>
+      ) : (
+        <AdminOnly allowed={false}>
+          <Button disabled size="sm" variant="outline">
+            <SendIcon />
             Send a test event
           </Button>
         </AdminOnly>
-        <span className="text-[11px] text-muted-foreground">
-          {canSend ? 'Sent from the console as you · completes the first-event step only' : 'Ask an admin to send one, or run a snippet'}
-        </span>
-      </div>
+      )}
     </div>
   );
 }
@@ -131,71 +124,58 @@ function Listening({ projectId, setup }: { projectId: string; setup: ProjectSetu
 function ReceivedEvent({
   projectId,
   event,
-  celebrate,
   backendSeen,
 }: {
   projectId: string;
   event: AuditEvent;
-  celebrate: boolean;
   /** The backend has sent an event since: stop asking for one. */
   backendSeen: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div
-      aria-live="polite"
-      className={cn('flex flex-col gap-3 rounded-xl border p-4', 'border-outcome-success/30 bg-outcome-success/[0.04]')}
-      data-testid="first-event-received"
-    >
-      <div className="flex items-start gap-3">
-        <span className="relative mt-0.5 flex size-6 shrink-0 items-center justify-center">
-          {celebrate ? <span className="tm-burst absolute inset-0 rounded-full bg-outcome-success/40" /> : null}
-          <span
-            className={cn('relative flex size-6 items-center justify-center rounded-full bg-outcome-success text-white', celebrate && 'tm-celebrate')}
-          >
-            <CheckIcon className="size-3.5" strokeWidth={3} />
-          </span>
+    <div aria-live="polite" className="flex flex-col gap-3" data-testid="first-event-received">
+      <p className="flex items-center gap-2 font-medium text-sm">
+        <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-full bg-outcome-success text-white">
+          <CheckIcon className="size-3" strokeWidth={3} />
         </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="font-medium text-sm">{firstEventCopy(event.source, celebrate, backendSeen).cardTitle}</p>
-          <p className="wrap-anywhere text-muted-foreground text-xs">
-            <Timestamp format="full" iso={event.receivedAt} /> · via {event.sdk || 'HTTP'}
-          </p>
-        </div>
-      </div>
+        {firstEventCopy(event.source, backendSeen).cardTitle}
+      </p>
+      {/* The whole row opens the event; the chevron says so before hover. */}
       <button
-        className="flex min-w-0 flex-col gap-2 rounded-lg border bg-background p-3 text-start transition-colors hover:bg-muted/40"
+        aria-label={`Open event ${event.action}`}
+        className="flex min-w-0 items-center gap-3 rounded-lg border bg-background p-3 text-start outline-none transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/40"
         onClick={() => setOpen(true)}
         type="button"
       >
-        <span className="flex min-w-0 items-center gap-2">
-          <OutcomeDot outcome={event.outcome} />
-          <ActionName action={event.action} className="text-[12.5px]" />
-          <SeverityBadge hideInfo severity={event.severity} />
-          <span className="ms-auto shrink-0 text-muted-foreground text-xs">
-            <Timestamp iso={event.timestamp} />
+        <span className="flex min-w-0 flex-1 flex-col gap-2">
+          <span className="flex min-w-0 items-center gap-2">
+            <OutcomeDot outcome={event.outcome} />
+            <ActionName action={event.action} className="text-[12.5px]" />
+            <SeverityBadge hideInfo severity={event.severity} />
+            <span className="ms-auto shrink-0 text-muted-foreground text-xs">
+              <Timestamp iso={event.timestamp} />
+            </span>
+          </span>
+          <span className="truncate text-sm">{eventSentence(event)}</span>
+          <span className="flex flex-wrap items-center gap-1.5">
+            {event.actor ? <EntityChip id={event.actor.id} meta={event.actor.type} name={personLabel(event.actor)} /> : null}
+            {event.tenant ? <EntityChip id={event.tenant.id} meta="tenant" name={event.tenant.name || event.tenant.id} square /> : null}
+            {event.targets.slice(0, 2).map((t) => (
+              <EntityChip id={t.id} key={`${t.type}:${t.id}`} meta={t.type} name={t.name || t.id} square />
+            ))}
           </span>
         </span>
-        <span className="truncate text-sm">{eventSentence(event)}</span>
-        <span className="flex flex-wrap items-center gap-1.5">
-          {event.actor ? <EntityChip id={event.actor.id} meta={event.actor.type} name={personLabel(event.actor)} /> : null}
-          {event.tenant ? <EntityChip id={event.tenant.id} meta="tenant" name={event.tenant.name || event.tenant.id} square /> : null}
-          {event.targets.slice(0, 2).map((t) => (
-            <EntityChip id={t.id} key={`${t.type}:${t.id}`} meta={t.type} name={t.name || t.id} square />
-          ))}
-        </span>
+        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       </button>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => setOpen(true)} size="sm" variant="outline">
-          <PanelRightOpenIcon />
-          Event details
-        </Button>
-        <Button render={<Link params={{ projectId }} search={{ ev: event.id, range: '30d' }} to="/p/$projectId/events" />} size="sm" variant="ghost">
-          <Rows3Icon />
-          Open in explorer
-          <ArrowRightIcon />
-        </Button>
-      </div>
+      <Button
+        className="self-start"
+        render={<Link params={{ projectId }} search={{ ev: event.id, range: '30d' }} to="/p/$projectId/events" />}
+        size="sm"
+        variant="outline"
+      >
+        <Rows3Icon />
+        Open in explorer
+      </Button>
       <EventSheet event={event} onOpenChange={setOpen} open={open} projectId={projectId} />
     </div>
   );
@@ -206,33 +186,27 @@ function SampleDataControl({ projectId, setup }: { projectId: string; setup: Pro
   const confirmRemove = useConfirmRemoveSampleData(setup.ingest.sampleEvents);
   const manage = useCan()('sampleData.manage');
   const loaded = setup.ingest.sampleEvents > 0;
+  // Nothing to look at and nothing a member can do about it.
+  if (!(loaded || manage)) return null;
   return (
     <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between" data-testid="sample-data">
-      <div className="flex items-start gap-3">
-        <DatabaseIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-        <div className="flex flex-col gap-0.5">
-          <p className="font-medium text-sm">
-            {loaded
-              ? `${formatNumber(setup.ingest.sampleEvents)} sample events loaded`
-              : manage
-                ? 'Just looking around? Load sample data'
-                : 'No sample data loaded'}
-          </p>
+      <div className="flex flex-col gap-0.5">
+        <p className="font-medium text-sm">{loaded ? `${formatNumber(setup.ingest.sampleEvents)} sample events loaded` : 'Sample data'}</p>
+        {loaded ? null : (
           <p className="text-muted-foreground text-xs">
-            {formatNumber(SAMPLE_DATA_EVENTS)} fictional hotel-booking events over 7 days, tagged{' '}
-            <span className="font-mono text-foreground">source:{SAMPLE_DATA_SOURCE}</span>. They fill the dashboards but never count toward setup.
+            {formatNumber(SAMPLE_DATA_EVENTS)} fictional hotel-booking events over 7 days. They never count toward setup.
           </p>
-          <PendingHint
-            className="mt-1"
-            pending={load.isPending || remove.isPending}
-            slow={
-              remove.isPending
-                ? 'Removing the sample events and rebuilding the dashboards…'
-                : `Writing ${formatNumber(SAMPLE_DATA_EVENTS)} sample events and rebuilding the dashboards…`
-            }
-            slower="This can take a little longer on a busy project; this panel updates when it is done."
-          />
-        </div>
+        )}
+        <PendingHint
+          className="mt-1"
+          pending={load.isPending || remove.isPending}
+          slow={
+            remove.isPending
+              ? 'Removing the sample events and rebuilding the dashboards…'
+              : `Writing ${formatNumber(SAMPLE_DATA_EVENTS)} sample events and rebuilding the dashboards…`
+          }
+          slower="This can take longer on a busy project. This panel updates when it is done."
+        />
       </div>
       <div className="flex shrink-0 flex-wrap gap-2">
         {loaded ? (
@@ -242,7 +216,7 @@ function SampleDataControl({ projectId, setup }: { projectId: string; setup: Pro
               size="sm"
               variant="outline"
             >
-              Explore
+              View sample events
             </Button>
             {manage ? (
               <Button
@@ -254,17 +228,15 @@ function SampleDataControl({ projectId, setup }: { projectId: string; setup: Pro
                 variant="ghost"
               >
                 {remove.isPending ? <Loader2Icon className="animate-spin" /> : <Trash2Icon />}
-                Remove
+                Remove sample data
               </Button>
             ) : null}
           </>
-        ) : manage ? (
+        ) : (
           <Button disabled={load.isPending} onClick={() => load.mutate()} size="sm" variant="outline">
             {load.isPending ? <Loader2Icon className="animate-spin" /> : <DatabaseIcon />}
             <StableText reserve={['Load sample data', 'Loading…']}>{load.isPending ? 'Loading…' : 'Load sample data'}</StableText>
           </Button>
-        ) : (
-          <span className="text-muted-foreground text-xs">Ask an admin to load it</span>
         )}
       </div>
     </div>

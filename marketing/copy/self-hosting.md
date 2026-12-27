@@ -34,7 +34,7 @@ Page text renders from `apps/www/src/content/self-hosting.ts` (the architecture 
 - **eyebrow:** Quickstart
 - **heading:** From clone to your first event.
 - **body:** You need Docker Engine and Docker Compose 2.24.4 or newer. Compose pulls the four published Logbird role images; nothing
-  is compiled on your server. <!-- source: docs/self-hosting.md §Five-minute quickstart -->
+  is compiled on your server. <!-- source: docs/self-hosting.md §Quickstart -->
 - **code sample (rendered only when `WEB_GITHUB_PUBLIC=true` and the release list has a release; while the repository
   is private the section reads "The quickstart is published when the repository opens." with the self-host CTA — see
   `README.md` § Self-host CTA rule; in a public build with no release it reads "Nothing has been released yet." and links
@@ -49,7 +49,7 @@ Page text renders from `apps/www/src/content/self-hosting.ts` (the architecture 
   docker compose pull
   docker compose up -d --no-build
   ```
-  <!-- source: apps/www/src/lib/selfhost.ts; docs/self-hosting.md §Five-minute quickstart -->
+  <!-- source: apps/www/src/lib/selfhost.ts; docs/self-hosting.md §Quickstart -->
 
 - **steps after the code:**
   1. Open `http://localhost:4600` and sign in with the code sent to your email, or printed in the server log if you set
@@ -86,7 +86,7 @@ Page text renders from `apps/www/src/content/self-hosting.ts` (the architecture 
     for images as well as your data, ClickHouse merges and backups; building from source needs more headroom still.
   - **Access:** Sign-up is open by default: anyone who can reach the console can create an account. On an
     internet-facing instance, set `AUTH_SIGNUP=restricted` with your email domains; invitations keep working.
-  <!-- source: docs/self-hosting.md §SMTP and first login, §Caddy TLS, §Sizing, §Five-minute quickstart (after #51) -->
+  <!-- source: docs/self-hosting.md §SMTP and first login, §Caddy TLS, §Sizing, §Quickstart (after #51) -->
 - **visual:** diagram: the architecture at a glance (moved from home), from `apps/www/src/content/architecture.ts`.
   <!-- source: README.md §Architecture; docs/SPEC.md §2, §4 -->
 

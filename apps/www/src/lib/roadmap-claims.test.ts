@@ -15,14 +15,13 @@ import { textSegments } from './source-state';
 /** The /product roadmap list, item by item, each with the docs/roadmap.md entry behind it. Nothing built goes here. */
 const ROADMAP_ITEMS = [
   'Project-level redaction controls, behind the redaction your client already does.', // § Customer-facing history
-  'Alerts on chosen actions.', // § Later candidates: "Action alerts"
   'Archive exports.', // § Later candidates
   'Single sign-on for the console.', // § Later candidates: "Console SSO"
 ];
 const ROADMAP_HEADING = "What's on our roadmap.";
 /** docs/roadmap.md: "These are candidates, not delivery commitments." */
 const ROADMAP_INTRODUCTION = 'These are candidates from our public roadmap, not features or commitments. Order and timing can change.';
-const SECTION_TEXT = ['On the roadmap', ROADMAP_HEADING, ROADMAP_INTRODUCTION];
+const SECTION_TEXT = [ROADMAP_HEADING, ROADMAP_INTRODUCTION];
 const ROADMAP_SEGMENTS: Record<string, string[]> = {
   '/product': [...SECTION_TEXT, "SSO isn't available yet. It's on the roadmap."], // Console SSO
   '/pricing': SECTION_TEXT,
@@ -56,7 +55,7 @@ function flagged(path: string, segment: string): boolean {
 describe('roadmap claims', () => {
   it('flags unlisted roadmap sentences, loose words and feature promises, and passes the approved ones', () => {
     const cell = '/compare/workos-audit-logs';
-    expect(flagged('/product', 'On the roadmap')).toBe(false); // the /product eyebrow is approved there…
+    expect(flagged('/product', ROADMAP_HEADING)).toBe(false); // the /product heading is approved there…
     expect(flagged('/product', 'On the roadmap for April: XML streaming.')).toBe(true);
     expect(flagged('/product', "Now shipping: What's on our roadmap.")).toBe(true);
     expect(flagged(cell, 'On the roadmap')).toBe(true); // …but not as a comparison cell, the claim the guard once missed

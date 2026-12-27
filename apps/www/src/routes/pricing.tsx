@@ -20,17 +20,17 @@ function PricingPage() {
   const { hero, plans, dimensions, included, roadmap, faq } = pricing;
   return (
     <>
-      <PageHero eyebrow={hero.eyebrow} lead={hero.lead} title={hero.title} />
+      <PageHero lead={hero.lead} title={hero.title} />
 
       <Section id="plans" labelledBy="plans-title">
         <h2 className="sr-only" id="plans-title">
-          {hero.eyebrow}
+          {hero.plansHeading}
         </h2>
         <PlanCards dimensions={dimensions} plans={plans} />
       </Section>
 
       <Section id="included" labelledBy="included-title" tone="sunken">
-        <SectionHeader eyebrow={included.eyebrow} id="included-title" lead={included.lead} title={included.title} />
+        <SectionHeader id="included-title" lead={included.lead} title={included.title} />
         <ul className="mt-10 grid gap-x-10 gap-y-1 md:grid-cols-2">
           {included.features.map((feature) => (
             <li className="flex flex-col gap-1 border-b py-4" key={feature.title}>
@@ -44,7 +44,7 @@ function PricingPage() {
       </Section>
 
       <Section id="roadmap" labelledBy="roadmap-title">
-        <SectionHeader eyebrow={roadmap.eyebrow} id="roadmap-title" lead={roadmap.lead} title={roadmap.title} />
+        <SectionHeader id="roadmap-title" lead={roadmap.lead} title={roadmap.title} />
         <ul className="mt-10 grid gap-x-10 gap-y-3 md:grid-cols-2">
           {roadmap.items.map((item) => (
             <li className="flex gap-3 border-b py-3 text-sm leading-relaxed" key={item}>
@@ -56,7 +56,7 @@ function PricingPage() {
       </Section>
 
       <Section id="faq" labelledBy="faq-title" tone="sunken">
-        <SectionHeader eyebrow={faq.eyebrow} id="faq-title" title={faq.title} />
+        <SectionHeader id="faq-title" title={faq.title} />
         <div className="mt-10">
           <FaqList items={faq.items} />
         </div>

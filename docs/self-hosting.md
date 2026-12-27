@@ -1,6 +1,8 @@
 # Self-hosting
 
-## Five-minute quickstart
+<a id="five-minute-quickstart"></a>
+
+## Quickstart
 
 Install Docker Engine and Compose >=2.24.4 (Linux containers). The default stack
 pulls the four published GHCR images for `LOGBIRD_VERSION=0.6.0`; it does not
@@ -83,6 +85,8 @@ One .env.example serves source development and containers. Empty URL overrides l
 | DATABASE_URL | Optional complete URL; otherwise composed from credentials |
 | CLICKHOUSE_URL / CLICKHOUSE_USER / CLICKHOUSE_DATABASE | http://clickhouse:8123 / logbird / logbird; keep database logbird because restricted policies name it explicitly |
 | GEOIP_DATABASE_PATH | Optional server path to a local GeoIP2 or GeoLite2 City or Country `.mmdb` file. Empty disables IP lookup. |
+| METRICS_PORT / METRICS_HOST | Empty (off) / 127.0.0.1; separate port for [request metrics](#request-metrics), served without authentication. Never publish it |
+| LOGBIRD_INTEGRITY_SIGNING_KEY | Optional, API server only: Ed25519 key that signs a manifest for every completed export ([export evidence](export-evidence.md#turn-it-on)). Empty signs nothing |
 | REDIS_URL / BULLMQ_PREFIX | redis://redis:6379/0 / {logbird} |
 | CLICKHOUSE_MAINTENANCE_MAX_EXECUTION_SECONDS | 600; per-statement ClickHouse budget for migration copies and cold maintenance, 600-86400. Raise only for very large histories ([upgrade copy limits](#upgrade-copy-limits)) |
 | SMTP_HOST / SMTP_PORT / SMTP_SECURE | No host default / 587 / false (STARTTLS); true for implicit TLS, usually 465 |
@@ -96,6 +100,8 @@ One .env.example serves source development and containers. Empty URL overrides l
 | AUTH_RATE_LIMIT_PER_MINUTE / PUBLIC_RATE_LIMIT_PER_MINUTE | 30 / 600 per client: sign-in requests and failed public-API authentications |
 | INGEST_RATE_LIMIT_PER_MINUTE / READ_RATE_LIMIT_PER_MINUTE | 3000 / 1200 per project key (shared Redis limits) |
 | VIEWER_READ_RATE_LIMIT_PER_MINUTE / VIEWER_TOKEN_MINT_RATE_LIMIT_PER_MINUTE | 300 per minting key and tenant (viewer-token reads, on top of the project read limit) / 600 viewer tokens minted per key. See [scoped read access](scoped-read-access.md) |
+| WORKSPACE_MONTHLY_EVENT_LIMIT / WORKSPACE_MONTHLY_QUERY_LIMIT | Empty: unlimited. Events stored and queries run per workspace and month. See [usage and monthly limits](usage-and-limits.md) |
+| WORKSPACE_PLANS_ENABLED / WORKSPACE_PLANS | false / empty. Named sets of those limits that you define. See [plans](usage-and-limits.md#plans) |
 | LOGBIRD_BIND / LOGBIRD_HTTP_PORT | 127.0.0.1 / 4600; only app is published |
 | LOGBIRD_IMAGE_REGISTRY / LOGBIRD_VERSION | ghcr.io/joodlab / 0.6.0; pulls `<registry>/logbird-<role>:<version>` |
 | LOGBIRD_SOURCE_VERSION | local; only the source-build override uses this tag |
@@ -180,6 +186,36 @@ inside the event and skips private, loopback and other special-use addresses. Lo
 first stored. There is no backfill: events stored before the database was loaded, or while it failed to load, keep
 empty location fields, and replacing the database doesn't change events already stored. Follow your retention and
 access policies for the location data you collect.
+
+## Request metrics
+
+The API can count its requests and their durations for a Prometheus-compatible scraper. This is off by default.
+Set `METRICS_PORT` to a free port to serve `GET /metrics` on it. The API port and the console never serve these
+metrics. [Alerts](alerts-status.md#signals-available-now) lists the names, units and labels.
+
+**Access policy:** the metrics port has no authentication, so only your own scraper may reach it. It listens on
+`127.0.0.1` unless you set `METRICS_HOST`. Never publish the port, route a domain or proxy to it, or open it in a
+firewall. The metrics hold route templates, methods, statuses and timings, and no paths, IDs, query strings, keys,
+addresses or event content. They do show how much traffic the installation gets.
+
+The committed Compose files don't pass these variables to any container. To let a scraper on the same Docker network
+reach the server, save an override as `docker-compose.metrics.yml` and add it with `-f`, without a `ports` entry:
+
+```yaml
+services:
+  server:
+    environment:
+      METRICS_PORT: 9464
+      METRICS_HOST: 0.0.0.0
+```
+
+Every container on that network can then read `http://server:9464/metrics`. Scrape each replica by its own address,
+because each process keeps its own counts.
+
+The server logs `metrics.ready` once the port is open. If the port can't be opened it logs `metrics.listen_error`
+and keeps serving the API, so alert on a missing scrape. The server refuses to start when `METRICS_PORT` equals
+`PORT`. A duration ends when the response is ready: an export's download time isn't included, and an export that
+fails while streaming still counts as its first status.
 
 ## SMTP and first login
 
@@ -399,6 +435,9 @@ restored project's invocation (see the wrapper in Cut over below). A source-buil
 `docker-compose.build.yml` in that invocation: in step 5 it builds the four roles from the new revision one at a time
 instead of pulling, and the image-tag check doesn't apply.
 
+[`logbird preflight`](operator-commands.md#before-an-upgrade-preflight) checks from the new checkout whether an upgrade can
+start, and needs a backup that was restored and compared.
+
 1. Block browser/SDK ingress and run `docker compose stop app server worker`.
    The worker has a five-minute grace period to finish its current job; wait for
    stop to complete and inspect logs if it needed a forced kill.
@@ -432,6 +471,12 @@ below for older Trailmark installations.
 
 See the [maintainer migration-cancellation check](releases.md#migration-cancellation-check)
 for signal handling; its live acceptance is pending in #77.
+
+### Project safeguards on upgrade and rollback
+
+Retention locks, retention pauses and export approval keep holding while older API servers or workers run, and after a
+rollback. They can only be released by a version that has them. See
+[export evidence: upgrade and rollback](export-evidence.md#upgrade-and-rollback).
 
 ### Client and location fields on upgrade
 
@@ -472,6 +517,26 @@ The normal migrate step adds two event columns for change value kinds using a me
 using the migrated table. Kinds are unknown for events written before 0.4.1 (or by an older server during the upgrade), so reads
 omit the kind properties for those events. The new API checks for the columns before listening
 and reports a startup error if it cannot read them.
+
+### Alerts on upgrade
+
+The Postgres migration `20261223150000_alerts` adds tables and one nullable column on `WebhookDelivery`. Building its
+unique index blocks writes to that table for a moment, longer if the delivery log is large. Stop workers of the previous
+version before you create alert rules: they do not know alert messages and would deliver one as a test event. Before a
+rollback, disable all alert rules and let pending deliveries finish. Leave the new tables in place.
+
+[Alerts](alerts.md) need no settings. The worker sends alert emails with the same `SMTP_*`, `MAIL_FROM` and `APP_URL` as
+webhook notices.
+
+### Usage metering on upgrade
+
+The Postgres migration `20261223190000_workspace_usage` adds tables and a trigger on `IngestReceipt`. Creating the trigger
+waits for running ingest requests and blocks new ones for a moment. Counting starts when it commits, also for servers of
+the previous version. Nothing is limited until you [set a limit](usage-and-limits.md#set-a-limit), and a server of the
+previous version does not enforce one: replace every API server first. On a rollback, leave the tables and the trigger in
+place.
+
+The worker now records its progress. Point a monitor at [the worker check](worker-progress.md#watch-it).
 
 ### Webhook delivery on upgrade
 
@@ -515,6 +580,23 @@ endpoints in order of oldest scan attempt, with never-attempted endpoints first 
 or failed attempts also update this order. Only recorded progress updates the cursor and its scan timestamp.
 The separate 30-day delivery log retention governs attempts and delivery records. A genuinely untrusted cursor follows the
 [operator reconciliation procedure](#reconcile-a-webhook-discovery-cursor).
+
+### Webhook filters with change pairs
+
+Up to 0.6.1, `change.after` and `change.before` in a filter were attribute names. Filters stored by those versions keep
+that meaning after the upgrade and are shown as `attr.change.after`. They need no review, and their stored text and cursor stay
+as they were.
+
+A filter saved as a [field and value pair](query-language.md#a-field-and-its-value-on-the-same-change) needs a worker that
+knows pairs. An older worker looks for an attribute instead, normally finds nothing, and moves the cursor past the events.
+So save such filters only after the API and worker are both upgraded, and disable them before you roll back:
+
+```sql
+SELECT id, "projectId", "filterQuery" FROM "WebhookEndpoint" WHERE enabled AND "changePairFilter" = "filterQuery";
+```
+
+A disabled endpoint keeps its cursor, so enabling it after you upgrade again delivers what arrived in between and is still
+stored. Leave the `changePairFilter` column in place on rollback; older versions ignore it.
 
 ### Upgrading to the arrival-time index (010)
 
@@ -614,6 +696,9 @@ These shell blocks use POSIX sh (Linux/macOS or Git Bash on Windows). Use
 `docker compose cp` for binary archives; PowerShell 5 binary redirection can
 corrupt them. These commands assume bundled data services; external database
 operators should use their provider's matched backup/restore procedure.
+
+[`logbird backup` and `logbird restore`](operator-commands.md#back-up-and-prove-it-backup-restore) capture both stores and compare
+a restored copy with the capture. They do not replace the fresh-storage restore, recovery gate and cut over below.
 
 Block browser/SDK ingress, then stop and drain writers before either backup:
 
@@ -1053,9 +1138,9 @@ separate from retained event storage; keep space for both during upgrades. Revie
 `docker compose logs --since 10m server worker migrate` for migration completion,
 `worker.ready`, request errors and retention results. Code logging must be disabled
 before collecting or sharing logs. `/readyz` is a dependency check; it does not
-prove SMTP, successful retention, backup freshness or spare capacity. There is no
-bundled metrics collector or Prometheus endpoint; configure external host/Docker
-monitoring and alerts. See [releases](releases.md) for architecture and
+prove SMTP, successful retention, backup freshness or spare capacity. No metrics
+collector is bundled; configure external host/Docker monitoring and alerts, and
+scrape the optional [request metrics](#request-metrics). See [releases](releases.md) for architecture and
 image-publishing gates.
 
 Retention-heavy installations also need background mutation capacity. ClickHouse

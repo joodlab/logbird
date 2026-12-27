@@ -8,7 +8,6 @@ import { byRepo, SITE } from './site';
  */
 export const about = {
   hero: {
-    eyebrow: 'About',
     title: 'We built the audit log we needed.',
     lead: `${ORG_NAME ? `Logbird is built by ${ORG_NAME}. ` : ''}Logbird started as the audit log a product team needed, where every support question begins the same way: who changed this, and when? We wanted the answer to take one search, on servers we run ourselves. ${byRepo(
       SITE,
@@ -21,12 +20,10 @@ export const about = {
     contactAction: 'Contact us',
   },
   partner: {
-    eyebrow: 'First design partner',
     title: 'Shaped by a real product.',
     lead: `${DESIGN_PARTNER_LINE} Integration feedback helps inform the roadmap.`,
   },
   principles: {
-    eyebrow: 'What we hold to',
     title: "Five decisions that don't change.",
     items: [
       {
@@ -46,12 +43,10 @@ export const about = {
     ],
   },
   name: {
-    eyebrow: 'The name',
     title: 'Logbird',
     lead: 'The bird that carries every event home. We chose a short name made of two words you already know, so anyone who hears it once can spell it.',
   },
   build: {
-    eyebrow: 'Building in public',
     title: 'Follow the build.',
     lead: 'We write up what we ship as we go. Every post uses real captures from the product.',
     changelogAction: 'Read the changelog',

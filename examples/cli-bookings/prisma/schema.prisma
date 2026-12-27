@@ -1,0 +1,44 @@
+// A fictional booking service.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BookingStatus {
+  pending
+  cancelled
+}
+
+model Booking {
+  id        String        @id @default(cuid())
+  status    BookingStatus @default(pending)
+  guestId   String
+  guest     Guest         @relation(fields: [guestId], references: [id])
+  nights    RoomNight[]
+  notes     String?
+  createdAt DateTime      @default(now())
+}
+
+model Guest {
+  id       String    @id @default(cuid())
+  email    String    @unique
+  tier     String    @default("standard")
+  bookings Booking[]
+}
+
+model RoomNight {
+  id        String  @id @default(cuid())
+  bookingId String
+  booking   Booking @relation(fields: [bookingId], references: [id])
+  date      String
+  rate      Int
+}
+
+model Session {
+  id        String @id
+  tokenHash String
+}

@@ -87,6 +87,7 @@ request and trace ids from each request, and flushes when the host stops.
 | `Tenant` | The business scope, resolved after authorization | `new AuditTenant("acct_7")` |
 | `Targets` | The records it affected | `new AuditTarget("invoice", "inv_1001")` |
 | `Changes` | Before and after values you may store | `new AuditChange("status", "draft", "sent")` |
+| `Changes`, several records | Which record each change belongs to | `new AuditChange("rate", 90, 95).AttributedTo(new ChangeRecord("room", "12"))` |
 | `Context` | `OperationId`, `ParentEventId`, `RequestId`, `TraceId`, `Ip`, `UserAgent` | |
 | `Outcome`, `Severity` | `AuditOutcome.Success`, `AuditSeverity.Warning`, ... | |
 | `Description`, `Source`, `OccurredAt`, `Environment` | | |
@@ -157,6 +158,8 @@ with everything it caused.
 
 ## Compare record versions
 
+Set `Record` (and `Commit`, only if you confirmed the write) in `ChangesOptions` when one event changes several records.
+
 ```csharp
 client.Track(new AuditEvent("invoice.updated")
 {
@@ -184,8 +187,9 @@ Cycles, deeply nested values and unreadable properties use `[Circular]`, `[Trunc
 Markers with the same label compare equal. A marker and a literal string are distinct in comparisons. Traversal
 exhaustion reports `changes_truncated` when the result is tracked, even if no differing field can be established.
 Use the JSON overloads in trimmed or Native AOT apps, for example after serializing with a source-generated
-`JsonTypeInfo`. Keep the returned list when assigning it to `AuditEvent.Changes` to receive a `changes_truncated`
-warning through `OnError` when the comparison exceeds its limit, which defaults to 256.
+`JsonTypeInfo`. Assign the returned list, or a list that combines the changes of several comparisons, to
+`AuditEvent.Changes` to receive a `changes_truncated` warning through `OnError` when a comparison exceeds its limit, which
+defaults to 256.
 
 ### Compare EF Core values
 
@@ -202,6 +206,29 @@ For recognized EF lazy-loading entities and proxies, the CLR overload reads scal
 and lazy-loader members. Delegates, streams and reflection metadata are skipped. POCOs without a lazy-loading
 marker are compared using their selected JSON properties. Use EF snapshots or projected DTOs to keep arbitrary
 navigation getters out of the comparison.
+
+## Store events before sending them
+
+`Track` keeps events in memory, so a crash loses what was not sent yet. If that is not acceptable, store each event in your
+database in the same transaction as the change, and send it from there. For EF Core and PostgreSQL, the
+[outbox project](https://github.com/joodlab/logbird/blob/master/sdks/dotnet/src/Logbird.EntityFrameworkCore/README.md) in the
+Logbird repository does all of this. It is not on nuget.org. For any other database, `Logbird.Delivery` has the two parts
+that must be exact. Both work on .NET Framework too:
+
+```csharp
+using Logbird.Delivery;
+
+// In your transaction: store prepared.Id (unique) and prepared.Json. Throws ArgumentException for an event Logbird would refuse.
+var preparer = new EventPreparer(environment: "production");
+PreparedEvent prepared = preparer.Prepare(auditEvent);
+
+// In a worker: one request, no retries. Send the stored text, never a rebuilt event.
+using var sender = new EventSender(new Uri("https://audit.example.com"), ingestKey);
+DeliveryAttempt attempt = await sender.SendAsync([new PreparedEvent(storedId, storedJson)]);
+```
+
+`attempt.Outcomes` has one outcome per event. Only `Delivered` and `Rejected` are final. An `Unsettled` event may already be
+stored: send it again later with the same bytes, after `attempt.RetryAfter` when the server gave one.
 
 ## Define application actions
 
@@ -450,8 +477,8 @@ string such as `@"metadata.guest\.email"` to select the literal key
 the option and the zero-based entry index.
 
 **Identifier fields are never redacted** (`Redactor.IdentifierFields`): the actor's type and id, the impersonator's
-and tenant's id, the executor's type, id, job id and attempt, and each target's type and id, as well as the event's own
-`id` and `action`. The direct `context` correlation IDs `operationId`, `parentEventId`, `requestId` and `traceId`
+and tenant's id, the executor's type, id, job id and attempt, each target's type and id, and the identifiers in a
+change's `Record` and `Commit`, as well as the event's own `id` and `action`. The direct `context` correlation IDs `operationId`, `parentEventId`, `requestId` and `traceId`
 have the same protection, including when a rule matches their parent. They are structural: a redacted id would merge every identity into one and destroy the trail, and an
 executor's attempt must stay a number. If your pattern would match one of their names (for example `AddKeys("id")`),
 Logbird reports it once at startup through the logger and `OnError` and keeps running, redacting everything else. To
@@ -552,6 +579,7 @@ using var reader = new LogbirdReadClient(new LogbirdReadOptions
 });
 
 var page = await reader.SearchAsync(new EventSearch { Query = "action:invoice.* actor:user_42", Limit = 50 });
+var sent = await reader.SearchAsync(new EventSearch { Query = EventSearch.ChangeAfter("status", "sent") }); // needs a server with change pairs
 await foreach (var e in reader.SearchAllAsync(EventSearch.ForTrail(targetId: invoice.Id, targetType: "invoice")))
 {
     Console.WriteLine($"{e.Timestamp:u} {e.Actor?.Name} {e.Action}");

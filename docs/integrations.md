@@ -1,8 +1,12 @@
 # First-party integrations
 
 We maintain integrations for the stacks we use first: Hono, TanStack Start, Vue and Nuxt.
-Express, Next.js, Laravel and Django follow when we use them. Generated clients remain deferred;
-these adapters use the hand-maintained TypeScript SDK.
+Next.js and NestJS have [examples](#nextjs-and-nestjs) to copy from instead of a package.
+[Django, FastAPI and SQLAlchemy](sdk-python.md), [Laravel](../sdks/php/README.md) and [Java](../sdks/java/README.md), with a
+[Spring Boot example](../examples/spring-boot/README.md), have SDKs of their own that you use from a checkout.
+Express follows when we use it. Generated clients remain deferred;
+the adapters on this page use the hand-maintained TypeScript SDK. The [SDK comparison](sdk-compatibility.md) lists
+what each SDK does.
 
 For an existing Node service, start with [Integrating an existing backend](integrating-a-backend.md).
 
@@ -55,11 +59,57 @@ query is forwarded, allowing enforced tenant scope without unsafe string concate
 Vue useAuditTrail accepts a typed fetcher plus reactive selectors/range; it exposes loading, error,
 refresh and loadMore, discards stale responses and renders through an optional headless AuditTimeline.
 
+## Durable delivery
+
+The adapters above queue events in memory. [`@logbird/outbox`](../packages/integrations/outbox/README.md) stores an
+event in your PostgreSQL transaction instead, delivers it from a worker (a BullMQ one is included), and reports the
+backlog, refused events and lost receipts. The outbox keeps the exact bytes of an event and sends them again on every
+attempt. Outboxes for other languages are in the [SDK comparison](sdk-compatibility.md#outboxes).
+
+[`examples/transactional-outbox`](../examples/transactional-outbox) runs the whole path. It uses the outbox next to the automatic Prisma adapter, and
+shows how to record each change once. The adapter states on each change which record it belongs to and whether its
+transaction committed: see [what each change states](../packages/integrations/prisma/README.md#what-each-change-states).
+
+## Showing and investigating history
+
+[`@logbird/embed`](../packages/embed/README.md) shows history inside your product from the browser, with short-lived
+viewer tokens instead of a read key. [`@logbird/investigation`](investigation.md) rebuilds what a record held from
+captured events. These two and the outbox are [not in a release yet](integrating-a-backend.md#install-the-sdk).
+
+## AI agents
+
+[`@logbird/agents`](../packages/integrations/agents/README.md) records what an AI agent did for a user: the request, the
+agent and model, each tool attempt, approvals, changed records and cost. It records ids and codes, not prompts or tool
+data, and your application keeps authorizing every call.
+
+[`@logbird/mcp`](../packages/integrations/mcp/README.md) is a read-only MCP server that lets an AI client investigate one
+scope of the history. Both can link events to your trace, error and deployment tools. Neither is [in a
+release yet](integrating-a-backend.md#install-the-sdk). `examples/agents` runs them together without services.
+
+## Next.js and NestJS
+
+These examples run from a source checkout only. No package is published for either framework: each has one file of helpers
+to copy, and an `AGENTS.md` with instructions for coding agents.
+
+- [`examples/nextjs`](../examples/nextjs): Route Handlers and Server Actions of the App Router.
+- [`examples/nestjs`](../examples/nestjs): a middleware, a guard and parameter decorators.
+- [`examples/booking-service`](../examples/booking-service): the application both use. It has the session's tenant in every
+  query, the event in the same transaction as the change, private fields, and a retried job linked to its request.
+
+## Go
+
+The [Go SDK](../sdks/go/README.md) runs from a source checkout only and has no released version. It stores events in the
+PostgreSQL transaction of their change, in the table that `@logbird/outbox` uses, and gives `net/http` requests their
+verified identity. [`examples/go-booking`](../examples/go-booking) is the hotel above as a Go service, with a retried job
+and history that is limited to the tenant of the session.
+
 ## Local examples
 
 See examples/hono, examples/tanstack-start, examples/vue and examples/nuxt. Run one at a time on
 4730 with Logbird on 4731. Supply keys through server environment variables only. Examples use
 fictional records and are not production authorization policies. See each README for commands.
+
+For whole journeys across six kinds of product, with tenants, roles, retries and exports, see [synthetic pilots](pilots.md).
 
 ## Console snippets and maintenance
 

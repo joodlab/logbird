@@ -62,7 +62,7 @@ export function SiteCode({
   return (
     <div className={cn(shellClass, className)}>
       <div className={barClass}>
-        <span className="truncate font-mono text-[11px] text-muted-foreground uppercase tracking-wider">{title ?? language}</span>
+        <span className="truncate text-muted-foreground text-xs">{title ?? language}</span>
         <CopyCode label={words.copy} value={code} />
       </div>
       {wrap ? (

@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { EXPECTED_JOBS } from './progress-check';
 
 const fake = vi.hoisted(() => ({
   queues: [] as {
@@ -69,6 +70,8 @@ vi.mock('./queue', () => ({
 }));
 vi.mock('./retention', () => ({ clickhouse: { close: vi.fn() }, enforceProjectRetention: fake.project }));
 vi.mock('./retention-sweep', () => ({ enforceRetention: fake.enforce }));
+vi.mock('./alert-evaluation', () => ({ evaluateAlerts: vi.fn() }));
+vi.mock('./alert-messages', () => ({ pruneAlerts: vi.fn(), sendAlertEmails: vi.fn() }));
 vi.mock('./receipt-index-compaction', () => ({ runReceiptIndexCompaction: fake.compact }));
 
 afterEach(() => vi.restoreAllMocks());
@@ -100,6 +103,21 @@ it('schedules compaction hourly on its own single-concurrency queue without retr
     { name: 'ingest-receipt-index.compact', data: {}, opts: { attempts: 1 } },
   );
   expect(fake.retentionScheduler).toHaveBeenCalledWith('retention-hourly', { every: 3_600_000 }, { name: 'retention.enforce', data: {} });
+
+  // The progress check watches every job the worker schedules, by the same queue and name. Compaction is optional.
+  const scheduled = [
+    ...fake.queues.flatMap(({ name, upsertJobScheduler }) => upsertJobScheduler.mock.calls.map((call) => ({ queue: name, call }))),
+    ...fake.retentionScheduler.mock.calls.map((call) => ({ queue: 'retention', call })),
+  ].map(({ queue: name, call: [, { every }, { name: job }] }) => ({ queue: name, job, every }));
+  const watched = EXPECTED_JOBS.map(({ queue: name, job }) => `${name} ${job}`);
+  expect(scheduled.map(({ queue: name, job }) => `${name} ${job}`).sort()).toEqual(
+    [...watched, 'ingest-receipt-index-compaction ingest-receipt-index.compact'].sort(),
+  );
+  expect(scheduled.find(({ job }) => job === 'evidence-schedules.open')).toEqual({
+    queue: 'ingest-receipts',
+    job: 'evidence-schedules.open',
+    every: 60_000,
+  });
 
   // A pending rebuild occupies only the dedicated processor, so a queued fence lift can still run.
   let finish: (() => void) | undefined;

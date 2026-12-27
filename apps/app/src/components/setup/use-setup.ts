@@ -24,7 +24,8 @@ export function useDismissSetup(projectId: string) {
     mutationFn: (dismissed: boolean) => api.projects.update(projectId, { setupDismissed: dismissed }),
     onSuccess: (_, dismissed) => {
       invalidate();
-      if (dismissed) toast('Setup checklist hidden', { description: 'Reopen it any time from Finish setup in the sidebar.' });
+      // The sidebar's "Finish setup" hides with the checklist: Setup stays under Project settings and in ⌘K.
+      if (dismissed) toast('Setup checklist hidden', { description: 'Show it again from Setup, under Project settings.' });
     },
     onError: (error) => toast.error('Could not update the checklist', { description: errorMessage(error) }),
   });
@@ -48,9 +49,7 @@ export function useSampleData(projectId: string) {
     mutationFn: () => api.projects.loadSampleData(projectId),
     onSuccess: (result) => {
       invalidate();
-      toast.success(`Loaded ${result.inserted.toLocaleString()} sample events`, {
-        description: 'Explore them freely — they never count toward setup.',
-      });
+      toast.success(`Loaded ${result.inserted.toLocaleString()} sample events`, { description: 'They never count toward setup.' });
     },
     onError: (error) => toast.error('Could not load sample data', { description: errorMessage(error) }),
   });
@@ -76,7 +75,7 @@ export function useTestEvent(projectId: string) {
     },
     onSuccess: () => {
       invalidate();
-      toast.success('Test event accepted', { description: 'It shows up here within a few seconds.' });
+      toast.success('Test event sent');
     },
     onError: (error) => toast.error('Could not send the test event', { description: errorMessage(error) }),
   });

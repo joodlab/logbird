@@ -92,7 +92,7 @@ export function StackedTable({
               <dl className="mt-3 grid gap-3">
                 {columns.map((column, index) => (
                   <div className="grid gap-1" key={column}>
-                    <dt className="inline-flex items-center gap-2 font-medium text-muted-foreground text-xs uppercase tracking-wide">
+                    <dt className="inline-flex items-center gap-2 font-medium text-muted-foreground text-xs">
                       {index === highlightColumn ? <span aria-hidden="true" className="size-1.5 rounded-full bg-brand" /> : null}
                       {column}
                     </dt>

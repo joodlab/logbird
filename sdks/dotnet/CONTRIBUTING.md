@@ -1,7 +1,11 @@
 # Changing the .NET SDK's public API
 
-The public API of `Logbird` and `Logbird.AspNetCore` is checked in three layers. Read this before a change that adds,
-removes or alters anything public, and read by hand what no layer catches.
+The public API of `Logbird`, `Logbird.AspNetCore` and `Logbird.EntityFrameworkCore` is checked in three layers. Read this
+before a change that adds, removes or alters anything public, and read by hand what no layer catches.
+
+`Logbird.EntityFrameworkCore` is packed and tested by CI but never published: the release job packs and pushes the other two by
+name, and `check-packages.py` refuses the third there. It uses only public members of `Logbird`, so do not give it
+`InternalsVisibleTo`: its package accepts later versions of `Logbird`.
 
 ## The layers
 
@@ -19,7 +23,7 @@ removes or alters anything public, and read by hand what no layer catches.
 2. **The defaults record** (`src/<package>/PublicAPI.Defaults.txt`, checked by `OptionDefaultsTests`).
    - **What it records:** the default value of every public property of the audited option types (`LogbirdOptions`,
       `RedactionOptions`, `LogbirdReadOptions`, `EventSearch`, `ChangesOptions`, `LogbirdRequestOptions`,
-      `RequestAuditOptions`), with nested options, regex
+      `RequestAuditOptions`, `OutboxOptions`), with nested options, regex
      pattern, options and timeout, and collection mutability.
    - **Why it exists:** defaults are behaviour, and neither Microsoft tool records them.
    - **To change a default on purpose:** run the tests with `LOGBIRD_UPDATE_PUBLIC_API=1` (never in CI) and commit the

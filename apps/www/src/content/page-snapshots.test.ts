@@ -21,7 +21,8 @@ import { quietHrefWarnings, renderPages } from '../test/render-pages';
  * - _shell.txt (one per state) has the home page's shell lines. Every page in the state must produce exactly those
  *   lines, and the same shell markup (every tag, attribute and text node of the skip link, header and footer) as the
  *   home page, apart from the router's active-link marks. Those marks (`aria-current="page"`, `data-status="active"`,
- *   the `active` class) must come all three together, and only on the links to the current page and its section.
+ *   the `active` class) must come all three together, and only on the links to the current page and its section; a
+ *   section's link is not marked on a page that has a shell link of its own.
  *
  * What this pins: the text, headings, links and controls listed above, in order. What it doesn't: styling, classes and
  * layout, images without alt text, and attributes outside that list, except in the shell, whose whole markup is compared.
@@ -92,14 +93,18 @@ function shellMarkup(page: PageText): { markup: string; active: string[]; partia
   return { markup: page.shellElements.map(serialize).join('\n'), active, partial };
 }
 
-/** Every shell link the router should mark on `path`, once per link: the page itself and its section. None on the 404. */
+/**
+ * Every shell link the router should mark on `path`, once per link: the page itself, and its section unless the shell
+ * links to a page beneath that section (Product is not current on /product/demo). None on the 404.
+ */
 function expectedActive(path: string, page: PageText): string[] {
   if (path === '/404') return [];
-  return page.shellElements
+  const hrefs = page.shellElements
     .flatMap((region) => [region, ...elements(region)])
     .filter((element) => element.tag === 'a')
-    .map((element) => element.attrs.href ?? '')
-    .filter((href) => href === path || (href !== '/' && path.startsWith(`${href}/`)));
+    .map((element) => element.attrs.href ?? '');
+  const section = (href: string) => href !== '/' && path.startsWith(`${href}/`) && !hrefs.some((other) => other.startsWith(`${href}/`));
+  return hrefs.filter((href) => href === path || section(href));
 }
 
 const firstDifference = (a: string, b: string) => {

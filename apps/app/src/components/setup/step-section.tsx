@@ -4,7 +4,6 @@ import { cn } from '@logbird/ui/lib/utils';
 import { ChevronDownIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { Timestamp } from '@/components/timestamp';
 import type { StepCopy } from './steps';
 import { STATUS_LABEL, StepStatusIcon, stepAnchor } from './steps';
 
@@ -31,22 +30,8 @@ export const StepSection = ({ step, copy, linked, children }: { step: SetupStep;
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="font-semibold text-[15px]">{copy.title}</span>
-            <span
-              className={cn(
-                'text-xs',
-                step.status === 'done' && 'text-outcome-success-foreground',
-                step.status === 'attention' && 'text-outcome-denied-foreground',
-                step.status === 'todo' && 'text-muted-foreground',
-              )}
-            >
-              {STATUS_LABEL[step.status]}
-              {step.status === 'done' && step.completedAt ? (
-                <>
-                  {' '}
-                  · <Timestamp format="date" iso={step.completedAt} />
-                </>
-              ) : null}
-            </span>
+            {/* The icon shows done and to do; only a step that needs attention says so in words. */}
+            <span className={step.status === 'attention' ? 'text-outcome-denied-foreground text-xs' : 'sr-only'}>{STATUS_LABEL[step.status]}</span>
           </span>
           <span className="text-muted-foreground text-sm">{copy.detail}</span>
         </span>
