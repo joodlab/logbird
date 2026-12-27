@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 vi.stubGlobal('fetch', fetchMock);
 
-import { caseSearchQuery, sendCaseChange, sendCaseChanges } from './cases';
+import { caseAccessChanges, caseSearchQuery, sendCaseChange, sendCaseChanges } from './cases';
 import { api } from './client';
 
 const answer = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
@@ -57,14 +57,22 @@ describe('support case requests', () => {
     expect(JSON.parse(init.body)).toEqual({ ...body, revision: 4 });
   });
 
-  it('sends each change of a series with the revision the one before it returned', async () => {
+  it('shares before a handover can end access, using the revision returned by the grants request', async () => {
     fetchMock.mockImplementationOnce(async () => answer({ ...detail, revision: 5 }));
     fetchMock.mockImplementationOnce(async () => answer({ ...detail, revision: 6 }));
-    const saved = await sendCaseChanges('prj', detail, [
-      { kind: 'update', assigneeMemberId: 'mem_1' },
-      { kind: 'share', grants: [] },
+    const changes = caseAccessChanges(
+      { visibility: 'restricted', assignee: { memberId: 'mem_1', name: 'Sam' }, grants: [] },
+      {
+        assigneeMemberId: 'mem_2',
+        visibility: 'restricted',
+        grants: [{ memberId: 'mem_3', name: 'Alex', access: 'view' }],
+      },
+    );
+    const saved = await sendCaseChanges('prj', detail, changes);
+    expect(fetchMock.mock.calls.map(([, init]) => [init.method, JSON.parse(init.body)])).toEqual([
+      ['PUT', { grants: [{ memberId: 'mem_3', access: 'view' }], revision: 4 }],
+      ['PATCH', { assigneeMemberId: 'mem_2', revision: 5 }],
     ]);
-    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).revision)).toEqual([4, 5]);
     expect(saved.revision).toBe(6);
   });
 

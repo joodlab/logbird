@@ -93,6 +93,33 @@ export type CaseChangeInput =
   | ({ kind: 'resolve' } & WithoutRevision<ResolveCase>)
   | ({ kind: 'reopen' } & WithoutRevision<ReopenCase>);
 
+export function caseAccessChanges(
+  current: Pick<CaseDetail, 'assignee' | 'visibility' | 'grants'>,
+  next: Pick<CaseDetail, 'visibility' | 'grants'> & { assigneeMemberId: string | null },
+): CaseChangeInput[] {
+  const changes: CaseChangeInput[] = [];
+  // Only the current assignee, creator or an admin can share. Reassignment can end that access.
+  if (
+    next.grants.length !== current.grants.length ||
+    next.grants.some(({ memberId, access }, i) => {
+      const before = current.grants[i];
+      return before?.memberId !== memberId || before.access !== access;
+    })
+  ) {
+    changes.push({ kind: 'share', grants: next.grants.map(({ memberId, access }) => ({ memberId, access })) });
+  }
+  const reassign = next.assigneeMemberId !== (current.assignee?.memberId ?? null);
+  const visibilityChanged = next.visibility !== current.visibility;
+  if (reassign || visibilityChanged) {
+    changes.push({
+      kind: 'update',
+      ...(reassign && { assigneeMemberId: next.assigneeMemberId }),
+      ...(visibilityChanged && { visibility: next.visibility }),
+    });
+  }
+  return changes;
+}
+
 export function sendCaseChange(projectId: string, { id, revision }: Pick<CaseDetail, 'id' | 'revision'>, change: CaseChangeInput) {
   switch (change.kind) {
     case 'update': {

@@ -65,7 +65,7 @@ export function CaseList({
           Assigned to me
         </label>
       </div>
-      {list.isPending ? (
+      {list.isPending || (updating && rows.length === 0) ? (
         <div className="flex flex-col gap-px overflow-hidden rounded-xl border bg-card p-2 shadow-xs">
           {placeholderKeys(6).map((key) => (
             <Skeleton className="h-12 w-full" key={key} />

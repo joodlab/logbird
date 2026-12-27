@@ -44,7 +44,8 @@ export function CaseView({
   onEditWording: () => void;
 }) {
   const query = useQuery(caseQuery(projectId, caseId));
-  const detail = query.data;
+  // A handover can revoke access. Never keep the cached title or actions after a denied refresh.
+  const detail = query.isError ? undefined : query.data;
   useSetCrumb(detail?.title);
   useDocumentTitle(detail ? `${detail.title} · Cases · Logbird` : null);
   const [dialog, setDialog] = useState<'edit' | 'share' | 'resolve' | 'reopen' | null>(null);

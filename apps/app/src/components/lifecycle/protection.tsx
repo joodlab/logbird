@@ -38,10 +38,7 @@ export const SAFEGUARD_COPY: Record<SafeguardKind, { name: string; effect: strin
     released: 'Exports then no longer need approval.',
   },
 };
-/**
- * What the console can place. An export approval rule is only shown and released here: placing one would block every
- * console export while the console has no screen to request approval.
- */
+// Export approval is configured in Cases and evidence.
 const PLACEABLE: readonly RetentionSafeguard[] = ['retention_lock', 'retention_pause'];
 const ADD_LABEL: Record<RetentionSafeguard, string> = { retention_lock: 'Lock retention', retention_pause: 'Pause retention' };
 

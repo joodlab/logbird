@@ -12,7 +12,7 @@ import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { toast } from 'sonner';
 import { ActionName } from '@/components/action-name';
 import { Timestamp } from '@/components/timestamp';
-import { type CaseChangeInput, internalSummaryQuery, useCaseChange } from '@/lib/api/cases';
+import { caseAccessChanges, type CaseChangeInput, internalSummaryQuery, useCaseChange } from '@/lib/api/cases';
 import { personLabel } from '@/lib/events';
 import { useOrganization } from '@/lib/organization';
 import { OUTCOME_LABELS } from './case-copy';
@@ -161,17 +161,7 @@ function ShareForm(props: DialogProps) {
   const addable = members.filter((member) => !grants.some((grant) => grant.memberId === member.memberId));
   const submit = (submitted: FormEvent) => {
     submitted.preventDefault();
-    const update: CaseChangeInput = {
-      kind: 'update',
-      ...(assignee === (detail.assignee?.memberId ?? NOBODY) ? {} : { assigneeMemberId: assignee || null }),
-      ...(visibility === detail.visibility ? {} : { visibility }),
-    };
-    const sent = grants.map(({ memberId, access }) => ({ memberId, access }));
-    const before = detail.grants.map(({ memberId, access }) => ({ memberId, access }));
-    save([
-      ...(Object.keys(update).length > 1 ? [update] : []),
-      ...(JSON.stringify(sent) === JSON.stringify(before) ? [] : [{ kind: 'share', grants: sent } as const]),
-    ]);
+    save(caseAccessChanges(detail, { assigneeMemberId: assignee || null, visibility, grants }));
   };
   if (org.isPending) return <Skeleton className="h-48 w-full" />;
   return (
