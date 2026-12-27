@@ -12,6 +12,8 @@ npm install --save-exact @logbird/sdk@0.7.0
 pnpm add --save-exact @logbird/sdk@0.7.0
 ```
 
+If npm doesn't list 0.7.0, [install from the GitHub Release](#install-from-a-github-release).
+
 New in 0.7.0: `@logbird/sdk/delivery`, `changeTerm`, `record` and `commit` on a change, `ingest_warning` and
 `LogbirdError.serverCode`.
 
