@@ -10,9 +10,19 @@ export interface DemoSearch {
   id?: string;
 }
 
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** Set on a history entry the demo itself opened: the entry before it is another view of the demo. */
+    fromDemo?: boolean;
+  }
+}
+
 /** The two views the page offers as a start. */
 export const DEMO_RECORD: DemoSearch = {};
 export const DEMO_ACTIVITY: DemoSearch = { view: 'activity' };
+
+/** A view opened from inside the history (an event, a person, an operation, another record), not one the page starts from. */
+export const isNestedDemoSearch = (search: DemoSearch) => search.view !== undefined && search.view !== 'activity';
 
 const KINDS = ['activity', 'record', 'actor', 'operation', 'event'] as const;
 /** The router parses values as JSON, so an id of digits arrives as a number. */

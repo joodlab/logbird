@@ -45,7 +45,8 @@ Stop the server's whole process tree when done. Never start the console or its s
 
 The page mounts the history kit from `packages/embed` on fictional events (`src/content/demo.ts`) through
 `createMemoryClient`: no server, token or network read. The view is in the URL (`src/lib/demo-view.ts`) and applies after
-mount, because one prerendered file serves every `?view=…`. The page lives under `/product` because the console proxy
+mount, because one prerendered file serves every `?view=…`. Each view opened inside the history is its own history entry; the
+page's Back button goes back in that history, or to the sample booking when the view was opened from a link. The page lives under `/product` because the console proxy
 forwards only the listed first path segments (`apps/app/server/site-paths.ts`).
 
 The site resolves `@logbird/embed` through `paths` in `tsconfig.json`, not through a workspace dependency. The Docker

@@ -96,6 +96,7 @@ a {
     color: var(--muted-foreground);
     font-size: 0.875rem;
     font-weight: 500;
+    white-space: nowrap;
     text-decoration: none;
     transition:
       color 0.15s,
@@ -103,6 +104,13 @@ a {
   }
   .nav-link:hover {
     color: var(--foreground);
+  }
+  /* From the desktop breakpoint to 80rem the header is at its fullest (seven links, the theme switch, sign-in and the
+     access button): closer links keep every label on one line without the row overflowing. */
+  @media (width >= 64rem) and (width < 80rem) {
+    .nav-link {
+      padding-inline: 0.375rem;
+    }
   }
   .nav-link[data-status='active'],
   .nav-link[aria-current='page'] {

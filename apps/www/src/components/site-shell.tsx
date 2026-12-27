@@ -40,6 +40,12 @@ function ThemeSwitch() {
 
 // Only designed pages appear in navigation (site-map `ready`).
 const navPages = siteMap.filter((page) => page.inNav && page.ready);
+const linkedPages = siteMap.filter((page) => page.ready && (page.inNav || page.inFooter));
+/**
+ * A link is current on its page and on the pages beneath it, unless one of those has a link of its own: Product is not
+ * current on /product/demo, which Demo links to.
+ */
+const exactLink = (path: string) => path === '/' || linkedPages.some((page) => page.path.startsWith(`${path}/`));
 
 /**
  * True on a not-found page: the router flagged a match as not found. That flag sits on the root even when a fuzzy leaf
@@ -84,15 +90,16 @@ export function SiteHeader() {
         {navPages.length ? (
           <nav aria-label={shell.header.primaryNavLabel} className="hidden items-center lg:flex">
             {navPages.map((page) => (
-              <Link activeOptions={{ exact: page.path === '/' || notFound }} className="nav-link" key={page.path} to={page.path}>
+              <Link activeOptions={{ exact: notFound || exactLink(page.path) }} className="nav-link" key={page.path} to={page.path}>
                 {page.title}
               </Link>
             ))}
           </nav>
         ) : null}
         <div className="ms-auto hidden items-center gap-2 lg:flex">
+          {/* Below 80rem the row has no room for it; the footer and the open-source page link to the repository. */}
           {shared.githubNav ? (
-            <a className="nav-link" href={shared.githubNav.href}>
+            <a className="nav-link max-xl:hidden" href={shared.githubNav.href}>
               {shared.githubNav.label}
             </a>
           ) : null}
@@ -119,7 +126,7 @@ export function SiteHeader() {
               <nav aria-label={shell.header.mobileNavLabel} className="container-site flex flex-col py-3">
                 {navPages.map((page) => (
                   <Link
-                    activeOptions={{ exact: notFound }}
+                    activeOptions={{ exact: notFound || exactLink(page.path) }}
                     className="flex min-h-12 items-center border-b font-medium text-base last:border-b-0"
                     key={page.path}
                     onClick={closeMenu}
@@ -193,7 +200,7 @@ export function SiteFooter() {
                   {pages.map((page) => (
                     <li key={page.path}>
                       <Link
-                        activeOptions={{ exact: notFound }}
+                        activeOptions={{ exact: notFound || exactLink(page.path) }}
                         className="inline-flex min-h-9 items-center text-muted-foreground text-sm hover:text-foreground"
                         to={page.path}
                       >

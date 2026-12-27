@@ -1,6 +1,6 @@
 import { createHistory, createMemoryClient, type HistorySource } from '@logbird/embed';
 import { describe, expect, it } from 'vitest';
-import { demoSearchOf, demoViewOf, readDemoSearch } from '../lib/demo-view';
+import { DEMO_ACTIVITY, DEMO_RECORD, demoSearchOf, demoViewOf, isNestedDemoSearch, readDemoSearch } from '../lib/demo-view';
 import { demo, demoContent, demoEvents, demoScope } from './demo';
 
 const NOW = Date.parse('2026-12-27T12:00:00Z');
@@ -63,6 +63,18 @@ describe('the demo view in the URL', () => {
     expect(readDemoSearch({ view: 'activity', id: 'x', other: 1 })).toEqual({ view: 'activity' });
     // The router parses search values as JSON, so an id of digits arrives as a number.
     expect(readDemoSearch({ view: 'event', id: 1042 })).toEqual({ view: 'event', id: '1042' });
+  });
+
+  it('offers Back on the views opened inside the history, not on the two the page starts from', () => {
+    expect(isNestedDemoSearch(DEMO_RECORD)).toBe(false);
+    expect(isNestedDemoSearch(DEMO_ACTIVITY)).toBe(false);
+    for (const search of [
+      { view: 'event', id: 'evt_fee_charged' },
+      { view: 'actor', id: 'usr_pia' },
+      { view: 'record', type: 'payment', id: 'pay_1' },
+    ]) {
+      expect(isNestedDemoSearch(readDemoSearch(search)), search.view).toBe(true);
+    }
   });
 
   it('gives every view a URL that opens the same view', () => {

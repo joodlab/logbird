@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import { DemoHistory } from '../components/demo-history';
 import { ButtonLink } from '../components/marketing/button-link';
 import { SiteCode } from '../components/marketing/code';
@@ -6,7 +6,7 @@ import { CtaBand } from '../components/marketing/cta-band';
 import { Rich } from '../components/marketing/rich';
 import { Section, SectionHeader } from '../components/marketing/section';
 import { demo } from '../content/demo';
-import { type DemoSearch, readDemoSearch } from '../lib/demo-view';
+import { DEMO_RECORD, type DemoSearch, readDemoSearch } from '../lib/demo-view';
 import { pageHead } from '../lib/seo';
 
 export const Route = createFileRoute('/product/demo')({
@@ -19,8 +19,13 @@ export const Route = createFileRoute('/product/demo')({
 function DemoPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  // The page stays where it is: only the history changes.
-  const onSearch = (next: DemoSearch) => void navigate({ search: next, resetScroll: false });
+  const router = useRouter();
+  const fromDemo = useLocation({ select: (location) => location.state.fromDemo === true });
+  // The page stays where it is: only the history changes. Each view is its own history entry and URL.
+  const onSearch = (next: DemoSearch) => void navigate({ search: next, resetScroll: false, state: { fromDemo: true } });
+  // Back is the browser's Back while the entry before this one is a view of the demo. A view opened from a link has no
+  // such entry, so Back opens the sample booking and never leaves the site.
+  const onBack = () => (fromDemo ? router.history.back() : onSearch(DEMO_RECORD));
   const { embed } = demo;
   return (
     <>
@@ -32,7 +37,7 @@ function DemoPage() {
             </h1>
             <p className="text-muted-foreground text-sm">{demo.sampleLabel}</p>
           </div>
-          <DemoHistory onSearch={onSearch} search={search} />
+          <DemoHistory onBack={onBack} onSearch={onSearch} search={search} />
         </div>
       </section>
 

@@ -191,6 +191,8 @@ export function demoContent(site: SiteState) {
     /** The two starting views. Opening a person, a record or related events inside the history leads to the others. */
     views: { record: BOOKING.name, activity: 'All activity' },
     viewsLabel: 'View',
+    /** Leaves a view opened from inside the history. */
+    back: 'Back',
     record: BOOKING,
     /** Your own words for recorded values, as a product passes them to the kit (`labels`). */
     recordTypes: { booking: 'Booking', payment: 'Payment', channel: 'Booking site', rate_plan: 'Rate' } as Record<string, string>,
