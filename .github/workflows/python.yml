@@ -64,7 +64,7 @@ jobs:
       - name: Install the TypeScript outbox and its test runner
         working-directory: .
         run: pnpm install --frozen-lockfile --filter . --filter '@logbird/outbox...'
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       # Dependency groups need pip 25.1.
