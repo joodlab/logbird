@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { app } from './app';
 import { type ImmutableFixture, immutableFixture } from './immutable-fixture';
 import { generateApiKey } from './keys';
+import { warnAboutUnconfiguredPlans } from './usage-metering';
 
 // Fictional plans, configured the way an operator would. usage.integration.test.ts covers the default: off.
 vi.hoisted(() => {
@@ -49,6 +50,24 @@ it('exposes nothing for a workspace without a plan, or with one that is not conf
   // No plan is named or listed anywhere in the answer.
   expect(JSON.stringify(before)).not.toMatch(/qa-(?:small|open|retired)/);
   expect((await f.post(events('a', 5))).status).toBe(202);
+});
+
+it('says at the start of a server how many workspaces have a plan that is not configured', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const count = async () => {
+    warn.mockClear();
+    await warnAboutUnconfiguredPlans();
+    return warn.mock.calls.length ? (JSON.parse(String(warn.mock.calls[0]?.[0])) as { event: string; workspaces: number }) : undefined;
+  };
+  // Another fixture of this database may have such a workspace too.
+  const before = (await count())?.workspaces ?? 0;
+  await assign('qa-small');
+  expect((await count())?.workspaces ?? 0).toBe(before);
+  await assign('qa-retired');
+  expect(await count()).toEqual({ level: 'warn', event: 'usage.plan_not_configured', workspaces: before + 1 });
+  // Its own limits hold whatever its plan is.
+  await prisma.workspaceLimit.create({ data: { organizationId: f.org, monthlyEvents: 4, monthlyQueries: null, updatedAt: new Date() } });
+  expect((await count())?.workspaces ?? 0).toBe(before);
 });
 
 it('holds a workspace to its plan, shows it to owners only, and contacts nothing outside', async () => {

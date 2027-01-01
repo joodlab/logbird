@@ -1,4 +1,5 @@
 import { Prisma, prisma } from './index';
+import { findIngestReceiptsSql, RECEIPT_SEEK_GUARD } from './ingest-receipts';
 
 /**
  * Workspace usage and opt-in monthly limits (#96). Periods are UTC calendar months on the database clock.
@@ -63,6 +64,24 @@ export async function eventUsage(organizationId: string, month: Date, db: Pick<D
            AND r."receivedAt" >= ${day(month)}::date AND r."receivedAt" < ${day(nextMonth(month))}::date
        ) open WHERE p."organizationId" = ${organizationId})::float8 AS unsettled`;
   return { confirmed: row?.confirmed ?? 0, unsettled: row?.unsettled ?? 0 };
+}
+
+/**
+ * Whether any of these ids has a receipt by now. Read it after `eventUsage` shows a spent limit: nothing new can be
+ * claimed from then on, so ids without a receipt stay without one. The guard keeps every probe on the primary key.
+ */
+export async function anyIngestReceipt(projectId: string, eventIds: string[], tx: Prisma.TransactionClient) {
+  await tx.$executeRaw(RECEIPT_SEEK_GUARD);
+  return (await tx.$queryRaw<unknown[]>(Prisma.sql`${findIngestReceiptsSql(projectId, eventIds)} LIMIT 1`)).length > 0;
+}
+
+/** Workspaces whose assigned plan is none of these and who have no limits of their own: the server defaults apply to them. */
+export async function workspacesWithoutTheirPlan(planIds: string[]) {
+  const [row] = await prisma.$queryRaw<{ workspaces: number }[]>`
+    SELECT count(*)::int AS workspaces FROM "WorkspacePlan" p
+    WHERE NOT p."planId" = ANY(${planIds}::text[])
+      AND NOT EXISTS (SELECT 1 FROM "WorkspaceLimit" l WHERE l."organizationId" = p."organizationId")`;
+  return row?.workspaces ?? 0;
 }
 
 /** Counts one query if the month has room. Compare and increment in one statement: replicas cannot pass the limit together. */

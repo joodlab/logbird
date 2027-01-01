@@ -2,6 +2,8 @@ import type { QuotaExceededDetails } from '@logbird/contracts';
 import {
   addRequestCounts,
   admitQuery,
+  anyIngestReceipt,
+  databaseClock,
   eventUsage,
   lockEventQuota,
   type LimitPolicy,
@@ -10,6 +12,7 @@ import {
   type Prisma,
   type RequestCounts,
   workspaceLimits,
+  workspacesWithoutTheirPlan,
 } from '@logbird/database';
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
@@ -47,6 +50,11 @@ function quotaExceeded(details: Omit<QuotaExceededDetails, 'resetsAt'>, resetsAt
  * time, so concurrent batches, replicas and projects cannot pass the limit together. Events already accepted are not
  * claimed again, so their retries succeed at the limit. If Postgres is unavailable nothing can be claimed: ingest
  * already answers a retryable 503, and nothing is acknowledged uncounted.
+ *
+ * `newIds` are the events the claim would add. Once confirmed events alone reach the limit, a batch with new events is
+ * refused before it claims anything or waits for the lock: producers retry at the limit, and claiming and rolling back
+ * a batch each time slows the other workspaces. Confirmed events never become fewer, so that answer cannot be wrong,
+ * unless another request stored the same events meanwhile. Then the exact path decides.
  */
 export async function withEventQuota<T>(
   tx: Prisma.TransactionClient,
@@ -54,25 +62,58 @@ export async function withEventQuota<T>(
   projectId: string,
   acceptedAt: Date,
   claim: () => Promise<{ result: T; added: number }>,
+  newIds: string[],
 ) {
   // Workspace audit streams are Logbird's own records: neither counted nor limited.
   const limit = projectId.startsWith('ws:') ? null : (await workspaceLimits(organizationId, limitPolicy, tx)).events.limit;
   if (limit === null) return (await claim()).result;
+  const month = monthStart(acceptedAt);
+  if (newIds.length) {
+    const { confirmed, unsettled } = await eventUsage(organizationId, month, tx);
+    if (confirmed >= limit && !(await anyIngestReceipt(projectId, newIds, tx)))
+      throw eventsRefused(organizationId, limit, confirmed + unsettled, newIds.length, acceptedAt);
+  }
   await lockEventQuota(tx, organizationId);
   const { result, added } = await claim();
   if (!added) return result;
-  const month = monthStart(acceptedAt);
   const { confirmed, unsettled } = await eventUsage(organizationId, month, tx);
-  if (confirmed + unsettled > limit) {
-    requestCounts.add(organizationId, { refusedEvents: added }, month);
-    throw quotaExceeded(
-      { metric: 'events', limit, used: confirmed + unsettled - added, requested: added },
-      nextMonth(month),
-      acceptedAt,
-      confirmed + added <= limit,
-    );
-  }
+  if (confirmed + unsettled > limit)
+    throw eventsRefused(organizationId, limit, confirmed + unsettled - added, added, acceptedAt, confirmed + added <= limit);
   return result;
+}
+
+/** Counts the refusal and returns the error. */
+function eventsRefused(organizationId: string, limit: number, used: number, requested: number, now: Date, freesUpSoon = false) {
+  const month = monthStart(now);
+  requestCounts.add(organizationId, { refusedEvents: requested }, month);
+  return quotaExceeded({ metric: 'events', limit, used, requested }, nextMonth(month), now, freesUpSoon);
+}
+
+/**
+ * For work that destroys something before it stores events in its place: refuses it while nothing is lost yet. This
+ * reserves no room, so the events still pass `withEventQuota`, and senders racing for the last room can still win it.
+ */
+export async function requireEventRoom(organizationId: string, count: number) {
+  const { limit } = (await workspaceLimits(organizationId, limitPolicy)).events;
+  if (limit === null) return;
+  const now = await databaseClock();
+  const { confirmed, unsettled } = await eventUsage(organizationId, monthStart(now));
+  if (confirmed + unsettled + count > limit)
+    throw eventsRefused(organizationId, limit, confirmed + unsettled, count, now, confirmed + count <= limit);
+}
+
+/**
+ * A plan that is assigned but not configured limits nothing, which a typing error in WORKSPACE_PLANS can cause for every
+ * customer at once. Says so when a server starts. Reports numbers only, and never stops the server.
+ */
+export async function warnAboutUnconfiguredPlans() {
+  if (!env.WORKSPACE_PLANS_ENABLED) return;
+  try {
+    const workspaces = await workspacesWithoutTheirPlan(workspacePlans.map((plan) => plan.id));
+    if (workspaces) console.warn(JSON.stringify({ level: 'warn', event: 'usage.plan_not_configured', workspaces }));
+  } catch {
+    console.error(JSON.stringify({ level: 'error', event: 'usage.plan_check_failed' }));
+  }
 }
 
 /**

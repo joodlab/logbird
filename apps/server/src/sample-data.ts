@@ -16,6 +16,7 @@ import { maintenanceClickhouse } from './clickhouse';
 import { beginDestructiveMaintenance, reconcileDestructiveMaintenance } from './destructive-maintenance';
 import { ApiError } from './errors';
 import { insertImmutableEvents } from './immutable-ingest';
+import { requireEventRoom } from './usage-metering';
 
 /** Caller holds the same cross-process project lock as ingestion and retention. */
 export async function removeSampleData(projectId: string) {
@@ -55,6 +56,9 @@ export async function removeSampleData(projectId: string) {
   await reconcileDestructiveMaintenance(projectId);
 }
 export async function loadSampleData(projectId: string) {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId } });
+  // Removing the old samples gives no room back, so a refusal after it would leave the project without any.
+  await requireEventRoom(project.organizationId, SAMPLE_DATA_EVENTS);
   await removeSampleData(projectId);
   const now = Date.now();
   const prefix = `sample-${randomUUID()}`;
@@ -105,7 +109,6 @@ export async function loadSampleData(projectId: string) {
     if (!event.ok) throw new Error(event.reason);
     return { index: i, input, row: event.row };
   });
-  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId } });
   const result = await insertImmutableEvents(projectId, project.organizationId, candidates);
   if (result.rejected.length) throw new ApiError(503, 'ingest_unavailable', 'Sample events were rejected; retry loading sample data.');
   return { inserted: result.ids.length };

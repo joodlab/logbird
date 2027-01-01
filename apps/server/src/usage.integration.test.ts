@@ -12,6 +12,7 @@ import {
   prisma,
   purgeIngestReceipts,
   type RequestCounts,
+  withIngestReceiptGate,
 } from '@logbird/database';
 import { recoverProjectIngest } from '@logbird/worker/ingest-recovery';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -20,7 +21,7 @@ import { clickhouse } from './clickhouse';
 import { type ImmutableFixture, immutableFixture } from './immutable-fixture';
 import { ingest } from './ingest';
 import { generateApiKey } from './keys';
-import { createRequestCounts, requestCounts } from './usage-metering';
+import { createRequestCounts, requestCounts, withEventQuota } from './usage-metering';
 import { workspaceUsage } from './usage-routes';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
@@ -202,6 +203,72 @@ it('refuses as retryable, without storing, while the limit cannot be checked', a
   expect(await f.count()).toBe(0);
   expect(await counted()).toEqual({ confirmed: 0, unsettled: 0 });
   expect((await f.post(event('blocked'))).status).toBe(202);
+});
+
+it('refuses at a spent limit without waiting for the claims of others or writing a receipt, and still answers retries', async () => {
+  await limit(3);
+  expect((await f.post(batch('a', 3))).status).toBe(202);
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let entered: () => void = () => undefined;
+  const locked = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const holder = prisma.$transaction(
+    async (tx) => {
+      await lockEventQuota(tx, f.org);
+      entered();
+      await held;
+    },
+    { timeout: 30_000 },
+  );
+  await locked;
+  try {
+    // A claim would wait for this lock and answer 503.
+    expect(await refusal(await f.post([event('a-0'), ...batch('b', 2)]))).toMatchObject({
+      status: 429,
+      code: 'quota_exceeded',
+      details: { metric: 'events', limit: 3, used: 3, requested: 2 },
+    });
+  } finally {
+    release();
+    await holder;
+  }
+  expect(await prisma.ingestReceipt.count({ where: { projectId: f.project } })).toBe(3);
+  expect((await f.post(batch('a', 3))).status).toBe(202);
+  expect((await workspaceUsage(f.org)).refused.events.value).toBe(2);
+});
+
+it('keeps the sample data it has when the month has no room for new samples', async () => {
+  await f.authorize();
+  expect((await f.post({ id: 'old-sample', action: 'sample.old', source: 'logbird-sample' })).status).toBe(202);
+  await limit(2000);
+  const load = () => f.management(`/api/projects/${f.project}/sample-data`, 'POST');
+  expect(await refusal(await load())).toMatchObject({
+    status: 429,
+    code: 'quota_exceeded',
+    details: { metric: 'events', limit: 2000, used: 1, requested: 2000 },
+  });
+  expect(await f.count()).toBe(1);
+  expect((await workspaceUsage(f.org)).refused.events.value).toBe(2000);
+  await limit(2001);
+  expect((await load()).status).toBe(200);
+  expect(await counted()).toEqual({ confirmed: 2001, unsettled: 0 });
+  expect(await f.count()).toBe(2000);
+});
+
+it('does not refuse a request at a spent limit when another one stored the same events after it looked', async () => {
+  await limit(3);
+  expect((await f.post(batch('a', 3))).status).toBe(202);
+  const claim = vi.fn(async () => ({ result: 'claimed', added: 0 }));
+  const admit = (ids: string[]) =>
+    withIngestReceiptGate(f.project, 'shared', async (tx) => withEventQuota(tx, f.org, f.project, await databaseClock(tx), claim, ids));
+  await expect(admit(['a-0', 'a-1'])).resolves.toBe('claimed');
+  expect(claim).toHaveBeenCalledOnce();
+  await expect(admit(['new'])).rejects.toMatchObject({ code: 'quota_exceeded' });
+  expect(claim).toHaveBeenCalledOnce();
 });
 
 it('admits exactly the limited number of racing queries across keys and console, per workspace', async () => {
