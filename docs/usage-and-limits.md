@@ -124,6 +124,7 @@ Logbird answers 429 `quota_exceeded` with `limit`, `used`, `requested` and `rese
 - In a [support case](support-cases.md), a lookup, a search, related evidence and each summary count as one query each,
   however many reads they need. Opening, changing, sharing and resolving a case do not count, so a case can be finished at
   the limit. Someone who may not open the case is not charged.
+- A [workspace export](workspace-export.md) counts as one query, however many projects it contains.
 - Exporting an approved evidence request counts as one query. At the limit it is refused and the approval stays valid.
 
 If Postgres is unavailable, ingest and reads already answer a retryable error, so nothing passes a limit uncounted. If a

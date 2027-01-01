@@ -128,7 +128,7 @@ drains tracked terminal writes before closing clients; a forced exit leaves the 
 
 Reasons are `client_aborted` (download canceled), `invalid_query`, `audit_unavailable` (audit record not confirmed),
 `sql_unavailable` (SQL mode unavailable), `membership_changed`, `project_unreadable`, `storage_unavailable`, `project_busy`, `idle_timeout`, `lease_expired`, `resource_limit`,
-`export_error`, and `outcome_not_confirmed`. Sentences name the cause; private exception messages are excluded.
+`access_revoked` ([workspace export](workspace-export.md) only), `export_error`, and `outcome_not_confirmed`. Sentences name the cause; private exception messages are excluded.
 
 Completion means the producer exhausted its pages and handed bytes to the stream. Counts are not client receipt
 acknowledgement. Discard partial or errored downloads. Each page has a generated query id. Cancellation requests `KILL QUERY … SYNC` through the API's existing server client and keeps weighted capacity charged until both the original read and cancellation acknowledgement settle, followed by iterator cleanup. An early no-match or failed cancellation cannot release an ongoing read's capacity.

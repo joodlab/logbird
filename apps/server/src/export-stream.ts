@@ -16,6 +16,7 @@ export type ExportCounts = {
     | 'idle_timeout'
     | 'lease_expired'
     | 'resource_limit'
+    | 'access_revoked'
     | 'export_error';
 };
 export type ExportReceipt = (action: 'export.requested' | 'export.completed' | 'export.failed', counts: ExportCounts) => Promise<unknown>;
@@ -39,8 +40,27 @@ const failureReason = (error: unknown): NonNullable<ExportCounts['reason']> => {
   if (code === 'export_storage_unavailable' || code === 'store_overloaded') return 'storage_unavailable';
   if (code === 'export_project_busy') return 'project_busy';
   if (code === 'export_lease_expired') return 'lease_expired';
+  if (code === 'export_access_revoked') return 'access_revoked';
   return 'export_error';
 };
+
+/** Ends an export whose reader lost access: checks before the first row, then at most every `everyMs` while rows are read. */
+export async function* whileAllowed(rows: AsyncGenerator<string, void>, check: () => Promise<void>, everyMs = 5000): AsyncGenerator<string, void> {
+  let checkedAt = Number.NEGATIVE_INFINITY;
+  try {
+    for (;;) {
+      if (performance.now() - checkedAt >= everyMs) {
+        await check();
+        checkedAt = performance.now();
+      }
+      const next = await rows.next();
+      if (next.done) return;
+      yield next.value;
+    }
+  } finally {
+    await rows.return();
+  }
+}
 
 /** Counts and digest cover exactly UTF-8 bytes enqueued, not client acknowledgement of a saved file. */
 export async function auditedExport(

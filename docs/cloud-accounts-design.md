@@ -1,7 +1,8 @@
 # Cloud account lifecycle proposal
 
 Status: design, 2026-11-07. Workspace and account deletion now exist, with some differences from this proposal: see
-[Account and workspace deletion](account-and-workspace-deletion.md). Workspace export is still proposed, not shipped.
+[Account and workspace deletion](account-and-workspace-deletion.md). [Workspace export](workspace-export.md) also shipped, as a
+streamed download instead of the jobs proposed below.
 Existing event contracts and capture/retention product decisions stay unchanged.
 
 ## Workspace deletion
@@ -88,7 +89,8 @@ reapply deletion tombstones before traffic resumes.
 
 Tracked implementation: [issue #50](https://github.com/joodlab/logbird/issues/50).
 
-Existing project exports do not constitute a complete workspace export. Propose:
+What shipped is a [streamed download](workspace-export.md) that stores no archive, so there is no artifact to encrypt,
+expire or clean up. The job-based proposal below remains the option for workspaces too large for one download.
 
 | Route | Authorization | Result |
 | --- | --- | --- |

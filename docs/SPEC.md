@@ -581,6 +581,11 @@ PostgreSQL ingest receipts are always removed, so none can outlive the project a
 write ClickHouse directly (the seed CLI's `--sink direct`, benchmarks, migrations) are outside this guarantee, as
 documented for the ingest-identity fence.
 
+**Workspace export** ([details](workspace-export.md), #50). `GET /api/workspace/export` streams one ZIP to an owner: settings, members,
+saved views, workspace activity and every project's events as `jsonl-evidence`. Each events file is an ordinary project export, with
+the same admission, approval rule, receive-time fence and audit record. Access is checked again while it streams. Nothing is
+stored on the server.
+
 **Workspace and account deletion** ([details](account-and-workspace-deletion.md), #354, #373).
 `POST /api/workspace/deletion` `{ confirm: slug }` (owner) answers 202 and retries when sent again; `GET` returns the
 status, with `?id=` also for the requester after completion. Any active safeguard answers 409 `project_held` before
@@ -1050,6 +1055,7 @@ invitation acceptance remain available; organization administration uses its rol
 | GET export, workspace activity and other workspace/project reads | yes | yes | yes |
 | GET workspace invite-links | yes | yes | no (contains bearer invitations) |
 | GET workspace usage | yes | no | no |
+| GET workspace/export | yes | no | no |
 
 See [event exports](exports.md) for complete original payloads, CSV/JSONL schemas, fixed query clocks and file-to-record verification, and
 [export evidence](export-evidence.md) for signed manifests, export approval, evidence schedules, retention locks and retention pauses.

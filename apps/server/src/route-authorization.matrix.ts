@@ -9,6 +9,7 @@ export const consoleMatrix = [
   // Owner of the active workspace; with ?id=, only whoever requested that deletion (both enforced in-route).
   ['GET', '/api/workspace/deletion', 'owner'],
   ['POST', '/api/workspace/deletion', 'owner'],
+  ['GET', '/api/workspace/export', 'owner'],
   ['GET', '/api/account/deletion', 'self'],
   ['POST', '/api/account/deletion/code', 'self'],
   ['POST', '/api/account/deletion', 'self'],

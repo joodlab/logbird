@@ -108,7 +108,7 @@ export const meterQuery = createMiddleware<AppEnv>(async (c, next) => {
  * For a console read that `meterConsoleQuery` cannot place: one that is a POST, or that has its own permission. Call it
  * once per request, after the permission check, so that a refused caller is not charged and learns nothing from a limit.
  */
-export const chargeQuery = (c: Context<AppEnv>) => countQuery(c.get('project').organizationId);
+export const chargeQuery = (c: Context<AppEnv>, organizationId = c.get('project').organizationId) => countQuery(organizationId);
 
 const CONSOLE_QUERY =
   /^\/api\/projects\/[^/]+\/(?:events|live|histogram|facets|overview|entities|suggest|fields|operations|export|alerts\/preview)(?:\/|$)/;
