@@ -1,8 +1,16 @@
 import { randomUUID } from 'node:crypto';
-import { prisma } from '@logbird/database';
+import { Readable } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
+import { CLICKHOUSE_PLAIN_READ } from '@logbird/clickhouse';
+import { prisma, storeAuditEvent, withProjectLock } from '@logbird/database';
 import { afterEach, expect, it, vi } from 'vitest';
 import { app } from './app';
+import { maintenanceClickhouse as ch } from './clickhouse';
+import { captureDeletions } from './deletion-inventory';
+import { reconcileDeletions } from './deletion-recovery';
 import { type EvidenceFixture, evidenceFixture, type Person } from './evidence-fixture';
+import { assertScratchServices } from './orphans';
+import { projectScopedTables, quoteIdentifier } from './project-emptiness';
 import { drainTestAudit } from './test-audit';
 import { runWorkspaceDeletion } from './workspace-deletion';
 
@@ -65,6 +73,129 @@ const confirm = (person: Person, body: { email: string; code: string }) => {
 };
 const refusal = async (response: Response) => ({ status: response.status, code: (await response.json()).error?.code as string });
 const owners = (org: string) => prisma.member.count({ where: { organizationId: org, role: 'owner' } });
+
+it.runIf(process.env.LOGBIRD_DELETION_DRILL === '1')(
+  'replays verified removals after restoring both stores, including a blocked purge and retry',
+  async () => {
+    assertScratchServices();
+    expect(await captureDeletions()).toEqual({ workspaces: [], accounts: [] });
+    const f = await workspace(['owner']);
+    const owner = f.people[0] as Person;
+    const neighbor = await workspace(['owner']);
+    await join(neighbor, owner, 'member');
+    const key = await f.readKey();
+    const kept = await neighbor.readKey();
+    const event = { id: randomUUID(), occurredAt: new Date(Date.now() - 7_200_000).toISOString(), attributes: { example: 'late' } };
+    for (const fixture of [f, neighbor]) {
+      expect(await fixture.add(event)).toMatchObject({ accepted: 1 });
+      await storeAuditEvent(`ws:${fixture.org}`, { action: 'auth.signed_in', actor: { type: 'user', id: owner.id } });
+      await drainTestAudit(fixture.org);
+    }
+    const tables = await projectScopedTables(ch);
+    async function counts(ids: string[]) {
+      const result: Record<string, number> = {};
+      for (const table of tables) {
+        const rows = await ch.query({
+          query: `SELECT count() FROM ${quoteIdentifier(table)} WHERE project_id IN {ids:Array(String)}`,
+          query_params: { ids },
+          format: 'TabSeparatedRaw',
+          clickhouse_settings: CLICKHOUSE_PLAIN_READ,
+        });
+        result[table] = Number(await rows.text());
+      }
+      return result;
+    }
+    const streams = [f.project, `ws:${f.org}`];
+    const before = await counts(streams);
+    expect(before).toMatchObject({ events: 2, event_ids: 2, events_by_minute: 2, events_lateness_by_hour: 1, attribute_keys: 1 });
+    expect(before.entities).toBeGreaterThan(0);
+    const neighborBefore = await counts([neighbor.project]);
+
+    // A logical snapshot of just the fictional rows that will be removed. Rebuild derived rows through the real views.
+    const userId = owner.id;
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const sessions = await prisma.session.findMany({ where: { userId } });
+    const members = await prisma.member.findMany({ where: { userId } });
+    const org = await prisma.organization.findUniqueOrThrow({ where: { id: f.org } });
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: f.project } });
+    const apiKey = await prisma.apiKey.findUniqueOrThrow({ where: { id: key.id } });
+    const receipts = await prisma.ingestReceipt.findMany({ where: { organizationId: f.org } });
+    const snapshot = await buffer(
+      (
+        await ch.exec({
+          query: 'SELECT * FROM events WHERE project_id IN {streams:Array(String)} FORMAT Native',
+          query_params: { streams },
+        })
+      ).stream,
+    );
+
+    const requested = await f.console(owner, '/api/workspace/deletion', 'POST', { confirm: f.org });
+    expect(requested.status).toBe(202);
+    const { id } = await requested.json();
+    expect(await runWorkspaceDeletion(id)).toMatchObject({ status: 'completed' });
+    expect((await confirm(owner, await codeFor(owner))).status).toBe(200);
+    await drainTestAudit(neighbor.org);
+    const inventory = await captureDeletions();
+    expect(inventory.workspaces.map((row) => row.organizationId)).toEqual([f.org]);
+    expect(inventory.accounts.map((row) => row.userId)).toEqual([userId]);
+    const raw = JSON.stringify(inventory);
+    const empty = Object.fromEntries(tables.map((table) => [table, 0]));
+    expect(await counts(streams)).toEqual(empty);
+
+    await prisma.$transaction([
+      prisma.workspaceDeletion.delete({ where: { id } }),
+      prisma.accountDeletion.delete({ where: { userId } }),
+      prisma.user.create({ data: user }),
+      prisma.organization.create({ data: org }),
+      prisma.member.createMany({ data: members }),
+      prisma.session.createMany({ data: sessions }),
+      prisma.project.create({ data: project }),
+      prisma.apiKey.create({ data: { ...apiKey, scope: undefined } }),
+      prisma.ingestReceipt.createMany({ data: receipts }),
+    ]);
+    await buffer((await ch.exec({ query: 'INSERT INTO events FORMAT Native', values: Readable.from([snapshot]) })).stream);
+    expect(await counts(streams)).toEqual(before);
+    const plan = await reconcileDeletions(raw);
+    expect(plan).toMatchObject({ applied: false, workspaceIds: [f.org], userIds: [userId] });
+    await expect(reconcileDeletions(raw, 'wrong')).rejects.toThrow(/changed/);
+    const accountOnly = JSON.stringify({ workspaces: [], accounts: inventory.accounts });
+    await expect(reconcileDeletions(accountOnly, (await reconcileDeletions(accountOnly)).digest)).rejects.toMatchObject({
+      code: 'last_workspace_owner',
+    });
+    const hold = await prisma.projectSafeguard.create({
+      data: { projectId: f.project, kind: 'retention_pause', reason: 'QA restore hold', createdById: userId, createdByName: 'QA owner' },
+    });
+    await expect(reconcileDeletions(raw, plan.digest)).rejects.toMatchObject({ code: 'project_held' });
+    await prisma.projectSafeguard.delete({ where: { id: hold.id } });
+    expect((await f.v1(key.secret, '/events')).status).toBe(200);
+    expect((await f.console(owner, '/api/me')).status).toBe(200);
+
+    await withProjectLock(f.project, async () => {
+      await expect(reconcileDeletions(raw, plan.digest)).rejects.toThrow(/project_busy/);
+    });
+    expect(await prisma.workspaceDeletion.findUnique({ where: { id } })).toMatchObject({ status: 'pending', projectsDeleted: 0 });
+    expect((await f.v1(key.secret, '/events')).status).toBe(401);
+    expect((await f.console(owner, '/api/projects')).status).toBe(409);
+    expect(await counts(streams)).toEqual(before);
+    await expect(reconcileDeletions('{"workspaces":[],"accounts":[]}')).rejects.toThrow(/disagree/);
+    await reconcileDeletions(raw, plan.digest);
+    expect(await counts(streams)).toEqual(empty);
+    expect(await prisma.ingestReceipt.count({ where: { organizationId: f.org } })).toBe(0);
+    expect(await prisma.session.count({ where: { userId } })).toBe(0);
+    expect(await prisma.apiKey.count({ where: { id: key.id } })).toBe(0);
+    expect((await f.console(owner, '/api/me')).status).toBe(401);
+    expect(await prisma.member.count({ where: { userId } })).toBe(0);
+    expect(await captureDeletions()).toEqual(inventory);
+    await expect(reconcileDeletions(raw, plan.digest)).rejects.toThrow(/changed/);
+    const done = await reconcileDeletions(raw);
+    expect(await reconcileDeletions(raw, done.digest)).toMatchObject({ applied: true, workspaceIds: [], userIds: [] });
+    expect(await counts([neighbor.project])).toEqual(neighborBefore);
+    expect(await owners(neighbor.org)).toBe(1);
+    const retained = await neighbor.v1(kept.secret, `/events/${event.id}`);
+    expect(retained.status).toBe(200);
+    expect(await retained.json()).toMatchObject({ event: { id: event.id, action: 'booking.created' } });
+  },
+);
 
 it('deletes the account, its sessions and memberships, and keeps what the workspaces recorded and still use', async () => {
   const f = await workspace(['owner', 'owner']);

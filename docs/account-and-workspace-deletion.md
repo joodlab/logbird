@@ -107,9 +107,57 @@ refuses if the number of events differs from `N`, the number the dry run listed.
 
 ## Backups
 
-A restored backup brings back accounts and workspaces deleted after it was taken. `WorkspaceDeletion` and
-`AccountDeletion` hold a receipt for each deletion, with ids and times only. Export both tables before you restore over a
-database, and delete the same ids again before you let traffic in. Older backups keep the deleted data until they expire.
+A restored backup can bring back accounts and workspaces deleted after it was taken. Keep an independently protected
+inventory through the latest accepted deletion. Include unfinished workspace requests, which cannot be canceled.
+If you cannot establish its origin, completeness or cutoff, keep traffic fenced. An older backup's own receipts
+cannot tell you what happened later. Older backups retain deleted data until they expire.
+
+### Rehearse reconciliation on an isolated restore
+
+Run from a matching source checkout with dependencies installed and the Prisma client generated. Stop writes and
+deletion runners first. With `DATABASE_URL` pointing at the source, capture the two receipt tables in one consistent
+read. Use a new path in a protected directory outside the checkout. Keep the inventory and its provenance separate
+from the backup. The command prints counts and refuses to overwrite the file.
+
+```sh
+node --import tsx apps/server/reconcile-deletions.ts --capture "$inventory"
+```
+
+Switch to the **isolated restore**. The rehearsal requires local Postgres and ClickHouse databases with `scratch` in
+both names. Verify the restored pair, migrations, project ownership and raw and derived counts against the
+[backup checkpoints](backup-disaster-recovery.md). Use the maintenance identity with full table visibility.
+Set `DATABASE_URL`, `CLICKHOUSE_URL`, `CLICKHOUSE_DATABASE`, `CLICKHOUSE_USER` and `CLICKHOUSE_PASSWORD` for this pair.
+Keep the API, workers and other writers stopped. Use a single operator.
+
+```sh
+node --import tsx apps/server/reconcile-deletions.ts --inventory "$inventory"
+node --import tsx apps/server/reconcile-deletions.ts --inventory "$inventory" --confirm "$digest"
+```
+
+The first command is read-only. Review the endpoints, database names and matching workspace and user IDs in private.
+For the second command use the digest from that reviewed plan. It binds those targets and the inventory bytes.
+It cannot authenticate the source or detect every missing receipt. The tool refuses conflicting receipts, missing
+event tables and [orphaned streams](#find-orphaned-events). Never infer ownership of an orphan from a name or slug.
+
+Replay uses the original requester's restored owner role, checks safeguards and closes each workspace before purging it.
+It preserves the request ID and time, recomputes progress from restored projects and checks the stored rows.
+Accounts follow only after all workspaces finish. The last-owner rule still applies. Replay keeps the original
+account receipt time and sends no email or synthetic member activity. IDs already absent are skipped. Retain the
+external inventory for older restores even when the restored database has no row for an ID.
+
+Each deletion commits separately. If interrupted, keep the restore fenced, investigate the reported failure,
+wait for any live lease to expire and repeat the dry run before retrying. Resolve ownership or safeguard discrepancies
+from verified records. Never bypass a hold. After success, repeat the dry run and require empty ID lists, verify
+removed keys and sessions fail, and read known events with a neighboring workspace's key. Record the exact revisions,
+time and results. This rehearsal covers workspace and account receipts only. Standalone project removals, retention,
+production recovery and the other disaster recovery checks still require separate verification.
+
+To exercise the fictional restore test, use freshly migrated local scratch databases with empty deletion tables,
+an isolated Redis namespace and a local Mailpit sink. Run only the drill against that pair.
+
+```sh
+LOGBIRD_DELETION_DRILL=1 pnpm --filter @logbird/server test src/account-deletion.integration.test.ts -t 'replays verified'
+```
 
 ## Upgrade
 

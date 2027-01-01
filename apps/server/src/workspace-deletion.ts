@@ -39,7 +39,10 @@ export const serializeWorkspaceDeletion = (row: WorkspaceDeletion) =>
  * After the commit the workspace is closed: its keys are revoked, its exports are invalid, and database triggers refuse
  * new projects, keys, safeguards, members and invitations. It only moves forward from there.
  */
-export async function requestWorkspaceDeletion(input: { organizationId: string; userId: string; confirm: string | undefined }) {
+export async function requestWorkspaceDeletion(
+  input: { organizationId: string; userId: string; confirm: string | undefined },
+  restoredReceipt?: Pick<WorkspaceDeletion, 'id' | 'requestedAt'>,
+) {
   const { organizationId, userId } = input;
   return prisma.$transaction(async (tx) => {
     // Waits for every insert the triggers guard (they hold this row FOR KEY SHARE), so the reads below see them.
@@ -50,6 +53,11 @@ export async function requestWorkspaceDeletion(input: { organizationId: string; 
       throw new ApiError(422, 'confirmation_required', 'Type the workspace slug to delete the workspace and everything in it.');
     const unfinished = await tx.workspaceDeletion.findUnique({ where: { organizationId } });
     if (unfinished) {
+      if (
+        restoredReceipt &&
+        (unfinished.id !== restoredReceipt.id || unfinished.requestedById !== userId || +unfinished.requestedAt !== +restoredReceipt.requestedAt)
+      )
+        throw new Error('Restored workspace deletion conflicts with the inventory.');
       // A runner that holds the lease keeps it; otherwise the deletion is due now, with a fresh set of attempts.
       await tx.workspaceDeletion.updateMany({
         where: { id: unfinished.id, status: { in: ['pending', 'failed'] } },
@@ -70,12 +78,19 @@ export async function requestWorkspaceDeletion(input: { organizationId: string; 
         'A project in this workspace has an active safeguard. Release it first: that takes two workspace owners.',
         { projects: held.map(({ id, name, safeguards }) => ({ id, name, safeguards: [...new Set(safeguards.map((s) => s.kind))] })) },
       );
-    const now = new Date();
+    const now = restoredReceipt?.requestedAt ?? new Date();
     await tx.organization.update({ where: { id: organizationId }, data: { deletionRequestedAt: now } });
     await tx.apiKey.updateMany({ where: { project: { organizationId }, revokedAt: null }, data: { revokedAt: now } });
     await tx.exportLease.updateMany({ where: { workspaceId: organizationId }, data: { invalidated: true } });
     return tx.workspaceDeletion.create({
-      data: { organizationId, requestedById: userId, requestedAt: now, projectsTotal: projects.length, nextAttemptAt: new Date(0) },
+      data: {
+        id: restoredReceipt?.id,
+        organizationId,
+        requestedById: userId,
+        requestedAt: now,
+        projectsTotal: projects.length,
+        nextAttemptAt: new Date(0),
+      },
     });
   });
 }

@@ -3,7 +3,6 @@ import { accountDeletionPreviewSchema } from '@logbird/contracts';
 import { hasWorkspaceRole, lockOrganizationOwners, type Prisma, prisma } from '@logbird/database';
 import type { Context } from 'hono';
 import { ApiError } from './errors';
-import { audit } from './ingest';
 import type { AppEnv } from './types';
 
 const memberships = (db: Prisma.TransactionClient, userId: string) =>
@@ -43,8 +42,16 @@ export async function previewAccountDeletion(user: { id: string; email: string }
  * What names the person in a workspace's history stays: its events, safeguards and evidence decisions keep the recorded
  * id and name. What they created and others still use (keys, views, invite links, webhooks) stays without a creator.
  */
-export async function deleteAccount(c: Context<AppEnv>) {
-  const { id: userId } = c.get('user');
+export function deleteAccount(c: Context<AppEnv>) {
+  return removeAccount(c.get('user').id, { context: c });
+}
+
+/** Offline replay has no signed-in actor. Keep the receipt time without inventing new activity in surviving workspaces. */
+export function replayAccountDeletion(receipt: { userId: string; deletedAt: Date }) {
+  return removeAccount(receipt.userId, { deletedAt: receipt.deletedAt });
+}
+
+function removeAccount(userId: string, source: { context: Context<AppEnv> } | { deletedAt: Date }) {
   return prisma.$transaction(
     async (tx) => {
       // Blocks a new session, membership or workspace for this person until the account is gone.
@@ -68,33 +75,41 @@ export async function deleteAccount(c: Context<AppEnv>) {
           { workspaces },
         );
 
-      const name = account.name || account.email;
-      for (const { organization } of rows)
-        await audit(
-          c,
-          'member.account_deleted',
-          { type: 'user', id: userId, name },
-          undefined,
-          { organizationId: organization.id, description: `${name} deleted their account and left the workspace` },
-          tx,
-        );
-      // The schema removes a person's invitations with them. Say so for the ones someone could still have accepted.
-      const invitations = await tx.invitation.findMany({
-        where: { inviterId: userId, status: 'pending', expiresAt: { gt: new Date() } },
-        select: { id: true, email: true, organizationId: true },
-      });
-      for (const invitation of invitations)
-        await audit(
-          c,
-          'member.invitation.canceled',
-          { type: 'invitation', id: invitation.id, name: invitation.email },
-          undefined,
-          { organizationId: invitation.organizationId, description: `Canceled the invitation to ${invitation.email}: ${name} deleted their account` },
-          tx,
-        );
+      if ('context' in source) {
+        // Ingest opens the live queue and rate limiter. An offline restore must never connect to either.
+        const { audit } = await import('./ingest');
+        const c = source.context;
+        const name = account.name || account.email;
+        for (const { organization } of rows)
+          await audit(
+            c,
+            'member.account_deleted',
+            { type: 'user', id: userId, name },
+            undefined,
+            { organizationId: organization.id, description: `${name} deleted their account and left the workspace` },
+            tx,
+          );
+        // The schema removes a person's invitations with them. Say so for the ones someone could still have accepted.
+        const invitations = await tx.invitation.findMany({
+          where: { inviterId: userId, status: 'pending', expiresAt: { gt: new Date() } },
+          select: { id: true, email: true, organizationId: true },
+        });
+        for (const invitation of invitations)
+          await audit(
+            c,
+            'member.invitation.canceled',
+            { type: 'invitation', id: invitation.id, name: invitation.email },
+            undefined,
+            {
+              organizationId: invitation.organizationId,
+              description: `Canceled the invitation to ${invitation.email}: ${name} deleted their account`,
+            },
+            tx,
+          );
+      }
       await tx.exportLease.updateMany({ where: { userId }, data: { invalidated: true } });
       await tx.verification.deleteMany({ where: { identifier: { in: accountVerificationIdentifiers(account) } } });
-      const { deletedAt } = await tx.accountDeletion.create({ data: { userId } });
+      const { deletedAt } = await tx.accountDeletion.create({ data: { userId, deletedAt: 'deletedAt' in source ? source.deletedAt : undefined } });
       // Cascades to sessions, linked accounts, memberships and invitations. The owner trigger is the backstop.
       await tx.user.delete({ where: { id: userId } });
       return { email: account.email, deletedAt };
