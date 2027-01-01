@@ -79,6 +79,36 @@ export function applyResults(state: State, results: CheckResult[], at: string): 
   return { state: { version: 1, checks, outbox: outbox.slice(dropped) }, dropped };
 }
 
+const count = (value: number) => Number.isSafeInteger(value) && value >= 0;
+const timestamp = (value: string) => typeof value === 'string' && Number.isFinite(Date.parse(value));
+
+function validCheck(check: CheckState) {
+  return (
+    check != null &&
+    count(check.failures) &&
+    count(check.successes) &&
+    [check.failingSince, check.firingSince, check.notifiedAt, check.lastOkAt].every((at) => at === null || timestamp(at)) &&
+    (check.last === null ||
+      (check.last != null &&
+        ['ok', 'fail', 'unknown'].includes(check.last.outcome) &&
+        typeof check.last.reason === 'string' &&
+        timestamp(check.last.at)))
+  );
+}
+
+function validNotification(item: Notification) {
+  return (
+    item != null &&
+    CHECKS.includes(item.check) &&
+    ['fired', 'reminder', 'resolved'].includes(item.kind) &&
+    typeof item.id === 'string' &&
+    typeof item.reason === 'string' &&
+    timestamp(item.at) &&
+    timestamp(item.since) &&
+    count(item.consecutiveFailures)
+  );
+}
+
 function isState(value: unknown): value is State {
   if (typeof value !== 'object' || value === null) return false;
   const { version, checks, outbox } = value as Partial<State>;
@@ -86,8 +116,10 @@ function isState(value: unknown): value is State {
     version === 1 &&
     typeof checks === 'object' &&
     checks !== null &&
+    !Array.isArray(checks) &&
     Array.isArray(outbox) &&
-    Object.keys(checks).every((id) => CHECKS.includes(id as CheckId))
+    outbox.every(validNotification) &&
+    Object.entries(checks).every(([id, check]) => CHECKS.includes(id as CheckId) && validCheck(check))
   );
 }
 

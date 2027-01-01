@@ -5,8 +5,8 @@ and writes a static status page. It is for the operator of a deployment. It need
 database, no Logbird package. Run it on a host that shares nothing with the deployment, or an outage takes the monitor
 down with it.
 
-Status, 2027-01-02: the code and its tests exist. No host runs it, no alert receiver is configured and no status page is
-published. See [what is not done](#what-is-not-done).
+On 2027-01-02 a one-time check against the hosted deployment passed. Continuous monitoring, alert delivery and
+public status hosting remain [open](#what-is-not-done).
 
 ## What it checks
 
@@ -196,9 +196,10 @@ Keep the times and the receiver's receipts. Passing tests are not proof that an 
 
 ## What is not done
 
-- No host runs the monitor. No receiver, dead man's switch or status host is chosen or configured.
-- On 2027-01-01 21:58 UTC one `--dry-run` from a development machine read the hosted deployment: `readiness` and `worker`
-  answered `ok`. That is one reading, not monitoring. The canary has never run there: it needs the QA project and its keys.
+- No host runs the monitor continuously. No receiver, dead man's switch or status host is configured.
+- On 2027-01-01 at 22:13 UTC an external workstation ran the monitor at `86e2cbf9` against the hosted 0.7.0 deployment.
+  Readiness and worker checks passed. The dedicated QA project accepted a fictional event and returned it by ID.
+  This run generated the status files locally and sent no alerts.
 - No alert has been shown to arrive from the hosted deployment. The open items of
   [OPS-01 and OPS-02](cloud-operations-gaps.md#ops-01-telemetry) stay open.
 - The monitor cannot tell its own network failure from an outage. Both fail the checks.

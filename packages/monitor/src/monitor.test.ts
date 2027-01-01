@@ -289,7 +289,7 @@ describe('canary', () => {
     const stub = deployment();
     stub.behaviour.pollsBeforeReadable = Number.POSITIVE_INFINITY;
     const config = { ...configure((await stub.start()).url, CANARY_ENV), readbackSeconds: 0.3 };
-    expect(await checkCanary(fetch, config, 20)).toMatchObject([
+    expect(await checkCanary(fetch, config, 300)).toMatchObject([
       { check: 'ingest', outcome: 'ok' },
       { check: 'read', outcome: 'fail', reason: 'not_readable_in_time' },
     ]);
@@ -317,7 +317,7 @@ describe('canary', () => {
     expect((await checkCanary(fetch, config, 20))[1]).toMatchObject({ outcome: 'fail', reason: 'http_403' });
     expect(seen).toHaveLength(2);
     stub.behaviour.readStatus = 500;
-    expect((await checkCanary(fetch, { ...config, readbackSeconds: 0.3 }, 20))[1]).toMatchObject({ outcome: 'fail', reason: 'http_500' });
+    expect((await checkCanary(fetch, { ...config, readbackSeconds: 0.3 }, 300))[1]).toMatchObject({ outcome: 'fail', reason: 'http_500' });
     stub.behaviour.readStatus = 200;
     stub.behaviour.returnOtherId = true;
     expect((await checkCanary(fetch, config, 20))[1]).toMatchObject({ outcome: 'fail', reason: 'invalid_response' });
@@ -592,15 +592,18 @@ describe('a run', () => {
     expect(monitor.events('run')[0]).toMatchObject({ notMonitored: ['ingest', 'read'] });
   });
 
-  it('starts again from an unreadable state file and keeps it for inspection', async () => {
-    const config = configure((await deployment().start()).url);
-    writeFileSync(config.statePath, '{"version":1,"checks":');
-    const monitor = harness(config);
-    expect(await monitor.run()).toBe(EXIT.ok);
-    expect(monitor.events('state.reset')).toHaveLength(1);
-    expect(readdirSync(directory).filter((name) => name.startsWith('state.json.corrupt-'))).toHaveLength(1);
-    expect(monitor.state().checks.readiness).toMatchObject({ successes: 1 });
-  });
+  it.each(['{"version":1,"checks":', '{"version":1,"checks":{"readiness":{}},"outbox":[]}', '{"version":1,"checks":{},"outbox":[null]}'])(
+    'preserves an invalid state file and restarts checks (case %#)',
+    async (contents) => {
+      const config = configure((await deployment().start()).url);
+      writeFileSync(config.statePath, contents);
+      const monitor = harness(config);
+      expect(await monitor.run()).toBe(EXIT.ok);
+      expect(monitor.events('state.reset')).toHaveLength(1);
+      expect(readdirSync(directory).filter((name) => name.startsWith('state.json.corrupt-'))).toHaveLength(1);
+      expect(monitor.state().checks.readiness).toMatchObject({ successes: 1 });
+    },
+  );
 
   it('does not run beside another run on the same state, and takes over a lock left by a dead one', async () => {
     const { url, seen } = await deployment().start();

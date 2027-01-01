@@ -125,7 +125,9 @@ export async function checkCanary(fetchImpl: Fetch, config: Config, pollMs = 100
       if (!('failure' in answer) && (answer.status === 401 || answer.status === 403)) return fail(failed(answer));
       // Not stored yet is the expected answer while waiting; anything else is the better explanation if time runs out.
       last = !('failure' in answer) && answer.status === 404 ? 'not_readable_in_time' : failed(answer);
-      await sleep(Math.min(pollMs, Math.max(0, deadline - performance.now())));
+      // Do not start a final request just because the timer rounded down at the deadline.
+      if (performance.now() + pollMs >= deadline) return fail(last);
+      await sleep(pollMs);
     }
   });
   return [ingest, read];
