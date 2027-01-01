@@ -50,6 +50,7 @@ import { createHttpMetrics } from './metrics';
 import { authorizeMutation } from './middlewares/require-role';
 import { doc, documentProjectAccess, routeDoc } from './openapi';
 import { auditDrainStatus } from './outbox-delivery';
+import { otpBudget } from './otp-budget';
 import { clientAddress, rateLimit } from './rate-limit';
 import { boundedProbe, isUp, redisPing } from './readiness';
 import { managementRoutes } from './routes';
@@ -72,6 +73,8 @@ app.use(
   bodyLimit({ maxSize: 5 * 1024 * 1024, onError: (c) => c.json({ error: { code: 'payload_too_large', message: 'Request exceeds 5 MB.' } }, 413) }),
 );
 app.use('/api/auth/*', rateLimit);
+// After the per-client limit, so one client cannot run through many addresses' budgets faster than it allows.
+app.use('/api/auth/*', otpBudget);
 app.use('/api/session/*', rateLimit);
 app.use('/api/sessions/*', rateLimit);
 app.use('/api/account/*', rateLimit);

@@ -16,6 +16,7 @@ vi.mock('./rate-limit', () => ({
     mint: () => (_c: unknown, next: () => Promise<void>) => next(),
   },
 }));
+vi.mock('./otp-budget', () => ({ otpBudget: (_c: unknown, next: () => Promise<void>) => next() }));
 vi.mock('@logbird/worker/queue', () => ({ connection: {}, retentionQueue: {} }));
 
 function contractRoutes(value: unknown): string[] {
