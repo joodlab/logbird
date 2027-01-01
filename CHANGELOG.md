@@ -5,6 +5,7 @@
 ### Changes
 
 - Behind Cloudflare and a proxy that doesn't trust forwarded headers (Coolify's default), set `LOGBIRD_CLOUDFLARE_RANGES` on the console so rate limits and audit context use the visitor's address, not a Cloudflare edge address that changes between requests. Off by default. [Behind Cloudflare](docs/coolify.md#behind-cloudflare-client-addresses)
+- Sign-in codes are limited to 10 requests per hour, 30 per day and 20 verification attempts per hour for each email address across API replicas. Requests over the limit return 429 with `Retry-After`. These routes require JSON. [Configure sign-in code limits](docs/self-hosting.md#sign-in-code-budgets) (#154)
 
 ## 0.7.0
 

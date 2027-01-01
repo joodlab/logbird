@@ -45,8 +45,10 @@ and 1200 read requests/minute per project (shared across keys of each kind and r
 remain usable behind a throttled NAT. Malformed/wrong-kind credentials can be rejected before lookup;
 well-formed unknown/revoked credentials still require lookup to distinguish them from valid keys.
 Configure `AUTH_RATE_LIMIT_PER_MINUTE`, `PUBLIC_RATE_LIMIT_PER_MINUTE`,
-`INGEST_RATE_LIMIT_PER_MINUTE` and `READ_RATE_LIMIT_PER_MINUTE`. Invite routes retain 30/minute
-per peer and route. Redis failure is closed for auth/invites (503 rate_limit_unavailable), open
+`INGEST_RATE_LIMIT_PER_MINUTE` and `READ_RATE_LIMIT_PER_MINUTE`. Each email address also has
+[sign-in code budgets](self-hosting.md#sign-in-code-budgets) that no client address can escape (10 codes requested
+an hour, 30 a day, 20 tried an hour). Invite routes retain 30/minute
+per peer and route. Redis failure is closed for auth, sign-in code budgets and invites (503 rate_limit_unavailable), open
 for public ingest/read; alert on `rate_limit.storage_error`. Authenticated public responses carry
 `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` (seconds until reset); 429 includes `Retry-After`.
 Keep ingress client-IP handling correct to avoid grouping every browser under the proxy address. Verify security headers, cookie Secure/HttpOnly/SameSite, disallowed CORS and rate limits. Kill/restart each app and test recovery. Stop writes before a rollback; use matched backups if migrations are incompatible.

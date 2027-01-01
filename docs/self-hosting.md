@@ -99,6 +99,7 @@ One .env.example serves source development and containers. Empty URL overrides l
 | LOGBIRD_CLOUDFLARE_RANGES | Empty. Only for a console behind Cloudflare and a proxy that doesn't trust forwarded headers: Cloudflare's ranges, so the console takes the client address from `CF-Connecting-IP` for requests that came from them. Passed by `docker-compose.coolify.yml`; see [Behind Cloudflare](coolify.md#behind-cloudflare-client-addresses) |
 | TRUST_PROXY / TRUSTED_ORIGINS | Trusted proxy hops: 1 in Compose (the console), 2 behind one reverse proxy; source dev 0 / empty. See ingress rules below |
 | AUTH_RATE_LIMIT_PER_MINUTE / PUBLIC_RATE_LIMIT_PER_MINUTE | 30 / 600 per client: sign-in requests and failed public-API authentications |
+| AUTH_OTP_SENDS_PER_ADDRESS_PER_HOUR / AUTH_OTP_SENDS_PER_ADDRESS_PER_DAY / AUTH_OTP_ATTEMPTS_PER_ADDRESS_PER_HOUR | 10 / 30 / 20 per email address, whichever client asks: codes requested per hour and per day, codes tried per hour. See [sign-in code budgets](#sign-in-code-budgets) |
 | INGEST_RATE_LIMIT_PER_MINUTE / READ_RATE_LIMIT_PER_MINUTE | 3000 / 1200 per project key (shared Redis limits) |
 | VIEWER_READ_RATE_LIMIT_PER_MINUTE / VIEWER_TOKEN_MINT_RATE_LIMIT_PER_MINUTE | 300 per minting key and tenant (viewer-token reads, on top of the project read limit) / 600 viewer tokens minted per key. See [scoped read access](scoped-read-access.md) |
 | WORKSPACE_MONTHLY_EVENT_LIMIT / WORKSPACE_MONTHLY_QUERY_LIMIT | Empty: unlimited. Events stored and queries run per workspace and month. See [usage and monthly limits](usage-and-limits.md) |
@@ -257,6 +258,47 @@ sink only. Read the fictional recipient's message at
 http://127.0.0.1:8025. Do not set container SMTP_HOST to 127.0.0.1. On Linux,
 configure a reachable SMTP host (or an explicit host-gateway mapping); Docker
 Engine does not universally provide the Docker Desktop hostname.
+
+### Sign-in code budgets
+
+`AUTH_RATE_LIMIT_PER_MINUTE` limits one client address. It does not stop many addresses from asking for codes for one
+mailbox, so each email address also has budgets of its own, shared by every API replica through Redis:
+
+| Budget, per email address | Default | Variable |
+| --- | --- | --- |
+| Codes requested per hour | 10 | `AUTH_OTP_SENDS_PER_ADDRESS_PER_HOUR` |
+| Codes requested per day (UTC) | 30 | `AUTH_OTP_SENDS_PER_ADDRESS_PER_DAY` |
+| Codes tried per hour | 20 | `AUTH_OTP_ATTEMPTS_PER_ADDRESS_PER_HOUR` |
+
+- Every route that sends a code counts as a request and every route that checks one counts as a try, whatever the
+  code is for. Past a budget the answer is 429 `rate_limited` with `Retry-After` and a sentence the console shows;
+  nothing is sent or checked.
+- The answer is the same for an address with an account, without one, or refused by `AUTH_SIGNUP=restricted`. The
+  budget is charged before anything is looked up, so it reveals nothing about the address. Invited people use the
+  budget of the invited address like anyone else.
+- Upper and lower case and a `+tag` count as one mailbox (`Ada+x@example.com` spends the budget of
+  `ada@example.com`). Provider aliases such as dots in a Gmail address are not folded.
+- Redis holds a keyed hash of the address (HMAC-SHA256 with a key derived from `BETTER_AUTH_SECRET`), never the
+  address. Keys are `<BULLMQ_PREFIX>:rate:otp:<send|attempt>:<hour|day>:<hash>:<window>` and expire with their
+  window. Changing `BETTER_AUTH_SECRET` starts every budget again.
+- Windows are fixed clock hours and UTC days, so a burst across a boundary can reach twice the hourly number.
+- OTP routes accept only `application/json` (415 otherwise).
+- If Redis is unavailable these routes answer 503 `rate_limit_unavailable`, like the per-client limit: nobody can
+  sign in until it returns. Existing sessions keep working.
+
+A code still allows three wrong tries and expires after ten minutes. With the defaults one mailbox receives at most
+30 sign-in emails from Logbird in a UTC day, and at most 20 guesses can be made at its codes in a clock hour.
+
+What to watch: the server logs `auth.otp_budget_exceeded` with `kind` (`send` or `attempt`) and `window` (`hour` or
+`day`) once per address and window, without the address. A few a day are people retrying. Many in a short time mean
+someone is requesting or guessing codes for many addresses: check that `TRUST_PROXY` matches your proxies so the
+per-client limit sees real addresses, keep `AUTH_SIGNUP=restricted` if sign-up is not meant to be public, and block
+the source at your proxy.
+
+Anyone who knows an address can use up its budget and keep that person from getting a new code until the window ends.
+That is the cost of bounding mail per mailbox. Sessions that are already signed in are not affected. Raise the
+numbers if your people share a mailbox or sign in on many devices; lower them to send less. A raised number admits
+at once after the server restarts, because the counts are kept. The budgets cannot be turned off.
 
 ## Caddy TLS
 
