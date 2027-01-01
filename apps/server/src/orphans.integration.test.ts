@@ -79,10 +79,24 @@ it('lists what a cascading delete left behind, and removes one confirmed id at a
 it('only removes from local databases named as scratch', () => {
   const env = { DATABASE_URL: 'postgresql://localhost/a_scratch', CLICKHOUSE_URL: 'http://127.0.0.1:8123', CLICKHOUSE_DATABASE: 'a_scratch' };
   expect(() => assertScratchServices(env)).not.toThrow();
+  expect(() => assertScratchServices({ ...env, DATABASE_URL: 'postgres://[::1]:5433/a_scratch?connection_limit=2' })).not.toThrow();
   for (const change of [
     { DATABASE_URL: 'postgresql://db.example.test/a_scratch' },
     { DATABASE_URL: 'postgresql://scratch@localhost/logbird' },
+    { DATABASE_URL: 'socket://localhost/a_scratch?db=other' },
+    { DATABASE_URL: `${env.DATABASE_URL}?host=db.example.test&port=5433` },
+    { DATABASE_URL: `${env.DATABASE_URL}?connection_limit=2&%68ost=localhost` },
+    { DATABASE_URL: `${env.DATABASE_URL}?port=5433` },
+    { DATABASE_URL: `${env.DATABASE_URL}?database=other` },
+    { DATABASE_URL: `${env.DATABASE_URL}?dbname=other` },
+    { DATABASE_URL: `${env.DATABASE_URL}?schema=other` },
+    { DATABASE_URL: `${env.DATABASE_URL}?options=-csearch_path%3Dother` },
+    { PGPORT: '5433' },
+    { PGOPTIONS: '-csearch_path=other' },
     { CLICKHOUSE_URL: 'https://clickhouse.example.test' },
+    { CLICKHOUSE_URL: `${env.CLICKHOUSE_URL}/other` },
+    { CLICKHOUSE_URL: `${env.CLICKHOUSE_URL}?pathname=/other` },
+    { CLICKHOUSE_URL: `${env.CLICKHOUSE_URL}?database=other` },
     { CLICKHOUSE_DATABASE: 'logbird' },
     { CLICKHOUSE_DATABASE: undefined },
   ])

@@ -1,6 +1,6 @@
 import { assertDeletionAllowed, type Prisma, type Project, prisma, withProjectLock } from '@logbird/database';
-import { purgeProjectEvents, settleProjectInserts, stopMaintenance } from './clickhouse';
-import { beginDestructiveMaintenance, reconcileDestructiveMaintenance } from './destructive-maintenance';
+import { beginDestructiveMaintenance, reconcileDestructiveMaintenance } from '@logbird/worker/destructive-maintenance';
+import { maintenanceClickhouse, purgeProjectEvents, settleProjectInserts, stopMaintenance } from './clickhouse';
 import { ApiError } from './errors';
 import { invalidateSetup } from './setup-cache';
 
@@ -24,7 +24,7 @@ export async function deleteStoredProject(projectId: string, record: (tx: Prisma
     await purgeProjectEvents(projectId, { settled: true });
     // The project row (and with it the fence) goes only once ClickHouse has nothing pending for it: a mutation that
     // later fails or is cancelled must still find the fence (#268).
-    if (!(await reconcileDestructiveMaintenance(projectId))) throw deletionPending();
+    if (!(await reconcileDestructiveMaintenance(maintenanceClickhouse, projectId))) throw deletionPending();
     await prisma.$transaction(async (tx) => {
       await record(tx, project);
       await tx.project.delete({ where: { id: projectId } });

@@ -64,16 +64,29 @@ export async function findOrphanedStreams(): Promise<OrphanedStream[]> {
 
 /** Removal is for isolated test databases only: both services local, both databases named as scratch. */
 export function assertScratchServices(env: NodeJS.ProcessEnv = process.env) {
-  const local = (value: string | undefined) => {
-    try {
-      return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(value ?? '').hostname);
-    } catch {
-      return false;
-    }
-  };
-  const postgres = local(env.DATABASE_URL) ? new URL(env.DATABASE_URL ?? '').pathname.slice(1) : '';
-  if (!local(env.CLICKHOUSE_URL) || !/scratch/.test(postgres) || !/scratch/.test(env.CLICKHOUSE_DATABASE ?? ''))
-    throw new Error('Refusing: orphaned events can only be removed from local databases whose names contain "scratch".');
+  const postgres = URL.parse(env.DATABASE_URL ?? '');
+  const clickhouse = URL.parse(env.CLICKHOUSE_URL ?? '');
+  const local = ['localhost', '127.0.0.1', '[::1]'];
+  const scratch = /^[\w-]*scratch[\w-]*$/;
+  // pg accepts routing overrides in the query string. ClickHouse reads the database from the path
+  // and accepts request-path overrides. Only allow options that cannot redirect either client.
+  if (
+    !postgres ||
+    !['postgres:', 'postgresql:'].includes(postgres.protocol) ||
+    !local.includes(postgres.hostname) ||
+    !scratch.test(postgres.pathname.slice(1)) ||
+    (!postgres.port && env.PGPORT) ||
+    env.PGOPTIONS ||
+    [...postgres.searchParams.keys()].some((key) => !['connection_limit', 'sslmode', 'application_name'].includes(key)) ||
+    !clickhouse ||
+    !['http:', 'https:'].includes(clickhouse.protocol) ||
+    !local.includes(clickhouse.hostname) ||
+    clickhouse.pathname !== '/' ||
+    clickhouse.search ||
+    !scratch.test(env.CLICKHOUSE_DATABASE ?? '')
+  )
+    throw new Error('Refusing: use local scratch databases without routing overrides.');
+  return { postgres, clickhouse };
 }
 
 /**
