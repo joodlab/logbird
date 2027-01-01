@@ -45,7 +45,7 @@ it('saves the archive and says how many projects it leaves out', async () => {
   });
   await start(async () => new Response('zip', { headers }));
   expect(saved).toBe('logbird-workspace-f1ca922f-e899-468f-a065-dc23cc43265e.zip');
-  expect(document.body.textContent).toContain('Without the events of 2 projects that need export approval.');
+  expect(document.body.textContent).toContain('The events of 2 projects are not included: they need export approval.');
   expect(button('Export workspace').disabled).toBe(false);
 });
 

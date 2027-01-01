@@ -6,6 +6,13 @@ import { toast } from 'sonner';
 import { SettingsSection } from '@/components/settings-section';
 import { errorMessage, toApiError } from '@/lib/api/errors';
 
+function excludedNote(projects: number) {
+  if (!projects) return;
+  return projects === 1
+    ? 'The events of 1 project are not included: it needs export approval.'
+    : `The events of ${projects} projects are not included: they need export approval.`;
+}
+
 async function downloadWorkspace() {
   const controller = new AbortController();
   const cancel = { label: 'Cancel', onClick: () => controller.abort() };
@@ -22,11 +29,10 @@ async function downloadWorkspace() {
     link.download = `logbird-workspace-${response.headers.get(EXPORT_ID_HEADER)}.zip`;
     link.click();
     URL.revokeObjectURL(url);
-    const excluded = Number(response.headers.get(WORKSPACE_EXPORT_EXCLUDED_HEADER));
     toast.success('Workspace export ready', {
       id: notice,
       cancel: null,
-      description: excluded ? `Without the events of ${excluded === 1 ? '1 project' : `${excluded} projects`} that need export approval.` : undefined,
+      description: excludedNote(Number(response.headers.get(WORKSPACE_EXPORT_EXCLUDED_HEADER))),
     });
   } catch (error) {
     if (controller.signal.aborted) {
