@@ -111,7 +111,14 @@ it('never lets a body reach better-auth that it could read as another address', 
   const { post, reached } = fixture(evalScript);
   // Valid JSON for one address, and a form body naming another.
   const smuggled = '{"email":"a@example.test","x":"&email=victim@example.test&type=sign-in&y="}';
-  for (const type of ['application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', 'text/plain', '']) {
+  for (const type of [
+    'application/x-www-form-urlencoded',
+    'multipart/form-data; boundary=x',
+    'application/jsonp',
+    'application/json-seq',
+    'text/plain',
+    '',
+  ]) {
     const response = await post(send, smuggled, type);
     expect(response.status).toBe(415);
     expect(((await response.json()) as { code: string }).code).toBe('UNSUPPORTED_MEDIA_TYPE');

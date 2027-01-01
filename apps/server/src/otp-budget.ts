@@ -85,7 +85,7 @@ export function createOtpBudgets({
     const route = c.req.method === 'POST' ? OTP_ROUTES[c.req.path.replace(/^\/api\/auth/, '').replace(/\/+$/, '')] : undefined;
     if (!route) return next();
     // better-auth also reads form bodies, where the same bytes can name another address than their JSON reading.
-    if (!/^application\/([a-z0-9.+-]*\+)?json/i.test(c.req.header('content-type') ?? ''))
+    if (!/^application\/([a-z0-9.+-]+\+)?json\s*(?:;|$)/i.test(c.req.header('content-type') ?? ''))
       return refusal(c, 415, 'unsupported_media_type', 'Send sign-in requests as application/json.');
     const body: unknown = await c.req.raw
       .clone()
