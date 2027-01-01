@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { finished } from 'node:stream/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as s from '@logbird/contracts';
 import { exportApprovalRequired, prisma } from '@logbird/database';
@@ -15,43 +14,16 @@ import { routeDoc } from './openapi';
 import { creatorSelect, serializeProject, serializeView } from './serialize';
 import type { AppEnv } from './types';
 import { chargeQuery } from './usage-metering';
+import { type Archive, addFile, addJson, coalesce } from './zip-archive';
 
 /** Everything the store can hold. Membership is still fixed by each file's receive-time fence. */
 const WHOLE_HISTORY = { from: '1900-01-01T00:00:00.000Z', to: '2299-12-31T23:59:59.999Z' };
 const MAX_DURATION_MS = 2 * 3_600_000;
 /** How long a later file waits for export capacity, or for retention to finish, before the archive fails. */
 const CAPACITY_WAIT_MS = 90_000;
-const CHUNK_BYTES = 64 * 1024;
 const WAITABLE = new Set(['export_busy', 'export_project_busy', 'export_project_unreadable']);
 
 type OpenExport = Awaited<ReturnType<typeof openExport>>;
-type Archive = { zip: ZipFile; signal: AbortSignal };
-
-/** One compressor write per row would dominate a large export. */
-async function* coalesce(body: ReadableStream<Uint8Array>) {
-  let parts: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of body) {
-    parts.push(chunk);
-    size += chunk.byteLength;
-    if (size < CHUNK_BYTES) continue;
-    yield Buffer.concat(parts);
-    parts = [];
-    size = 0;
-  }
-  if (size) yield Buffer.concat(parts);
-}
-
-/** Resolves once the file is read to its end, so files are exported one at a time and only as fast as the client reads. */
-async function addFile({ zip, signal }: Archive, path: string, content: Readable) {
-  signal.addEventListener('abort', () => content.destroy(signal.reason), { once: true });
-  if (signal.aborted) content.destroy(signal.reason);
-  const read = finished(content, { writable: false });
-  zip.addReadStreamLazy(path, (ready) => ready(null, content));
-  await read;
-}
-const addJson = (archive: Archive, path: string, value: unknown) =>
-  addFile(archive, path, Readable.from([Buffer.from(`${JSON.stringify(value, null, 2)}\n`)]));
 
 async function addEvents(
   archive: Archive,
@@ -97,6 +69,12 @@ async function exportWorkspace(c: Context<AppEnv>) {
   const sessionId = c.get('session').id;
   const workspaceExportId = randomUUID();
   const startedAt = new Date().toISOString();
+  const [organization, projects, needApproval] = await Promise.all([
+    prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { name: true } }),
+    prisma.project.findMany({ where: { organizationId }, select: { id: true, name: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
+    prisma.project.count({ where: { organizationId, safeguards: { some: { kind: 'export_approval', releasedAt: null } } } }),
+  ]);
+  // From here to the response, only a refused admission can throw, and it clears this.
   const stop = new AbortController();
   const expiry = setTimeout(() => stop.abort(new ApiError(503, 'export_lease_expired', 'The workspace export took too long.')), MAX_DURATION_MS);
   expiry.unref();
@@ -124,13 +102,6 @@ async function exportWorkspace(c: Context<AppEnv>) {
       signal,
     });
 
-  const [organization, projects] = await Promise.all([
-    prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { name: true } }),
-    prisma.project.findMany({ where: { organizationId }, select: { id: true, name: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
-  ]);
-  const needApproval = await prisma.project.count({
-    where: { organizationId, safeguards: { some: { kind: 'export_approval', releasedAt: null } } },
-  });
   // Admitted and recorded before the response starts, so a refusal is still an ordinary JSON error.
   const activity = await open({
     id: `ws:${organizationId}`,

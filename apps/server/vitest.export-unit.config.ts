@@ -29,6 +29,7 @@ export default defineConfig({
       'src/openapi-servers.test.ts',
       'src/webhook-window-migration.test.ts',
       'src/webhook-late-events.test.ts',
+      'src/zip-archive.test.ts',
     ],
     maxWorkers: 1,
     fileParallelism: false,

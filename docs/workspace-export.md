@@ -54,7 +54,8 @@ finishing with a gap. Start it again. [Retention runs](self-hosting.md) are hour
 - Each project has 15 minutes, and the whole archive two hours. A client that reads nothing for 30 seconds is cut off. An
   interrupted download can't be resumed. For a project that is too large, use [project exports](exports.md) over shorter
   time ranges.
-- The console keeps the download in the browser until it is complete.
+- Chrome and Edge ask where to save the archive and write it straight to disk. The file is complete or not there at all.
+  Other browsers, and consoles served without HTTPS, keep the download in the browser until it is complete.
 - One export counts as one query toward the [monthly limit](usage-and-limits.md).
 
 ## Records

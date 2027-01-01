@@ -9,7 +9,7 @@ import { ExportWorkspaceSection } from './export-workspace';
 let root: Root | undefined;
 const settle = (ms = 30) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 const button = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement;
-async function start(answer: (signal: AbortSignal) => Promise<Response>) {
+async function start(answer: (signal: AbortSignal) => Promise<Response>, asks = true) {
   const fetched = vi.fn((_url: string, init: RequestInit) => answer(init.signal as AbortSignal));
   vi.stubGlobal('fetch', fetched);
   const host = document.createElement('div');
@@ -25,7 +25,7 @@ async function start(answer: (signal: AbortSignal) => Promise<Response>) {
   );
   act(() => button('Export workspace').click());
   await settle();
-  expect(fetched.mock.calls[0]?.[0]).toBe('/api/workspace/export');
+  expect(fetched.mock.calls.map(([url]) => url)).toEqual(asks ? ['/api/workspace/export'] : []);
 }
 afterEach(async () => {
   act(() => toast.dismiss());
@@ -70,4 +70,114 @@ it('shows why the server refused, and can be canceled while it prepares', async 
   act(() => button('Cancel').click());
   await settle();
   expect(document.body.textContent).toContain('Workspace export canceled');
+});
+
+/** The browser's save dialog and the file it creates: empty until a completed write replaces its contents. */
+function picker({ before = '', fail }: { before?: string; fail?: Error } = {}) {
+  const disk = { content: before, removed: false, aborted: false };
+  const pick = vi.fn(async () => ({
+    createWritable: async () => {
+      if (fail) throw fail;
+      let draft = '';
+      return new WritableStream<Uint8Array>({
+        write: (chunk) => {
+          draft += new TextDecoder().decode(chunk);
+        },
+        close: () => {
+          disk.content = draft;
+        },
+        abort: () => {
+          disk.aborted = true;
+        },
+      });
+    },
+    getFile: async () => new File([disk.content], 'export.zip'),
+    remove: async () => {
+      disk.removed = true;
+    },
+  }));
+  vi.stubGlobal('showSaveFilePicker', pick);
+  return { disk, pick };
+}
+const stream = (pull: (controller: ReadableStreamDefaultController<Uint8Array>) => void) => new ReadableStream<Uint8Array>({ pull });
+
+it('writes straight to the chosen file, without holding the archive in memory', async () => {
+  const { disk, pick } = picker();
+  const memory = vi.spyOn(URL, 'createObjectURL');
+  let sent = 0;
+  const body = stream((controller) => (sent++ < 3 ? controller.enqueue(new TextEncoder().encode(`part${sent} `)) : controller.close()));
+  await start(async () => {
+    expect(pick).toHaveBeenCalledOnce();
+    return new Response(body, { headers });
+  });
+  expect(disk).toEqual({ content: 'part1 part2 part3 ', removed: false, aborted: false });
+  expect(memory).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain('The events of 2 projects are not included');
+});
+
+it('leaves no partial file when the download breaks off', async () => {
+  const { disk } = picker();
+  let sent = 0;
+  const body = stream((controller) => (sent++ ? controller.error(new Error('reset')) : controller.enqueue(new Uint8Array([80, 75]))));
+  await start(async () => new Response(body, { headers }));
+  expect(disk).toEqual({ content: '', removed: true, aborted: true });
+  expect(document.body.textContent).toContain('no file was saved');
+  expect(document.body.textContent).not.toContain('Workspace export ready');
+});
+
+it('cancels while it writes, and keeps what the chosen file held before', async () => {
+  const { disk } = picker({ before: 'last year' });
+  let signal: AbortSignal | undefined;
+  await start(async (given) => {
+    signal = given;
+    return new Response(
+      stream(() => undefined),
+      { headers },
+    );
+  });
+  expect(document.body.textContent).toContain('Downloading workspace export');
+  act(() => button('Cancel').click());
+  await settle();
+  expect(signal?.aborted).toBe(true);
+  expect(disk).toEqual({ content: 'last year', removed: false, aborted: true });
+  expect(document.body.textContent).toContain('Workspace export canceled');
+  expect(button('Export workspace').disabled).toBe(false);
+});
+
+it('removes the empty file when the server refuses', async () => {
+  const { disk } = picker();
+  const error = { code: 'export_busy', message: 'An export is already running. Finish or cancel it, then retry.' };
+  await start(async () => new Response(JSON.stringify({ error }), { status: 429, headers: { 'content-type': 'application/json' } }));
+  expect(disk).toEqual({ content: '', removed: true, aborted: true });
+  expect(document.body.textContent).toContain('An export is already running');
+});
+
+it('asks the server for nothing when the dialog is closed or the file cannot be written', async () => {
+  const fetched = vi.fn();
+  const refuse = async () => {
+    fetched();
+    return new Response();
+  };
+  const { disk } = picker({ fail: new DOMException('locked', 'NoModificationAllowedError') });
+  await start(refuse, false);
+  expect(document.body.textContent).toContain('could not write to that file');
+  expect(disk.removed).toBe(true);
+  vi.stubGlobal('showSaveFilePicker', async () => {
+    throw new DOMException('closed', 'AbortError');
+  });
+  act(() => button('Export workspace').click());
+  await settle();
+  expect(fetched).not.toHaveBeenCalled();
+  expect(button('Export workspace').disabled).toBe(false);
+});
+
+it('downloads through memory when the browser blocks its save dialog', async () => {
+  vi.stubGlobal('showSaveFilePicker', async () => {
+    throw new DOMException('blocked', 'SecurityError');
+  });
+  const memory = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:qa');
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  await start(async () => new Response('zip', { headers }));
+  expect(memory).toHaveBeenCalledOnce();
+  expect(document.body.textContent).toContain('Workspace export ready');
 });

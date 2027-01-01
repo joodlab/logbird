@@ -29,10 +29,10 @@ afterEach(async () => {
 }, slowStore(120_000));
 afterAll(closeProjectLocks);
 
-async function addProject(name: string) {
+async function addProject(name: string, purge = true) {
   const id = `qa-export-${randomUUID()}`;
   await prisma.project.create({ data: { id, organizationId: f.org, name, slug: id, retentionDays: 90 } });
-  extra.push(id);
+  if (purge) extra.push(id);
   return id;
 }
 /** Random text, so that compression cannot hide how much was produced ahead of the client. */
@@ -231,4 +231,40 @@ it('waits for capacity between files', async () => {
     clearTimeout(release);
     await prisma.exportLease.deleteMany({ where: { id } });
   }
+});
+
+it('does not leave its two-hour timer running when it cannot start', async () => {
+  const started = vi.spyOn(globalThis, 'setTimeout');
+  const cleared = vi.spyOn(globalThis, 'clearTimeout');
+  const running = () => {
+    const ended = new Set(cleared.mock.calls.map(([timer]) => timer as unknown));
+    return started.mock.results.filter((result, i) => started.mock.calls[i]?.[1] === 2 * 3_600_000 && !ended.has(result.value)).length;
+  };
+  const lookup = vi.spyOn(prisma.project, 'count').mockRejectedValueOnce(new Error('database unavailable'));
+  const id = randomUUID();
+  try {
+    expect((await f.console(owner, PATH)).status).toBe(500);
+    expect(lookup).toHaveBeenCalledOnce();
+    expect(running()).toBe(0);
+    const expiresAt = new Date(Date.now() + 60_000);
+    await prisma.exportLease.create({
+      data: { id, namespace: auditNamespace(), userId: 'other', workspaceId: 'other', projectId: 'other', expiresAt, weight: 2 },
+    });
+    expect(await failure(await f.console(owner, PATH))).toEqual([429, 'export_busy']);
+    expect(started.mock.calls.filter(([, ms]) => ms === 2 * 3_600_000)).toHaveLength(1);
+    expect(running()).toBe(0);
+  } finally {
+    vi.restoreAllMocks();
+    await prisma.exportLease.deleteMany({ where: { id } });
+  }
+});
+
+it('exports a workspace with many projects, one file at a time', async () => {
+  const ids: string[] = [];
+  for (let n = 0; n < 40; n++) ids.push(await addProject(`Project ${n}`, false));
+  const { files, manifest } = await archive(await f.console(owner, PATH));
+  // Activity, the fixture's own project and the 40 above.
+  expect(manifest.eventFiles).toHaveLength(42);
+  for (const id of ids) expect(files[`projects/${id}/events.jsonl`]).toBe('');
+  expect(await leases()).toBe(0);
 });
