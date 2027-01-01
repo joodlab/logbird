@@ -127,8 +127,10 @@ environment and runs `exec python3 /srv/logbird/scripts/compose_backup.py /etc/l
 Monitor nonzero exits independently, including invalid configuration, missing tools and alert
 delivery failure. Use an external missed-heartbeat alarm for host or scheduler loss. Set the
 schedule interval below the approved age limit with enough margin for runtime and variation.
-Age is measured from the captured
-boundary in UTC Unix seconds, never the upload time. Take another set before schema releases.
+The age check requires a positive size and both SHA-256 digests for each of the five files.
+It measures age from the captured boundary in UTC Unix seconds. It reads the local receipt only.
+Use `--verify` on the recovery host to check that the stored files still match that receipt.
+Take another set before schema releases.
 
 1. The job records phases in `active.json`, stops app, server, worker and Redis in order,
    and checks clean exits. The native CLI checks writers, database fingerprints and archives.

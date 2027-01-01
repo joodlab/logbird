@@ -32,7 +32,9 @@ class ComposeBackup(unittest.TestCase):
         self.last = self.root / "last-good.json"
         self.active = self.root / "active.json"
         self.previous = {"project": "qa", "boundary": time.time() - 3600, "reopened": time.time(),
-                         "set": "logbird-20261229T010203Z-bbbb", "files": dict.fromkeys(backup.ARTIFACTS)}
+                         "set": "logbird-20261229T010203Z-bbbb",
+                         "files": {item: {"bytes": 7, "sha256": "a" * 64, "encrypted": "b" * 64}
+                                   for item in backup.ARTIFACTS}}
         backup.persist(self.last, self.previous)
         env = patch.dict(os.environ, {"PATH": os.environ["PATH"], "HOME": tmp.name,
                          "LOGBIRD_INGEST_KEY": "fixture", "LOGBIRD_READ_KEY": "fixture"}, clear=True)
@@ -107,6 +109,8 @@ class ComposeBackup(unittest.TestCase):
             if action == "scripts/smoke-prod.ts":
                 self.events.append("canary")
                 return b"SKIP" if self.fault == "canary" else b"PASS ingest + read (fictional smoke event retained)"
+            self.assertEqual(action, "--", "Node must leave --env-file to the backup CLI")
+            self.assertEqual(args[:2], ("packages/cli/src/cli.ts", "backup"))
             self.assertEqual(self.stopped, {"app", "server", "worker", "redis"})
             self.assertIn("--execute", args)
             self.assertIn("--json", args)
@@ -227,6 +231,20 @@ class ComposeBackup(unittest.TestCase):
                     self.invoke("--execute")
                 self.assertEqual(self.events, ["alert"])
                 self.active.unlink()
+
+    def test_incomplete_receipt_cannot_pass_freshness_or_start_downloads(self):
+        valid = self.previous["files"]["redis-aof.tar"]
+        for entry in (None, {}, {**valid, "bytes": 0}, {**valid, "bytes": True},
+                      {**valid, "sha256": "x" * 64}, {**valid, "encrypted": "f" * 63}):
+            with self.subTest(entry):
+                record = {**self.previous, "files": {**self.previous["files"], "redis-aof.tar": entry}}
+                backup.persist(self.last, record)
+                with self.assertRaises(ValueError):
+                    self.invoke("--check")
+                self.assertEqual(self.alert["phase"], "overdue")
+                with patch.object(backup, "run") as tools, self.assertRaises(ValueError):
+                    backup.verify(self.last.read_bytes(), self.remote, self.key, "qa")
+                tools.assert_not_called()
 
     def test_overdue_and_missing(self):
         for age in (25, -1):

@@ -17,6 +17,8 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 SERVICES = ("postgres", "clickhouse", "redis", "server", "worker", "app")
 ARTIFACTS = ("manifest.json", "postgres.dump", "clickhouse.zip", "redis-aof.tar", "recovery.tar")
+# Keep Node from loading the CLI's --env-file into the child process environment at startup.
+BACKUP_CLI = ("node", "--", "packages/cli/src/cli.ts", "backup")
 SET_NAME = re.compile(r"logbird-\d{8}T\d{6}Z-[a-f0-9]{4}")
 
 
@@ -67,13 +69,24 @@ def destination(remote):
             "expected configured off-host remote")
 
 
+def validate_receipt(record, project):
+    require(record["project"] == project, "wrong project")
+    require(SET_NAME.fullmatch(record["set"]), "invalid set")
+    files = record["files"]
+    require(isinstance(files, dict) and set(files) == set(ARTIFACTS), "incomplete receipt")
+    for item in files.values():
+        require(isinstance(item, dict) and type(item.get("bytes")) is int and item["bytes"] > 0,
+                "invalid artifact size")
+        for key in ("sha256", "encrypted"):
+            require(isinstance(item.get(key), str) and re.fullmatch(r"[0-9a-f]{64}", item[key]),
+                    "invalid artifact digest")
+
+
 def verify(receipt, remote, identity, project):
     """Run only on the recovery host with its own remote and private key."""
     record = json.loads(receipt)
-    require(record["project"] == project, "wrong project")
+    validate_receipt(record, project)
     name = record["set"]
-    require(SET_NAME.fullmatch(name), "invalid set")
-    require(set(record["files"]) == set(ARTIFACTS), "incomplete receipt")
     with tempfile.TemporaryDirectory() as tmp:
         for item in ARTIFACTS:
             cipher, plain = Path(tmp) / (item + ".age"), Path(tmp) / item
@@ -142,7 +155,7 @@ class Backup:
         require(os.getenv("LOGBIRD_INGEST_KEY") and os.getenv("LOGBIRD_READ_KEY"), "missing canary keys")
         destination(cfg["remote"])
         run("age", "-r", cfg["recipient"], data=b"preflight")
-        run("node", "packages/cli/src/cli.ts", "backup", "--help")
+        run(*BACKUP_CLI, "--help")
         self.components = self.inspect()
         for service in ("postgres", "clickhouse", "redis"):
             selected = run("docker", "compose", *self.target, "ps", "--quiet", service)
@@ -224,8 +237,8 @@ class Backup:
 
     def capture(self, directory, boundary):
         self.mark("native")
-        report = json.loads(run("node", "packages/cli/src/cli.ts", "backup", *self.target,
-                                "--out", directory, "--execute", "--json", timeout=3600))
+        report = json.loads(run(*BACKUP_CLI, *self.target, "--out", directory,
+                                "--execute", "--json", timeout=3600))
         require(report["command"] == "backup" and report["executed"] is True and report["ok"] is True
                 and report["checks"] and all(c["status"] == "pass" for c in report["checks"]), "native checks failed")
         folder = Path(report["data"]["set"])
@@ -337,8 +350,8 @@ class Backup:
         self.phase = "overdue"
         last = json.loads(self.last.read_bytes())
         hours = self.config["maxAgeHours"]
-        require(type(hours) is int and hours > 0 and last["project"] == self.config["project"]
-                and SET_NAME.fullmatch(last["set"]) and set(last["files"]) == set(ARTIFACTS)
+        validate_receipt(last, self.config["project"])
+        require(type(hours) is int and hours > 0
                 and last["boundary"] <= last["reopened"] <= time.time()
                 and 0 <= time.time() - last["boundary"] <= hours * 3600, "missing or overdue backup")
 
