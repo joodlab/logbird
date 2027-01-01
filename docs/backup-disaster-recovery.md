@@ -4,6 +4,9 @@ Status: operator runbook and launch gate, 2026-11-07. No backup schedule, off-ho
 restoration or RPO/RTO has been measured by this change. Commands require a separately authorized,
 identified environment; a drill always uses new isolated targets and fictional acceptance fixtures.
 
+For a dedicated Linux Docker host, see [scheduled Compose and Coolify backups](compose-backup.md)
+for the offline operator script, recovery-host verifier, site hooks and failure handling.
+
 ## Objectives and ownership
 
 Assign a primary operator and a backup operator, incident contact, approved storage region,
