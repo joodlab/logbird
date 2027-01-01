@@ -1,0 +1,22 @@
+{
+  "name": "@logbird/monitor",
+  "version": "0.7.0",
+  "license": "MIT",
+  "description": "External readiness, worker and canary monitor for a Logbird deployment, with alerts and a static status page.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  },
+  "scripts": {
+    "monitor": "node src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@logbird/tsconfig": "workspace:*",
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

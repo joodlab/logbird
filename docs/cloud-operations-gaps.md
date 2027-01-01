@@ -25,15 +25,18 @@ apply only to the documented alternative in [cloud operations](cloud-operations.
   [alerts](alerts-status.md) are not implemented collectors.
 - [x] Test secret exclusion, normalized route labels and milliseconds-to-seconds conversion
   (`apps/server/src/metrics.test.ts`; local scrape of a source server, 2026-12-23).
-- [ ] Prove external collection, absent-scrape/outage alerts and primary/backup delivery.
-- [ ] Commission the independent status page and test access during a cluster/mail outage.
+- [ ] Prove external collection, absent-scrape/outage alerts and primary/backup delivery. The
+  [external monitor](external-monitoring.md) exists and is tested against stand-in servers
+  (2027-01-02). Open: run it on a separate host with real receivers and record an alert arriving.
+- [ ] Commission the independent status page and test access during a cluster/mail outage. The
+  monitor writes the page; no host serves it yet.
 
 ## OPS-02 worker progress
 
 - [x] Heartbeat must reflect the active consumer; collect oldest job age and sweep freshness.
   2026-12-23, local: [worker progress](worker-progress.md#evidence).
 - [ ] Stopping consumption with healthy stores must fire the canary and alert. The canary fires
-  (2026-12-23, local). Open: connect a monitor to the hosted deployment and record the alert arriving.
+  (2026-12-23, local). Open: connect [the monitor](external-monitoring.md) to the hosted deployment and record the alert arriving.
 - [ ] Prove lease recovery and drain within the 300-second Pod grace, or change the contract.
 - [ ] Measure combined worker + exec-readiness Node process memory during retention;
   qualify headroom below the 1 GiB cgroup limit or redesign the probe.
