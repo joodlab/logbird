@@ -1,5 +1,6 @@
 // The load of scripts/capacity.ts: bounded, paced requests to a Logbird API, and their times. It holds no credentials
 // and reads no environment, so the same load runs against a local scratch server and a hosted deployment.
+import assert from 'node:assert/strict';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -32,7 +33,17 @@ export function bounded(name: keyof typeof CAPS, value: number): number {
 }
 
 /** The body of a batch. Made before the load starts: making it in between would delay the timers that measure. */
-export const batchBody = (events: LoadEvent[]) => JSON.stringify({ events });
+export const batchBody = (events: LoadEvent[]) => ({ body: JSON.stringify({ events }), ids: events.map((event) => event.id) });
+export type Batch = ReturnType<typeof batchBody>;
+
+export function bulkBatches(batch: (size: number) => LoadEvent[], total: number, size: number) {
+  const first = batch(Math.min(total, size));
+  const sample = first.find((event) => event.tenant && (event.targets as unknown[] | undefined)?.length);
+  assert(sample, 'No event with a tenant and a target was generated');
+  const history = [batchBody(first)];
+  for (let left = total - first.length; left > 0; left -= size) history.push(batchBody(batch(Math.min(left, size))));
+  return { history, sample };
+}
 
 /** Nearest-rank percentiles. Null without samples: no time was measured. */
 export function summarize(milliseconds: readonly number[]) {
@@ -55,6 +66,9 @@ export function createStop() {
       if (outcome === 'failed') failed++;
       if (requests >= STOP_AFTER.requests && failed / requests > STOP_AFTER.failedShare)
         reason ??= `${failed} of ${requests} requests failed, the last with ${code}`;
+    },
+    interrupt() {
+      reason = 'Interrupted';
     },
     reason: () => reason,
   };
@@ -79,7 +93,13 @@ export async function request(url: string, key: string, body?: string): Promise<
       answer = undefined;
     }
     const code = response.ok ? 'ok' : ((answer as { error?: { code?: string } } | undefined)?.error?.code ?? `http_${response.status}`);
-    const outcome = response.ok ? 'ok' : code === 'quota_exceeded' ? 'quota' : code === 'rate_limited' ? 'rate_limited' : 'failed';
+    const outcome = response.ok
+      ? 'ok'
+      : response.status === 429 && code === 'quota_exceeded'
+        ? 'quota'
+        : code === 'rate_limited'
+          ? 'rate_limited'
+          : 'failed';
     return { outcome, status: response.status, code, body: answer };
   } catch (error) {
     return { outcome: 'failed', status: 0, code: error instanceof Error ? error.name : 'error', body: undefined };
@@ -92,7 +112,9 @@ export function createRecorder(stop: Stop) {
   const codes: Record<string, number> = {};
   return {
     add(reply: Pick<Reply, 'outcome' | 'code'>, milliseconds: number) {
-      times.set(reply.outcome, [...(times.get(reply.outcome) ?? []), milliseconds]);
+      const samples = times.get(reply.outcome);
+      if (samples) samples.push(milliseconds);
+      else times.set(reply.outcome, [milliseconds]);
       if (reply.outcome !== 'ok') codes[reply.code] = (codes[reply.code] ?? 0) + 1;
       stop.record(reply.outcome, reply.code);
     },
@@ -105,6 +127,13 @@ export function createRecorder(stop: Stop) {
   };
 }
 export type Recorder = ReturnType<typeof createRecorder>;
+
+/** Every excess request must have reached the server and received a quota refusal. */
+export function requireRefusals(name: string, report: ReturnType<Recorder['report']>, expected: number, notSent = 0) {
+  assert.equal(notSent, 0, `${name}: ${notSent} requests were not sent`);
+  assert.deepEqual(report.notOk, { quota_exceeded: expected }, `${name}: expected ${expected} quota refusals`);
+  assert.equal(report.refusedByQuota?.samples, expected, `${name}: unexpected quota response status`);
+}
 
 /**
  * Starts requests at a fixed rate and times each from the moment it was due. A slow server therefore shows as longer
@@ -119,6 +148,7 @@ export async function openLoop(perSecond: number, seconds: number, stop: Stop, w
     const dueAt = startedAt + (index * 1000) / perSecond;
     const wait = dueAt - performance.now();
     if (wait > 0) await delay(wait);
+    if (stop.reason()) break;
     if (open.size >= CAPS.inFlight) {
       notSent++;
       continue;
@@ -145,10 +175,32 @@ export function createLoad(target: Target, stop: Stop) {
   const endpoint = () => target.endpoints[turn++ % target.endpoints.length] as string;
   const acknowledged = new Set<string>();
 
-  async function send(body: string, recorder: Recorder, dueAt = performance.now()) {
-    const reply = await request(`${endpoint()}/v1/events`, target.ingestKey, body);
-    recorder.add(reply, performance.now() - dueAt);
-    if (reply.outcome === 'ok') for (const id of (reply.body as { ids: string[] }).ids) acknowledged.add(id);
+  async function send(batch: Batch, recorder: Recorder, dueAt = performance.now()) {
+    const reply = await request(`${endpoint()}/v1/events`, target.ingestKey, batch.body);
+    const elapsed = performance.now() - dueAt;
+    if (reply.outcome === 'ok') {
+      const result = reply.body as { accepted?: number; ids?: unknown; rejected?: unknown } | null;
+      const ids = result?.ids;
+      if (
+        reply.status !== 202 ||
+        result?.accepted !== batch.ids.length ||
+        (result.rejected !== undefined && (!Array.isArray(result.rejected) || result.rejected.length > 0)) ||
+        !Array.isArray(ids) ||
+        ids.length !== batch.ids.length ||
+        ids.some((id, index) => id !== batch.ids[index])
+      ) {
+        // A partially rejected batch still acknowledged its accepted events.
+        if (reply.status === 202 && Array.isArray(ids)) {
+          const submitted = new Set(batch.ids);
+          for (const id of ids) if (submitted.has(id)) acknowledged.add(id);
+        }
+        reply.outcome = 'failed';
+        reply.code = 'incomplete_ingest';
+      } else {
+        for (const id of batch.ids) acknowledged.add(id);
+      }
+    }
+    recorder.add(reply, elapsed);
     return reply;
   }
 
@@ -178,7 +230,7 @@ export function createLoad(target: Target, stop: Stop) {
     writesPerSecond: number;
     readsPerSecond: number;
     /** One per write. */
-    batches: string[];
+    batches: Batch[];
     reads: Record<string, string>;
   }) {
     const writes = createRecorder(stop);
@@ -192,7 +244,7 @@ export function createLoad(target: Target, stop: Stop) {
         options.writesPerSecond,
         options.seconds,
         stop,
-        async (index, dueAt) => void (await send(options.batches[index] as string, writes, dueAt)),
+        async (index, dueAt) => void (await send(options.batches[index] as Batch, writes, dueAt)),
       ),
       openLoop(options.readsPerSecond, options.seconds, stop, async (index, dueAt) => {
         const { path, recorder } = cases[index % cases.length] as (typeof cases)[number];

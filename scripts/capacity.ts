@@ -17,7 +17,20 @@ import { dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { FacetResponse, HistoryHorizon } from '@logbird/contracts';
 import { generateEvents } from '@logbird/seed';
-import { batchBody, bounded, closedLoop, createLoad, createRecorder, createStop, type LoadEvent, openLoop, type Target } from './capacity-load.ts';
+import {
+  type Batch,
+  batchBody,
+  bounded,
+  bulkBatches,
+  closedLoop,
+  createLoad,
+  createRecorder,
+  createStop,
+  type LoadEvent,
+  openLoop,
+  requireRefusals,
+  type Target,
+} from './capacity-load.ts';
 import { openStack, type PilotStack } from './pilots-stack.ts';
 
 const { values } = parseArgs({
@@ -45,35 +58,37 @@ const profile = {
 const gate = values['max-p95-ms'] === undefined ? undefined : Number(values['max-p95-ms']);
 if (gate !== undefined && !(gate > 0)) throw new Error('--max-p95-ms must be a positive number.');
 const STEADY_BATCH = 100;
+const stop = createStop();
 const run = `capacity-${randomBytes(4).toString('hex')}`;
 const window = { from: new Date(Date.now() - 2 * 86_400_000).toISOString(), to: new Date(Date.now() + 3_600_000).toISOString() };
 
 /** Fictional events of this run, marked by their source. Each batch is new, so no event is a retry. */
-function eventSource() {
-  const events = generateEvents({ events: 1_000_000, days: 1, project: run, spread: true });
+function eventSource(count: number) {
+  const events = generateEvents({ events: count, days: 1, project: run, spread: true });
   let made = 0;
   return (size: number): LoadEvent[] =>
-    Array.from({ length: size }, () => ({ ...events.next().value, id: `${run}-${made++}`, source: run }) as LoadEvent);
+    Array.from({ length: size }, () => {
+      const next = events.next();
+      assert(!next.done, 'Capacity event source exhausted');
+      return { ...next.value, id: `${run}-${made++}`, source: run };
+    });
 }
 type EventSource = ReturnType<typeof eventSource>;
 const bodies = (batch: EventSource, count: number, size: number) => Array.from({ length: count }, () => batchBody(batch(size)));
 
 /** Load the history, then write and read at a steady rate, then compare what was acknowledged with what is stored. */
 async function measure(target: Target) {
-  const stop = createStop();
   const load = createLoad(target, stop);
-  const batch = eventSource();
-  const first = batch(profile.batch);
-  const sample = first.find((event) => event.tenant && (event.targets as unknown[] | undefined)?.length);
-  assert(sample, 'No event with a tenant and a target was generated');
-  const history = [batchBody(first), ...bodies(batch, Math.ceil(profile.events / profile.batch) - 1, profile.batch)];
+  const steadyBatches = profile.writesPerSecond * profile.seconds;
+  const batch = eventSource(profile.events + 2 * steadyBatches * STEADY_BATCH);
+  const { history, sample } = bulkBatches(batch, profile.events, profile.batch);
   const writes = createRecorder(stop);
   const startedAt = performance.now();
-  await closedLoop(profile.senders, history.length, stop, async (index) => void (await load.send(history[index] as string, writes)));
+  await closedLoop(profile.senders, history.length, stop, async (index) => void (await load.send(history[index] as Batch, writes)));
   const seconds = (performance.now() - startedAt) / 1000;
   const bulk = { seconds: Math.round(seconds * 10) / 10, eventsPerSecond: Math.round(load.acknowledged.size / seconds), writes: writes.report() };
   const reads = load.readCases(window, sample);
-  const steadyLoad = () => load.steady({ ...profile, batches: bodies(batch, profile.writesPerSecond * profile.seconds, STEADY_BATCH), reads });
+  const steadyLoad = () => load.steady({ ...profile, batches: bodies(batch, stop.reason() ? 0 : steadyBatches, STEADY_BATCH), reads });
   const steady = await steadyLoad();
   const stored = async () => {
     const reply = await load.read(
@@ -83,7 +98,7 @@ async function measure(target: Target) {
     assert.equal(reply.outcome, 'ok', `The stored events could not be counted: ${reply.code}`);
     return (reply.body as FacetResponse).values.reduce((sum, value) => sum + value.count, 0);
   };
-  return { stop, load, bulk, steady, steadyLoad, stored };
+  return { load, bulk, steady, steadyLoad, stored };
 }
 
 function requireHealthy(name: string, result: Awaited<ReturnType<ReturnType<typeof createLoad>['steady']>>) {
@@ -105,7 +120,7 @@ async function againstTarget(address: string) {
   const horizon = await createLoad(target, createStop()).read('/v1/project', createRecorder(createStop()));
   assert.equal(horizon.outcome, 'ok', `The read key was not accepted: ${horizon.code}`);
   assert.equal((horizon.body as HistoryHorizon).oldestEventAt, null, 'The project of the read key already holds events. Use an empty one.');
-  const { stop, load, bulk, steady, stored } = await measure(target);
+  const { load, bulk, steady, stored } = await measure(target);
   const counts = { acknowledged: load.acknowledged.size, stored: await stored() };
   return {
     stopped: stop.reason(),
@@ -119,6 +134,8 @@ async function againstTarget(address: string) {
   };
 }
 
+const EXCESS_BATCHES = 10;
+const EXCESS_QUERIES = 30;
 const PLAN = { id: 'capacity-fictional', monthlyEvents: 5000, monthlyQueries: 50 };
 /** Printed by each API process once a second: what the process itself uses, without asking the operating system. */
 const PROBE = `data:text/javascript,${encodeURIComponent(
@@ -173,18 +190,17 @@ async function againstScratch(stack: PilotStack) {
 
   /** Two projects and both API processes race for the last events and queries of one plan. */
   async function raceForPlan(limited: Awaited<ReturnType<typeof workspace>>) {
-    const stop = createStop();
     const loads = limited.targets.map((target) => createLoad(target, stop));
-    const batches = bodies(eventSource(), (PLAN.monthlyEvents * 1.5) / 250, 250);
+    const batchSize = 250;
+    const batchCount = PLAN.monthlyEvents / batchSize + EXCESS_BATCHES;
+    const batches = bodies(eventSource(batchCount * batchSize), batchCount, batchSize);
     const writes = createRecorder(stop);
-    // Half as much again as fits.
-    await closedLoop(8, batches.length, stop, async (index) => void (await loads[index % loads.length]?.send(batches[index] as string, writes)));
+    await closedLoop(8, batches.length, stop, async (index) => void (await loads[index % loads.length]?.send(batches[index] as Batch, writes)));
     const queries = createRecorder(stop);
-    await Promise.all(
-      Array.from({ length: PLAN.monthlyQueries + 30 }, (_, index) =>
-        loads[index % loads.length]?.read(`/v1/events?${new URLSearchParams({ ...window, limit: '1' })}`, queries),
-      ),
-    );
+    const queryCount = PLAN.monthlyQueries + EXCESS_QUERIES;
+    await closedLoop(queryCount, queryCount, stop, async (index) => {
+      await loads[index % loads.length]?.read(`/v1/events?${new URLSearchParams({ ...window, limit: '1' })}`, queries);
+    });
     return {
       plan: PLAN,
       writes: writes.report(),
@@ -206,22 +222,23 @@ async function againstScratch(stack: PilotStack) {
     const [limitedTarget] = limited.targets;
     assert(openTarget && limitedTarget);
 
-    const { stop, load, bulk, steady, steadyLoad, stored } = await measure(openTarget);
+    const { load, bulk, steady, steadyLoad, stored } = await measure(openTarget);
     const plan = await raceForPlan(limited);
 
     // The workspace at its limit keeps sending full batches while the other one carries its steady load again.
-    const refusals = createRecorder(createStop());
-    const atLimit = createLoad(limitedTarget, createStop());
+    const refusals = createRecorder(stop);
+    const atLimit = createLoad(limitedTarget, stop);
     const offered = { batchesPerSecond: 10, batch: 1000 };
     // One batch, sent again and again, as a producer does that is refused.
-    const refused = batchBody(Array.from(eventSource()(offered.batch), (event) => ({ ...event, id: `${event.id}-refused` })));
-    const [beside] = await Promise.all([
+    const refused = batchBody(Array.from(eventSource(offered.batch)(offered.batch), (event) => ({ ...event, id: `${event.id}-refused` })));
+    const [beside, { notSent }] = await Promise.all([
       steadyLoad(),
       openLoop(offered.batchesPerSecond, profile.seconds, stop, async (_index, dueAt) => {
         await atLimit.send(refused, refusals, dueAt);
       }),
     ]);
     const counts = { acknowledged: load.acknowledged.size, stored: await stored(), metered: await open.metered() };
+    const refusedReport = refusals.report();
     const limitedAfter = { stored: await limited.stored(), metered: await limited.metered() };
     const [disk] = await rows<{ bytes: string; events: string }>(
       `SELECT toString(sum(bytes_on_disk)) AS bytes, toString(sumIf(rows, table = 'events')) AS events
@@ -234,7 +251,7 @@ async function againstScratch(stack: PilotStack) {
         bulk,
         steady,
         plan,
-        besideWorkspaceAtLimit: { offered, refused: refusals.report(), steady: beside },
+        besideWorkspaceAtLimit: { offered, notSent, refused: refusedReport, steady: beside },
         counts,
         footprint: {
           clickhouseBytesPerEvent: Math.round(Number(disk?.bytes) / Number(disk?.events)),
@@ -245,6 +262,8 @@ async function againstScratch(stack: PilotStack) {
       verify() {
         assert.equal(stop.reason(), undefined, `Stopped early: ${stop.reason()}`);
         assert.deepEqual(bulk.writes.notOk, {}, 'bulk: writes were not all answered');
+        requireRefusals('plan writes', plan.writes, EXCESS_BATCHES);
+        requireRefusals('plan queries', plan.queries, EXCESS_QUERIES);
         const exact = { confirmed: PLAN.monthlyEvents, unsettled: 0 };
         assert.deepEqual(
           plan.events,
@@ -253,7 +272,7 @@ async function againstScratch(stack: PilotStack) {
         );
         assert.equal(plan.queriesAnswered, PLAN.monthlyQueries, 'The query limit is not exact');
         assert.deepEqual(limitedAfter, { stored: PLAN.monthlyEvents, metered: exact }, 'Refused batches left something behind');
-        assert.deepEqual(Object.keys(refusals.report().notOk), ['quota_exceeded'], 'A batch over the limit got another answer');
+        requireRefusals('beside a workspace at its limit', refusedReport, offered.batchesPerSecond * profile.seconds, notSent);
         assert.deepEqual(
           counts,
           { acknowledged: counts.acknowledged, stored: counts.acknowledged, metered: { confirmed: counts.acknowledged, unsettled: 0 } },
@@ -279,20 +298,25 @@ const conditions = {
   sender: { node: process.version, cpu: cpus()[0]?.model.trim(), threads: cpus().length, memoryGB: Math.round(totalmem() / 1e9) },
 };
 
+// Stop scheduling on Ctrl+C. Drain in-flight requests and disconnect both clients before dropping scratch databases.
+function interrupt() {
+  stop.interrupt();
+  process.exitCode = 130;
+}
 let stack: PilotStack | undefined;
 let failure: unknown;
 let measured: Awaited<ReturnType<typeof againstTarget | typeof againstScratch>> | undefined;
 try {
   if (values.target) measured = await againstTarget(values.target);
   else {
+    process.on('SIGINT', interrupt);
     stack = await openStack({
       label: 'capacity',
       servers: SERVERS,
       env: { WORKSPACE_PLANS_ENABLED: 'true', WORKSPACE_PLANS: JSON.stringify([PLAN]) },
       nodeArgs: ['--import', PROBE],
     });
-    const opened = stack;
-    process.once('SIGINT', () => void opened.close().finally(() => process.exit(130)));
+    assert(!stop.reason(), stop.reason());
     measured = await againstScratch(stack);
   }
   measured.verify();
@@ -304,6 +328,8 @@ try {
 } catch (error) {
   failure = failure ? new AggregateError([failure, error]) : error;
 }
+process.off('SIGINT', interrupt);
+if (process.exitCode === 130) failure ??= new Error('Interrupted');
 const report = {
   passed: !failure,
   ...(failure ? { failure: (failure instanceof Error ? failure.message : String(failure)).split('\n')[0] } : {}),
@@ -317,5 +343,5 @@ if (values.report) {
 }
 if (failure) {
   console.error(failure);
-  process.exitCode = 1;
+  process.exitCode ||= 1;
 }

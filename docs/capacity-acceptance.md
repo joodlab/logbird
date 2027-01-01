@@ -16,14 +16,14 @@ pnpm capacity --report .tmp/capacity.json        # also write the report as JSON
 
 It refuses services that are not on this machine. It creates a Postgres database, a ClickHouse database and a Redis
 prefix, all with one scratch name that it prints first. It starts two API processes, and removes all of it at the end,
-also when a check fails. If the process is killed, remove what has that name.
+also when a check fails. Ctrl+C stops scheduling requests and lets active requests finish before cleanup. If the process is killed, remove what has that name.
 
 | Step | Default load | Fails when |
 | --- | --- | --- |
-| Bulk write | 20,000 events, 500 per batch, 4 senders | A batch is not accepted |
+| Bulk write | 20,000 events, 500 per batch, 4 senders | Any event is rejected or missing from the reply |
 | Steady | 15 s of 5 batches (100 events) and 10 reads per second | A request fails or cannot be sent |
-| Race for a plan | 7,500 events and 80 queries, two projects, for a fictional plan of 5,000 and 50 | More or fewer than the plan allows are stored, counted or answered |
-| Beside a workspace at its limit | The steady load, while that workspace sends 10 batches of 1,000 per second | A refused batch leaves something behind, or another workspace's request fails |
+| Race for a plan | 7,500 events and 80 queries, two projects, for a fictional plan of 5,000 and 50 | Totals differ from the limits, or the 10 excess batches and 30 excess queries do not all receive `429 quota_exceeded` |
+| Beside a workspace at its limit | The steady load, while that workspace sends 10 batches of 1,000 per second | A batch is skipped, gets a different response or leaves data behind, or another workspace's request fails |
 | Totals | | Acknowledged, stored and metered events differ |
 
 `--events`, `--batch`, `--senders`, `--seconds`, `--writes` and `--reads` change the load, up to fixed caps (200,000 events,

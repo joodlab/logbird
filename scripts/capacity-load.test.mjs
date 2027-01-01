@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
-import { batchBody, bounded, CAPS, closedLoop, createLoad, createRecorder, createStop, openLoop, request, summarize } from './capacity-load.ts';
+import {
+  batchBody,
+  bounded,
+  bulkBatches,
+  CAPS,
+  closedLoop,
+  createLoad,
+  createRecorder,
+  createStop,
+  openLoop,
+  request,
+  requireRefusals,
+  summarize,
+} from './capacity-load.ts';
 
 async function serving(handler, work) {
   const server = createServer(handler);
@@ -90,6 +103,70 @@ test('tells an answer, a limit and a failure apart, and counts only acknowledged
       );
     },
   );
+});
+
+test('a 202 must acknowledge the whole submitted batch', async () => {
+  const answers = [
+    { accepted: 1, ids: ['a'], rejected: [{ index: 1, code: 'invalid_event' }] },
+    { accepted: 2, ids: ['a', 'b'], rejected: [{ index: 1 }] },
+    { accepted: 1, ids: ['a'] },
+    { accepted: 2, ids: ['a', 'a'] },
+    { accepted: 2, ids: ['a', 'wrong'] },
+    { accepted: 2, ids: ['a', 'b'], rejected: [] },
+  ];
+  await serving(
+    (_request, response) => response.writeHead(202).end(JSON.stringify(answers.shift())),
+    async (endpoint) => {
+      const stop = createStop();
+      const load = createLoad({ endpoints: [endpoint], ingestKey: 'fictional', readKey: 'fictional' }, stop);
+      const recorder = createRecorder(stop);
+      const batch = batchBody([{ id: 'a' }, { id: 'b' }]);
+      assert.equal((await load.send(batch, recorder)).outcome, 'failed');
+      assert.deepEqual([...load.acknowledged], ['a']);
+      for (let i = 0; i < 4; i++) assert.equal((await load.send(batch, recorder)).outcome, 'failed');
+      assert.equal(recorder.report().samples, 0);
+      assert.equal((await load.send(batch, recorder)).outcome, 'ok');
+      assert.deepEqual([...load.acknowledged], ['a', 'b']);
+    },
+  );
+});
+
+test('bulk load sends exactly the requested events including partial first and last batches', () => {
+  const batch = (size) => Array.from({ length: size }, (_, id) => ({ id: String(id), tenant: {}, targets: [{}] }));
+  for (const [total, expected] of [
+    [1, [1]],
+    [1000, [1000]],
+    [2001, [1000, 1000, 1]],
+  ]) {
+    const { history } = bulkBatches(batch, total, 1000);
+    assert.deepEqual(
+      history.map(({ body }) => JSON.parse(body).events.length),
+      expected,
+    );
+  }
+});
+
+test('every excess request needs a quota refusal even if successful counts match', () => {
+  const recorder = createRecorder(createStop());
+  recorder.add({ outcome: 'ok', code: 'ok' }, 3);
+  recorder.add({ outcome: 'quota', code: 'quota_exceeded' }, 2);
+  requireRefusals('race', recorder.report(), 1);
+  assert.throws(() => requireRefusals('race', recorder.report(), 2), /expected 2/);
+  assert.throws(() => requireRefusals('refusals', recorder.report(), 1, 1), /not sent/);
+  recorder.add({ outcome: 'failed', code: 'http_500' }, 3);
+  assert.throws(() => requireRefusals('race', recorder.report(), 1), /expected 1/);
+});
+
+test('interrupt drains in-flight work and stops both schedulers', async () => {
+  const stop = createStop();
+  const sent = [];
+  await openLoop(40, 1, stop, async (index) => {
+    stop.interrupt();
+    await Promise.resolve();
+    sent.push(index);
+  });
+  await closedLoop(2, 8, stop, async () => assert.fail('sent after interrupt'));
+  assert.deepEqual(sent, [0]);
 });
 
 test('never follows a redirect with a key', async () => {
