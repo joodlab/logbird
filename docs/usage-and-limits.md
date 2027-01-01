@@ -101,7 +101,8 @@ node --env-file=.env --import tsx scripts/workspace-limits.ts WORKSPACE_ID --pla
 
 The limits in force are the workspace's own, else its plan's, else the server defaults. `limits.*.source` says which.
 **A plan removed from `WORKSPACE_PLANS` stops limiting its workspaces:** they fall back to the server defaults, which are
-unlimited unless you set them. Assign another plan first.
+unlimited unless you set them. Assign another plan first. While plans are on, a server that starts logs
+`usage.plan_not_configured` with the number of workspaces this applies to. Treat it as an alert.
 
 Owners see the id and limits of their own plan as `plan` in the usage answer. Nobody sees the other plans, and a refused
 request names the limit but not the plan. A plan says nothing about a subscription, and Logbird contacts no payment
@@ -119,7 +120,10 @@ Logbird answers 429 `quota_exceeded` with `limit`, `used`, `requested` and `rese
   long refusal loses events at the producer. A producer that cannot lose events needs an outbox.
 - The limit is exact across API servers and projects. Claims of one limited workspace run one at a time for the few
   statements they need, each holding a database connection while it waits (5 seconds at most). A workspace without a
-  limit takes no such lock.
+  limit takes no such lock. Once the stored events alone reach the limit, a batch with new events is refused before it
+  claims anything, so a producer that keeps retrying costs the other workspaces less.
+- Loading sample data needs room for all 2,000 new samples, also when it replaces old ones. Without it, the old samples
+  stay as they are.
 - Settings, usage and other pages that do not read events keep working at the query limit.
 - In a [support case](support-cases.md), a lookup, a search, related evidence and each summary count as one query each,
   however many reads they need. Opening, changing, sharing and resolving a case do not count, so a case can be finished at
@@ -158,5 +162,9 @@ per-minute limits are separate and still fail open when Redis is unavailable.
 Cost on a developer machine: about 8 ms more to confirm a 1,000-event batch, not measurable for small ones. With 12
 parallel senders, a limited workspace and its neighbour were as fast as without a limit. This is not a capacity test.
 
-Not done: a load run on the hosted deployment, choosing Cloud limits and plans, and the console page. Plan names, prices
-and payment need the owner's separate decision.
+2027-01-02, same kind of services: a batch at a spent limit is refused while another claim holds the lock, and writes no
+receipt. A refused replacement keeps the old sample data. Two separate API processes stopped racing senders of two projects
+at exactly 5,000 events and 50 queries of a fictional plan ([capacity and quota acceptance](capacity-acceptance.md)).
+
+Not done: a [run on the hosted deployment](capacity-acceptance.md#what-only-the-hosted-deployment-can-show), and choosing
+Cloud limits and plans. Plan names, prices and payment need the owner's separate decision.

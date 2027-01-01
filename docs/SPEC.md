@@ -856,7 +856,7 @@ work, estimated storage and the limits in force. Each figure carries its basis: 
   without changes. Setting `confirmedAt` back to null would count the event again: do not.
 - A monthly event limit is checked in the transaction that claims the receipts, under a per-workspace advisory lock
   (seed 5): confirmed events plus unconfirmed receipts must fit. A refusal rolls the claims back and answers 429
-  `quota_exceeded`. Unlimited is the default and takes no lock.
+  `quota_exceeded`. At a spent limit, new events are refused before the lock and the claim. Unlimited is the default and takes no lock.
 - A query limit is one compare-and-increment in Postgres before the query runs. Without a limit, queries are counted in
   memory and written every 5 seconds, to the month they were made in.
 - Limits come from `WorkspaceLimit`, else the plan in `WorkspacePlan`, else the server defaults. Plans are defined only in
