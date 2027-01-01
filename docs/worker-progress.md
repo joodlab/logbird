@@ -35,6 +35,9 @@ Run one of these from outside the worker, every minute:
   `docker compose run --rm --no-deps worker node dist/progress.mjs`. It exits 0 (`ok`), 1 (`late`) or 2 (`unknown`). For
   each overdue project, `expiredEventsStored` says whether expired events really are still stored.
 
+- **The external monitor:** [`packages/monitor`](external-monitoring.md) asks the same URL from another host, alerts after
+  two failed runs and again on recovery, and shows the worker on the status page.
+
 Logbird does not send this alert itself: the worker sends its emails, so it cannot report its own absence. Connect one of
 the two to your monitoring, and stop the worker once to see the alert arrive.
 

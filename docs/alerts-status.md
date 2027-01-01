@@ -35,6 +35,9 @@ all, which is not zero errors, so an absent-scrape alert has to come first.
 Every other `logbird_*` name below is a **proposed contract**, not a scrapeable metric. No row below is an
 active alert rule.
 
+[The external monitor](external-monitoring.md) implements the readiness, worker and canary rows below, their alerts and
+the status page. It is not running anywhere yet.
+
 Operate external HTTPS probes from outside the application host/failure domain. Run a small
 synthetic ingest/readback against an isolated `QA Cloud canary` project with short retention and
 privately stored project-specific keys; never use a customer key. Correlate by a generated ID,
