@@ -36,9 +36,14 @@ run.output({
 run.finish({ outcome: 'success', usage: { input: 1840, output: 212 } });
 ```
 
-First released in 0.7.0. Install `@logbird/agents` and `@logbird/sdk` at the same version from the
-[GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
-Check `npm view @logbird/agents versions` before you install from npm. [`examples/agents`](https://github.com/joodlab/logbird/tree/master/examples/agents)
+```sh
+npm install --save-exact @logbird/agents@0.7.0 @logbird/sdk@0.7.0
+# or
+pnpm add --save-exact @logbird/agents@0.7.0 @logbird/sdk@0.7.0
+```
+
+Keep both packages on the same version. You can also use the [GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
+[`examples/agents`](https://github.com/joodlab/logbird/tree/master/examples/agents)
 runs it without services.
 
 ## It observes and never decides

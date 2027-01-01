@@ -1,9 +1,14 @@
 # Logbird for Prisma
 
 Capture top-level model writes from a generated Prisma 6 or 7 client in Node.js.
-Install `@logbird/prisma` and `@logbird/sdk` at the same version from the
-[GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
-Check `npm view @logbird/prisma versions` before you install it from npm.
+
+```sh
+npm install --save-exact @logbird/prisma@0.7.0 @logbird/sdk@0.7.0
+# or
+pnpm add --save-exact @logbird/prisma@0.7.0 @logbird/sdk@0.7.0
+```
+
+Keep both packages on the same version. You can also use the [GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
 Use a Node version supported by your Prisma client.
 
 Choose the setup for your Prisma version. For Prisma 7 with PostgreSQL,

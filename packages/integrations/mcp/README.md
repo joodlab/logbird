@@ -3,9 +3,16 @@
 Lets an AI client investigate one scope of a Logbird audit history. It runs over stdio, only reads, and returns the event
 ids behind each answer and what the events do not establish.
 
-First released in 0.7.0. Install `@logbird/mcp`, `@logbird/agents` and `@logbird/sdk` at the same version from the
-[GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
-Check `npm view @logbird/mcp versions` before you install from npm. Use a folder of its own. Then point your AI client at that folder:
+Install it in a folder of its own:
+
+```sh
+npm install --save-exact @logbird/mcp@0.7.0
+# or
+pnpm add --save-exact @logbird/mcp@0.7.0
+```
+
+You can also use the [GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
+Then point your AI client at that folder:
 
 ```json
 {

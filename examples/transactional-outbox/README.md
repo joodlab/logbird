@@ -49,8 +49,7 @@ Stop Logbird and run it again: the booking's event stays pending and the example
 is lost. Start Logbird and run it once more, and the waiting event arrives.
 
 To run it outside this repository, copy the folder and replace `workspace:*` on `@logbird/outbox`, `@logbird/prisma`
-and `@logbird/sdk` with [tarballs built from this checkout](../../docs/integrating-a-backend.md#install-from-tarballs).
-No release carries what the example uses of them yet. Leave out `@logbird/tsconfig`, `typecheck` and `test`. Keep `ioredis`. BullMQ 6 connects through it and
+and `@logbird/sdk` with `0.7.0`. Leave out `@logbird/tsconfig`, `typecheck` and `test`. Keep `ioredis`. BullMQ 6 connects through it and
 does not install it.
 
 `DROP SCHEMA logbird_outbox_demo CASCADE` removes what the example stored in Postgres.

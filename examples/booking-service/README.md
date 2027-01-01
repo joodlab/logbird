@@ -1,6 +1,6 @@
 # The application behind the Next.js and NestJS examples
 
-> Runs from this repository only: `@logbird/outbox` is not on npm.
+> Runs from this repository only: its packages use `workspace:*` versions.
 
 A fictional hotel with two tenants, in plain TypeScript with `pg` and BullMQ. [`examples/nextjs`](../nextjs) and
 [`examples/nestjs`](../nestjs) add only what their framework needs.

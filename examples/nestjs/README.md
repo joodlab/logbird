@@ -1,7 +1,7 @@
 # NestJS example
 
 > Runs from this repository only. There is no NestJS package: copy [`src/audit.ts`](src/audit.ts), about 75 lines on top of
-> `@logbird/sdk`. The durable part uses `@logbird/outbox`, which is not on npm.
+> `@logbird/sdk`. The durable part uses `@logbird/outbox`.
 
 | File | Shows |
 | --- | --- |

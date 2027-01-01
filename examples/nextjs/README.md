@@ -1,7 +1,7 @@
 # Next.js App Router example
 
 > Runs from this repository only. There is no Next.js package: copy [`src/lib/audit.ts`](src/lib/audit.ts), about 60 lines on
-> top of `@logbird/sdk`. The durable part uses `@logbird/outbox`, which is not on npm.
+> top of `@logbird/sdk`. The durable part uses `@logbird/outbox`.
 
 | File | Shows |
 | --- | --- |
