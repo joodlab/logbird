@@ -341,7 +341,8 @@ it('documents unknown outcomes and matching registry or release packages', () =>
   const guide = readFileSync(new URL('../../../../docs/integrating-a-backend.md', import.meta.url), 'utf8');
   expect(readme).toMatch(/caught statement error[\s\S]*raw transaction control[\s\S]*post-query hook/i);
   expect(readme).toMatch(/outcome: 'unknown'/);
-  expect(guide).toContain('pnpm view @logbird/prisma versions');
+  expect(readme).toMatch(/npm install --save-exact @logbird\/prisma@(\S+) @logbird\/sdk@\1\n/);
+  expect(guide).toContain('`@logbird/prisma`');
   expect(guide).toContain('logbird-prisma-X.Y.Z.tgz');
   expect(guide).toContain("outcome: 'unknown'");
 });

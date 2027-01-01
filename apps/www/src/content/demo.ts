@@ -1,5 +1,5 @@
 import type { AuditEvent } from '@logbird/embed';
-import { byRepo, type Cta, SITE, type SiteState } from './site';
+import { type Cta, SITE, type SiteState } from './site';
 
 /**
  * Words and sample data of /product/demo: the history kit (packages/embed) reading fictional events from memory. The
@@ -208,10 +208,7 @@ export function demoContent(site: SiteState) {
       body: 'This page reads nine sample events from memory. In your product, the same component reads Logbird in the browser with a viewer token that your server creates for the signed-in customer account.',
       codeTitle: 'React',
       code: sample,
-      limit: byRepo(site, {
-        public: 'Install `@logbird/embed` from the GitHub release.',
-        private: '`@logbird/embed` is not on npm.',
-      }),
+      limit: 'Install `@logbird/embed` from npm.',
       guide: repository ? { label: 'Read the embed guide', href: `${repository}/tree/master/packages/embed#readme` } : undefined,
       readApi: { label: 'Read history from your backend', to: '/developers', hash: 'read-api' } satisfies Cta,
     },

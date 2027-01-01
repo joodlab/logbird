@@ -13,7 +13,7 @@ const repo: { path: string; what: string }[] = [
   { path: 'packages/database', what: 'Postgres schema (Prisma): workspaces, projects, keys, saved views.' },
   { path: 'packages/auth', what: 'Email one-time-code sign-in and workspaces, on better-auth.' },
   { path: 'packages/sdk', what: '`@logbird/sdk`: the TypeScript client. No dependencies.' },
-  { path: 'packages/integrations/*', what: '`@logbird/hono`, `@logbird/tanstack-start`, `@logbird/vue`, `@logbird/nuxt`.' },
+  { path: 'packages/integrations/*', what: 'Packages for Hono, TanStack Start, Vue, Nuxt and Prisma, the transactional outbox, AI agents and MCP.' },
   { path: 'packages/ui', what: "The console's design system." },
   { path: 'packages/seed', what: 'A generator of fictional hotel-booking data, sent through the public API.' },
   { path: 'examples/*', what: 'Small runnable examples for each integration.' },
@@ -78,7 +78,7 @@ export const openSource = {
   },
   versions: {
     title: 'Supported versions',
-    lead: `${latestRelease && supportedLine ? `The supported line is ${supportedLine}, and the latest release is ${latestRelease.version}, with Docker images on GHCR for amd64 and arm64.` : NO_RELEASES} The SDK and the integrations share the platform's version. \`@logbird/sdk\`, \`@logbird/hono\`, \`@logbird/vue\`, \`@logbird/nuxt\` and \`@logbird/tanstack-start\` are on npm.`,
+    lead: `${latestRelease && supportedLine ? `The supported line is ${supportedLine}, and the latest release is ${latestRelease.version}, with Docker images on GHCR for amd64 and arm64.` : NO_RELEASES} The TypeScript packages share the platform's version and are on npm.`,
     action: 'Read the changelog',
   },
 } as const;

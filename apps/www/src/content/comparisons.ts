@@ -84,9 +84,7 @@ const LOGBIRD_CLOUD = CLOUD_OPEN ? 'Logbird Cloud early access (invited teams)' 
 const LOGBIRD_HOSTING = GITHUB_PUBLIC ? `Self-hosted, MIT; ${LOGBIRD_CLOUD}` : `Self-hosted when the source opens (MIT); ${LOGBIRD_CLOUD}`;
 const LOGBIRD_HOSTED_OFFERING = CLOUD_OPEN ? 'Logbird Cloud: early access for invited teams' : 'Logbird Cloud: waitlist only';
 const LOGBIRD_PRICING = 'Self-host free (MIT); Cloud pricing not set';
-const LOGBIRD_VIEWER = GITHUB_PUBLIC
-  ? 'History views for plain JavaScript, React and Vue. Install `@logbird/embed` from the GitHub release.'
-  : 'History views for plain JavaScript, React and Vue. The history views are not on npm.';
+const LOGBIRD_VIEWER = 'History views for plain JavaScript, React and Vue. Install `@logbird/embed` from npm.';
 const LOGBIRD_READ = '`GET /v1/events` with a project read key';
 const LOGBIRD_STORAGE = 'ClickHouse for events, Postgres for metadata';
 
@@ -148,7 +146,7 @@ const retraced: Comparison = {
     },
   ],
   chooseThem: [
-    'You want a **published viewer to embed in your React app**, so customers can search and export their own events.',
+    'You want a **React viewer with an export button**, so customers can search and export their own events.',
     "Your customers' IT teams need a **programmatic API of their own** to pull their events.",
     'You prefer **Apache-2.0**, or you already run Postgres and Elasticsearch and want the audit log there too.',
     `You want a project with **a longer release history**. ${firstRelease ? `Logbird's first release was v${firstRelease.version}, on ${shortDate(firstRelease.date)}.` : NO_RELEASES}`,

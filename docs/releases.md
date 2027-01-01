@@ -377,12 +377,10 @@ never move the tag. For a failure after the npm job, see the recovery list under
 
 ## One-time npm setup (owner)
 
-`@logbird/sdk`, `@logbird/hono`, `@logbird/vue`, `@logbird/nuxt` and
-`@logbird/tanstack-start` are on npm. `@logbird/prisma`, `@logbird/outbox`,
-`@logbird/investigation`, `@logbird/embed`, `@logbird/cli`, `@logbird/agents` and `@logbird/mcp` had never been
-published on 2026-12-23. The
-publish job tries them on the next tag while `NPM_PUBLISH_ENABLED` is `true`, and fails after
-the GitHub Release if npm refuses a first publication. Complete steps 2 to 4 for each of them first.
+Done for every package in the [asset table](#npm-tarballs-on-the-github-release). All of them are on npm at 0.7.0
+(checked on 2027-01-02). `@logbird/prisma`, `@logbird/outbox`, `@logbird/investigation`, `@logbird/embed`, `@logbird/cli`,
+`@logbird/agents` and `@logbird/mcp` were first published by hand, and the next release is the first to use their
+trusted publishing. Follow these steps for a new package:
 
 1. Create or confirm the npm organization that owns the `@logbird` scope. Use an
    npm account with permission to publish public packages under that scope.

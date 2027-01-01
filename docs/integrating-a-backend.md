@@ -31,15 +31,14 @@ npm install --save-exact @logbird/sdk@0.7.0
 pnpm add --save-exact @logbird/sdk@0.7.0
 ```
 
-For Hono, add `@logbird/hono@0.7.0` to the same command. The registry also lists
-`@logbird/vue`, `@logbird/nuxt` and `@logbird/tanstack-start`. Keep all Logbird
-packages on the same version and commit your lockfile.
+For Hono, add `@logbird/hono@0.7.0` to the same command. npm also has `@logbird/vue`, `@logbird/nuxt`,
+`@logbird/tanstack-start`, `@logbird/prisma`, `@logbird/outbox`, `@logbird/investigation`, `@logbird/embed`,
+`@logbird/cli`, `@logbird/agents` and `@logbird/mcp`. Keep all Logbird packages on the same version and commit your lockfile.
 
 `@logbird/outbox`, `@logbird/investigation`, `@logbird/embed`, `@logbird/cli`, `@logbird/agents`, `@logbird/mcp`, the SDK's `@logbird/sdk/delivery`
 entry point, `changeTerm`, and `record` and `commit` on a change, also from `@logbird/prisma`, arrived in 0.7.0.
 
-The GitHub Release has a tarball of every package. npm may not list `@logbird/prisma` and the packages that are new in 0.7.0:
-check with `pnpm view @logbird/prisma versions`, for example, and otherwise use the [tarballs](#install-from-tarballs).
+The GitHub Release also has a [tarball](#install-from-tarballs) of every package.
 
 #### Requirements
 

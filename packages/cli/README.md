@@ -10,16 +10,14 @@ arrived**: see [Code and delivered events](#code-and-delivered-events).
 
 ## Install
 
-First released in 0.7.0. Download `logbird-cli-X.Y.Z.tgz` from the [GitHub Release](https://github.com/joodlab/logbird/releases)
-to `vendor/logbird` in your application, verify it with the
-[tarball instructions](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs), and commit it:
-
 ```sh
-pnpm add --save-dev ./vendor/logbird/logbird-cli-X.Y.Z.tgz
+npm install --save-dev --save-exact @logbird/cli@0.7.0
+# or
+pnpm add --save-dev --save-exact @logbird/cli@0.7.0
 ```
 
-Install the packages that `init` names from the same release. Check `npm view <package> versions` before you install one
-from npm.
+You can also use the [GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).
+Install the packages that `init` names at the same version.
 
 It needs Node 22.18 or later in 22.x, or 24.11 or later. Your application can run on another version.
 

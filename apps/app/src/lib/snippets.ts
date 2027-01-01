@@ -6,7 +6,7 @@ function ingestOrigin(): string {
 }
 
 /**
- * Whether `@logbird/sdk` is on npm. It has been since 0.5.0, and its latest version was 0.6.0 on 2026-12-23. The SDK
+ * Whether `@logbird/sdk` is on npm. It has been since 0.5.0, and its latest version was 0.7.0 on 2027-01-02. The SDK
  * snippets here may use only what that version has, not what the workspace's SDK has gained since.
  */
 export const SDK_PUBLISHED = true;

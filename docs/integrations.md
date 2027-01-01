@@ -85,7 +85,7 @@ data, and your application keeps authorizing every call.
 [`@logbird/mcp`](../packages/integrations/mcp/README.md) is a read-only MCP server that lets an AI client investigate one
 scope of the history. Both can link events to your trace, error and deployment tools.
 
-Version 0.7.0 includes both packages. If npm doesn't list them, [install the release tarballs](integrating-a-backend.md#install-from-tarballs).
+Version 0.7.0 includes both packages. See [how to install them](integrating-a-backend.md#install-the-sdk).
 `examples/agents` runs them together without services.
 
 ## Next.js and NestJS
