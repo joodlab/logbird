@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changes
+
+- Behind Cloudflare and a proxy that doesn't trust forwarded headers (Coolify's default), set `LOGBIRD_CLOUDFLARE_RANGES` on the console so rate limits and audit context use the visitor's address, not a Cloudflare edge address that changes between requests. Off by default. [Behind Cloudflare](docs/coolify.md#behind-cloudflare-client-addresses)
+
 ## 0.7.0
 
 This release includes [0.6.1](#061), which was never published. Read both sections when you upgrade from 0.6.0.

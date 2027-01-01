@@ -9,7 +9,7 @@ Use the Git repository Docker Compose build pack. The default file pulls publish
 3. Select Docker Compose build pack / Compose build strategy. Set Base Directory `/` and Docker Compose Location `/docker-compose.coolify.yml`. Save, load and review Compose content.
 4. Under Domains, assign app `https://audit.example.com:4600`. The suffix selects the internal listener; visitors use ordinary HTTPS. Do not assign domains to data services, server, migrate or worker.
 5. In Environment Variables, confirm SERVICE_URL_APP_4600 represents the public console URL with scheme. Set APP_URL explicitly to `https://audit.example.com` if necessary; the definition defaults it to SERVICE_URL_APP_4600. SERVICE_FQDN_APP_4600 contains a hostname without scheme and cannot be APP_URL.
-6. Confirm generated SERVICE_PASSWORD_64_POSTGRES, SERVICE_PASSWORD_64_CLICKHOUSE, SERVICE_HEX_64_QUERY and SERVICE_PASSWORD_64_AUTH. Reuse identical names across services; never regenerate on redeploy. Query password must be exactly 64 lowercase hex characters. Configure SMTP_* and MAIL_FROM (for Postmark on 587 set SMTP_REQUIRE_TLS=true; see [SMTP](self-hosting.md#smtp-and-first-login)), or explicitly enable AUTH_LOG_SIGN_IN_CODES=true temporarily. On a public instance set AUTH_SIGNUP=restricted and AUTH_SIGNUP_DOMAINS to your company domain before configuring SMTP, so strangers cannot create accounts. Keep the default TRUST_PROXY=2 (Coolify's proxy plus the console) while the API stays private. Leave database URL overrides empty for bundled services.
+6. Confirm generated SERVICE_PASSWORD_64_POSTGRES, SERVICE_PASSWORD_64_CLICKHOUSE, SERVICE_HEX_64_QUERY and SERVICE_PASSWORD_64_AUTH. Reuse identical names across services; never regenerate on redeploy. Query password must be exactly 64 lowercase hex characters. Configure SMTP_* and MAIL_FROM (for Postmark on 587 set SMTP_REQUIRE_TLS=true; see [SMTP](self-hosting.md#smtp-and-first-login)), or explicitly enable AUTH_LOG_SIGN_IN_CODES=true temporarily. On a public instance set AUTH_SIGNUP=restricted and AUTH_SIGNUP_DOMAINS to your company domain before configuring SMTP, so strangers cannot create accounts. Keep the default TRUST_PROXY=2 (Coolify's proxy plus the console) while the API stays private; when the domain is proxied through Cloudflare, also follow [Behind Cloudflare](#behind-cloudflare-client-addresses). Leave database URL overrides empty for bundled services.
 7. Set LOGBIRD_VERSION to `0.7.0` (or another tested release, without `v`), then deploy and inspect Deployment Logs: data services become healthy, migrate exits successfully, API becomes healthy, then worker/app start. Correct migration failures before continuing. Check Runtime Logs for unhealthy services.
 8. Open the console, request the code, sign in, create workspace/project, and send the [quickstart curl](self-hosting.md). Check /readyz publicly. Disable code logging and redeploy once SMTP works.
 9. Upgrades: block ingress and stop writers, take matched backups, pin the matching tested Git revision and LOGBIRD_VERSION, redeploy, then verify login, event readback, readiness and worker receipts before reopening ingress. Preserve volumes and generated credentials; do not delete storage to fix an upgrade. Coolify does not run `selfhost-init.sh`: if Environment Variables contains `LOGBIRD_IMAGE_REGISTRY=logbird` (the pre-2026-11-08 default), delete it so the default `ghcr.io/joodlab` names apply. Preserve LOGBIRD_VERSION and all generated secrets across redeploys.
@@ -100,6 +100,67 @@ Checked official documentation on 2026-11-05 for magic names, URL/FQDN semantics
 
 Static validation uses `docker compose --env-file .env.coolify-test -f docker-compose.coolify.yml config -q` with simulated magic values. A disposable runtime simulation is pending in #77; its local-only override will publish a loopback app port, since this file has none. Coolify itself, GitHub App access, dashboard secrets, domain routing, public ACME, hosted upgrades and recovery remain unverified. No Coolify screenshots are claimed.
 
+## Behind Cloudflare: client addresses
+
+Coolify's proxy (Traefik) doesn't trust forwarded headers by default. When the domain is proxied through
+Cloudflare, it writes the Cloudflare edge address into X-Forwarded-For, and that address changes between
+requests. With only `TRUST_PROXY=2`, one visitor is counted as several clients, so per-client rate limits,
+audit context and the sign-in email's "requested from" line all show Cloudflare addresses.
+
+Set `LOGBIRD_CLOUDFLARE_RANGES` on the resource to fix this for Logbird alone. Traefik's settings and other
+resources on the server stay as they are.
+
+1. Check the conditions. The `app` service publishes no host port, so every request reaches the console through
+   Traefik. Traefik has no `forwardedHeaders.trustedIPs` and no `forwardedHeaders.insecure` on its entrypoints
+   (Coolify's default). The DNS record is proxied.
+2. Copy the current ranges from <https://www.cloudflare.com/ips-v4/> and <https://www.cloudflare.com/ips-v6/>
+   into `LOGBIRD_CLOUDFLARE_RANGES`, separated by commas or spaces. List Cloudflare's ranges only. Never add a
+   private, Docker gateway or server address: any request from a listed address can name its own client address.
+3. Keep `TRUST_PROXY=2` and redeploy. The setting needs a console image that contains it, so a release after
+   0.7.0; older images ignore the variable.
+
+The console then checks the address Traefik wrote. When it is inside the ranges, the console forwards the
+`CF-Connecting-IP` value as the client address in place of the edge address. Cloudflare sets that header itself
+on every request it forwards, so a visitor can't choose it. In every other case nothing changes:
+
+- A request from any other address (for example one sent straight to the server) is counted under the address
+  Traefik saw, and its `CF-Connecting-IP` is ignored.
+- A request from Cloudflare without exactly one valid address in `CF-Connecting-IP` is counted under the edge
+  address, as before.
+- A malformed list turns the check off and the console logs `LOGBIRD_CLOUDFLARE_RANGES has an invalid range`.
+  Each range needs a prefix length, and `/0` is refused.
+- An empty list is the default behavior, for installs that don't use Cloudflare.
+
+Limits:
+
+- The check shows that a request came through Cloudflare's network, not that it came through your zone.
+  Binding the origin to one zone needs Cloudflare Authenticated Origin Pulls on the Traefik router, which is
+  a separate infrastructure step that Logbird doesn't configure.
+- Traefik has to see Cloudflare's address as the connection's source. If it sees a Docker gateway address
+  instead (this can happen for IPv6 without `ip6tables`), those requests stay grouped under that address. Fix
+  the source address on the host; don't add the gateway to the list.
+- When Cloudflare changes its ranges, requests from a range that isn't listed fall back to the edge address
+  until you update the list. Nothing becomes less strict.
+
+Check it after the deploy, from one operator host:
+
+1. Within one minute, send three `POST /api/session/sign-out` requests to the public origin with no cookie and
+   with `Origin` set to the public origin. Each answers 401 and counts against the auth limit without sending
+   mail or touching a session. (`POST /api/auth/sign-out` answers 409 and is counted the same way.)
+2. On the server, list the limiter keys of that minute:
+   `docker exec <redis container> redis-cli --scan --pattern '{logbird}:rate:auth:POST:*'`. The keys hold a
+   SHA-256 of the address, never the address. Your three requests must share one key with the value 3
+   (`redis-cli get '<key>'`). Several keys with the value 1 mean the edge address is still in use: check the
+   ranges, the image version and the console's log.
+3. Repeat from a second, independently routed host. It must get its own key.
+4. Send one more request from the first host straight to the server's address (`curl --resolve`), with a
+   documentation address such as `203.0.113.9` in `CF-Connecting-IP`. It must be counted under the host's own
+   address: no key may end in the SHA-256 of the address you made up (`printf '%s' 203.0.113.9 | sha256sum`)
+   followed by the window number.
+
+Don't lower the limits or delete limiter keys for the check. This procedure has not been run on the hosted
+instance yet.
+
 ## Hosted marketing site (logbird.joodlab.com only)
 
 The console remains the public front door. Set `LOGBIRD_SITE_URL=http://logbird-site:4620`
@@ -112,7 +173,9 @@ Create a separate Docker Compose resource using `/docker-compose.site.yml`, with
 no public domain or host ports. Set its `WEB_*` build variables (the site URL is
 `https://logbird.joodlab.com`, and so is `WEB_APP_URL`: the console origin, the site
 links `/login` itself), SMTP settings and
-`WEB_TRUST_PROXY` for the actual proxy chain. The named `/data` volume holds waitlist
+`WEB_TRUST_PROXY` for the actual proxy chain (the console applies
+[`LOGBIRD_CLOUDFLARE_RANGES`](#behind-cloudflare-client-addresses) to the site's requests too, so the
+count stays the same behind Cloudflare). The named `/data` volume holds waitlist
 submissions; preserve it across redeploys. The privacy policy and terms name the
 operator from `WEB_ORG_NAME`, `WEB_PRIVACY_EMAIL`, `WEB_LEGAL_ADDRESS`,
 `WEB_GOVERNING_LAW`, `WEB_HOSTING_PROVIDER`, `WEB_EMAIL_PROVIDER` and

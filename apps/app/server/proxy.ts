@@ -1,13 +1,37 @@
+import type { BlockList } from 'node:net';
 import { defineEventHandler, proxyRequest } from 'nitro/h3';
+import { forwardedChain, parseEdgeRanges } from './edge-address';
 import { proxyDecision, referenceMethods, referenceStrippedHeaders } from './proxy-paths';
 import { siteApiMethods, siteDecision, siteMethods } from './site-paths';
 
 const consolePolicy =
   "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
 
+let edge: { value: string; ranges: BlockList | undefined } | undefined;
+/** Read at runtime like the other settings, parsed once per value. A malformed list is reported and leaves the check off. */
+function edgeRanges(): BlockList | undefined {
+  const value = process.env.LOGBIRD_CLOUDFLARE_RANGES ?? '';
+  if (edge?.value !== value) {
+    edge = { value, ranges: undefined };
+    try {
+      edge.ranges = parseEdgeRanges(value);
+    } catch (error) {
+      console.error(`${(error as Error).message}. Client addresses from Cloudflare are not used until it is corrected.`);
+    }
+  }
+  return edge.ranges;
+}
+
 export default defineEventHandler(async (event) => {
   const url = new URL(event.req.url);
   const decision = proxyDecision(url.pathname, event.req.method);
+  const clientChain = () =>
+    forwardedChain({
+      forwardedFor: event.req.headers.get('x-forwarded-for'),
+      peer: event.req.ip,
+      connectingIp: event.req.headers.get('cf-connecting-ip'),
+      ranges: edgeRanges(),
+    });
   // Nitro applies route rules after middleware. Stage the console policy here so
   // a successful site response can keep its own page-specific script hashes.
   if (url.pathname !== '/docs' && !event.res.headers.has('content-security-policy')) {
@@ -33,10 +57,9 @@ export default defineEventHandler(async (event) => {
       const target = new URL(site);
       target.pathname = url.pathname;
       target.search = url.search;
-      const forwardedFor = event.req.headers.get('x-forwarded-for');
-      const peer = event.req.ip;
+      const chain = clientChain();
       const response = await proxyRequest(event, target.href, {
-        headers: peer ? { 'x-forwarded-for': forwardedFor ? `${forwardedFor}, ${peer}` : peer } : undefined,
+        headers: chain ? { 'x-forwarded-for': chain } : undefined,
         filterHeaders: [...referenceStrippedHeaders],
         locationRewrite: false,
         timeout: 5000,
@@ -70,14 +93,14 @@ export default defineEventHandler(async (event) => {
   target.pathname = url.pathname;
   target.search = url.search;
   // The console is a trusted hop in front of the API: append the address it saw (browser or upstream proxy), as
-  // a reverse proxy would. Only X-Forwarded-For: X-Forwarded-Proto/Host from an outer proxy must survive.
-  const forwardedFor = event.req.headers.get('x-forwarded-for');
-  const peer = event.req.ip;
+  // a reverse proxy would (see edge-address.ts for the Cloudflare case). Only X-Forwarded-For: X-Forwarded-Proto/Host
+  // from an outer proxy must survive.
+  const chain = clientChain();
   // The API stores the client's User-Agent on audit events (as the SDK when X-Logbird-SDK is absent). Forward it
   // exactly, and an empty one when the client sent none: otherwise the fetch under proxyRequest adds its own
   // (`node`), and an event would claim a client that never sent it.
   const headers: Record<string, string> = { 'user-agent': event.req.headers.get('user-agent') ?? '' };
-  if (peer) headers['x-forwarded-for'] = forwardedFor ? `${forwardedFor}, ${peer}` : peer;
+  if (chain) headers['x-forwarded-for'] = chain;
   return proxyRequest(event, target.href, {
     headers,
     // The reference is public: never pass the console session or an API key along with it.

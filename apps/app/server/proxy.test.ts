@@ -338,3 +338,71 @@ describe('identity headers reach ingest exactly as the client sent them', () => 
     expect(seen[1]?.['user-agent']).toBe('curl/8.9.1');
   });
 });
+
+describe('client address behind Cloudflare and a proxy that does not trust forwarded headers', () => {
+  // 198.51.100.0/24 stands in for Cloudflare's ranges, 10.0.1.5 for the proxy in front of the console.
+  const behindProxy = new H3()
+    .use((event) => {
+      event.req.ip = '10.0.1.5';
+    })
+    .use(handler);
+  const signOut = async (headers: Record<string, string>) => {
+    await behindProxy.fetch(new Request('https://console.logbird.test/api/session/sign-out', { method: 'POST', headers }));
+    return captured.at(-1)?.headers.get('x-forwarded-for');
+  };
+  /** The entry the API reads with TRUST_PROXY=2 (apps/server/src/client-address.ts). */
+  const apiClient = (forwarded: string | null | undefined) => forwarded?.split(', ').at(-2);
+
+  it('by default, one visitor through two Cloudflare edges is two clients, and CF-Connecting-IP is ignored', async () => {
+    const first = await signOut({ 'x-forwarded-for': '198.51.100.7', 'cf-connecting-ip': '203.0.113.9' });
+    const second = await signOut({ 'x-forwarded-for': '198.51.100.88', 'cf-connecting-ip': '203.0.113.9' });
+    expect([first, second]).toEqual(['198.51.100.7, 10.0.1.5', '198.51.100.88, 10.0.1.5']);
+  });
+
+  it('with the ranges set, one visitor through two Cloudflare edges is one client', async () => {
+    vi.stubEnv('LOGBIRD_CLOUDFLARE_RANGES', '198.51.100.0/24');
+    const first = await signOut({ 'x-forwarded-for': '198.51.100.7', 'cf-connecting-ip': '203.0.113.9' });
+    const second = await signOut({ 'x-forwarded-for': '198.51.100.88', 'cf-connecting-ip': '203.0.113.9' });
+    expect([first, second]).toEqual(['203.0.113.9, 10.0.1.5', '203.0.113.9, 10.0.1.5']);
+    expect(apiClient(first)).toBe('203.0.113.9');
+    const other = await signOut({ 'x-forwarded-for': '198.51.100.7', 'cf-connecting-ip': '203.0.113.10' });
+    expect(apiClient(other)).toBe('203.0.113.10');
+  });
+
+  it('with the ranges set, a request that did not come through Cloudflare cannot choose its address', async () => {
+    vi.stubEnv('LOGBIRD_CLOUDFLARE_RANGES', '198.51.100.0/24');
+    const direct = await signOut({ 'x-forwarded-for': '192.0.2.50', 'cf-connecting-ip': '203.0.113.9' });
+    expect(direct).toBe('192.0.2.50, 10.0.1.5');
+    expect(apiClient(direct)).toBe('192.0.2.50');
+  });
+
+  it('applies the same rule to the marketing upstream', async () => {
+    vi.stubEnv('LOGBIRD_CLOUDFLARE_RANGES', '198.51.100.0/24');
+    vi.stubEnv('LOGBIRD_SITE_URL', 'http://site.logbird.test:4620');
+    const visit = (forwardedFor: string) =>
+      behindProxy.fetch(
+        new Request('https://console.logbird.test/site-api/waitlist', {
+          method: 'POST',
+          headers: { 'x-forwarded-for': forwardedFor, 'cf-connecting-ip': '203.0.113.9' },
+          body: 'fixture',
+        }),
+      );
+    await visit('198.51.100.7');
+    await visit('192.0.2.50');
+    expect(captured.map((r) => r.headers.get('x-forwarded-for'))).toEqual(['203.0.113.9, 10.0.1.5', '192.0.2.50, 10.0.1.5']);
+  });
+
+  it('reports a malformed list once and keeps the default behaviour', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('LOGBIRD_CLOUDFLARE_RANGES', '198.51.100.0/24, 198.51.100.7');
+    try {
+      for (let i = 0; i < 2; i++) {
+        expect(await signOut({ 'x-forwarded-for': '198.51.100.7', 'cf-connecting-ip': '203.0.113.9' })).toBe('198.51.100.7, 10.0.1.5');
+      }
+      expect(reported).toHaveBeenCalledTimes(1);
+      expect(reported.mock.calls[0]?.[0]).toContain('LOGBIRD_CLOUDFLARE_RANGES has an invalid range: 198.51.100.7');
+    } finally {
+      reported.mockRestore();
+    }
+  });
+});

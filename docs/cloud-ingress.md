@@ -179,20 +179,21 @@ or codes belong in logs/receipts.
 Use two independently routed operator hosts (not two interfaces behind one NAT),
 the same non-mailing auth POST and one fixed-minute window. This test is required
 for releases and edge/proxy/rate-limit changes, not each unchanged nightly backup.
-Do not lower live limits. Use **POST `/api/auth/sign-out` with no session/cookie**
-and the valid Origin header: it exercises the shared auth limiter without sending
-mail or changing a real session. From A make `AUTH_RATE_LIMIT_PER_MINUTE + 1` calls
-and confirm Logbird's 429/Retry-After. Immediately call from B: it must reach the
-sign-out handler rather than A's limiter. Keep provider SMTP entirely out of this test.
+Do not lower live limits. Use **POST `/api/session/sign-out` with no session/cookie**
+and the valid Origin header: it answers 401 and exercises the shared auth limiter
+without sending mail or changing a real session (`/api/auth/sign-out` now answers 409).
+From A make `AUTH_RATE_LIMIT_PER_MINUTE + 1` calls
+and confirm Logbird's 429/Retry-After. Immediately call from B: it must get the
+401 rather than A's limiter. Keep provider SMTP entirely out of this test.
 
 With the Redis administrator, verify exactly two SHA256 source-address suffixes
-for that window's `{logbird}:rate:auth:POST:/api/auth/*:<digest>:<window>` keys,
+for that window's `{logbird}:rate:auth:POST:/api/session/*:<digest>:<window>` keys,
 without printing IPs, addresses or credentials. Repeat through each published node;
 forged X-Forwarded-For from A must not evade A's bucket. Record the IP-to-digest
 mapping privately. If all calls collapse to one bucket, keep the Ingress closed,
 check Local/local endpoints and TRUST_PROXY; never raise the global limit to hide it.
-All auth POSTs from one source share the `/api/auth/*` route bucket, independent of
-the concrete auth endpoint. The proposed warning is tracked in OPS-09; low traffic alone cannot
+All POSTs from one source under `/api/session/` share one route bucket, as do those
+under `/api/auth/`. The proposed warning is tracked in OPS-09; low traffic alone cannot
 diagnose a broken proxy.
 
 ## Unfence and refence

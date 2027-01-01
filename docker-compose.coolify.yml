@@ -118,6 +118,8 @@ services:
       LOGBIRD_SITE_URL: ${LOGBIRD_SITE_URL:-}
       LOGBIRD_TERMS_URL: ${LOGBIRD_TERMS_URL:-}
       LOGBIRD_PRIVACY_URL: ${LOGBIRD_PRIVACY_URL:-}
+      # Cloudflare's published ranges, only when the domain is proxied through Cloudflare: see docs/coolify.md.
+      LOGBIRD_CLOUDFLARE_RANGES: ${LOGBIRD_CLOUDFLARE_RANGES:-}
       # Declared on the service that receives the domain, as in Coolify's examples: routes the public URL to app:4600.
       SERVICE_URL_APP_4600: ${SERVICE_URL_APP_4600}
     depends_on:
