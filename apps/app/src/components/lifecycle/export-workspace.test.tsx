@@ -45,7 +45,7 @@ it('saves the archive and says how many projects it leaves out', async () => {
   });
   await start(async () => new Response('zip', { headers }));
   expect(saved).toBe('logbird-workspace-f1ca922f-e899-468f-a065-dc23cc43265e.zip');
-  expect(document.body.textContent).toContain('The events of 2 projects are not included: they need export approval.');
+  expect(document.body.textContent).toContain('Events from 2 projects need approval and were skipped.');
   expect(button('Export workspace').disabled).toBe(false);
 });
 
@@ -112,7 +112,7 @@ it('writes straight to the chosen file, without holding the archive in memory', 
   });
   expect(disk).toEqual({ content: 'part1 part2 part3 ', removed: false, aborted: false });
   expect(memory).not.toHaveBeenCalled();
-  expect(document.body.textContent).toContain('The events of 2 projects are not included');
+  expect(document.body.textContent).toContain('Events from 2 projects need approval');
 });
 
 it('leaves no partial file when the download breaks off', async () => {
@@ -120,7 +120,7 @@ it('leaves no partial file when the download breaks off', async () => {
   let sent = 0;
   const body = stream((controller) => (sent++ ? controller.error(new Error('reset')) : controller.enqueue(new Uint8Array([80, 75]))));
   await start(async () => new Response(body, { headers }));
-  expect(disk).toEqual({ content: '', removed: true, aborted: true });
+  expect(disk).toEqual({ content: '', removed: false, aborted: true });
   expect(document.body.textContent).toContain('no file was saved');
   expect(document.body.textContent).not.toContain('Workspace export ready');
 });
@@ -144,11 +144,11 @@ it('cancels while it writes, and keeps what the chosen file held before', async 
   expect(button('Export workspace').disabled).toBe(false);
 });
 
-it('removes the empty file when the server refuses', async () => {
+it('leaves an existing empty file alone when the server refuses', async () => {
   const { disk } = picker();
   const error = { code: 'export_busy', message: 'An export is already running. Finish or cancel it, then retry.' };
   await start(async () => new Response(JSON.stringify({ error }), { status: 429, headers: { 'content-type': 'application/json' } }));
-  expect(disk).toEqual({ content: '', removed: true, aborted: true });
+  expect(disk).toEqual({ content: '', removed: false, aborted: true });
   expect(document.body.textContent).toContain('An export is already running');
 });
 
@@ -161,7 +161,7 @@ it('asks the server for nothing when the dialog is closed or the file cannot be 
   const { disk } = picker({ fail: new DOMException('locked', 'NoModificationAllowedError') });
   await start(refuse, false);
   expect(document.body.textContent).toContain('could not write to that file');
-  expect(disk.removed).toBe(true);
+  expect(disk.removed).toBe(false);
   vi.stubGlobal('showSaveFilePicker', async () => {
     throw new DOMException('closed', 'AbortError');
   });
@@ -180,4 +180,11 @@ it('downloads through memory when the browser blocks its save dialog', async () 
   await start(async () => new Response('zip', { headers }));
   expect(memory).toHaveBeenCalledOnce();
   expect(document.body.textContent).toContain('Workspace export ready');
+});
+
+it('does not report a missing archive as a successful download', async () => {
+  const { disk } = picker({ before: 'existing archive' });
+  await start(async () => new Response(null, { status: 204 }));
+  expect(disk).toEqual({ content: 'existing archive', removed: false, aborted: true });
+  expect(document.body.textContent).toContain('Workspace export failed');
 });

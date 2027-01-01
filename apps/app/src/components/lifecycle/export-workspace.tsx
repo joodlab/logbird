@@ -5,13 +5,11 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { SettingsSection } from '@/components/settings-section';
 import { errorMessage, toApiError } from '@/lib/api/errors';
-import { chooseZipFile, removeEmptyFile } from './save-target';
+import { chooseZipFile } from './save-target';
 
 function excludedNote(projects: number) {
   if (!projects) return;
-  return projects === 1
-    ? 'The events of 1 project are not included: it needs export approval.'
-    : `The events of ${projects} projects are not included: they need export approval.`;
+  return `Events from ${projects} ${projects === 1 ? 'project' : 'projects'} need approval and were skipped.`;
 }
 
 function failureNote(error: unknown, started: boolean, unwritable: boolean) {
@@ -45,7 +43,8 @@ async function downloadWorkspace() {
     if (!response.ok) throw await toApiError(response);
     started = true;
     toast.loading('Downloading workspace export…', { id: notice, cancel });
-    if (file && response.body) await response.body.pipeTo(file, { signal });
+    if (!response.body) throw new Error('The archive is missing.');
+    if (file) await response.body.pipeTo(file, { signal });
     else saveFromMemory(await response.blob(), `logbird-workspace-${response.headers.get(EXPORT_ID_HEADER)}.zip`);
     toast.success('Workspace export ready', {
       id: notice,
@@ -53,9 +52,8 @@ async function downloadWorkspace() {
       description: excludedNote(Number(response.headers.get(WORKSPACE_EXPORT_EXCLUDED_HEADER))),
     });
   } catch (error) {
-    // A failed pipe has already discarded it.
+    // Abort only the draft. The picker cannot tell a new placeholder from an existing empty file.
     await file?.abort().catch(() => undefined);
-    if (handle) await removeEmptyFile(handle);
     if (signal.aborted) {
       toast.dismiss(notice);
       toast.info('Workspace export canceled');
