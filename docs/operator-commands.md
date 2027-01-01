@@ -183,6 +183,7 @@ pnpm logbird benchmark --run reads --execute         # a small one, after logbir
 | --- | --- | --- |
 | `reads` | Five timings of each read on 2,000 events, one request at a time | Yes |
 | `ingest-sdk` | One SDK process until its events are stored | No, a load run |
+| `capacity` | Concurrent writes and reads, and whether monthly limits hold exactly. See [capacity acceptance](capacity-acceptance.md) | No, a load run |
 | `scoped-reads` | p50 and p95 with and without a tenant scope | No, a load run |
 | `late-arrivals` | Insert throughput with and without the lateness rollup | No, a load run |
 | `webhook-discovery` | Finding events for 1, 10 and 100 endpoints | No, a load run |
@@ -193,8 +194,8 @@ databases you may load. To compare two runs, use the same commit, versions, even
 report: it records them.
 
 `reads` shows that the reads work and gives a baseline for the same machine. It is not a capacity figure. **No profile measures**
-concurrent users, sustained ingest with retention, history of the size you plan to keep, backup and upgrade times at that
-size, or more than one server. See [Sizing](self-hosting.md#sizing).
+sustained ingest with retention, history of the size you plan to keep, backup and upgrade times at that size, or servers on
+more than one machine. See [Sizing](self-hosting.md#sizing).
 
 ## Test these commands
 

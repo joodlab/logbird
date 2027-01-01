@@ -193,27 +193,29 @@ async function claimPhase(
     const { inserted, freshLeaseExpiresAt } = await withIngestReceiptGate(projectId, 'shared', async (tx) => {
       const acceptedAt = await ingestReceiptClock(tx, projectId);
       acceptCandidates(projectId, candidates, acceptedAt, onWarningChange);
-      const values = eventIds.flatMap((id) => {
-        const candidate = unique.get(id);
-        if (!candidate || cached.has(id)) return [];
-        const { row } = candidate;
-        const legacy = stored.get(id);
-        return [
-          {
-            eventId: id,
-            fingerprint: legacy?.fingerprint ?? fingerprint(row),
-            receivedAt: legacy?.receivedAt ?? acceptedAt,
-            eventAt: legacy?.eventAt ?? new Date(row.timestamp),
-            confirmedAt: legacy ? new Date() : null,
-          },
-        ];
-      });
-      // Start the local send budget before requesting the claim. The database stamps ownership after this point.
-      return withEventQuota(tx, organizationId, projectId, acceptedAt, async () => {
+      const claim = async () => {
+        const values = eventIds.flatMap((id) => {
+          const candidate = unique.get(id);
+          if (!candidate || cached.has(id)) return [];
+          const { row } = candidate;
+          const legacy = stored.get(id);
+          return [
+            {
+              eventId: id,
+              fingerprint: legacy?.fingerprint ?? fingerprint(row),
+              receivedAt: legacy?.receivedAt ?? acceptedAt,
+              eventAt: legacy?.eventAt ?? new Date(row.timestamp),
+              confirmedAt: legacy ? new Date() : null,
+            },
+          ];
+        });
+        // Start the local send budget before requesting the claim. The database stamps ownership after this point.
         const freshLeaseExpiresAt = Date.now() + INGEST_CLAIM_LEASE_MS;
         const inserted = await claimIngestReceipts(projectId, organizationId, values, tx);
         return { result: { inserted, freshLeaseExpiresAt }, added: inserted.filter((receipt) => !receipt.confirmedAt).length };
-      });
+      };
+      const newIds = eventIds.filter((id) => !cached.has(id) && !stored.has(id));
+      return withEventQuota(tx, organizationId, projectId, acceptedAt, claim, newIds);
     });
     for (const receipt of inserted) owned.set(receipt.eventId, receipt);
     let leaseExpiresAt = inserted.some((receipt) => !receipt.confirmedAt) ? freshLeaseExpiresAt : Number.POSITIVE_INFINITY;

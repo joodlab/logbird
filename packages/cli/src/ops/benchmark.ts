@@ -31,6 +31,13 @@ export const PROFILES: Profile[] = [
     load: true,
   },
   {
+    name: 'capacity',
+    measures: 'Times and events per second of concurrent writes and reads on two API processes, and whether monthly limits hold exactly',
+    needs: 'Running local databases, Mailpit and 5 GiB of free memory. It makes its own scratch databases and removes them',
+    command: 'node --env-file=.env --import tsx scripts/capacity.ts',
+    load: true,
+  },
+  {
     name: 'scoped-reads',
     measures: 'p50 and p95 of search, detail, facets and export, with and without a tenant scope',
     needs: 'At least 100,000 events of free capacity. It removes its own project afterwards',
@@ -60,12 +67,13 @@ export const PROFILES: Profile[] = [
   },
 ];
 const UNMEASURED = [
-  'concurrent users and concurrent ingest',
   'sustained ingest and retention deletes under load',
   'history of the size you plan to keep',
   'backup, restore and upgrade times at that size',
-  'more than one server, or storage other than this machine’s',
+  'servers and storage on more than one machine',
 ];
+/** What `reads` leaves out besides. */
+const UNMEASURED_BY_READS = ['concurrent users and concurrent ingest', ...UNMEASURED];
 const FIXTURE = { project: 'seed-staydesk-dev', events: 2000 };
 
 export function listProfiles(): OpsReport {
@@ -160,11 +168,11 @@ export async function runBenchmark(target: Target, run: Shell, options: { profil
     executed: true,
     plan,
     checks,
-    data: { conditions, measured, unmeasured: UNMEASURED },
+    data: { conditions, measured, unmeasured: UNMEASURED_BY_READS },
     next: [
       `Profile small-fixture: ${stored} events, one request at a time, ClickHouse ${conditions.clickhouse}, ${conditions.machine.cpu}, ${conditions.machine.threads} threads.`,
       'This checks that the reads work and gives a baseline for the same machine. It is not a capacity figure.',
-      `Not measured: ${UNMEASURED.join('; ')}.`,
+      `Not measured: ${UNMEASURED_BY_READS.join('; ')}.`,
     ],
   });
 }

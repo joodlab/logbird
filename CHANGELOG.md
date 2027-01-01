@@ -6,7 +6,11 @@
 
 - Behind Cloudflare and a proxy that doesn't trust forwarded headers (Coolify's default), set `LOGBIRD_CLOUDFLARE_RANGES` on the console so rate limits and audit context use the visitor's address, not a Cloudflare edge address that changes between requests. Off by default. [Behind Cloudflare](docs/coolify.md#behind-cloudflare-client-addresses)
 - Sign-in codes are limited to 10 requests per hour, 30 per day and 20 verification attempts per hour for each email address across API replicas. Requests over the limit return 429 with `Retry-After`. These routes require JSON. [Configure sign-in code limits](docs/self-hosting.md#sign-in-code-budgets) (#154)
-- Owners can download a [workspace export](docs/workspace-export.md) under **Workspace settings** ? **General**. The ZIP includes events with original payloads, settings, saved views, members and workspace activity. The manifest identifies projects whose events need approval and were omitted. (#50)
+- Owners can download a [workspace export](docs/workspace-export.md) under **General** in **Workspace settings**. The ZIP includes events with original payloads, settings, saved views, members and workspace activity. The manifest identifies projects whose events need approval and were omitted. (#50)
+- At the monthly event limit, Logbird rejects new batches before reserving storage for them. This reduces delays for other workspaces. [At the limit](docs/usage-and-limits.md#at-the-limit)
+- Logbird checks the monthly event limit before replacing sample data.
+- A server with plans turned on logs `usage.plan_not_configured` at startup when workspaces have a plan that is not in `WORKSPACE_PLANS`, because such a plan limits nothing. [Plans](docs/usage-and-limits.md#plans)
+- In a checkout, `pnpm capacity` checks usage counts and limits under a bounded load of fictional events and reports times. [Capacity and quota acceptance](docs/capacity-acceptance.md)
 
 ## 0.7.0
 

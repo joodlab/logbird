@@ -14,7 +14,7 @@ import { ingest } from './ingest';
 import { serveMetrics } from './metrics';
 import { startAuditDrainer } from './outbox-delivery';
 import { rateLimitStore } from './rate-limit';
-import { requestCounts } from './usage-metering';
+import { requestCounts, warnAboutUnconfiguredPlans } from './usage-metering';
 import { startWorkspaceDeletionRunner } from './workspace-deletion';
 
 // Before accepting requests: an unsupported ClickHouse fails here, naming its version, not on the first read (#268).
@@ -43,6 +43,8 @@ await loadGeoIp(env.GEOIP_DATABASE_PATH);
 // Registered before serving, in order with the worker's destructive fence (#391).
 const heartbeat = startServerHeartbeat({ version: manifest.version });
 if (!(await heartbeat.admitted)) throw new Error('The API server was stopped before it was admitted to serve.');
+
+await warnAboutUnconfiguredPlans();
 
 const server = serve({ fetch: app.fetch, port: env.PORT }, () =>
   console.log(JSON.stringify({ level: 'info', event: 'server.ready', port: env.PORT })),
