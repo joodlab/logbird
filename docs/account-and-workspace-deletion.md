@@ -103,7 +103,8 @@ This removes one of them. It takes the project lock, checks again that Postgres 
 refuses if the number of events differs from `N`, the number the dry run listed.
 
 **Removal only works on test databases for now:** both servers must be local and both database names must contain
-`scratch`. Nothing removes orphaned events by itself, at startup or on upgrade.
+`scratch`. Use the same [connection restrictions as deletion replay](#rehearse-reconciliation-on-an-isolated-restore).
+Nothing removes orphaned events by itself, at startup or on upgrade.
 
 ## Backups
 
@@ -127,6 +128,10 @@ Switch to the **isolated restore**. The rehearsal requires local Postgres and Cl
 both names. Verify the restored pair, migrations, project ownership and raw and derived counts against the
 [backup checkpoints](backup-disaster-recovery.md). Use the maintenance identity with full table visibility.
 Set `DATABASE_URL`, `CLICKHOUSE_URL`, `CLICKHOUSE_DATABASE`, `CLICKHOUSE_USER` and `CLICKHOUSE_PASSWORD` for this pair.
+Use plain database names containing only letters, digits, underscores and hyphens. Set the Postgres host and port
+in the URL authority and the database in its path. The only accepted query options are `connection_limit`,
+`sslmode` and `application_name`. Unset `PGOPTIONS` and avoid relying on `PGPORT`. Use a ClickHouse HTTP(S)
+origin without a database path or query options. These restrictions also apply to orphan removal.
 Keep the API, workers and other writers stopped. Use a single operator.
 
 ```sh
@@ -139,8 +144,10 @@ For the second command use the digest from that reviewed plan. It binds those ta
 It cannot authenticate the source or detect every missing receipt. The tool refuses conflicting receipts, missing
 event tables and [orphaned streams](#find-orphaned-events). Never infer ownership of an orphan from a name or slug.
 
-Replay uses the original requester's restored owner role, checks safeguards and closes each workspace before purging it.
-It preserves the request ID and time, recomputes progress from restored projects and checks the stored rows.
+Creating a deletion requires the original requester's restored owner role. An already accepted, unfinished deletion
+can resume after that person leaves or deletes their account. The request ID, workspace, requester, request time
+and workspace closing time must match. Every purge still checks safeguards. Live requests still require an owner.
+Replay preserves the request ID and time, recomputes progress from restored projects and checks the stored rows.
 Accounts follow only after all workspaces finish. The last-owner rule still applies. Replay keeps the original
 account receipt time and sends no email or synthetic member activity. IDs already absent are skipped. Retain the
 external inventory for older restores even when the restored database has no row for an ID.

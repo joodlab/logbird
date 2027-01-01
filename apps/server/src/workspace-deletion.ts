@@ -41,23 +41,34 @@ export const serializeWorkspaceDeletion = (row: WorkspaceDeletion) =>
  */
 export async function requestWorkspaceDeletion(
   input: { organizationId: string; userId: string; confirm: string | undefined },
-  restoredReceipt?: Pick<WorkspaceDeletion, 'id' | 'requestedAt'>,
+  restoredReceipt?: Pick<WorkspaceDeletion, 'id' | 'organizationId' | 'requestedById' | 'requestedAt'>,
 ) {
   const { organizationId, userId } = input;
   return prisma.$transaction(async (tx) => {
     // Waits for every insert the triggers guard (they hold this row FOR KEY SHARE), so the reads below see them.
-    const [workspace] = await tx.$queryRaw<{ slug: string }[]>`SELECT slug FROM organization WHERE id=${organizationId} FOR UPDATE`;
-    const member = await tx.member.findFirst({ where: { organizationId, userId }, select: { role: true } });
-    if (!workspace || !member || !hasWorkspaceRole(member.role, ['owner'])) throw new ApiError(403, 'forbidden', 'Workspace owner access required.');
-    if (input.confirm !== workspace.slug)
-      throw new ApiError(422, 'confirmation_required', 'Type the workspace slug to delete the workspace and everything in it.');
+    const [workspace] = await tx.$queryRaw<{ slug: string; deletionRequestedAt: Date | null }[]>`
+      SELECT slug, "deletionRequestedAt" FROM organization WHERE id=${organizationId} FOR UPDATE`;
+    if (!workspace) throw new ApiError(403, 'forbidden', 'Workspace owner access required.');
     const unfinished = await tx.workspaceDeletion.findUnique({ where: { organizationId } });
-    if (unfinished) {
+    if (restoredReceipt && (restoredReceipt.organizationId !== organizationId || restoredReceipt.requestedById !== userId))
+      throw new Error('Restored workspace deletion conflicts with the inventory.');
+    if (restoredReceipt && unfinished) {
+      // Acceptance is permanent. The requester may have deleted their own account since the fence was committed.
       if (
-        restoredReceipt &&
-        (unfinished.id !== restoredReceipt.id || unfinished.requestedById !== userId || +unfinished.requestedAt !== +restoredReceipt.requestedAt)
+        unfinished.status === 'completed' ||
+        workspace.deletionRequestedAt?.getTime() !== +unfinished.requestedAt ||
+        unfinished.id !== restoredReceipt.id ||
+        unfinished.requestedById !== userId ||
+        +unfinished.requestedAt !== +restoredReceipt.requestedAt
       )
         throw new Error('Restored workspace deletion conflicts with the inventory.');
+    } else {
+      const member = await tx.member.findFirst({ where: { organizationId, userId }, select: { role: true } });
+      if (!member || !hasWorkspaceRole(member.role, ['owner'])) throw new ApiError(403, 'forbidden', 'Workspace owner access required.');
+    }
+    if (input.confirm !== workspace.slug)
+      throw new ApiError(422, 'confirmation_required', 'Type the workspace slug to delete the workspace and everything in it.');
+    if (unfinished) {
       // A runner that holds the lease keeps it; otherwise the deletion is due now, with a fresh set of attempts.
       await tx.workspaceDeletion.updateMany({
         where: { id: unfinished.id, status: { in: ['pending', 'failed'] } },

@@ -16,9 +16,7 @@ const inventory = z.strictObject({
 });
 
 async function checkStores() {
-  assertScratchServices();
-  const postgres = new URL(process.env.DATABASE_URL ?? '');
-  const clickhouse = new URL(process.env.CLICKHOUSE_URL ?? '');
+  const { postgres, clickhouse } = assertScratchServices();
   const [pg] = await prisma.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
   const ch = (await (await maintenanceClickhouse.query({ query: 'SELECT currentDatabase()', format: 'TabSeparatedRaw' })).text()).trim();
   if (pg?.name !== postgres.pathname.slice(1) || ch !== process.env.CLICKHOUSE_DATABASE)
@@ -27,7 +25,7 @@ async function checkStores() {
   const required = ['events', 'event_ids', 'events_by_minute', 'entities', 'attribute_keys', 'events_lateness_by_hour'];
   if (required.some((table) => !tables.includes(table)) || (await findOrphanedStreams()).length)
     throw new Error('Missing tables or orphaned streams. Check the restore pair and run pnpm orphans before proceeding.');
-  return { postgres: `${postgres.host}/${pg.name}`, clickhouse: `${clickhouse.host}/${ch}` };
+  return { postgres: `${postgres.hostname}:${postgres.port || '5432'}/${pg.name}`, clickhouse: `${clickhouse.origin}/${ch}` };
 }
 
 /** Only on a fenced, migrated restore. Confirm the reviewed inventory against this particular pair of databases. */

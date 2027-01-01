@@ -12,7 +12,7 @@ import { type EvidenceFixture, evidenceFixture, type Person } from './evidence-f
 import { assertScratchServices } from './orphans';
 import { projectScopedTables, quoteIdentifier } from './project-emptiness';
 import { drainTestAudit } from './test-audit';
-import { runWorkspaceDeletion } from './workspace-deletion';
+import { requestWorkspaceDeletion, runWorkspaceDeletion } from './workspace-deletion';
 
 const mail = vi.hoisted(() => {
   process.env.AUTH_RATE_LIMIT_PER_MINUTE = '10000';
@@ -73,6 +73,36 @@ const confirm = (person: Person, body: { email: string; code: string }) => {
 };
 const refusal = async (response: Response) => ({ status: response.status, code: (await response.json()).error?.code as string });
 const owners = (org: string) => prisma.member.count({ where: { organizationId: org, role: 'owner' } });
+
+it.runIf(process.env.LOGBIRD_DELETION_DRILL === '1')('replays verified unfinished deletion after the requester deletes their account', async () => {
+  assertScratchServices();
+  expect(await captureDeletions()).toEqual({ workspaces: [], accounts: [] });
+  const f = await workspace(['owner', 'owner', 'member']);
+  const [owner, coOwner, member] = f.people as [Person, Person, Person];
+  const request = { organizationId: f.org, userId: owner.id, confirm: f.org };
+  const outsider = { ...request, userId: member.id };
+  await expect(
+    requestWorkspaceDeletion(outsider, { id: randomUUID(), organizationId: f.org, requestedById: member.id, requestedAt: new Date() }),
+  ).rejects.toMatchObject({ code: 'forbidden' });
+  const accepted = await requestWorkspaceDeletion(request);
+  expect((await confirm(owner, await codeFor(owner))).status).toBe(200);
+  expect(await prisma.member.count({ where: { userId: owner.id } })).toBe(0);
+  await expect(requestWorkspaceDeletion(request)).rejects.toMatchObject({ code: 'forbidden' });
+  for (const change of [{ id: randomUUID() }, { requestedAt: new Date(+accepted.requestedAt + 1) }])
+    await expect(requestWorkspaceDeletion(request, { ...accepted, ...change })).rejects.toThrow(/conflicts/);
+  await expect(requestWorkspaceDeletion({ ...request, userId: coOwner.id }, { ...accepted, requestedById: coOwner.id })).rejects.toThrow(/conflicts/);
+  // A receipt alone must not authorize a purge of a workspace restored without its closing fence.
+  await prisma.organization.update({ where: { id: f.org }, data: { deletionRequestedAt: null } });
+  await expect(requestWorkspaceDeletion(request, accepted)).rejects.toThrow(/conflicts/);
+  await prisma.organization.update({ where: { id: f.org }, data: { deletionRequestedAt: accepted.requestedAt } });
+  const raw = JSON.stringify(await captureDeletions());
+  const plan = await reconcileDeletions(raw);
+  expect(plan).toMatchObject({ workspaceIds: [f.org], userIds: [] });
+  await reconcileDeletions(raw, plan.digest);
+  expect(await prisma.workspaceDeletion.findUnique({ where: { id: accepted.id } })).toMatchObject({ status: 'completed', requestedById: owner.id });
+  expect(await prisma.organization.count({ where: { id: f.org } })).toBe(0);
+  expect(await prisma.user.count({ where: { id: coOwner.id } })).toBe(1);
+});
 
 it.runIf(process.env.LOGBIRD_DELETION_DRILL === '1')(
   'replays verified removals after restoring both stores, including a blocked purge and retry',
