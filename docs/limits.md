@@ -115,6 +115,15 @@ Per minute, fixed windows, with `RateLimit-*` headers on authenticated answers a
 
 Public limits fail open when Redis is unavailable: the request goes through without `RateLimit-*` headers.
 
+Signing in to the console has limits of its own, which fail closed (503 `rate_limit_unavailable`) when Redis is
+unavailable. See [sign-in code budgets](self-hosting.md#sign-in-code-budgets).
+
+| Bucket | Default | Variable |
+| --- | --- | --- |
+| Sign-in and session changes, per client address | 30 requests per minute | `AUTH_RATE_LIMIT_PER_MINUTE` |
+| Sign-in codes requested, per email address | 10 per hour, 30 per day | `AUTH_OTP_SENDS_PER_ADDRESS_PER_HOUR`, `AUTH_OTP_SENDS_PER_ADDRESS_PER_DAY` |
+| Sign-in codes tried, per email address | 20 per hour | `AUTH_OTP_ATTEMPTS_PER_ADDRESS_PER_HOUR` |
+
 ### Monthly limits
 
 None by default. An operator can limit the events a workspace stores and the queries it runs per month. Past a limit the

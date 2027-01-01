@@ -17,6 +17,10 @@ export const env = createEnv({
     TRUSTED_ORIGINS: z.string().default(''),
     /** Auth calls per peer; public authentication failures per peer; valid public calls per project and kind. */
     AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(30),
+    /** One-time codes per email address, whatever client asks: requested per hour and per day, tried per hour (otp-budget.ts). */
+    AUTH_OTP_SENDS_PER_ADDRESS_PER_HOUR: z.coerce.number().int().min(1).default(10),
+    AUTH_OTP_SENDS_PER_ADDRESS_PER_DAY: z.coerce.number().int().min(1).default(30),
+    AUTH_OTP_ATTEMPTS_PER_ADDRESS_PER_HOUR: z.coerce.number().int().min(1).default(20),
     PUBLIC_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(600),
     INGEST_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(3000),
     READ_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(1200),

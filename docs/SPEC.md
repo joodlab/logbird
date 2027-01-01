@@ -1000,6 +1000,13 @@ email invitations and active invite links limited to the address's domain, and w
 `GET /api/signup-mode` (no session needed) tells the console the mode (`open|restricted`) and, signed in, whether the
 caller may create a workspace; it never lists the domains. The login, join and invite-link copy and onboarding follow it (#355).
 
+Two limits guard the OTP routes, both in Redis and shared by every replica. `AUTH_RATE_LIMIT_PER_MINUTE` counts
+state-changing auth requests per client address (`apps/server/src/rate-limit.ts`). Per-address budgets
+(`apps/server/src/otp-budget.ts`, #154) count codes requested per hour and day and codes tried per hour for one email
+address, whichever client asks, keyed by an HMAC of the address. Past a budget every OTP route answers 429
+`rate_limited` before anything is looked up, so the answer is the same for known, unknown and refused addresses. OTP
+routes accept only JSON bodies. See [sign-in code budgets](self-hosting.md#sign-in-code-budgets).
+
 ### 7.1 Console authorization
 
 The explicit mutation policy is `apps/server/src/middlewares/require-role.ts`.

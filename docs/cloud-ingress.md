@@ -185,6 +185,7 @@ without sending mail or changing a real session (`/api/auth/sign-out` now answer
 From A make `AUTH_RATE_LIMIT_PER_MINUTE + 1` calls
 and confirm Logbird's 429/Retry-After. Immediately call from B: it must get the
 401 rather than A's limiter. Keep provider SMTP entirely out of this test.
+Sign-out sends no email address, so this check does not exercise the [sign-in code budgets](self-hosting.md#sign-in-code-budgets).
 
 With the Redis administrator, verify exactly two SHA256 source-address suffixes
 for that window's `{logbird}:rate:auth:POST:/api/session/*:<digest>:<window>` keys,

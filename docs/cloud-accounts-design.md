@@ -116,10 +116,11 @@ an explicit status/error/retry flow, not an immediate success toast on enqueue.
 
 Current protections: hashed OTP storage, a ten-minute OTP expiry, dependency-level
 attempt counting, and a shared Redis per-peer auth request limit. Better-auth's own
-limiter is disabled because the API uses Redis. Missing controls: per-email send
-budgets, configurable disposable-domain rejection for new accounts and a server
-verified CAPTCHA hook. Add shared limits across replicas with hashed identifiers;
-the mailer must not run after a denial. Existing accounts must remain able to sign
+limiter is disabled because the API uses Redis. Per-address budgets for requesting
+and trying codes are shared across replicas with hashed identifiers, and the mailer
+does not run after a denial ([sign-in code budgets](self-hosting.md#sign-in-code-budgets)).
+Missing controls: configurable disposable-domain rejection for new accounts and a
+server verified CAPTCHA hook. Existing accounts must remain able to sign
 in when a domain is later blocked. Preserve generic responses where needed to
 avoid account enumeration. CAPTCHA failure/unavailability must not be accepted as
 success when protection is enabled. Keep local Mailpit fixtures usable with the
