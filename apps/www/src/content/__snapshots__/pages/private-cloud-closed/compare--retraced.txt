@@ -44,7 +44,7 @@ Retention
 Per project, 7 days to 10 years; hourly permanent deletion with a preview
 No retention setting in the documented configuration [S13]
 Customer-facing viewer
-History views for plain JavaScript, React and Vue. The history views are not on npm.
+History views for plain JavaScript, React and Vue. Install @logbird/embed from npm.
 Embeddable React viewer (@retracedhq/logs-viewer) with viewer tokens for one group. The docs say it needs a React site [S14]
 Programmatic read
 GET /v1/events with a project read key
@@ -95,7 +95,7 @@ Retraced
 No retention setting in the documented configuration [S13]
 Customer-facing viewer
 Logbird
-History views for plain JavaScript, React and Vue. The history views are not on npm.
+History views for plain JavaScript, React and Vue. Install @logbird/embed from npm.
 Retraced
 Embeddable React viewer (@retracedhq/logs-viewer) with viewer tokens for one group. The docs say it needs a React site [S14]
 Programmatic read
@@ -119,7 +119,7 @@ v0.7.0, 27 Dec 2026; first release v0.1.0, 9 Nov 2026
 Retraced
 v1.13.1, 6 Nov 2024; latest commit on main 26 Aug 2025; not archived [S16, S17]
 When to choose Retraced
-You want a published viewer to embed in your React app, so customers can search and export their own events.
+You want a React viewer with an export button, so customers can search and export their own events.
 Your customers' IT teams need a programmatic API of their own to pull their events.
 You prefer Apache-2.0, or you already run Postgres and Elasticsearch and want the audit log there too.
 You want a project with a longer release history. Logbird's first release was v0.1.0, on 9 Nov 2026.

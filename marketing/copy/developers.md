@@ -233,10 +233,10 @@ Page text renders from `apps/www/src/content/developers.ts`; edit it there. This
   - **Nuxt** (`@logbird/nuxt`): a Nitro plugin adds `event.context.audit`. A built-in history route denies every
     request until your `authorize(event, query)` hook returns a trusted query. `pnpm add @logbird/sdk @logbird/nuxt` ·
     Node 20.19 or later in 20.x, or 22.12 or later.
-- **small print under the list:** "All four integrations ship as ES modules on npm. Your framework may require a newer Node version." The server integrations are installed beside
+- **small print under the list:** "These integrations ship as ES modules on npm. Your framework may require a newer Node version." The server integrations are installed beside
   `@logbird/sdk` because the application imports from it (the `Logbird` client; `trailQuery` in a Nuxt hooks file).
   Node floors are each package's `engines.node`; no version numbers and no peer ranges on the page.
-  <!-- source: packages/integrations/{hono,tanstack-start,vue,nuxt}/package.json (`engines.node`, `type: module`); all four verified public on npm by the maintainer, 2026-12-14. @logbird/prisma is not on npm and is not mentioned. -->
+  <!-- source: packages/integrations/{hono,tanstack-start,vue,nuxt}/package.json (`engines.node`, `type: module`); all four verified public on npm by the maintainer, 2026-12-14. -->
 - **limit line:** There are no Express, Next.js, Laravel or Django integrations. Use the TypeScript SDK or plain HTTP from
   those stacks. <!-- source: docs/integrations.md (intro). Not on docs/roadmap.md, so not called planned. -->
 - **visual:** code sample

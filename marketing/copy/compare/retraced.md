@@ -16,7 +16,7 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
 - **body:** Retraced is an open-source audit log service from Replicated and BoxyHQ. It has an API to send events,
   a React viewer where your customers can search and export their own events, and an Enterprise API their IT teams
   can read events from. It runs on Postgres with optional Elasticsearch, and you deploy it yourself. Retraced's
-  viewer is published on npm. Logbird's embeddable history views are not in a published release yet. [S1, S2, S3,
+  viewer is published on npm. Logbird's history views are on npm as `@logbird/embed`. [S1, S2, S3,
   S4, S14]
 - **visual:** none
 
@@ -33,8 +33,7 @@ Page text renders from `apps/www/src/content/comparisons.ts` (the facts and sour
 - **id:** `choose-retraced`
 - **heading:** When to choose Retraced
 - **bullets:**
-  - You want a **published viewer to embed in your React app**, so customers can search and export their own
-    events.
+  - You want a **React viewer with an export button**, so customers can search and export their own events.
   - Your customers' IT teams need a **programmatic API of their own** to pull their events.
   - You prefer **Apache-2.0**, or you already run Postgres and Elasticsearch and want the audit log there too.
   - You want a project with **a longer release history**. Logbird's first release was v`<first release>`, on

@@ -314,7 +314,7 @@ export const developers = {
         install: '`pnpm add @logbird/sdk @logbird/nuxt`, Node 20.19 or later in 20.x, or 22.12 or later',
       },
     ],
-    installNote: 'All four integrations ship as ES modules on npm. Your framework may require a newer Node version.',
+    installNote: 'These integrations ship as ES modules on npm. Your framework may require a newer Node version.',
   },
   workers: {
     title: 'Keep the actor when the work moves to a queue.',

@@ -77,7 +77,7 @@ describe('source availability (WEB_GITHUB_PUBLIC)', () => {
     expect(cells).toContain('MIT; source opens publicly soon');
     expect(cells).toContain('Self-hosted when the source opens (MIT); Logbird Cloud waitlist');
     expect(cells).not.toMatch(/Self-hosted, MIT;|source on GitHub/);
-    expect(cells).toContain('The history views are not on npm.');
+    expect(cells).toContain('Install `@logbird/embed` from npm.');
     expect(cells).not.toContain('source checkout');
     expect(page('/open-source').description).toMatch(/opens publicly soon\.$/);
   });
@@ -94,7 +94,7 @@ describe('source availability (WEB_GITHUB_PUBLIC)', () => {
     expect(findSourcePhrases(cells, SOURCE_STATE_PHRASES)).toEqual([]);
     expect(findSourcePhrases(descriptions, SOURCE_STATE_PHRASES)).toEqual([]);
     expect(cells).toContain('MIT; source on GitHub');
-    expect(cells).toContain('Install `@logbird/embed` from the GitHub release.');
+    expect(cells).toContain('Install `@logbird/embed` from npm.');
     expect(cells).toContain('Self-hosted, MIT; Logbird Cloud waitlist');
     expect(page('/open-source').description).toBe(
       'The Logbird product is MIT-licensed: API, console, worker, SDK and integrations, in one repository on GitHub.',

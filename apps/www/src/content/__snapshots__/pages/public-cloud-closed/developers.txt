@@ -188,7 +188,7 @@ pnpm add @logbird/vue, Node 20 or later
 Nuxt @logbird/nuxt
 A Nitro plugin adds event.context.audit. A built-in history route denies every request until your authorize(event, query) hook returns a trusted query.
 pnpm add @logbird/sdk @logbird/nuxt, Node 20.19 or later in 20.x, or 22.12 or later
-All four integrations ship as ES modules on npm. Your framework may require a newer Node version.
+These integrations ship as ES modules on npm. Your framework may require a newer Node version.
 There are no Express, Next.js, Laravel or Django integrations. Use the TypeScript SDK or plain HTTP from those stacks.
 Install for Hono
 pre| pnpm add @logbird/sdk @logbird/hono

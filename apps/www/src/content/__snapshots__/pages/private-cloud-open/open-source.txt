@@ -50,7 +50,7 @@ Email one-time-code sign-in and workspaces, on better-auth.
 packages/sdk
 @logbird/sdk: the TypeScript client. No dependencies.
 packages/integrations/*
-@logbird/hono, @logbird/tanstack-start, @logbird/vue, @logbird/nuxt.
+Packages for Hono, TanStack Start, Vue, Nuxt and Prisma, the transactional outbox, AI agents and MCP.
 packages/ui
 The console's design system.
 packages/seed
@@ -78,7 +78,7 @@ Email one-time-code sign-in and workspaces, on better-auth.
 packages/sdk
 @logbird/sdk: the TypeScript client. No dependencies.
 packages/integrations/*
-@logbird/hono, @logbird/tanstack-start, @logbird/vue, @logbird/nuxt.
+Packages for Hono, TanStack Start, Vue, Nuxt and Prisma, the transactional outbox, AI agents and MCP.
 packages/ui
 The console's design system.
 packages/seed
@@ -101,7 +101,7 @@ Found a vulnerability? Tell us privately.
 Don't open a public issue. Email security@example.test. Include the affected version, a reproduction with fictional data, and the impact. We coordinate the fix and the disclosure with you privately. We don't offer a response-time SLA yet.
 Security and data handling
 Supported versions
-The supported line is 0.7, and the latest release is 0.7.0, with Docker images on GHCR for amd64 and arm64. The SDK and the integrations share the platform's version. @logbird/sdk, @logbird/hono, @logbird/vue, @logbird/nuxt and @logbird/tanstack-start are on npm.
+The supported line is 0.7, and the latest release is 0.7.0, with Docker images on GHCR for amd64 and arm64. The TypeScript packages share the platform's version and are on npm.
 Read the changelog
 Start with one event.
 The source opens soon. Request access to Logbird Cloud, where sign-ups are limited to invited teams for now, and we'll tell you when you can self-host.

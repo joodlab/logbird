@@ -99,11 +99,11 @@ Page text renders from `apps/www/src/content/open-source.ts`; edit it there. Thi
 - **eyebrow:** Versions
 - **heading:** Where the project is today.
 - **body:** The supported line is `<supported line>`, and the latest release is `<latest release>`,
-  with Docker images on GHCR for amd64 and arm64. The SDK and the integrations share the platform's version. `@logbird/sdk`, `@logbird/hono`, `@logbird/vue`, `@logbird/nuxt` and `@logbird/tanstack-start` are on npm.
+  with Docker images on GHCR for amd64 and arm64. The TypeScript packages share the platform's version and are on npm.
   <!-- the same sentence in the public and the private build. With no release in the
   list, the first sentence is "Nothing has been released yet." and the images cell shows "—". -->
-  <!-- source: the release list (apps/www/src/lib/releases.ts, `supportedLine` and `latestRelease`); packages/*/package.json share the platform version; the five packages verified public on npm by the maintainer, 2026-12-14 (@logbird/prisma and the .NET packages are not published) -->
+  <!-- source: the release list (apps/www/src/lib/releases.ts, `supportedLine` and `latestRelease`); packages/*/package.json share the platform version; every package in scripts/npm-release-assets.mjs checked in the npm registry, 2027-01-02 (the .NET packages are not published) -->
 - **facts panel:** Supported line — `<supported line>` · Latest release — `<latest release>` · Docker images — GHCR · npm packages —
-  5.
+  the TypeScript packages.
 - **cta:** Read the changelog → `/changelog`
 - **visual:** none
