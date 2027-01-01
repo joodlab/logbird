@@ -39406,6 +39406,91 @@
         ]
       }
     },
+    "/api/workspace/export": {
+      "get": {
+        "description": "Owners only. Streams one ZIP: workspace.json (settings and members), activity.jsonl, and per project its settings, saved views and every stored event with its original payload. manifest.json comes last: an archive without it is incomplete. Projects that require export approval are left out and listed there. API keys, sessions and webhook secrets are never included. Each events file is recorded in workspace activity as its own export. See docs/workspace-export.md.",
+        "operationId": "console_export_workspace_data",
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "ZIP archive",
+            "headers": {
+              "X-Logbird-Excluded-Projects": {
+                "description": "Projects left out because they require export approval.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Logbird-Export-Id": {
+                "description": "Id of this workspace export.",
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace owner access required."
+          },
+          "429": {
+            "description": "Export capacity is in use, or the monthly query limit is reached."
+          },
+          "503": {
+            "description": "The export could not be admitted or recorded. Retry it."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "error": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request failed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Export workspace data",
+        "tags": [
+          "console"
+        ]
+      }
+    },
     "/api/workspace/exports/{exportId}": {
       "get": {
         "operationId": "console_export_outcome",

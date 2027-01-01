@@ -60,6 +60,7 @@ import { signupModeRoutes } from './signup-mode-routes';
 import type { AppEnv } from './types';
 import { usageRoutes } from './usage-routes';
 import { webhookRoutes } from './webhook-routes';
+import { workspaceExportRoutes } from './workspace-export';
 
 export const app = new Hono<AppEnv>();
 // Before every other middleware, because some of them answer, such as the sign-in rate limit.
@@ -378,6 +379,7 @@ export const routes = app
   .route('/api', usageRoutes)
   .route('/api', setupRoutes)
   .route('/api', dataRoutes)
+  .route('/api', workspaceExportRoutes)
   .route('/api', managementRoutes)
   .route('/api', webhookRoutes)
   .route('/api', caseRoutes)

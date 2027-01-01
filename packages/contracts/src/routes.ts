@@ -25,6 +25,8 @@ export const routes = {
     status: { method: 'GET', path: '/api/workspace/deletion', auth: 'session' },
     request: { method: 'POST', path: '/api/workspace/deletion', auth: 'session' },
   },
+  /** One ZIP of the workspace's settings, activity and events (./workspace-export.ts). Owners only. */
+  workspaceExport: { method: 'GET', path: '/api/workspace/export', auth: 'session' },
   /** Self-only (./lifecycle.ts): what it would do, an emailed code, then the deletion. */
   accountDeletion: {
     preview: { method: 'GET', path: '/api/account/deletion', auth: 'session' },

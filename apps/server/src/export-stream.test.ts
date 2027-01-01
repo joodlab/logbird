@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
-import { auditedExport, drainExportAudits } from './export-stream';
+import { auditedExport, drainExportAudits, whileAllowed } from './export-stream';
 
 it('counts UTF-8 bytes and rows separately from the CSV header', async () => {
   const receipt = vi.fn().mockResolvedValue(undefined);
@@ -331,4 +331,25 @@ it('still cancels while final-boundary waiting has its idle timer cleared', asyn
   expect(await settled).toBe(true);
   await drainExportAudits();
   expect(receipt.mock.calls.at(-1)?.[1].reason).toBe('client_aborted');
+});
+
+it('ends an export with its own reason once its reader lost access, and closes the rows', async () => {
+  const receipt = vi.fn().mockResolvedValue(undefined);
+  const closed = vi.fn();
+  async function* rows() {
+    try {
+      while (true) yield '{}\n';
+    } finally {
+      closed();
+    }
+  }
+  const check = vi
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValue(Object.assign(new Error('revoked'), { code: 'export_access_revoked' }));
+  const reader = (await auditedExport(whileAllowed(rows(), check, 0), false, receipt, new AbortController().signal)).getReader();
+  await reader.read();
+  await expect(reader.read()).rejects.toThrow('revoked');
+  expect(receipt.mock.calls.at(-1)).toEqual(['export.failed', { rows: 1, bytes: 3, reason: 'access_revoked' }]);
+  expect(closed).toHaveBeenCalledOnce();
 });

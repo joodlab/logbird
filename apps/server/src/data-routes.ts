@@ -22,7 +22,7 @@ import {
   stageExport,
   validateExportMembership,
 } from './export-outcomes';
-import { auditedExport } from './export-stream';
+import { auditedExport, whileAllowed } from './export-stream';
 import { ingest, readIngestBody, requireProjectReadable } from './ingest';
 import { requireApiKey, requireProjectAccess, requireReader, requireSession } from './middlewares';
 import { requireActiveWorkspace } from './middlewares/workspace-active';
@@ -450,7 +450,14 @@ type ExportCaller = {
   };
   /** Set when an approved evidence request is being exported; recorded with the export and in its manifest. */
   approval?: NonNullable<s.ExportManifest['approval']>;
+  /** Set when this is one file of a workspace export: recorded with the export. */
+  workspaceExportId?: string;
+  /** Throws once the caller may no longer export. Called while rows are read and before the export can complete. */
+  recheckAccess?: () => Promise<void>;
+  signal?: AbortSignal;
 };
+/** What an export reads: a project's events, or a workspace's own activity stream (`ws:<id>`). */
+type ExportSource = { id: string; organizationId: string; name: string; target?: { type: string; id: string; name: string } };
 async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: ExportCaller) {
   // Hono answers HEAD through GET handlers and drops the body: refuse it before admission, so a HEAD can neither take the
   // caller's export slot nor record export.requested.
@@ -458,11 +465,28 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
     c.header('Allow', 'GET');
     return c.body(null, 405);
   }
+  const { exportId, body, range } = await openExport(c, input, c.get('project'), caller);
+  // The stream has no envelope, so the window goes in headers. Only on the answer that streams rows: the export has
+  // compiled its query and read its first page by now, so these are the bounds every page uses (a refusal states none).
+  if (range) {
+    c.header(s.RANGE_FROM_HEADER, range.from);
+    c.header(s.RANGE_TO_HEADER, range.to);
+  }
+  c.header('Content-Type', input.format === 'csv' ? 'text/csv; charset=utf-8' : 'application/x-ndjson');
+  c.header(
+    'Content-Disposition',
+    `attachment; filename="events-${exportId}${input.format === 'jsonl-evidence' ? '-evidence' : ''}.${input.format === 'csv' ? 'csv' : 'jsonl'}"`,
+  );
+  return c.body(body);
+}
+/** The one way rows leave as a file: admission, approval, audit record, membership fence and digest. */
+export async function openExport(c: Context<AppEnv>, input: s.ExportQuery, project: ExportSource, caller: ExportCaller) {
   // The export watermark (`receivedBefore`) is compared with `received_at`, which the database clock stamps: an app
   // instance clock ahead of it would push later ingest stamps past a retention fence (#296 round-1 finding 3).
   const clock = (await databaseClock()).getTime();
-  const project = c.get('project');
   const exportId = randomUUID();
+  const requestSignal = caller.signal ?? c.req.raw.signal;
+  let file: { rows: number; bytes: number; sha256: string } | undefined;
   const stream = `ws:${project.organizationId}`;
   let resolved: ch.ExportPlan | undefined;
   let membership: string | null = null;
@@ -475,7 +499,7 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
     async (signal) => {
       const client = caller.client ?? queryClient(input);
       resolved = await ch.prepareExport(client, input, clock);
-      return ch.exportEvents(
+      const rows = ch.exportEvents(
         client,
         project.id,
         input,
@@ -483,6 +507,7 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
         { signal, cancelQuery: cancelExportQuery, tag: exportId },
         { scope: caller.scope, map: caller.map },
       );
+      return caller.recheckAccess ? whileAllowed(rows, caller.recheckAccess) : rows;
     },
     input.format === 'csv',
     async (action, counts) => {
@@ -498,6 +523,7 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
         project_busy: 'project busy; retry the export',
         idle_timeout: 'download inactive',
         lease_expired: 'export expired',
+        access_revoked: 'the person who started it lost access',
         resource_limit: 'query resource limit',
         export_error: 'export error',
       };
@@ -517,10 +543,7 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
         outcome: action === 'export.failed' ? 'failure' : 'success',
         actor: caller.actor,
         executor: { type: 'api', id: 'api-server' },
-        targets: [
-          { type: 'project', id: project.id, name: project.name },
-          { type: 'export', id: exportId },
-        ],
+        targets: [project.target ?? { type: 'project', id: project.id, name: project.name }, { type: 'export', id: exportId }],
         context: {
           operationId: exportId,
           requestId: c.get('requestId'),
@@ -530,6 +553,7 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
         metadata: {
           ...(caller.access ? { access: caller.access } : {}),
           ...(caller.approval ? { evidenceRequest: caller.approval } : {}),
+          ...(caller.workspaceExportId ? { workspaceExportId: caller.workspaceExportId } : {}),
           export: {
             exportId,
             projectId: project.id,
@@ -547,6 +571,7 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
           },
         },
       };
+      if (action === 'export.completed') file = { rows: counts.rows, bytes: counts.bytes, sha256: counts.sha256 ?? '' };
       if (action !== 'export.requested') return finishExport(exportId, stream, event);
       try {
         const unknown: AuditPayload = {
@@ -578,7 +603,7 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
           sql: input.lang === 'sql' || Boolean(caller.client && ch.isQueryClient(caller.client)),
           receivedBefore: new Date(clock),
           evidenceRequestId: caller.approval?.requestId,
-          signal: c.req.raw.signal,
+          signal: requestSignal,
         });
         membership = requested.membership;
         if (membership)
@@ -599,10 +624,13 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
         throw new ApiError(503, 'export_audit_unavailable', 'The export request could not be recorded. Retry the export before downloading.');
       }
     },
-    AbortSignal.any([c.req.raw.signal, expired.signal]),
+    AbortSignal.any([requestSignal, expired.signal]),
     exportId,
     {
-      beforeComplete: (signal) => validateExportMembership(project.id, membership, exportId, signal),
+      beforeComplete: async (signal) => {
+        await caller.recheckAccess?.();
+        await validateExportMembership(project.id, membership, exportId, signal);
+      },
       onTerminal: (action) => confirmExportOutcome(exportId, action),
       onSettled: async () => {
         stopHeartbeat?.();
@@ -610,18 +638,14 @@ async function runExport(c: Context<AppEnv>, input: s.ExportQuery, caller: Expor
       },
     },
   );
-  // The stream has no envelope, so the window goes in headers. Only on the answer that streams rows: the export has
-  // compiled its query and read its first page by now, so these are the bounds every page uses (a refusal states none).
-  if (resolved) {
-    c.header(s.RANGE_FROM_HEADER, resolved.range.from);
-    c.header(s.RANGE_TO_HEADER, resolved.range.to);
-  }
-  c.header('Content-Type', input.format === 'csv' ? 'text/csv; charset=utf-8' : 'application/x-ndjson');
-  c.header(
-    'Content-Disposition',
-    `attachment; filename="events-${exportId}${input.format === 'jsonl-evidence' ? '-evidence' : ''}.${input.format === 'csv' ? 'csv' : 'jsonl'}"`,
-  );
-  return c.body(body);
+  return {
+    exportId,
+    body,
+    range: resolved?.range,
+    receivedBefore: new Date(clock).toISOString(),
+    /** Set once `body` has ended normally. */
+    completed: () => file,
+  };
 }
 function exportIdParam(c: Context<AppEnv>) {
   const id = z.uuid().safeParse(c.req.param('exportId'));

@@ -1,10 +1,11 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
 import { z } from 'zod';
 import { DeleteWorkspaceSection } from '@/components/lifecycle/delete-workspace';
+import { ExportWorkspaceSection } from '@/components/lifecycle/export-workspace';
 import { UsageSection } from '@/components/usage/usage-section';
 import { hasRole } from '@/lib/organization';
 
-/** /workspace: usage and workspace deletion, for owners. Everyone else opens the first section they can use. */
+/** /workspace: usage, export and deletion of the workspace, for owners. Everyone else opens the first section they can use. */
 export const Route = createFileRoute('/_authed/_workspace/workspace/')({
   validateSearch: z.object({
     month: z
@@ -31,6 +32,7 @@ function WorkspaceGeneral() {
         onMonthChange={(next) => navigate({ search: (prev) => ({ ...prev, month: next }), replace: true, resetScroll: false })}
         workspaceId={workspace.id}
       />
+      <ExportWorkspaceSection />
       <DeleteWorkspaceSection workspace={workspace} />
     </div>
   );

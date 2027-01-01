@@ -50,8 +50,15 @@ async function leaseClock(tx: Prisma.TransactionClient, override?: Date) {
   return override ?? (await tx.$queryRaw<[{ now: Date }]>`SELECT clock_timestamp() now`)[0].now;
 }
 
-/** Caller holds the exclusive project boundary lock; never hold it over a download. */
-async function readMembership(db: Prisma.TransactionClient, projectId: string, receivedBefore: Date, now: Date) {
+/** Workspace activity has no retention. Only deleting the workspace removes it, which also invalidates the lease. */
+async function workspaceBoundary(db: Prisma.TransactionClient, stream: string) {
+  const workspace = await db.organization.findUnique({ where: { id: stream.slice('ws:'.length) }, select: { deletionRequestedAt: true } });
+  if (!workspace || workspace.deletionRequestedAt)
+    throw new ApiError(503, 'export_project_unreadable', 'This workspace is being deleted. Its activity cannot be exported.');
+  return 'workspace';
+}
+
+async function projectBoundary(db: Prisma.TransactionClient, projectId: string) {
   const project = await db.project.findUnique({
     where: { id: projectId },
     select: { id: true, exportDeleteStartedAt: true, exportGeneration: true, maintenanceGeneration: true },
@@ -68,6 +75,12 @@ async function readMembership(db: Prisma.TransactionClient, projectId: string, r
     );
   if (!project || project.exportDeleteStartedAt || run?.status === 'running' || run?.status === 'failed')
     throw new ApiError(503, 'export_project_unreadable', 'Data maintenance is incomplete for this project. Retry after maintenance finishes.');
+  return `${project.exportGeneration}:${project.maintenanceGeneration}:${run?.id ?? ''}`;
+}
+
+/** Caller holds the exclusive project boundary lock; never hold it over a download. */
+async function readMembership(db: Prisma.TransactionClient, projectId: string, receivedBefore: Date, now: Date) {
+  const boundary = projectId.startsWith('ws:') ? await workspaceBoundary(db, projectId) : await projectBoundary(db, projectId);
   // An ambiguous INSERT can outlive its ingest caller's shared lock. Its first receipt clock is inside the fence,
   // so wait for confirmation/recovery rather than letting a queued pre-fence row appear behind the export cursor.
   const pending = await db.ingestReceipt.findFirst({
@@ -80,7 +93,7 @@ async function readMembership(db: Prisma.TransactionClient, projectId: string, r
     select: { eventId: true },
   });
   if (pending) throw new ApiError(503, 'export_project_busy', 'Recent writes to this project are still settling. Retry the export.', undefined, 1);
-  return `${project.exportGeneration}:${project.maintenanceGeneration}:${run?.id ?? ''}`;
+  return boundary;
 }
 
 export async function validateExportMembership(projectId: string, initial: string | null, id: string, signal = new AbortController().signal) {

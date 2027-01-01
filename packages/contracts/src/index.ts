@@ -18,3 +18,4 @@ export * from './routes';
 export * from './setup';
 export * from './usage';
 export * from './webhooks';
+export * from './workspace-export';
