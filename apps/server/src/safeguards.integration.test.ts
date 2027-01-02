@@ -3,11 +3,16 @@ import { insertEvents, normalizeEvent, read } from '@logbird/clickhouse';
 import { EVENT_STORAGE_LIMIT_DAYS, SAMPLE_DATA_SOURCE } from '@logbird/contracts';
 import { closeProjectLocks, prisma, SERVER_CAPABILITIES, withProjectLock } from '@logbird/database';
 import { enforceProjectRetention, runBackgroundRetention } from '@logbird/worker/retention';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { clickhouse, purgeProjectEvents } from './clickhouse';
 import { beginDestructiveMaintenance } from './destructive-maintenance';
 import { type EvidenceFixture, evidenceFixture, type Person } from './evidence-fixture';
 import { purgeLimit, slowStore } from './slow-store';
+
+// Eight cases sign in three people each, with two auth requests per person.
+vi.hoisted(() => {
+  process.env.AUTH_RATE_LIMIT_PER_MINUTE = '10000';
+});
 
 const DAY = 86_400_000;
 let f: EvidenceFixture;

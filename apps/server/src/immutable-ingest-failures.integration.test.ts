@@ -147,7 +147,7 @@ for (const phase of ['first lookup', 'ownership recheck', 'recovery lookup'] as 
   it(
     `HTTP and SDK retry a failed ${phase} with Retry-After and identical payload`,
     async () => {
-      if (phase === 'recovery lookup') await f.pending(input, { expired: true });
+      if (phase === 'recovery lookup') await f.pending(input, { needsFreshFlush: true });
       const armFailure = () => {
         const target = phase === 'recovery lookup' ? maintenanceClickhouse : clickhouse;
         const query = target.query.bind(target);
