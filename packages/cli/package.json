@@ -35,7 +35,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@babel/parser": "8.1.7"
+    "@babel/parser": "8.1.9"
   },
   "devDependencies": {
     "@logbird/hono": "workspace:*",
@@ -43,10 +43,10 @@
     "@logbird/sdk": "workspace:*",
     "@logbird/tsconfig": "workspace:*",
     "@types/node": "22.20.8",
-    "bullmq": "6.7.14",
-    "hono": "4.13.26",
-    "tsdown": "0.23.10",
-    "typescript": "7.0.2",
+    "bullmq": "6.9.8",
+    "hono": "4.13.28",
+    "tsdown": "0.23.13",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   }
 }

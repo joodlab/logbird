@@ -66,10 +66,10 @@
     "@logbird/cli": "workspace:*",
     "@logbird/tsconfig": "workspace:*",
     "@types/node": "22.20.8",
-    "@types/vscode": "1.104.0",
+    "@types/vscode": "1.150.0",
     "jsonc-parser": "3.3.1",
-    "tsdown": "0.23.10",
-    "typescript": "7.0.2",
+    "tsdown": "0.23.13",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   }
 }
