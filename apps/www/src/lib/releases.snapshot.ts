@@ -7,6 +7,15 @@ import type { Release } from './releases';
  */
 export const snapshotReleases: Release[] = [
   {
+    version: '0.7.1',
+    date: '2027-01-02',
+    highlights: [
+      'Owners can download a whole workspace as one ZIP under **General** in **Workspace settings**: events with original payloads, settings, saved views, members and workspace activity. (#461)',
+      'Sign-in codes are limited for each email address across API replicas: 10 requests per hour, 30 per day and 20 verification attempts per hour. (#463)',
+      'Operators get scheduled offline Compose backups that a separate recovery host verifies, an external monitor with a static status page, and a rehearsal that removes deleted workspaces and accounts again from a restored backup. All three run from a checkout. (#458, #459, #460)',
+    ],
+  },
+  {
     version: '0.7.0',
     date: '2026-12-27',
     highlights: [
