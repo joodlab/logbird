@@ -26,12 +26,12 @@ variable is passed to `endpoint`; the SDK does not read it automatically.
 ### Install the SDK
 
 ```sh
-npm install --save-exact @logbird/sdk@0.7.0
+npm install --save-exact @logbird/sdk@0.7.1
 # or
-pnpm add --save-exact @logbird/sdk@0.7.0
+pnpm add --save-exact @logbird/sdk@0.7.1
 ```
 
-For Hono, add `@logbird/hono@0.7.0` to the same command. npm also has `@logbird/vue`, `@logbird/nuxt`,
+For Hono, add `@logbird/hono@0.7.1` to the same command. npm also has `@logbird/vue`, `@logbird/nuxt`,
 `@logbird/tanstack-start`, `@logbird/prisma`, `@logbird/outbox`, `@logbird/investigation`, `@logbird/embed`,
 `@logbird/cli`, `@logbird/agents` and `@logbird/mcp`. Keep all Logbird packages on the same version and commit your lockfile.
 

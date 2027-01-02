@@ -9,9 +9,9 @@ Use it when losing an event in a crash is not acceptable. Otherwise the [SDK](..
 ## Install
 
 ```sh
-npm install --save-exact @logbird/outbox@0.7.0 @logbird/sdk@0.7.0
+npm install --save-exact @logbird/outbox@0.7.1 @logbird/sdk@0.7.1
 # or
-pnpm add --save-exact @logbird/outbox@0.7.0 @logbird/sdk@0.7.0
+pnpm add --save-exact @logbird/outbox@0.7.1 @logbird/sdk@0.7.1
 ```
 
 Keep both packages on the same version. You can also use the [GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).

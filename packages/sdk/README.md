@@ -7,9 +7,9 @@ require a private workspace package. Keep envelope additions synchronized with c
 ## Install
 
 ```sh
-npm install --save-exact @logbird/sdk@0.7.0
+npm install --save-exact @logbird/sdk@0.7.1
 # or
-pnpm add --save-exact @logbird/sdk@0.7.0
+pnpm add --save-exact @logbird/sdk@0.7.1
 ```
 
 You can also [install from the GitHub Release](#install-from-a-github-release).

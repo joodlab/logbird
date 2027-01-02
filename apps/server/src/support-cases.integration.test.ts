@@ -318,7 +318,11 @@ describe('evidence, summaries and resolution', () => {
     ]);
     expect(review.withheld).toEqual([{ eventId: 'evt_unclear', reason: 'record_not_stated' }]);
     expect(review.valuesWithheld).toEqual([{ eventId: 'evt_two_sites', field: 'rooms', reason: 'other_record' }]);
-    expect(JSON.stringify([internal, customer, review])).not.toMatch(/777|888|555|666|1111|B\*2/);
+    // Timestamp milliseconds can match the private room values, for example .888Z.
+    const content = JSON.stringify([internal, customer, review], (key, value) =>
+      ['generatedAt', 'at', 'receivedAt'].includes(key) ? undefined : value,
+    );
+    expect(content).not.toMatch(/777|888|555|666|1111|B\*2/);
   });
 
   it('gives a customer no values from different records when the case names none', async () => {

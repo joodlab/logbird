@@ -84,7 +84,8 @@ export function createOtpBudgets({
   return createMiddleware(async (c, next) => {
     const route = c.req.method === 'POST' ? OTP_ROUTES[c.req.path.replace(/^\/api\/auth/, '').replace(/\/+$/, '')] : undefined;
     if (!route) return next();
-    // better-auth also reads form bodies, where the same bytes can name another address than their JSON reading.
+    // better-auth's router accepts only application/json. Refuse anything else before charging, so the address charged
+    // is the one better-auth would read and a refused body spends nothing.
     if (!/^application\/([a-z0-9.+-]+\+)?json\s*(?:;|$)/i.test(c.req.header('content-type') ?? ''))
       return refusal(c, 415, 'unsupported_media_type', 'Send sign-in requests as application/json.');
     const body: unknown = await c.req.raw

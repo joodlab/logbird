@@ -1,6 +1,6 @@
 {
   "name": "logbird-npm-consumer-adapters",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "description": "Type-checks the packed @logbird/vue, @logbird/nuxt, @logbird/tanstack-start and @logbird/embed tarballs and @logbird/outbox/bullmq like an outside application. See ../npm-consumer/README.md.",
   "type": "module",

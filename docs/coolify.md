@@ -10,7 +10,7 @@ Use the Git repository Docker Compose build pack. The default file pulls publish
 4. Under Domains, assign app `https://audit.example.com:4600`. The suffix selects the internal listener; visitors use ordinary HTTPS. Do not assign domains to data services, server, migrate or worker.
 5. In Environment Variables, confirm SERVICE_URL_APP_4600 represents the public console URL with scheme. Set APP_URL explicitly to `https://audit.example.com` if necessary; the definition defaults it to SERVICE_URL_APP_4600. SERVICE_FQDN_APP_4600 contains a hostname without scheme and cannot be APP_URL.
 6. Confirm generated SERVICE_PASSWORD_64_POSTGRES, SERVICE_PASSWORD_64_CLICKHOUSE, SERVICE_HEX_64_QUERY and SERVICE_PASSWORD_64_AUTH. Reuse identical names across services; never regenerate on redeploy. Query password must be exactly 64 lowercase hex characters. Configure SMTP_* and MAIL_FROM (for Postmark on 587 set SMTP_REQUIRE_TLS=true; see [SMTP](self-hosting.md#smtp-and-first-login)), or explicitly enable AUTH_LOG_SIGN_IN_CODES=true temporarily. On a public instance set AUTH_SIGNUP=restricted and AUTH_SIGNUP_DOMAINS to your company domain before configuring SMTP, so strangers cannot create accounts. Keep the default TRUST_PROXY=2 (Coolify's proxy plus the console) while the API stays private; when the domain is proxied through Cloudflare, also follow [Behind Cloudflare](#behind-cloudflare-client-addresses). Leave database URL overrides empty for bundled services.
-7. Set LOGBIRD_VERSION to `0.7.0` (or another tested release, without `v`), then deploy and inspect Deployment Logs: data services become healthy, migrate exits successfully, API becomes healthy, then worker/app start. Correct migration failures before continuing. Check Runtime Logs for unhealthy services.
+7. Set LOGBIRD_VERSION to `0.7.1` (or another tested release, without `v`), then deploy and inspect Deployment Logs: data services become healthy, migrate exits successfully, API becomes healthy, then worker/app start. Correct migration failures before continuing. Check Runtime Logs for unhealthy services.
 8. Open the console, request the code, sign in, create workspace/project, and send the [quickstart curl](self-hosting.md). Check /readyz publicly. Disable code logging and redeploy once SMTP works.
 9. Upgrades: block ingress and stop writers, take matched backups, pin the matching tested Git revision and LOGBIRD_VERSION, redeploy, then verify login, event readback, readiness and worker receipts before reopening ingress. Preserve volumes and generated credentials; do not delete storage to fix an upgrade. Coolify does not run `selfhost-init.sh`: if Environment Variables contains `LOGBIRD_IMAGE_REGISTRY=logbird` (the pre-2026-11-08 default), delete it so the default `ghcr.io/joodlab` names apply. Preserve LOGBIRD_VERSION and all generated secrets across redeploys.
 
@@ -35,7 +35,7 @@ When upgrading from a release older than 0.5.0, verify every old API replica has
 redeploying the worker. This includes replicas outside the Coolify resource. See
 [Background retention on upgrade and rollback](self-hosting.md#background-retention-on-upgrade-and-rollback).
 
-For the 0.7.0 upgrade, follow [Upgrade to 0.7.0](self-hosting.md#upgrade-to-070). From 0.4.1, stop `app`, `server` and
+For the 0.7.0 upgrade, follow [Upgrade to 0.7.0](self-hosting.md#upgrade-to-070); from 0.7.0, see [Upgrade to 0.7.1](self-hosting.md#upgrade-to-071). From 0.4.1, stop `app`, `server` and
 `worker` on the destination host as in the [next section](#first-webhook-delivery-upgrade) before you redeploy, so no
 0.4.1 API server runs next to the new worker.
 
@@ -116,8 +116,8 @@ resources on the server stay as they are.
 2. Copy the current ranges from <https://www.cloudflare.com/ips-v4/> and <https://www.cloudflare.com/ips-v6/>
    into `LOGBIRD_CLOUDFLARE_RANGES`, separated by commas or spaces. List Cloudflare's ranges only. Never add a
    private, Docker gateway or server address: any request from a listed address can name its own client address.
-3. Keep `TRUST_PROXY=2` and redeploy. The setting needs a console image that contains it, so a release after
-   0.7.0; older images ignore the variable.
+3. Keep `TRUST_PROXY=2` and redeploy. The setting needs a console image that contains it:
+   0.7.1 or later; older images ignore the variable.
 
 The console then checks the address Traefik wrote. When it is inside the ranges, the console forwards the
 `CF-Connecting-IP` value as the client address in place of the edge address. Cloudflare sets that header itself

@@ -5,13 +5,13 @@
 ## Quickstart
 
 Install Docker Engine and Compose >=2.24.4 (Linux containers). The default stack
-pulls the four published GHCR images for `LOGBIRD_VERSION=0.7.0`; it does not
+pulls the four published GHCR images for `LOGBIRD_VERSION=0.7.1`; it does not
 compile source. Images are available only after the corresponding tagged release
 finishes publishing. Check the [release page](https://github.com/joodlab/logbird/releases)
 before installing; release preparation in Git is not proof of registry availability.
 
 ```sh
-git clone --branch v0.7.0 https://github.com/joodlab/logbird.git
+git clone --branch v0.7.1 https://github.com/joodlab/logbird.git
 cd logbird
 sh scripts/selfhost-init.sh
 # Configure SMTP in .env, or explicitly set AUTH_LOG_SIGN_IN_CODES=true.
@@ -105,7 +105,7 @@ One .env.example serves source development and containers. Empty URL overrides l
 | WORKSPACE_MONTHLY_EVENT_LIMIT / WORKSPACE_MONTHLY_QUERY_LIMIT | Empty: unlimited. Events stored and queries run per workspace and month. See [usage and monthly limits](usage-and-limits.md) |
 | WORKSPACE_PLANS_ENABLED / WORKSPACE_PLANS | false / empty. Named sets of those limits that you define. See [plans](usage-and-limits.md#plans) |
 | LOGBIRD_BIND / LOGBIRD_HTTP_PORT | 127.0.0.1 / 4600; only app is published |
-| LOGBIRD_IMAGE_REGISTRY / LOGBIRD_VERSION | ghcr.io/joodlab / 0.7.0; pulls `<registry>/logbird-<role>:<version>` |
+| LOGBIRD_IMAGE_REGISTRY / LOGBIRD_VERSION | ghcr.io/joodlab / 0.7.1; pulls `<registry>/logbird-<role>:<version>` |
 | LOGBIRD_SOURCE_VERSION | local; only the source-build override uses this tag |
 | LOGBIRD_DOMAIN / ACME_EMAIL | TLS hostname / optional ACME email |
 | NODE_ENV / PORT | Source development / 4601; containers force production and service ports |
@@ -493,8 +493,8 @@ start, and needs a backup that was restored and compared.
    values and warns if the file still pins the old `LOGBIRD_IMAGE_REGISTRY=logbird`
    namespace; remove that line so the default `ghcr.io/joodlab` applies. It keeps the
    existing `LOGBIRD_VERSION`, and that value overrides the new revision's Compose
-   default, so set it to the tested release without the `v` (tag `v0.7.0` means
-   `LOGBIRD_VERSION=0.7.0`). A `LOGBIRD_VERSION` or `LOGBIRD_IMAGE_REGISTRY` exported in
+   default, so set it to the tested release without the `v` (tag `v0.7.1` means
+   `LOGBIRD_VERSION=0.7.1`). A `LOGBIRD_VERSION` or `LOGBIRD_IMAGE_REGISTRY` exported in
    your shell overrides the env file: unset it, or set it to the same values. Run
    `docker compose config --images` with the installation's project, env-file and `-f`
    flags and check the full names: all four must be
@@ -564,6 +564,18 @@ Upgrade directly from 0.4.1 or later. Use the numbered steps above, and note:
 
 Safeguards still hold after a rollback, but only 0.7.0 or later can release them. To return to the data from before the
 upgrade, restore the [matched backup](#native-backup-and-fresh-storage-restore) instead.
+
+### Upgrade to 0.7.1
+
+From 0.7.0 this is a patch upgrade: no Postgres or ClickHouse migration, and no setting to change. Set
+`LOGBIRD_VERSION=0.7.1` and use the numbered steps above. From an earlier release, follow
+[Upgrade to 0.7.0](#upgrade-to-070) with 0.7.1 as the target.
+
+- [Sign-in code budgets](#sign-in-code-budgets) start with the new API and count a mailbox across replicas only once every
+  replica runs 0.7.1.
+- The sign-in code routes accept only `application/json`, as in 0.7.0.
+- To roll back, start 0.7.0 again with its own `LOGBIRD_VERSION`. There is no data step: the budget counters in Redis
+  expire by themselves, and 0.7.0 has no workspace export and ignores `LOGBIRD_CLOUDFLARE_RANGES`.
 
 ### Project safeguards on upgrade and rollback
 

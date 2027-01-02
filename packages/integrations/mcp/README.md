@@ -6,9 +6,9 @@ ids behind each answer and what the events do not establish.
 Install it in a folder of its own:
 
 ```sh
-npm install --save-exact @logbird/mcp@0.7.0
+npm install --save-exact @logbird/mcp@0.7.1
 # or
-pnpm add --save-exact @logbird/mcp@0.7.0
+pnpm add --save-exact @logbird/mcp@0.7.1
 ```
 
 You can also use the [GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).

@@ -1,6 +1,6 @@
 # SDK comparison
 
-What the TypeScript, .NET and Python SDKs do in 0.7.0, and where they differ. The Go, PHP and
+What the TypeScript, .NET and Python SDKs do in 0.7.1, and where they differ. The Go, PHP and
 Java SDKs cover less and have [a section of their own](#go-php-and-java). Every SDK sends the same event to the same API, so one
 project can receive events from all of them.
 
@@ -15,7 +15,7 @@ yourself from a checkout.
 
 | Package | Published | Pack | Use from source |
 | --- | --- | --- | --- |
-| `@logbird/sdk`, `hono`, `vue`, `nuxt`, `tanstack-start`, `prisma`, `outbox`, `investigation`, `embed`, `cli`, `agents`, `mcp` | 0.7.0 on npm and in the GitHub Release | Yes | Yes |
+| `@logbird/sdk`, `hono`, `vue`, `nuxt`, `tanstack-start`, `prisma`, `outbox`, `investigation`, `embed`, `cli`, `agents`, `mcp` | 0.7.1 on npm and in the GitHub Release | Yes | Yes |
 | `Logbird`, `Logbird.AspNetCore` | No. Not on nuget.org | Yes | Yes |
 | `Logbird.EntityFrameworkCore` | No, and the release workflow does not publish it | Yes | Yes |
 | Python `logbird` | No. Not on PyPI | Yes | Yes |
