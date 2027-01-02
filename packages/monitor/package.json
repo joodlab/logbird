@@ -1,6 +1,6 @@
 {
   "name": "@logbird/monitor",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "license": "MIT",
   "description": "External readiness, worker and canary monitor for a Logbird deployment, with alerts and a static status page.",
   "type": "module",

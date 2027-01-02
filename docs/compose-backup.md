@@ -24,6 +24,10 @@ Keep the source release, its environment, Docker context and project fixed throu
 All deploys, including Coolify redeploys, must honor the same exclusive flock on
 `<state>/release.lock` and refuse to proceed while `active.json` exists.
 Disable independent restarts and redeploys during maintenance.
+While the job holds the installation offline, turn off automatic deploys (Coolify auto-deploy, webhooks and
+image watchers), start no manual deploy, and run no cleanup that removes stopped containers or unused volumes,
+such as `docker system prune`, `docker container prune`, `docker volume prune` or Coolify's automatic cleanup.
+The job restarts the stopped containers it recorded, and their volumes hold the live data.
 
 Example source settings at `/etc/logbird/job.json` with placeholders to replace
 

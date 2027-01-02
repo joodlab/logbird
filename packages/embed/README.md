@@ -12,9 +12,9 @@ You need Logbird 0.4.1 or later. React 18.3 or 19 and Vue 3.5.22 or later are op
 ## Install
 
 ```sh
-npm install --save-exact @logbird/embed@0.7.0 @logbird/sdk@0.7.0
+npm install --save-exact @logbird/embed@0.7.1 @logbird/sdk@0.7.1
 # or
-pnpm add --save-exact @logbird/embed@0.7.0 @logbird/sdk@0.7.0
+pnpm add --save-exact @logbird/embed@0.7.1 @logbird/sdk@0.7.1
 ```
 
 Keep both packages on the same version. You can also use the [GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).

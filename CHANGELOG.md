@@ -2,15 +2,58 @@
 
 ## Unreleased
 
+## 0.7.1
+
+A patch release on 0.7.0. It has no database migration, removes or renames no setting and changes no SDK or public API call.
+
+### Highlights
+
+- Owners can download a whole workspace as one ZIP under **General** in **Workspace settings**: events with original payloads, settings, saved views, members and workspace activity. (#461)
+- Sign-in codes are limited for each email address across API replicas: 10 requests per hour, 30 per day and 20 verification attempts per hour. (#463)
+- Operators get scheduled offline Compose backups that a separate recovery host verifies, an external monitor with a static status page, and a rehearsal that removes deleted workspaces and accounts again from a restored backup. All three run from a checkout. (#458, #459, #460)
+
 ### Changes
 
 - Behind Cloudflare and a proxy that doesn't trust forwarded headers (Coolify's default), set `LOGBIRD_CLOUDFLARE_RANGES` on the console so rate limits and audit context use the visitor's address, not a Cloudflare edge address that changes between requests. Off by default. [Behind Cloudflare](docs/coolify.md#behind-cloudflare-client-addresses)
-- Sign-in codes are limited to 10 requests per hour, 30 per day and 20 verification attempts per hour for each email address across API replicas. Requests over the limit return 429 with `Retry-After`. These routes require JSON. [Configure sign-in code limits](docs/self-hosting.md#sign-in-code-budgets) (#154)
+- Sign-in codes are limited to 10 requests per hour, 30 per day and 20 verification attempts per hour for each email address across API replicas. Requests over the limit return 429 with `Retry-After`. These routes accept only JSON, as they did in 0.7.0. [Configure sign-in code limits](docs/self-hosting.md#sign-in-code-budgets) (#154)
 - Owners can download a [workspace export](docs/workspace-export.md) under **General** in **Workspace settings**. The ZIP includes events with original payloads, settings, saved views, members and workspace activity. The manifest identifies projects whose events need approval and were omitted. (#50)
 - At the monthly event limit, Logbird rejects new batches before reserving storage for them. This reduces delays for other workspaces. [At the limit](docs/usage-and-limits.md#at-the-limit)
 - Logbird checks the monthly event limit before replacing sample data.
 - A server with plans turned on logs `usage.plan_not_configured` at startup when workspaces have a plan that is not in `WORKSPACE_PLANS`, because such a plan limits nothing. [Plans](docs/usage-and-limits.md#plans)
 - In a checkout, `pnpm capacity` checks usage counts and limits under a bounded load of fictional events and reports times. [Capacity and quota acceptance](docs/capacity-acceptance.md)
+- [Scheduled offline backups](docs/compose-backup.md): `scripts/compose_backup.py` fences a single-host Compose or Coolify installation, stops it, captures Postgres, ClickHouse and Redis, encrypts and uploads the set, and starts the same containers again. A separate recovery host downloads and verifies the set before the job reports success. Without `--execute` it only inspects. It never restores, migrates or removes anything. (#459)
+- [External monitoring](docs/external-monitoring.md): `packages/monitor` checks `/readyz`, `/readyz?require=worker` and a canary event that it sends and reads back, from a host outside the deployment. It alerts after repeated failures and on recovery, and writes `status.json` and a static status page. It needs Node only. (#460)
+- After a restore, `apps/server/reconcile-deletions.ts` replays workspace and account deletions that were accepted after the backup was taken, from an inventory you captured and keep outside the backup. It runs only against isolated databases with `scratch` in their names, and the first run is read-only. It can finish an accepted deletion after the person who asked for it has left. [Rehearse reconciliation](docs/account-and-workspace-deletion.md#rehearse-reconciliation-on-an-isolated-restore) (#458)
+- The package READMEs and guides install the twelve TypeScript packages from npm. The GitHub Release still attaches the same tarballs. [Install](docs/integrating-a-backend.md#install-the-sdk) (#462)
+
+### Upgrade notes
+
+- From 0.7.0, set `LOGBIRD_VERSION=0.7.1`, pull, and start the API and worker before the console, as in the [upgrade steps](docs/self-hosting.md#upgrades-and-backups). The migrate service still runs first and finds nothing to apply in Postgres or ClickHouse.
+- From a release before 0.7.0, follow [Upgrade to 0.7.0](docs/self-hosting.md#upgrade-to-070) with 0.7.1 as the target, and read the [0.7.0](#070) section.
+- Sign-in code limits need no setting and cannot be turned off. Raise `AUTH_OTP_SENDS_PER_ADDRESS_PER_HOUR`, `AUTH_OTP_SENDS_PER_ADDRESS_PER_DAY` or `AUTH_OTP_ATTEMPTS_PER_ADDRESS_PER_HOUR` if people share a mailbox or sign in on many devices. Both Compose files pass the three variables to the API. They use the Redis that the per-client limit already uses, and answer 503 while it is unavailable.
+- A mailbox is limited only when every API replica runs 0.7.1. A 0.7.0 replica still answers sign-in requests without counting them.
+- The sign-in code routes under `/api/auth` accept only `application/json` and answer 415 to anything else. This is unchanged: 0.7.0 already refused other bodies.
+- `LOGBIRD_CLOUDFLARE_RANGES` is read by the console and is empty by default. `docker-compose.coolify.yml` passes it; with `docker-compose.yml`, add it to the `app` service yourself. Rate-limit buckets move from Cloudflare edge addresses to visitor addresses when you set it.
+- A server with plans turned on may log `usage.plan_not_configured` at the first start. Add the named plans to `WORKSPACE_PLANS`, or leave them if you mean those workspaces to be unlimited.
+- The SDKs change only their version number. The Python, Go, PHP and Java SDKs and `Logbird.EntityFrameworkCore` are still used from a checkout.
+
+### Recovery and rollback
+
+- To return to 0.7.0, set `LOGBIRD_VERSION=0.7.0` and start the API and worker before the console. There is no data step. Sign-in counters in Redis expire with their hour or day.
+- After a rollback the workspace export is gone from the console and from `GET /api/workspace/export`, sign-in codes are limited per client address only, and the 0.7.0 console ignores `LOGBIRD_CLOUDFLARE_RANGES`.
+- A restored backup can bring back workspaces and accounts deleted after it was taken. Keep an inventory of accepted deletions outside the backup, keep traffic fenced, and [replay the deletions](docs/account-and-workspace-deletion.md#rehearse-reconciliation-on-an-isolated-restore) before you serve restored data.
+- A backup set that the recovery host verified has been downloaded, decrypted and checked. It has not been restored. Run the [fresh-target drill](docs/backup-disaster-recovery.md#isolated-restore-drill) to know that you can recover from it.
+
+### Known limits
+
+- Nothing schedules the backup job or runs the monitor for you. Each needs a host, a schedule and a receiver for alerts that you set up. No alert from the monitor has been shown to arrive from a hosted deployment.
+- The backup job takes the installation offline while it captures. It supports one Linux host with one healthy app, server, worker, Postgres, ClickHouse and Redis 7. External databases, scaled replicas, shared queues and Dragonfly need their own procedure.
+- The monitor does not cover sign-in email, TLS certificate expiry, disk, memory or backups, and cannot tell its own network failure from an outage.
+- The deletion replay covers workspace and account deletions only, not standalone project removals or retention.
+- A workspace export gives each project 15 minutes and the archive two hours, and cannot be resumed. It leaves out the events of projects with export approval, API keys, sessions, webhook secrets, alert rules and support cases. `manifest.json` lists what is missing.
+- Sign-in windows are fixed clock hours and UTC days, so a burst across a boundary can reach twice the hourly number. Anyone who knows an address can use up its budget until the window ends.
+- `pnpm capacity` was run on one workstation only. It says nothing yet about a hosted deployment. [What remains](docs/capacity-acceptance.md#what-only-the-hosted-deployment-can-show)
+- The known limits of [0.7.0](#070) still apply.
 
 ## 0.7.0
 

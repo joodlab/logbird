@@ -11,9 +11,9 @@ arrived**: see [Code and delivered events](#code-and-delivered-events).
 ## Install
 
 ```sh
-npm install --save-dev --save-exact @logbird/cli@0.7.0
+npm install --save-dev --save-exact @logbird/cli@0.7.1
 # or
-pnpm add --save-dev --save-exact @logbird/cli@0.7.0
+pnpm add --save-dev --save-exact @logbird/cli@0.7.1
 ```
 
 You can also use the [GitHub Release tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs).

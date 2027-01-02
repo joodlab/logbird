@@ -3,13 +3,13 @@
 ## Install
 
 ```sh
-npm install --save-exact @logbird/vue@0.7.0
+npm install --save-exact @logbird/vue@0.7.1
 # or
-pnpm add --save-exact @logbird/vue@0.7.0
+pnpm add --save-exact @logbird/vue@0.7.1
 ```
 
 The adapter installs the matching `@logbird/sdk`. If your backend imports the SDK directly,
-install `@logbird/sdk@0.7.0` there too.
+install `@logbird/sdk@0.7.1` there too.
 For unreleased changes, [install local tarballs](https://github.com/joodlab/logbird/blob/master/docs/integrating-a-backend.md#install-from-tarballs)
 from the same build.
 

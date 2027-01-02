@@ -3,9 +3,9 @@
 ## Install
 
 ```sh
-npm install --save-exact @logbird/nuxt@0.7.0
+npm install --save-exact @logbird/nuxt@0.7.1
 # or
-pnpm add --save-exact @logbird/nuxt@0.7.0
+pnpm add --save-exact @logbird/nuxt@0.7.1
 ```
 
 The module installs matching versions of `@logbird/sdk` and `@logbird/vue`.
