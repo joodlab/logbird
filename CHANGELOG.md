@@ -41,7 +41,7 @@ A patch release on 0.7.0. It has no database migration, removes or renames no se
 
 - To return to 0.7.0, set `LOGBIRD_VERSION=0.7.0` and start the API and worker before the console. There is no data step. Sign-in counters in Redis expire with their hour or day.
 - After a rollback the workspace export is gone from the console and from `GET /api/workspace/export`, sign-in codes are limited per client address only, and the 0.7.0 console ignores `LOGBIRD_CLOUDFLARE_RANGES`.
-- A restored backup can bring back workspaces and accounts deleted after it was taken. Keep an inventory of accepted deletions outside the backup, keep traffic fenced, and [replay the deletions](docs/account-and-workspace-deletion.md#rehearse-reconciliation-on-an-isolated-restore) before you serve restored data.
+- A restore can bring back deleted workspaces and accounts. Keep an inventory of accepted deletions outside the backup. The [reconciliation tool](docs/account-and-workspace-deletion.md#rehearse-reconciliation-on-an-isolated-restore) runs only on local scratch copies. Logbird has no verified production replay procedure yet. Keep traffic blocked until you have reapplied and checked each deletion using a separately verified procedure.
 - A backup set that the recovery host verified has been downloaded, decrypted and checked. It has not been restored. Run the [fresh-target drill](docs/backup-disaster-recovery.md#isolated-restore-drill) to know that you can recover from it.
 
 ### Known limits

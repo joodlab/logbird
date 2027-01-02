@@ -23,7 +23,7 @@ beforeAll(async () => {
   }
 });
 afterAll(async () => {
-  for (const id of organizations) await pool.query('DELETE FROM organization WHERE id = $1', [id]);
+  await pool.query('DELETE FROM organization WHERE id = ANY($1)', [organizations]);
   await pool.query('DELETE FROM "user" WHERE id = ANY($1)', [users]);
   await pool.end();
 });
